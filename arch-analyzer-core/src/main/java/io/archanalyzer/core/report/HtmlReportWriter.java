@@ -1,0 +1,709 @@
+/*
+ * Copyright (c) 2026 maijun
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+package io.archanalyzer.core.report;
+
+import io.archanalyzer.core.analysis.AnalysisResult;
+import io.archanalyzer.core.detection.Baseline;
+import io.archanalyzer.core.detection.FlawInstance;
+import io.archanalyzer.core.detection.RuleDecision;
+import io.archanalyzer.core.detection.Severity;
+import io.archanalyzer.core.model.BehaviouralNode;
+import io.archanalyzer.core.model.PackageNode;
+import io.archanalyzer.core.model.Relation;
+import io.archanalyzer.core.model.RelationKind;
+import io.archanalyzer.core.model.SystemModel;
+import io.archanalyzer.core.model.TypeNode;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Writes the analysis result as a single self-contained HTML page.
+ *
+ * <p>The page holds everything: the style, the behaviour and the data. It
+ * needs no server, no network and no build step, so it can be opened from a
+ * file, attached to a build or kept in a repository as the record of a run.
+ *
+ * <p>The page is the review surface of the tool. Every finding shows the
+ * values that produced it and the thresholds it was compared with, so that a
+ * developer can decide whether the finding is real without opening the rule
+ * files.
+ */
+public final class HtmlReportWriter {
+
+    private static final DateTimeFormatter STAMP =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT);
+
+    /** Writes the report to a file. */
+    public void write(AnalysisResult result, Path target) throws IOException {
+        if (target.getParent() != null) {
+            Files.createDirectories(target.getParent());
+        }
+        Files.writeString(target, toHtml(result), StandardCharsets.UTF_8);
+    }
+
+    /** Renders the report as an HTML page. */
+    public String toHtml(AnalysisResult result) {
+        StringBuilder html = new StringBuilder(1 << 16);
+        html.append("<!DOCTYPE html>\n");
+        html.append("<html lang=\"zh-CN\">\n<head>\n");
+        html.append("<meta charset=\"utf-8\">\n");
+        html.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
+        html.append("<title>arch-analyzer 报告 / Report · ").append(escape(result.model().name())).append("</title>\n");
+        html.append("<style>").append(style()).append("</style>\n</head>\n<body>\n");
+
+        header(html, result);
+        kpis(html, result);
+        thresholds(html, result);
+        pyramid(html, result);
+        quality(html, result);
+        findings(html, result);
+        hotspots(html, result);
+        dependencies(html, result);
+        metricSummary(html, result);
+        entityTable(html, result);
+        footer(html, result);
+
+        html.append("</body>\n</html>\n");
+        return html.toString();
+    }
+
+    // ---- sections -----------------------------------------------------------
+
+    private void header(StringBuilder html, AnalysisResult result) {
+        html.append("<header class=\"head\">\n");
+        html.append("<div class=\"head-main\">\n");
+        html.append("<h1>arch-analyzer 架构分析报告 / Architecture Analysis Report</h1>\n");
+        html.append("<p class=\"sub\">系统 / System <code>").append(escape(result.model().name()))
+                .append("</code> · 生成于 / Generated at ").append(LocalDateTime.now().format(STAMP))
+                .append("</p>\n");
+        html.append("</div>\n");
+        html.append("<nav class=\"toc\">");
+        sectionLink(html, "kpi", "总览 / Overview");
+        sectionLink(html, "thresholds", "阈值来源 / Thresholds");
+        sectionLink(html, "pyramid", "指标金字塔 / Metric Pyramid");
+        sectionLink(html, "quality", "质量 / Quality");
+        sectionLink(html, "findings", "缺陷清单 / Findings");
+        sectionLink(html, "hotspots", "热点 / Hotspots");
+        sectionLink(html, "dependencies", "依赖 / Dependencies");
+        sectionLink(html, "metrics", "度量 / Metrics");
+        html.append("</nav>\n</header>\n");
+    }
+
+    private void sectionLink(StringBuilder html, String id, String label) {
+        html.append("<a href=\"#").append(id).append("\">").append(label).append("</a>");
+    }
+
+    private void kpis(StringBuilder html, AnalysisResult result) {
+        var p = result.pyramid();
+        SystemModel model = result.model();
+        html.append("<section id=\"kpi\">\n<h2>总览 / Overview</h2>\n<div class=\"cards\">\n");
+        card(html, "包 / Packages", String.valueOf(p.packages()), "包数量 / Package count");
+        card(html, "类型 / Types", String.valueOf(p.classes()), "类型数量 / Type count");
+        card(html, "行为体 / Behavioural entities", String.valueOf(p.methods()),
+                "含自由函数 / Including free functions " + p.freeFunctions());
+        card(html, "代码行 / Lines of code", String.valueOf(p.linesOfCode()),
+                "NLOC 见度量表 / NLOC, see the metrics table");
+        card(html, "圈复杂度 / Cyclomatic complexity", String.valueOf(p.cyclomaticComplexity()),
+                "总量 / Total");
+        card(html, "调用 / Calls", String.valueOf(p.calls()), "去重后 / After deduplication");
+        card(html, "缺陷 / Defects", String.valueOf(result.flaws().size()),
+                "个坏味道实例 / Bad-smell instances");
+        card(html, "QDI", round(result.qdi().normalized(), 2), "每千行 / Per thousand lines");
+        html.append("</div>\n");
+
+        double ratio = model.resolutionRatio();
+        html.append("<p class=\"note\">模型完整度：")
+                .append(pct(ratio))
+                .append("（共 ").append(model.totalReferences())
+                .append(" 处类型引用，未解析 ").append(model.unresolvedReferences())
+                .append(" 处）。未解析的引用多，说明结论建立在不完整的模型上。")
+                .append(" / Model completeness: ")
+                .append(pct(ratio))
+                .append(" (").append(model.totalReferences())
+                .append(" type references in total, ").append(model.unresolvedReferences())
+                .append(" unresolved). Many unresolved references mean that the conclusions rest on an incomplete model.")
+                .append("</p>\n");
+        html.append("<p class=\"note\">按引用类别 / By kind of reference: ");
+        for (io.archanalyzer.core.model.ReferenceKind kind
+                : io.archanalyzer.core.model.ReferenceKind.values()) {
+            var counts = model.referenceCounts(kind);
+            if (counts.total() == 0) {
+                continue;
+            }
+            html.append(escape(kind.label())).append(" ")
+                    .append(pct(counts.ratio()))
+                    .append(" (").append(counts.unresolved()).append("/")
+                    .append(counts.total()).append(") · ");
+        }
+        html.append("</p>\n");
+        html.append("</section>\n");
+    }
+
+    /**
+     * The thresholds that were in effect, and where each of them comes from.
+     *
+     * <p>The mechanism analysis asks for this to be visible: a reader who
+     * does not know which numbers the findings were compared against cannot
+     * judge them.
+     */
+    private void thresholds(StringBuilder html, AnalysisResult result) {
+        Baseline baseline = result.baseline();
+        html.append("<section id=\"thresholds\">\n<h2>阈值来源 / Threshold Source</h2>\n");
+        if (baseline.name().isBlank()) {
+            html.append("<p class=\"empty\">本次运行没有记录阈值基线。"
+                    + " / This run did not record a threshold baseline.</p>\n");
+            html.append("</section>\n");
+            return;
+        }
+        html.append("<p class=\"note\">生效基线 / Baseline in effect <code>")
+                .append(escape(baseline.name())).append("</code>");
+        if (!baseline.description().isBlank()) {
+            html.append(" · ").append(escape(baseline.description()));
+        }
+        html.append("</p>\n");
+        html.append("<table class=\"grid\"><thead><tr><th>阈值 / Threshold</th>"
+                + "<th>值 / Value</th><th>出处 / Source</th></tr></thead><tbody>\n");
+        for (Map.Entry<String, Double> entry : baseline.constants().entrySet()) {
+            html.append("<tr><td><code>").append(escape(entry.getKey())).append("</code></td><td>")
+                    .append(escape(Baseline.format(entry.getValue())))
+                    .append("</td><td class=\"source\">")
+                    .append(escape(baseline.sources().getOrDefault(entry.getKey(), "")))
+                    .append("</td></tr>\n");
+        }
+        html.append("</tbody></table>\n</section>\n");
+    }
+
+    private void card(StringBuilder html, String label, String value, String hint) {
+        html.append("<div class=\"card\"><div class=\"card-label\">").append(label)
+                .append("</div><div class=\"card-value\">").append(escape(value))
+                .append("</div><div class=\"card-hint\">").append(escape(hint)).append("</div></div>\n");
+    }
+
+    private void pyramid(StringBuilder html, AnalysisResult result) {
+        var p = result.pyramid();
+        html.append("<section id=\"pyramid\">\n<h2>指标金字塔 / Metric Pyramid</h2>\n");
+        html.append("<div class=\"bars\">\n");
+        bar(html, "类 / 包 · Classes / Packages", p.classesPerPackage(),
+                "每个包平均多少个类型 / Average types per package", 0);
+        bar(html, "方法 / 类 · Methods / Classes", p.methodsPerClass(),
+                "每个类型平均多少个行为体 / Average behavioural entities per type", 0);
+        bar(html, "行 / 方法 · Lines / Method", p.linesPerMethod(),
+                "每个行为体平均多少行 / Average lines per behavioural entity", 0);
+        bar(html, "复杂度密度 / Complexity Density", p.complexityDensity(),
+                "圈复杂度 / 千行代码 / Cyclomatic complexity per KLOC", 0);
+        bar(html, "耦合强度 / Coupling Intensity", p.couplingIntensity(),
+                "每个行为体平均调用多少个类型 / Average types called per behavioural entity", 0);
+        bar(html, "耦合离散度 / Coupling Dispersion", p.couplingDispersion(),
+                "调用目标在类型间的分散程度 / Spread of the call targets across the types", 0);
+        bar(html, "平均继承宽度 / Average Inheritance Width", p.averageInheritanceWidth(),
+                "每个类型的父类数 / Number of supertypes per type", 0);
+        bar(html, "平均继承高度 / Average Inheritance Height", p.averageInheritanceHeight(),
+                "继承链的平均长度 / Average length of the inheritance chain", 0);
+        html.append("</div>\n</section>\n");
+    }
+
+    private void bar(StringBuilder html, String label, double value, String hint, double max) {
+        double scale = max > 0 ? max : Math.max(value, 1.0);
+        double percent = Math.min(100.0, Math.max(1.5, value / scale * 100.0));
+        html.append("<div class=\"bar-row\"><div class=\"bar-label\">").append(label)
+                .append("</div><div class=\"bar-track\"><div class=\"bar-fill\" style=\"width:")
+                .append(round(percent, 1)).append("%\"></div></div><div class=\"bar-value\">")
+                .append(round(value, 2)).append("</div><div class=\"bar-hint\">")
+                .append(hint).append("</div></div>\n");
+    }
+
+    private void quality(StringBuilder html, AnalysisResult result) {
+        var qdi = result.qdi();
+        html.append("<section id=\"quality\">\n<h2>质量 / Quality</h2>\n");
+        html.append("<div class=\"cards cards-3\">\n");
+        card(html, "QDI 总量 / QDI total", round(qdi.total(), 2),
+                "所有缺陷影响的和 / Sum of the impact of all the defects");
+        card(html, "QDI 每千行 / QDI per thousand lines", round(qdi.normalized(), 2),
+                "不同规模的项目可比 / Comparable across the project sizes");
+        card(html, "缺陷实例 / Defect instances", String.valueOf(result.flaws().size()),
+                "条 / in total");
+        html.append("</div>\n");
+
+        html.append("<div class=\"split\">\n");
+        html.append("<div><h3>按坏味道 / By bad smell</h3>").append(countTable(qdi.flawCounts())).append("</div>\n");
+        html.append("<div><h3>按设计属性 / By design property</h3>").append(doubleTable(qdi.byDesignProperty())).append("</div>\n");
+        html.append("<div><h3>按质量属性 / By quality attribute</h3>").append(doubleTable(qdi.byQualityAttribute())).append("</div>\n");
+        html.append("</div>\n</section>\n");
+    }
+
+    private String countTable(Map<String, Integer> counts) {
+        if (counts.isEmpty()) {
+            return "<p class=\"empty\">没有检测到缺陷。/ No defects detected.</p>";
+        }
+        StringBuilder out = new StringBuilder("<table class=\"mini\"><thead><tr><th>坏味道 / Bad smell</th>"
+                + "<th>数量 / Count</th></tr></thead><tbody>");
+        counts.entrySet().stream()
+                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
+                .forEach(entry -> out.append("<tr><td>").append(escape(entry.getKey()))
+                        .append("</td><td class=\"num\">").append(entry.getValue()).append("</td></tr>"));
+        return out.append("</tbody></table>").toString();
+    }
+
+    private String doubleTable(Map<String, Double> values) {
+        if (values.isEmpty()) {
+            return "<p class=\"empty\">没有检测到缺陷。/ No defects detected.</p>";
+        }
+        StringBuilder out = new StringBuilder("<table class=\"mini\"><thead><tr><th>类别 / Category</th>"
+                + "<th>贡献 / Contribution</th></tr></thead><tbody>");
+        values.entrySet().stream()
+                .sorted(Map.Entry.<String, Double>comparingByValue().reversed())
+                .forEach(entry -> out.append("<tr><td>").append(escape(entry.getKey()))
+                        .append("</td><td class=\"num\">").append(round(entry.getValue(), 2)).append("</td></tr>"));
+        return out.append("</tbody></table>").toString();
+    }
+
+    private void findings(StringBuilder html, AnalysisResult result) {
+        html.append("<section id=\"findings\">\n<h2>缺陷清单 / Findings</h2>\n");
+        List<FlawInstance> flaws = result.flaws();
+        if (flaws.isEmpty()) {
+            html.append("<p class=\"empty\">没有检测到缺陷。/ No defects detected.</p>\n</section>\n");
+            return;
+        }
+        html.append("<div class=\"toolbar\">")
+                .append("<input id=\"search\" type=\"search\" "
+                        + "placeholder=\"搜索缺陷、实体或位置… / Search defects, entities or locations…\">")
+                .append("<span class=\"chips\" id=\"sev-chips\">");
+        for (Severity severity : Severity.values()) {
+            long count = flaws.stream().filter(f -> f.severity() == severity).count();
+            if (count == 0) {
+                continue;
+            }
+            html.append("<button class=\"chip\" data-sev=\"").append(severity.name())
+                    .append("\">").append(severity.name()).append(" · ").append(count).append("</button>");
+        }
+        html.append("<button class=\"chip chip-all\" data-sev=\"ALL\">全部 / All · ").append(flaws.size())
+                .append("</button></span></div>\n");
+
+        html.append("<table class=\"grid\" id=\"findings-table\"><thead><tr>")
+                .append("<th>坏味道 / Bad smell</th><th>严重度 / Severity</th><th>实体 / Entity</th>")
+                .append("<th>位置 / Location</th><th>分值 / Score</th><th>出处 / Source</th>")
+                .append("<th>依据 / Evidence</th>")
+                .append("</tr></thead><tbody>\n");
+        for (FlawInstance flaw : flaws) {
+            html.append("<tr class=\"finding\" data-sev=\"").append(flaw.severity().name()).append("\">");
+            html.append("<td><span class=\"flaw-id\">").append(escape(flaw.flawId())).append("</span> ")
+                    .append(escape(flaw.name())).append("</td>");
+            html.append("<td><span class=\"sev sev-").append(flaw.severity().name().toLowerCase(Locale.ROOT))
+                    .append("\">").append(flaw.severity().name()).append("</span></td>");
+            html.append("<td><code>").append(escape(flaw.entityFqn())).append("</code></td>");
+            html.append("<td class=\"loc\">").append(escape(flaw.location())).append("</td>");
+            html.append("<td class=\"num\">").append(round(flaw.score(), 2)).append("</td>");
+            html.append("<td class=\"source\">").append(sourceOf(flaw)).append("</td>");
+            html.append("<td class=\"trace\">").append(traceOf(flaw)).append("</td>");
+            html.append("</tr>\n");
+        }
+        html.append("</tbody></table>\n</section>\n");
+    }
+
+    /**
+     * Where a finding comes from.
+     *
+     * <p>A finding that cannot be looked up cannot be reviewed, so the rule
+     * carries its source and the report shows it. The source of the flaw and
+     * the source of its numbers are two things and are shown as two things.
+     */
+    private String sourceOf(FlawInstance flaw) {
+        StringBuilder out = new StringBuilder();
+        if (!flaw.source().isBlank()) {
+            out.append("<div class=\"src-flaw\">").append(escape(flaw.source())).append("</div>");
+        }
+        if (!flaw.thresholdSource().isBlank()) {
+            out.append("<div class=\"src-threshold\">阈值 / Threshold: ")
+                    .append(escape(flaw.thresholdSource())).append("</div>");
+        }
+        return out.length() == 0 ? "<span class=\"no-source\">—</span>" : out.toString();
+    }
+
+    /**
+     * The evidence of a finding: the values that were read and the thresholds
+     * they were compared with.
+     */
+    private String traceOf(FlawInstance flaw) {
+        StringBuilder out = new StringBuilder(
+                "<details><summary>下钻 / Drill-down</summary><table class=\"trace-table\"><thead>")
+                .append("<tr><th>条件 / Condition</th><th>实际值 / Actual value</th>"
+                        + "<th>阈值 / Threshold</th></tr></thead><tbody>");
+        for (RuleDecision decision : flaw.trace()) {
+            out.append("<tr><td>").append(escape(decision.condition()))
+                    .append(decision.passed() ? " <span class=\"pass\">✓</span>"
+                            : " <span class=\"fail\">✗</span>")
+                    .append("</td><td class=\"num\">").append(escape(String.valueOf(decision.actualValue())))
+                    .append("</td><td class=\"num\">").append(escape(String.valueOf(decision.threshold())))
+                    .append("</td></tr>");
+        }
+        if (!flaw.advice().isBlank()) {
+            out.append("</tbody></table><p class=\"advice\">建议 / Advice: ")
+                    .append(escape(flaw.advice())).append("</p>");
+        } else {
+            out.append("</tbody></table>");
+        }
+        return out.append("</details>").toString();
+    }
+
+    private void hotspots(StringBuilder html, AnalysisResult result) {
+        html.append("<section id=\"hotspots\">\n<h2>热点 / Hotspots</h2>\n");
+        Map<String, Map<String, Double>> metrics = result.metrics();
+        html.append("<div class=\"split\">\n");
+
+        html.append("<div><h3>最复杂的类型 / Most complex types</h3>")
+                .append(ranking(metrics, typeFqns(result), "CYCLO"))
+                .append("</div>\n");
+        html.append("<div><h3>最复杂的行为体 / Most complex behavioural entities</h3>")
+                .append(ranking(metrics, memberFqns(result), "CYCLO"))
+                .append("</div>\n");
+        html.append("<div><h3>耦合最重的类型 / Most coupled types</h3>")
+                .append(ranking(metrics, typeFqns(result), "CBO"))
+                .append("</div>\n");
+        html.append("<div><h3>重复代码最多的类型 / Types with the most duplicated code</h3>")
+                .append(ranking(metrics, typeFqns(result), "DUP_LINES"))
+                .append("</div>\n");
+        html.append("<div><h3>外部数据访问最多的行为体 / Behavioural entities with the most external data access</h3>")
+                .append(ranking(metrics, memberFqns(result), "ATFD"))
+                .append("</div>\n");
+        html.append("<div><h3>参数最多的行为体 / Behavioural entities with the most parameters</h3>")
+                .append(ranking(metrics, memberFqns(result), "NPARAM"))
+                .append("</div>\n");
+
+        html.append("</div>\n</section>\n");
+    }
+
+    private List<String> typeFqns(AnalysisResult result) {
+        List<String> out = new ArrayList<>();
+        for (TypeNode type : result.model().types()) {
+            out.add(type.fqn());
+        }
+        return out;
+    }
+
+    private List<String> memberFqns(AnalysisResult result) {
+        List<String> out = new ArrayList<>();
+        for (TypeNode type : result.model().types()) {
+            for (BehaviouralNode member : type.members()) {
+                out.add(member.fqn());
+            }
+        }
+        for (PackageNode pkg : result.model().packages()) {
+            for (BehaviouralNode member : pkg.members()) {
+                out.add(member.fqn());
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The entities with the highest value of a metric.
+     *
+     * @param candidates the entities the metric may be computed for
+     */
+    private String ranking(Map<String, Map<String, Double>> metrics,
+                           List<String> candidates,
+                           String metricId) {
+        List<Map.Entry<String, Double>> rows = new ArrayList<>();
+        for (String fqn : candidates) {
+            Map<String, Double> values = metrics.get(fqn);
+            if (values == null) {
+                continue;
+            }
+            Double value = values.get(metricId);
+            if (value == null || value == 0.0) {
+                continue;
+            }
+            rows.add(Map.entry(fqn, value));
+        }
+        if (rows.isEmpty()) {
+            return "<p class=\"empty\">没有数据。/ No data.</p>";
+        }
+        rows.sort(Map.Entry.<String, Double>comparingByValue().reversed());
+        StringBuilder out = new StringBuilder("<table class=\"mini\"><thead><tr><th>实体 / Entity</th><th>")
+                .append(escape(metricId)).append("</th></tr></thead><tbody>");
+        for (int i = 0; i < Math.min(rows.size(), 10); i++) {
+            out.append("<tr><td><code>").append(escape(rows.get(i).getKey()))
+                    .append("</code></td><td class=\"num\">").append(round(rows.get(i).getValue(), 2))
+                    .append("</td></tr>");
+        }
+        return out.append("</tbody></table>").toString();
+    }
+
+    private void dependencies(StringBuilder html, AnalysisResult result) {
+        html.append("<section id=\"dependencies\">\n<h2>依赖 / Dependencies</h2>\n");
+        List<Relation> relations = result.model().relations();
+        if (relations.isEmpty()) {
+            html.append("<p class=\"empty\">模型中没有依赖边。/ The model has no dependency edges.</p>\n</section>\n");
+            return;
+        }
+        html.append("<div class=\"chips\">");
+        for (RelationKind kind : RelationKind.values()) {
+            long count = relations.stream().filter(r -> r.kind() == kind).count();
+            if (count == 0) {
+                continue;
+            }
+            html.append("<span class=\"chip static\">").append(escape(kind.name()))
+                    .append(" · ").append(count).append("</span>");
+        }
+        html.append("</div>\n<table class=\"grid\"><thead><tr><th>类型 / Type</th><th>起点 / Source</th>"
+                + "<th>终点 / Target</th></tr></thead><tbody>\n");
+        for (Relation relation : relations) {
+            html.append("<tr><td><span class=\"kind kind-").append(relation.kind().name().toLowerCase(Locale.ROOT))
+                    .append("\">").append(relation.kind().name()).append("</span></td>")
+                    .append("<td><code>").append(escape(relation.source().fqn())).append("</code></td>")
+                    .append("<td><code>").append(escape(relation.target().fqn())).append("</code></td></tr>\n");
+        }
+        html.append("</tbody></table>\n</section>\n");
+    }
+
+    private void metricSummary(StringBuilder html, AnalysisResult result) {
+        html.append("<section id=\"metrics\">\n<h2>度量 / Metrics</h2>\n");
+        Map<String, List<Double>> byMetric = new LinkedHashMap<>();
+        for (Map<String, Double> values : result.metrics().values()) {
+            values.forEach((id, value) ->
+                    byMetric.computeIfAbsent(id, k -> new ArrayList<>()).add(value));
+        }
+        html.append("<table class=\"grid\"><thead><tr><th>度量 / Metric</th><th>实体数 / Entities</th>"
+                + "<th>最小 / Min</th><th>最大 / Max</th><th>平均 / Average</th></tr></thead><tbody>\n");
+        byMetric.entrySet().stream()
+                .sorted(Comparator.comparing(entry -> entry.getKey()))
+                .forEach(entry -> {
+                    List<Double> values = entry.getValue();
+                    double min = values.stream().mapToDouble(Double::doubleValue).min().orElse(0);
+                    double max = values.stream().mapToDouble(Double::doubleValue).max().orElse(0);
+                    double avg = values.stream().mapToDouble(Double::doubleValue).average().orElse(0);
+                    html.append("<tr><td><code>").append(escape(entry.getKey())).append("</code></td>")
+                            .append("<td class=\"num\">").append(values.size()).append("</td>")
+                            .append("<td class=\"num\">").append(round(min, 2)).append("</td>")
+                            .append("<td class=\"num\">").append(round(max, 2)).append("</td>")
+                            .append("<td class=\"num\">").append(round(avg, 2)).append("</td></tr>");
+                });
+        html.append("</tbody></table>\n</section>\n");
+    }
+
+    private void entityTable(StringBuilder html, AnalysisResult result) {
+        html.append("<section id=\"entities\">\n<h2>实体度量 / Entity Metrics</h2>\n");
+        html.append("<div class=\"toolbar\"><input id=\"entity-search\" type=\"search\" ")
+                .append("placeholder=\"搜索实体… / Search entities…\"></div>\n");
+        html.append("<table class=\"grid\" id=\"entity-table\"><thead><tr><th>实体 / Entity</th>"
+                + "<th>度量 / Metric</th></tr></thead><tbody>\n");
+        result.metrics().entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .forEach(entry -> {
+                    html.append("<tr class=\"entity\"><td><code>").append(escape(entry.getKey()))
+                            .append("</code></td><td class=\"kv\">");
+                    entry.getValue().entrySet().stream()
+                            .sorted(Map.Entry.comparingByKey())
+                            .forEach(metric -> html.append("<span class=\"pill\"><b>")
+                                    .append(escape(metric.getKey())).append("</b> ")
+                                    .append(round(metric.getValue(), 2)).append("</span>"));
+                    html.append("</td></tr>\n");
+                });
+        html.append("</tbody></table>\n</section>\n");
+    }
+
+    private void footer(StringBuilder html, AnalysisResult result) {
+        html.append("<footer><p>由 arch-analyzer 生成。JSON 报告是同一份数据的机器可读契约，")
+                .append("HTML 页面只是它的一种看法。")
+                .append(" / Generated by arch-analyzer. The JSON report is the machine-readable contract of ")
+                .append("the same data; the HTML page is only one view of it.</p></footer>\n");
+        html.append("<script>").append(script()).append("</script>\n");
+    }
+
+    // ---- helpers ------------------------------------------------------------
+
+    private String round(double value, int decimals) {
+        if (Double.isNaN(value) || Double.isInfinite(value)) {
+            return "0";
+        }
+        double factor = Math.pow(10, decimals);
+        return String.valueOf(Math.round(value * factor) / factor);
+    }
+
+    private String pct(double ratio) {
+        return round(ratio * 100.0, 1) + "%";
+    }
+
+    /** Escapes the characters that would break the markup. */
+    static String escape(String value) {
+        if (value == null) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder(value.length() + 16);
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            switch (c) {
+                case '&' -> out.append("&amp;");
+                case '<' -> out.append("&lt;");
+                case '>' -> out.append("&gt;");
+                case '"' -> out.append("&quot;");
+                case '\'' -> out.append("&#39;");
+                default -> out.append(c);
+            }
+        }
+        return out.toString();
+    }
+
+    private String style() {
+        return """
+                :root {
+                  --bg: #0f1117; --panel: #161a23; --panel-2: #1c212c; --line: #2a3040;
+                  --fg: #e6e9ef; --muted: #9aa4b8; --accent: #4f8cff; --ok: #3fb950;
+                  --warn: #d29922; --high: #f85149; --crit: #ff7b72; --mid: #db8b5b;
+                }
+                * { box-sizing: border-box; }
+                body {
+                  margin: 0; background: var(--bg); color: var(--fg);
+                  font: 14px/1.6 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+                }
+                .head { padding: 28px 32px 16px; border-bottom: 1px solid var(--line);
+                        background: linear-gradient(180deg, #151a26, #0f1117); }
+                .head h1 { margin: 0 0 6px; font-size: 22px; letter-spacing: .3px; }
+                .sub { margin: 0; color: var(--muted); font-size: 13px; }
+                .toc { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px; }
+                .toc a { color: var(--muted); text-decoration: none; border: 1px solid var(--line);
+                         padding: 3px 10px; border-radius: 999px; font-size: 12px; }
+                .toc a:hover { color: var(--fg); border-color: var(--accent); }
+                section { padding: 26px 32px; border-bottom: 1px solid var(--line); }
+                h2 { margin: 0 0 16px; font-size: 17px; }
+                h3 { margin: 0 0 8px; font-size: 13px; color: var(--muted);
+                     text-transform: uppercase; letter-spacing: .6px; }
+                .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+                .cards-3 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+                .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+                .card-label { color: var(--muted); font-size: 12px; }
+                .card-value { font-size: 24px; font-weight: 600; margin: 4px 0 2px; }
+                .card-hint { color: var(--muted); font-size: 11px; }
+                .bars { display: grid; gap: 10px; }
+                .bar-row { display: grid; grid-template-columns: 150px 1fr 90px 260px; gap: 12px;
+                           align-items: center; background: var(--panel); border: 1px solid var(--line);
+                           border-radius: 8px; padding: 8px 12px; }
+                .bar-track { background: var(--panel-2); border-radius: 999px; height: 10px; overflow: hidden; }
+                .bar-fill { height: 100%; background: linear-gradient(90deg, #4f8cff, #7ee787); }
+                .bar-value { text-align: right; font-variant-numeric: tabular-nums; }
+                .bar-hint { color: var(--muted); font-size: 12px; }
+                .split { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
+                table { border-collapse: collapse; width: 100%; }
+                .mini { font-size: 12.5px; }
+                .mini th, .mini td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+                .mini th { color: var(--muted); font-weight: 500; }
+                .grid { font-size: 13px; margin-top: 12px; }
+                .grid th { text-align: left; color: var(--muted); font-weight: 500; padding: 8px 10px;
+                           border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); }
+                .grid td { padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+                .grid tr:hover td { background: var(--panel); }
+                .num { text-align: right; font-variant-numeric: tabular-nums; }
+                .loc { color: var(--muted); font-size: 12px; }
+                code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+                .flaw-id { color: var(--accent); font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+                .sev, .kind, .chip, .pill { display: inline-block; border-radius: 999px; padding: 1px 9px;
+                                           font-size: 11.5px; border: 1px solid var(--line); }
+                .sev-low { color: var(--muted); }
+                .sev-medium { color: var(--mid); border-color: var(--mid); }
+                .sev-high { color: var(--high); border-color: var(--high); }
+                .sev-critical { color: #fff; background: var(--crit); border-color: var(--crit); }
+                .kind-access { color: var(--warn); border-color: var(--warn); }
+                .kind-call { color: var(--ok); border-color: var(--ok); }
+                .kind-refer { color: var(--accent); border-color: var(--accent); }
+                .kind-inherit { color: var(--mid); border-color: var(--mid); }
+                .toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+                input[type=search] { background: var(--panel); border: 1px solid var(--line); color: var(--fg);
+                                     padding: 7px 11px; border-radius: 8px; min-width: 280px; }
+                .chip { cursor: pointer; background: var(--panel); color: var(--muted); }
+                .chip:hover { color: var(--fg); }
+                .chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+                .chip.static { cursor: default; }
+                .empty { color: var(--muted); font-style: italic; }
+                .note { color: var(--muted); font-size: 12.5px; }
+                details summary { cursor: pointer; color: var(--accent); font-size: 12px; }
+                .trace-table { margin-top: 8px; font-size: 12px; }
+                .trace-table th, .trace-table td { padding: 3px 8px; border-bottom: 1px solid var(--line);
+                                                   text-align: left; }
+                .pass { color: var(--ok); }
+                .fail { color: var(--high); }
+                .advice { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+                td.source { max-width: 260px; font-size: 12px; line-height: 1.45; }
+                .src-flaw { color: var(--fg); }
+                .src-threshold { color: var(--muted); margin-top: 4px; }
+                .no-source { color: var(--muted); }
+                .kv { display: flex; flex-wrap: wrap; gap: 4px; }
+                .pill { border-color: var(--line); color: var(--muted); }
+                .pill b { color: var(--fg); font-weight: 500; }
+                footer { padding: 20px 32px; color: var(--muted); font-size: 12px; }
+                """;
+    }
+
+    private String script() {
+        return """
+                (function () {
+                  function filterRows(table, predicate) {
+                    if (!table) return;
+                    table.querySelectorAll('tbody tr').forEach(function (row) {
+                      row.style.display = predicate(row) ? '' : 'none';
+                    });
+                  }
+                  var search = document.getElementById('search');
+                  var chips = document.getElementById('sev-chips');
+                  var findings = document.getElementById('findings-table');
+                  var severity = 'ALL';
+                  function applyFindings() {
+                    var text = search ? search.value.trim().toLowerCase() : '';
+                    filterRows(findings, function (row) {
+                      if (severity !== 'ALL' && row.getAttribute('data-sev') !== severity) return false;
+                      if (!text) return true;
+                      return row.textContent.toLowerCase().indexOf(text) >= 0;
+                    });
+                  }
+                  if (search) search.addEventListener('input', applyFindings);
+                  if (chips) chips.addEventListener('click', function (event) {
+                    var chip = event.target.closest('.chip');
+                    if (!chip || chip.classList.contains('chip-all') === false && !chip.dataset.sev) return;
+                    severity = chip.dataset.sev || 'ALL';
+                    chips.querySelectorAll('.chip').forEach(function (other) {
+                      other.classList.toggle('active', other === chip);
+                    });
+                    applyFindings();
+                  });
+                  var entitySearch = document.getElementById('entity-search');
+                  var entities = document.getElementById('entity-table');
+                  if (entitySearch) entitySearch.addEventListener('input', function () {
+                    var text = entitySearch.value.trim().toLowerCase();
+                    filterRows(entities, function (row) {
+                      return !text || row.textContent.toLowerCase().indexOf(text) >= 0;
+                    });
+                  });
+                })();
+                """;
+    }
+}

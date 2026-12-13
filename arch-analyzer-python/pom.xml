@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>io.archanalyzer</groupId>
+    <artifactId>arch-analyzer-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>arch-analyzer-python</artifactId>
+  <name>ArchAnalyzer Python</name>
+  <description>
+    Python frontend. Extracts the facts of a Python project with the parser of
+    CPython itself and projects them onto the language-agnostic FAMIX-style core
+    model. Sits next to arch-analyzer-java and arch-analyzer-cxx as a peer: it
+    only translates source into the model, every metric and every detection
+    strategy is shared with the core.
+  </description>
+
+  <dependencies>
+    <dependency>
+      <groupId>io.archanalyzer</groupId>
+      <artifactId>arch-analyzer-core</artifactId>
+    </dependency>
+    <!-- The facts of the project are read as JSON, the same way the C/C++
+         frontend reads the answers of libclang. -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- The cross language test compares the numbers of both frontends. -->
+    <dependency>
+      <groupId>io.archanalyzer</groupId>
+      <artifactId>arch-analyzer-java</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+</project>

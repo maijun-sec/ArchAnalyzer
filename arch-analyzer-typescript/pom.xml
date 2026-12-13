@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>io.archanalyzer</groupId>
+    <artifactId>arch-analyzer-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>arch-analyzer-typescript</artifactId>
+  <name>ArchAnalyzer TypeScript</name>
+  <description>
+    TypeScript frontend. Extracts the facts of a TypeScript project with the
+    compiler of TypeScript itself and writes them in the language-neutral form
+    of the core. It is the first frontend that is not written in Java: the
+    core only knows the model, and the model does not care which language the
+    frontend that reads the sources is written in.
+  </description>
+
+  <dependencies>
+    <dependency>
+      <groupId>io.archanalyzer</groupId>
+      <artifactId>arch-analyzer-core</artifactId>
+    </dependency>
+    <!-- The model of the project is read as JSON, the same way the C/C++
+         frontend reads the answers of libclang. -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+    <!-- The compiler of TypeScript, as a web jar. It carries the whole
+         compiler, so the frontend needs no installation of node modules. -->
+    <dependency>
+      <groupId>org.webjars.npm</groupId>
+      <artifactId>typescript</artifactId>
+      <version>6.0.3</version>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- The cross language test compares the numbers of both frontends. -->
+    <dependency>
+      <groupId>io.archanalyzer</groupId>
+      <artifactId>arch-analyzer-java</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <!-- The compiler of TypeScript travels inside the jar of the frontend,
+           the way libclang.dll travels inside the tree of the project: the
+           frontend works out of the box, without an installation of node
+           modules and without network access. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-shade-plugin</artifactId>
+        <executions>
+          <execution>
+            <phase>package</phase>
+            <goals><goal>shade</goal></goals>
+            <configuration>
+              <createDependencyReducedPom>false</createDependencyReducedPom>
+              <artifactSet>
+                <includes>
+                  <include>org.webjars.npm:typescript</include>
+                </includes>
+              </artifactSet>
+              <filters>
+                <filter>
+                  <artifact>*:*</artifact>
+                  <excludes>
+                    <exclude>META-INF/*.SF</exclude>
+                    <exclude>META-INF/*.DSA</exclude>
+                    <exclude>META-INF/*.RSA</exclude>
+                    <exclude>module-info.class</exclude>
+                  </excludes>
+                </filter>
+              </filters>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

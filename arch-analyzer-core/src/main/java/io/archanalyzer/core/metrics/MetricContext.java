@@ -1,0 +1,601 @@
+/*
+ * Copyright (c) 2026 maijun
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+package io.archanalyzer.core.metrics;
+
+import io.archanalyzer.core.model.BehaviouralNode;
+import io.archanalyzer.core.model.ModelEntity;
+import io.archanalyzer.core.model.PackageNode;
+import io.archanalyzer.core.model.Relation;
+import io.archanalyzer.core.model.StructuralNode;
+import io.archanalyzer.core.model.SystemModel;
+import io.archanalyzer.core.model.TypeNode;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Shared, cached evaluation context for the metric engine.
+ *
+ * <p>The context owns the indexes that every metric would otherwise rebuild:
+ * transitive supertypes, subtypes, per-type member lists and per-package type
+ * lists. Computing those once turns an O(n^2) metric suite into something usable
+ * on a large codebase.
+ */
+public final class MetricContext {
+
+    private final SystemModel model;
+    private final Map<ModelEntity, Map<String, Number>> cache = new IdentityHashMap<>();
+
+    private final Map<TypeNode, List<TypeNode>> allSuperTypes = new IdentityHashMap<>();
+    private final Map<TypeNode, List<TypeNode>> allSubTypes = new IdentityHashMap<>();
+    private final Map<TypeNode, List<BehaviouralNode>> instanceMethods = new IdentityHashMap<>();
+    private final Map<TypeNode, List<StructuralNode>> allFields = new IdentityHashMap<>();
+    private final Map<TypeNode, Set<StructuralNode>> inheritedFields = new IdentityHashMap<>();
+    private final Map<PackageNode, List<TypeNode>> typesInPackage = new IdentityHashMap<>();
+    private final Map<PackageNode, List<BehaviouralNode>> freeFunctions = new IdentityHashMap<>();
+    private final Map<PackageNode, List<StructuralNode>> globalVariables = new IdentityHashMap<>();
+    /** Every behavioural entity of the system, members and free functions alike. */
+    private List<BehaviouralNode> allMembers;
+    /** The type that declares each member, keyed by the qualified name of the member. */
+    private final Map<String, TypeNode> ownerByMemberFqn = new LinkedHashMap<>();
+
+    /** How often each line signature occurs in the system. */
+    private Map<String, Integer> lineSignatureCounts;
+    /** The parameter types that travel together. */
+    private Set<String> parameterClumps;
+
+    // ---- the relations of the model ---------------------------------------
+
+    /** The edges that start at an entity. */
+    private final Map<ModelEntity, List<Relation>> outgoingRelations = new IdentityHashMap<>();
+    /** The edges that end at an entity. */
+    private final Map<ModelEntity, List<Relation>> incomingRelations = new IdentityHashMap<>();
+    /** The types that access each attribute, keyed by "provider#attribute". */
+    private final Map<String, Set<String>> attributeOwners = new LinkedHashMap<>();
+    /** The lines of each member that belong to a block duplicated in another type. */
+    private Map<String, Set<Integer>> duplicatedPositions;
+    /** The lines of each member that belong to a block duplicated inside its own type. */
+    private Map<String, Set<Integer>> duplicatedLocalPositions;
+    /** The groups of parameters that travel together. */
+    private List<Set<String>> parameterClumpGroups;
+
+    /** The number of consecutive lines that make a block of duplicated code. */
+    private static final int DUPLICATION_BLOCK = 5;
+
+    public MetricContext(SystemModel model) {
+        this.model = model;
+        buildIndexes();
+    }
+
+    public SystemModel model() { return model; }
+
+    private void buildIndexes() {
+        for (TypeNode type : model.types()) {
+            typesInPackage.computeIfAbsent(type.owningPackage(), k -> new ArrayList<>()).add(type);
+        }
+        for (PackageNode pkg : model.packages()) {
+            for (BehaviouralNode member : pkg.members()) {
+                freeFunctions.computeIfAbsent(pkg, k -> new ArrayList<>()).add(member);
+            }
+            for (StructuralNode field : pkg.fields()) {
+                globalVariables.computeIfAbsent(pkg, k -> new ArrayList<>()).add(field);
+            }
+        }
+        for (Relation relation : model.relations()) {
+            outgoingRelations.computeIfAbsent(relation.source(), k -> new ArrayList<>()).add(relation);
+            incomingRelations.computeIfAbsent(relation.target(), k -> new ArrayList<>()).add(relation);
+        }
+        for (TypeNode type : model.types()) {
+            for (BehaviouralNode member : type.members()) {
+                for (String attribute : member.accessesOwnData()) {
+                    attributeOwners.computeIfAbsent(attribute, k -> new LinkedHashSet<>())
+                            .add(type.fqn());
+                }
+                for (String attribute : member.accessesForeignData()) {
+                    attributeOwners.computeIfAbsent(attribute, k -> new LinkedHashSet<>())
+                            .add(type.fqn());
+                }
+            }
+        }
+        for (TypeNode type : model.types()) {
+            collectSuperTypes(type, allSuperTypes.computeIfAbsent(type, k -> new ArrayList<>()),
+                    new LinkedHashSet<>());
+        }
+        for (TypeNode type : model.types()) {
+            for (TypeNode superType : type.superTypes()) {
+                allSubTypes.computeIfAbsent(superType, k -> new ArrayList<>()).add(type);
+            }
+        }
+        for (TypeNode type : model.types()) {
+            List<BehaviouralNode> cohesion = new ArrayList<>();
+            for (BehaviouralNode member : type.members()) {
+                if (member.isCohesionCandidate()) {
+                    cohesion.add(member);
+                }
+            }
+            instanceMethods.put(type, cohesion);
+            List<StructuralNode> fields = new ArrayList<>(type.fields());
+            inheritedFields.put(type, new LinkedHashSet<>());
+            allFields.put(type, fields);
+            for (BehaviouralNode member : type.members()) {
+                ownerByMemberFqn.put(member.fqn(), type);
+            }
+        }
+        for (TypeNode type : model.types()) {
+            Set<StructuralNode> inherited = new LinkedHashSet<>();
+            for (TypeNode superType : allSuperTypes.getOrDefault(type, List.of())) {
+                inherited.addAll(superType.fields());
+            }
+            inheritedFields.put(type, inherited);
+        }
+    }
+
+    private void collectSuperTypes(TypeNode type, List<TypeNode> out, Set<TypeNode> seen) {
+        for (TypeNode superType : type.superTypes()) {
+            if (seen.add(superType)) {
+                out.add(superType);
+                collectSuperTypes(superType, out, seen);
+            }
+        }
+    }
+
+    // ---- indexes ------------------------------------------------------------
+
+    /** All supertypes, transitive, nearest first. */
+    public List<TypeNode> allSuperTypes(TypeNode type) {
+        return allSuperTypes.getOrDefault(type, List.of());
+    }
+
+    /** All subtypes, transitive. */
+    public List<TypeNode> allSubTypes(TypeNode type) {
+        return allSubTypes.getOrDefault(type, List.of());
+    }
+
+    /** Instance methods eligible for cohesion analysis. */
+    public List<BehaviouralNode> instanceMethods(TypeNode type) {
+        return instanceMethods.getOrDefault(type, List.of());
+    }
+
+    /** Fields declared directly by the type. */
+    public List<StructuralNode> declaredFields(TypeNode type) {
+        return type.fields();
+    }
+
+    /** Fields inherited from supertypes. */
+    public Set<StructuralNode> inheritedFields(TypeNode type) {
+        return inheritedFields.getOrDefault(type, Set.of());
+    }
+
+    /** Every field visible on the type, declared or inherited. */
+    public List<StructuralNode> allFields(TypeNode type) {
+        List<StructuralNode> out = new ArrayList<>(type.fields());
+        out.addAll(inheritedFields(type));
+        return out;
+    }
+
+    /** Types declared directly in a package. */
+    public List<TypeNode> typesInPackage(PackageNode pkg) {
+        return typesInPackage.getOrDefault(pkg, List.of());
+    }
+
+    /** The free functions of a package, the ones that belong to no type. */
+    public List<BehaviouralNode> freeFunctionsInPackage(PackageNode pkg) {
+        return freeFunctions.getOrDefault(pkg, List.of());
+    }
+
+    /** The global variables of a package, the ones that belong to no type. */
+    public List<StructuralNode> globalVariablesInPackage(PackageNode pkg) {
+        return globalVariables.getOrDefault(pkg, List.of());
+    }
+
+    /**
+     * The edges that start at an entity.
+     *
+     * <p>The metric engine reads the relations of the model, not only the
+     * sets that the members carry: the edges tell which type is named in a
+     * signature, which type is inherited from and which data is read, and
+     * those three kinds of coupling are the ones that the coupling metrics
+     * are computed from.
+     */
+    public List<Relation> outgoingRelations(ModelEntity entity) {
+        return outgoingRelations.getOrDefault(entity, List.of());
+    }
+
+    /** The edges that end at an entity. */
+    public List<Relation> incomingRelations(ModelEntity entity) {
+        return incomingRelations.getOrDefault(entity, List.of());
+    }
+
+    /**
+     * The types whose members access each attribute.
+     *
+     * @return the owning types, keyed by "providerType#attribute"
+     */
+    public Map<String, Set<String>> attributeOwners() {
+        return attributeOwners;
+    }
+
+    /**
+     * The number of lines of a type that belong to a block of code that is
+     * written more than once.
+     *
+     * <p>The judgement is made on blocks of consecutive lines, not on single
+     * lines: a line that says "}" or "else {" is written everywhere, and
+     * counting it as duplication says nothing about the design. A block of
+     * five normalized lines that appears in two members is duplicated code,
+     * and every line of it counts.
+     */
+    public int duplicatedLinesOf(TypeNode type) {
+        if (duplicatedPositions == null) {
+            buildDuplicationIndex();
+        }
+        return coveredLines(duplicatedPositions, type);
+    }
+
+    /**
+     * The number of lines of a type that are copied inside the type itself.
+     *
+     * <p>The duplicated code criterion of Lanza and Marinescu counts the code
+     * that two classes share. A copy inside one class is the same smell, and
+     * it is counted apart so that the two cases can be told in a report.
+     */
+    public int duplicatedLinesLocalOf(TypeNode type) {
+        if (duplicatedPositions == null) {
+            buildDuplicationIndex();
+        }
+        return coveredLines(duplicatedLocalPositions, type);
+    }
+
+    /** The number of lines of the whole system that belong to a duplicated block. */
+    public int duplicatedLinesInSystem() {
+        if (duplicatedPositions == null) {
+            buildDuplicationIndex();
+        }
+        int total = 0;
+        for (Set<Integer> covered : duplicatedPositions.values()) {
+            total += covered.size();
+        }
+        return total;
+    }
+
+    /** The number of lines of the whole system that are copied inside a type. */
+    public int duplicatedLinesLocalInSystem() {
+        if (duplicatedPositions == null) {
+            buildDuplicationIndex();
+        }
+        int total = 0;
+        for (Set<Integer> covered : duplicatedLocalPositions.values()) {
+            total += covered.size();
+        }
+        return total;
+    }
+
+    /** The lines of the members of a type that an index marks as duplicated. */
+    private int coveredLines(Map<String, Set<Integer>> index, TypeNode type) {
+        int total = 0;
+        for (BehaviouralNode member : type.members()) {
+            Set<Integer> covered = index.get(member.fqn());
+            if (covered != null) {
+                total += covered.size();
+            }
+        }
+        return total;
+    }
+
+    /**
+     * Finds the blocks of code that are written more than once.
+     *
+     * <p>A block is a run of five consecutive lines whose normalized shapes
+     * are the same. Two members that hold the same block are a copy and
+     * paste, whether they are in the same class or in two of them.
+     */
+    private void buildDuplicationIndex() {
+        int block = DUPLICATION_BLOCK;
+        Map<String, Set<String>> membersByBlock = new LinkedHashMap<>();
+        Map<String, Set<String>> typesByBlock = new LinkedHashMap<>();
+        for (TypeNode type : model.types()) {
+            for (BehaviouralNode member : type.members()) {
+                List<String> hashes = member.sourceLineHashes();
+                for (int i = 0; i + block <= hashes.size(); i++) {
+                    String key = String.join("\n", hashes.subList(i, i + block));
+                    membersByBlock.computeIfAbsent(key, k -> new LinkedHashSet<>())
+                            .add(member.fqn());
+                    typesByBlock.computeIfAbsent(key, k -> new LinkedHashSet<>())
+                            .add(type.fqn());
+                }
+            }
+        }
+        duplicatedPositions = new LinkedHashMap<>();
+        duplicatedLocalPositions = new LinkedHashMap<>();
+        for (TypeNode type : model.types()) {
+            for (BehaviouralNode member : type.members()) {
+                List<String> hashes = member.sourceLineHashes();
+                Set<Integer> covered = new LinkedHashSet<>();
+                Set<Integer> coveredLocal = new LinkedHashSet<>();
+                for (int i = 0; i + block <= hashes.size(); i++) {
+                    String key = String.join("\n", hashes.subList(i, i + block));
+                    Set<String> holders = membersByBlock.get(key);
+                    Set<String> owners = typesByBlock.get(key);
+                    // The same block in two types is the duplicated code of the
+                    // criterion of Lanza and Marinescu. The same block in two
+                    // members of one type is a copy inside a single class.
+                    boolean crossType = owners != null && owners.size() > 1;
+                    boolean insideType = owners != null && owners.size() == 1
+                            && holders != null && holders.size() > 1;
+                    for (int line = i; line < i + block; line++) {
+                        if (crossType) {
+                            covered.add(line);
+                        }
+                        if (insideType) {
+                            coveredLocal.add(line);
+                        }
+                    }
+                }
+                if (!covered.isEmpty()) {
+                    duplicatedPositions.put(member.fqn(), covered);
+                }
+                if (!coveredLocal.isEmpty()) {
+                    duplicatedLocalPositions.put(member.fqn(), coveredLocal);
+                }
+            }
+        }
+    }
+
+    /**
+     * The type that declares a member.
+     *
+     * @param memberFqn the qualified name of the member
+     * @return the declaring type, or null when the member belongs to no type
+     */
+    public TypeNode ownerOfMember(String memberFqn) {
+        return ownerByMemberFqn.get(memberFqn);
+    }
+
+    /**
+     * Every behavioural entity of the system.
+     *
+     * <p>The members of the types and the free functions of the packages. A C or
+     * C++ program puts a lot of its code in free functions, so a count that only
+     * looks at the members of the types would miss a large part of it.
+     */
+    public List<BehaviouralNode> allMembers() {
+        if (allMembers == null) {
+            List<BehaviouralNode> out = new ArrayList<>();
+            for (TypeNode type : model.types()) {
+                out.addAll(type.members());
+            }
+            for (PackageNode pkg : model.packages()) {
+                out.addAll(pkg.members());
+            }
+            allMembers = out;
+        }
+        return allMembers;
+    }
+
+    /** All types in a package, including those in nested packages. */
+    public List<TypeNode> typesInPackageTree(PackageNode pkg) {
+        List<TypeNode> out = new ArrayList<>(typesInPackage(pkg));
+        for (PackageNode child : pkg.children()) {
+            out.addAll(typesInPackageTree(child));
+        }
+        return out;
+    }
+
+    // ---- caching ------------------------------------------------------------
+
+    /**
+     * Returns the memoised value of a metric, computing it on first request.
+     */
+    @SuppressWarnings("unchecked")
+    public <E extends ModelEntity, T extends Number> T value(
+            MetricCalculator<E, T> calculator, E entity) {
+        Map<String, Number> perEntity = cache.computeIfAbsent(entity, k -> new HashMap<>());
+        Number cached = perEntity.get(calculator.id());
+        if (cached == null) {
+            cached = calculator.compute(entity, this);
+            perEntity.put(calculator.id(), cached);
+        }
+        return (T) cached;
+    }
+
+    /**
+     * Computes a metric without generics, for callers that work with the
+     * registry's heterogeneous view.
+     *
+     * @return the metric value as a double
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public double computeUnchecked(MetricCalculator calculator, ModelEntity entity) {
+        Object result = value(calculator, entity);
+        return result instanceof Number number ? number.doubleValue() : Double.NaN;
+    }
+
+    /** Convenience for looking up a metric by id across all registered calculators. */
+    public double valueById(String metricId, ModelEntity entity, MetricRegistry registry) {
+        MetricCalculator<?, ?> calculator = registry.find(metricId, entity);
+        if (calculator == null) {
+            throw new IllegalArgumentException(
+                    "no metric '" + metricId + "' registered for " + entity.getClass().getSimpleName());
+        }
+        return computeTyped(calculator, entity);
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private double computeTyped(MetricCalculator calculator, ModelEntity entity) {
+        Object result = value(calculator, entity);
+        return result instanceof Number number ? number.doubleValue() : Double.NaN;
+    }
+
+    /**
+     * How often each line signature occurs in the whole system.
+     *
+     * <p>The index is built once, because the duplication criteria compare the
+     * lines of a type with the lines of every other type.
+     */
+    public Map<String, Integer> lineSignatureCounts() {
+        if (lineSignatureCounts == null) {
+            Map<String, Integer> counts = new LinkedHashMap<>();
+            for (BehaviouralNode member : allMembers()) {
+                for (String signature : member.sourceLineHashes()) {
+                    counts.merge(signature, 1, Integer::sum);
+                }
+            }
+            lineSignatureCounts = counts;
+        }
+        return lineSignatureCounts;
+    }
+
+    /**
+     * The parameter types that travel together in the signatures of the
+     * system.
+     *
+     * <p>A type belongs to the set when it shares a pair of parameters with
+     * at least two other owners, and when neither of the two is a type that
+     * every signature carries anyway. A string or an integer travels
+     * together with everything; a pair of domain types that keeps showing up
+     * is a data clump waiting to be extracted.
+     */
+    public Set<String> parameterClumps() {
+        Set<String> clumps = parameterClumps;
+        if (clumps == null) {
+            clumps = new LinkedHashSet<>();
+            for (Set<String> group : parameterClumpGroups()) {
+                clumps.addAll(group);
+            }
+            parameterClumps = clumps;
+        }
+        return clumps;
+    }
+
+    /**
+     * The groups of parameters that travel together.
+     *
+     * <p>A group is a pair of parameter types that the signatures of at least
+     * three different owners carry together. The types that every signature
+     * carries anyway, such as a string or an integer, never belong to a group,
+     * because they travel together by accident and not by design.
+     *
+     * @return the groups, each of them a set of parameter types
+     */
+    public List<Set<String>> parameterClumpGroups() {
+        if (parameterClumpGroups == null) {
+            Map<String, Set<String>> typesPerPair = new LinkedHashMap<>();
+            for (BehaviouralNode member : allMembers()) {
+                String owner = member.owner() != null
+                        ? member.owner().fqn() : member.fqn();
+                List<String> parameters = member.parameterTypes();
+                for (int i = 0; i < parameters.size(); i++) {
+                    for (int j = i + 1; j < parameters.size(); j++) {
+                        String first = parameters.get(i);
+                        String second = parameters.get(j);
+                        if (first.equals(second)) {
+                            continue;
+                        }
+                        if (isCommonType(first) || isCommonType(second)) {
+                            continue;
+                        }
+                        String key = first.compareTo(second) <= 0
+                                ? first + "|" + second : second + "|" + first;
+                        typesPerPair.computeIfAbsent(key, k -> new LinkedHashSet<>())
+                                    .add(owner);
+                    }
+                }
+            }
+            List<Set<String>> groups = new ArrayList<>();
+            for (Map.Entry<String, Set<String>> entry : typesPerPair.entrySet()) {
+                if (entry.getValue().size() < 3) {
+                    continue;
+                }
+                Set<String> group = new LinkedHashSet<>();
+                for (String parameter : entry.getKey().split("\\|")) {
+                    group.add(parameter);
+                }
+                groups.add(group);
+            }
+            parameterClumpGroups = groups;
+        }
+        return parameterClumpGroups;
+    }
+
+    /**
+     * The types that every signature carries anyway.
+     *
+     * <p>They travel together by accident, not by design, so they say
+     * nothing about the shape of the data.
+     */
+    private static boolean isCommonType(String name) {
+        if (name == null) {
+            return true;
+        }
+        String value = name.trim();
+        int dot = value.lastIndexOf('.');
+        if (dot >= 0) {
+            value = value.substring(dot + 1);
+        }
+        int generic = value.indexOf('<');
+        if (generic > 0) {
+            value = value.substring(0, generic);
+        }
+        return COMMON_TYPES.contains(value);
+    }
+
+    /** The types that are too common to carry a design signal. */
+    private static final Set<String> COMMON_TYPES = Set.of(
+            "String", "CharSequence", "Object", "Class", "Number", "Boolean",
+            "Byte", "Short", "Character", "Integer", "Long", "Float", "Double",
+            "BigDecimal", "BigInteger", "int", "long", "double", "float",
+            "boolean", "char", "byte", "short", "void", "var",
+            "List", "ArrayList", "Map", "HashMap", "Set", "HashSet", "Collection",
+            "Iterable", "Optional", "Stream", "Comparable", "AutoCloseable",
+            "Exception", "RuntimeException", "Throwable", "Error");
+
+    /** Package-level dependency counts, computed on demand and cached. */
+    public Map<PackageNode, PackageCoupling> couplingCounts() {
+        Map<PackageNode, PackageCoupling> out = new LinkedHashMap<>();
+        for (PackageNode pkg : model.packages()) {
+            out.put(pkg, new PackageCoupling(pkg.outgoingTargets().size(), pkg.incomingSources().size()));
+        }
+        return out;
+    }
+
+    /**
+     * The afferent and efferent coupling of a package.
+     *
+     * @param efferent outgoing dependencies (what this package depends on)
+     * @param afferent incoming dependencies (what depends on this package)
+     */
+    public record PackageCoupling(int efferent, int afferent) {
+
+        /** Instability factor: Ce / (Ca + Ce). Zero when the package is isolated. */
+        public double instability() {
+            int total = afferent + efferent;
+            return total == 0 ? 0.0 : (double) efferent / total;
+        }
+    }
+}

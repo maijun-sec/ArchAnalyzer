@@ -1,0 +1,249 @@
+/*
+ * Copyright (c) 2026 maijun
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+package io.archanalyzer.python;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+import java.util.List;
+
+/**
+ * The facts that the Python fact extractor reports.
+ *
+ * <p>The extractor is a small Python program that runs the parser of CPython
+ * over a project and writes down what it found. These records are the contract
+ * between that program and this frontend: the frontend reads them and never
+ * looks at Python source itself.
+ *
+ * <p>The names of the record components are the names of the JSON fields, with
+ * one exception: {@code static}, {@code async}, {@code constructor} and
+ * {@code accessor} are reserved words in Java, so their components carry a
+ * different name and name the field they belong to.
+ */
+public final class PythonFacts {
+
+    private PythonFacts() {
+    }
+
+    /** The whole dump of one project. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Dump(@JsonProperty("files") List<SourceFile> files,
+                        @JsonProperty("errors") List<SyntaxError> errors) {
+
+        public Dump {
+            files = files == null ? List.of() : List.copyOf(files);
+            errors = errors == null ? List.of() : List.copyOf(errors);
+        }
+    }
+
+    /** What the extractor found in one module. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record SourceFile(@JsonProperty("path") String path,
+                              @JsonProperty("classes") List<ClassDef> classes,
+                              @JsonProperty("functions") List<Callable> functions,
+                              @JsonProperty("globals") List<Global> globals,
+                              @JsonProperty("imports") List<Import> imports) {
+
+        public SourceFile {
+            classes = classes == null ? List.of() : List.copyOf(classes);
+            functions = functions == null ? List.of() : List.copyOf(functions);
+            globals = globals == null ? List.of() : List.copyOf(globals);
+            imports = imports == null ? List.of() : List.copyOf(imports);
+        }
+    }
+
+    /**
+     * An import of a module.
+     *
+     * <p>The {@code module} component is the dotted path of the module that is
+     * imported, and the {@code level} component says how many dots the
+     * import had in front of it: a level of zero is an absolute import, and a
+     * level of one is an import of the package the module itself lives in.
+     *
+     * <p>The {@code names} component holds the names the import binds: the
+     * name of a plain import is its first segment, unless the import gives
+     * it another name.
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Import(@JsonProperty("module") String module,
+                         @JsonProperty("level") int level,
+                         @JsonProperty("names") List<String> names,
+                         @JsonProperty("line") int line) {
+
+        public Import {
+            names = names == null ? List.of() : List.copyOf(names);
+        }
+    }
+
+    /** A class of a module. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ClassDef(@JsonProperty("name") String name,
+                            @JsonProperty("bases") List<String> bases,
+                            @JsonProperty("line") int line,
+                            @JsonProperty("end") int end,
+                            @JsonProperty("fields") List<Field> fields,
+                            @JsonProperty("methods") List<Callable> methods) {
+
+        public ClassDef {
+            bases = bases == null ? List.of() : List.copyOf(bases);
+            fields = fields == null ? List.of() : List.copyOf(fields);
+            methods = methods == null ? List.of() : List.copyOf(methods);
+        }
+    }
+
+    /**
+     * An attribute of a class.
+     *
+     * <p>A field with {@code staticMember} set is a class attribute, one
+     * without is an instance attribute that the methods of the class write on
+     * the receiver.
+     *
+     * <p>The {@code builtin} component names the type of the standard library
+     * the attribute holds, when the facts know it: an attribute that is given
+     * a list holds a list. Such an object is not part of the model of the
+     * project, and its absence from the model is not a gap in it.
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Field(@JsonProperty("name") String name,
+                        @JsonProperty("static") boolean staticMember,
+                        @JsonProperty("type") String type,
+                        @JsonProperty("builtin") String builtin,
+                        @JsonProperty("line") int line,
+                        @JsonProperty("end") int end) {
+    }
+
+    /** A method of a class or a function of a module. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Callable(@JsonProperty("name") String name,
+                           @JsonProperty("line") int line,
+                           @JsonProperty("end") int end,
+                           @JsonProperty("async") boolean asyncFunction,
+                           @JsonProperty("static") boolean staticMember,
+                           @JsonProperty("constructor") boolean constructorMethod,
+                           @JsonProperty("accessor") boolean accessorMethod,
+                           @JsonProperty("decorators") List<String> decorators,
+                           @JsonProperty("receiver") String receiver,
+                           @JsonProperty("params") List<Param> params,
+                           @JsonProperty("returns") String returns,
+                           @JsonProperty("decisions") List<Decision> decisions,
+                           @JsonProperty("blocks") List<Block> blocks,
+                           @JsonProperty("calls") List<Call> calls,
+                           @JsonProperty("reads") List<Access> reads,
+                           @JsonProperty("writes") List<Access> writes,
+                           @JsonProperty("vars") List<Var> vars) {
+
+        public Callable {
+            decorators = decorators == null ? List.of() : List.copyOf(decorators);
+            params = params == null ? List.of() : List.copyOf(params);
+            decisions = decisions == null ? List.of() : List.copyOf(decisions);
+            blocks = blocks == null ? List.of() : List.copyOf(blocks);
+            calls = calls == null ? List.of() : List.copyOf(calls);
+            reads = reads == null ? List.of() : List.copyOf(reads);
+            writes = writes == null ? List.of() : List.copyOf(writes);
+            vars = vars == null ? List.of() : List.copyOf(vars);
+        }
+
+        /** The number of parameters, the receiver excluded. */
+        public int arity() {
+            return params.size();
+        }
+    }
+
+    /** A parameter of a callable. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Param(@JsonProperty("name") String name,
+                        @JsonProperty("type") String type) {
+    }
+
+    /** A decision point of a body. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Decision(@JsonProperty("kind") String kind,
+                           @JsonProperty("line") int line,
+                           @JsonProperty("count") Integer count) {
+    }
+
+    /** A control structure that opens a block. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Block(@JsonProperty("kind") String kind,
+                        @JsonProperty("line") int line,
+                        @JsonProperty("end") int end) {
+    }
+
+    /** A call of a body. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Call(@JsonProperty("name") String name,
+                       @JsonProperty("owner") String owner,
+                       @JsonProperty("line") int line) {
+    }
+
+    /**
+     * A read or a write of an attribute.
+     *
+     * <p>An access with the {@code subscript} component set reaches into the
+     * data that the owner holds instead of into an attribute of the owner:
+     * it is the key of a dictionary or the element of a list, as in
+     * {@code cfg["key"]} and {@code registry[id].name}. The model holds no
+     * field for such a name, so its absence is not a gap in the model.
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Access(@JsonProperty("name") String name,
+                         @JsonProperty("owner") String owner,
+                         @JsonProperty("line") int line,
+                         @JsonProperty("subscript") boolean subscript) {
+
+        /** Whether the access reaches into the data of the owner. */
+        public boolean throughSubscript() {
+            return subscript;
+        }
+    }
+
+    /**
+     * A local variable of a body.
+     *
+     * <p>The {@code builtin} component names the type of the standard library
+     * the variable holds, when the facts know it: a variable that is given a
+     * list holds a list.
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Var(@JsonProperty("name") String name,
+                      @JsonProperty("type") String type,
+                      @JsonProperty("value") String value,
+                      @JsonProperty("builtin") String builtin,
+                      @JsonProperty("line") int line) {
+    }
+
+    /** A variable of a module, outside of any class. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Global(@JsonProperty("name") String name,
+                         @JsonProperty("type") String type,
+                         @JsonProperty("line") int line,
+                         @JsonProperty("end") int end) {
+    }
+
+    /** A file that could not be parsed. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record SyntaxError(@JsonProperty("path") String path,
+                              @JsonProperty("line") int line,
+                              @JsonProperty("message") String message) {
+    }
+}

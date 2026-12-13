@@ -1,0 +1,75 @@
+# Copyright (c) 2026 maijun
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
+# The academic baseline: the thresholds that the literature and the
+# help documentation of inFusion give.
+#
+# The rules refer to these numbers by name - "${VERY_HIGH}" and not "47" -
+# so that the numbers live in one place, that every one of them can be traced
+# to its source, and that a team can replace the whole set with its own
+# calibration without touching a criterion.
+#
+# The mechanism analysis also names ND_RANGE and HIT_RANGE here. No rule of
+# this tool uses them yet: they belong to the normal distance and the hit rate
+# criteria, and those criteria have no rule. They are left out rather than
+# carried as numbers nothing can read.
+#
+# Every constant below has a source in the "sources" block. A threshold that
+# cannot be traced is a guess, and a guess does not belong in this file.
+name: academic
+description: "学术基线：Lanza & Marinescu 2006、inFusion 帮助文档 v1.8.0 与相关文献给出的阈值"
+
+# How many values a distribution needs before the adaptive baseline uses it
+# instead of the numbers below. The mechanism analysis prescribes the rule
+# ("not enough samples, fall back to the academic baseline") but not the
+# number, so this one is this tool's own choice.
+minSamples: 30
+
+constants:
+  # The number of foreign attributes that makes a method envy its data.
+  FEW: 5
+  # The weighted method count that makes a class a god class.
+  VERY_HIGH: 47
+  # The cohesion below which a class is not cohesive. One third, written as
+  # 0.333 so that the rule set keeps the behaviour it had.
+  TIGHT_COHESION: 0.333
+  # The weight of class count that the inFusion help documentation uses for
+  # its own form of the god class criterion.
+  WOC_GOD_CLASS: 65
+  # The same two numbers under the names of the criterion that uses them.
+  ATFD_FEATURE_ENVY: 5
+  LAA_FEATURE_ENVY: 0.333
+  # The cyclomatic complexity that a method is already complex.
+  CYCLOMATIC_HIGH: 10
+  # The size of a class that makes it a blob.
+  LOC_BLOB_CLASS: 1000
+  # The depth of an inheritance hierarchy that a human can still hold.
+  DEPTH_HIERARCHY_MAX: 6
+
+sources:
+  FEW: "学术基线：Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) FEW=5"
+  VERY_HIGH: "学术基线：Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) VERY_HIGH=47"
+  TIGHT_COHESION: "学术基线：Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) TIGHT_COHESION=1/3（此处写作 0.333）"
+  WOC_GOD_CLASS: "工具文档：inFusion 帮助文档 v1.8.0 God Class 判据 WOC>65"
+  ATFD_FEATURE_ENVY: "学术基线：Lanza & Marinescu 2006 Feature Envy，ATFD > FEW(=5)"
+  LAA_FEATURE_ENVY: "学术基线：Lanza & Marinescu 2006 Feature Envy，LAA < 1/3"
+  CYCLOMATIC_HIGH: "学术基线：Lanza & Marinescu 2006 圈复杂度 CYCLO 的高值档"
+  LOC_BLOB_CLASS: "工具文档：inFusion 帮助文档 v1.8.0 Blob Class，LOC>1000"
+  DEPTH_HIERARCHY_MAX: "学术基线：继承深度上限 6（Lanza & Marinescu 2006）"

@@ -1,0 +1,257 @@
+/*
+ * Copyright (c) 2026 maijun
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+package io.archanalyzer.core.report;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import io.archanalyzer.core.analysis.AnalysisResult;
+import io.archanalyzer.core.detection.FlawInstance;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Writes the analysis result as JSON.
+ *
+ * <p>The output is the tool's public contract: the HTML report, the CI gate and
+ * any future visualization all read this same structure rather than recomputing
+ * anything.
+ */
+public final class ReportWriter {
+
+    private final ObjectMapper mapper = new ObjectMapper()
+            .enable(SerializationFeature.INDENT_OUTPUT);
+
+    /** Writes the report to a file. */
+    public void write(AnalysisResult result, Path target) throws IOException {
+        if (target.getParent() != null) {
+            Files.createDirectories(target.getParent());
+        }
+        Files.writeString(target, toJson(result), StandardCharsets.UTF_8);
+    }
+
+    /** Renders the report as a JSON string. */
+    public String toJson(AnalysisResult result) {
+        Map<String, Object> root = new LinkedHashMap<>();
+        root.put("system", result.model().name());
+
+        Map<String, Object> completeness = new LinkedHashMap<>();
+        completeness.put("totalReferences", result.model().totalReferences());
+        completeness.put("unresolvedReferences", result.model().unresolvedReferences());
+        completeness.put("resolutionRatio", round(result.model().resolutionRatio(), 4));
+        // The four kinds of reference are resolved in different ways and
+        // fail in different ways, so they are reported one by one.
+        Map<String, Object> byKind = new LinkedHashMap<>();
+        for (io.archanalyzer.core.model.ReferenceKind kind
+                : io.archanalyzer.core.model.ReferenceKind.values()) {
+            var counts = result.model().referenceCounts(kind);
+            Map<String, Object> one = new LinkedHashMap<>();
+            one.put("total", counts.total());
+            one.put("resolved", counts.resolved());
+            one.put("unresolved", counts.unresolved());
+            one.put("ratio", round(counts.ratio(), 4));
+            byKind.put(kind.name(), one);
+        }
+        completeness.put("byKind", byKind);
+        root.put("modelCompleteness", completeness);
+
+        root.put("thresholdBaseline", baselineMap(result));
+        root.put("pyramid", pyramidMap(result));
+        root.put("relations", relationsMap(result));
+        root.put("packages", packagesMap(result));
+
+        Map<String, Object> qdi = new LinkedHashMap<>();
+        qdi.put("total", round(result.qdi().total(), 2));
+        qdi.put("normalizedPerKloc", round(result.qdi().normalized(), 2));
+        qdi.put("totalLoc", result.qdi().totalLoc());
+        qdi.put("byFlawType", roundMap(result.qdi().byFlawType()));
+        qdi.put("byDesignProperty", roundMap(result.qdi().byDesignProperty()));
+        qdi.put("byQualityAttribute", roundMap(result.qdi().byQualityAttribute()));
+        root.put("qdi", qdi);
+
+        root.put("flawCounts", result.qdi().flawCounts());
+        root.put("flaws", result.flaws().stream().map(this::flawMap).toList());
+        root.put("metrics", result.metrics());
+
+        try {
+            return mapper.writeValueAsString(root);
+        } catch (IOException ex) {
+            throw new IllegalStateException("failed to render report", ex);
+        }
+    }
+
+    /**
+     * The thresholds that were in effect, and where each of them comes from.
+     *
+     * <p>The report is read by machines as well as by people, and a machine
+     * that compares two runs has to know whether the two runs were compared
+     * against the same thresholds. That is why the baseline travels with the
+     * report and not only with the rules.
+     */
+    private Map<String, Object> baselineMap(AnalysisResult result) {
+        io.archanalyzer.core.detection.Baseline baseline = result.baseline();
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("name", baseline.name());
+        map.put("description", baseline.description());
+        Map<String, Object> constants = new LinkedHashMap<>();
+        for (Map.Entry<String, Double> entry : baseline.constants().entrySet()) {
+            Map<String, Object> one = new LinkedHashMap<>();
+            one.put("value", entry.getValue());
+            one.put("source", baseline.sources().getOrDefault(entry.getKey(), ""));
+            constants.put(entry.getKey(), one);
+        }
+        map.put("constants", constants);
+        return map;
+    }
+
+    /**
+     * The edges of the model.
+     *
+     * <p>The edges are the evidence behind the coupling metrics: the report
+     * says how many of them there are and of which kind, so that a reader can
+     * tell a system that is barely coupled from a system whose model was
+     * never filled in.
+     */
+    private Map<String, Object> relationsMap(AnalysisResult result) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("total", result.model().relations().size());
+        Map<String, Long> byKind = new LinkedHashMap<>();
+        for (io.archanalyzer.core.model.RelationKind kind
+                : io.archanalyzer.core.model.RelationKind.values()) {
+            byKind.put(kind.name(), 0L);
+        }
+        for (io.archanalyzer.core.model.Relation relation : result.model().relations()) {
+            byKind.merge(relation.kind().name(), 1L, Long::sum);
+        }
+        map.put("byKind", byKind);
+        List<Map<String, Object>> edges = new ArrayList<>();
+        for (io.archanalyzer.core.model.Relation relation : result.model().relations()) {
+            Map<String, Object> edge = new LinkedHashMap<>();
+            edge.put("kind", relation.kind().name());
+            edge.put("from", relation.source().fqn());
+            edge.put("to", relation.target().fqn());
+            edges.add(edge);
+        }
+        map.put("edges", edges);
+        return map;
+    }
+
+    /**
+     * The packages and the entities that belong to no type.
+     *
+     * <p>The free functions and the global variables of a C or C++ program are
+     * part of its code, and a report that leaves them out would describe a
+     * smaller program than the one that was analysed.
+     */
+    private Map<String, Object> packagesMap(AnalysisResult result) {
+        List<Map<String, Object>> packages = new ArrayList<>();
+        for (io.archanalyzer.core.model.PackageNode pkg : result.model().packages()) {
+            Map<String, Object> map = new LinkedHashMap<>();
+            map.put("fqn", pkg.fqn());
+            map.put("kind", pkg.kind().name());
+            map.put("types", pkg.directTypes().stream().map(t -> t.fqn()).toList());
+            map.put("freeFunctions", pkg.members().stream()
+                    .map(m -> Map.of("fqn", m.fqn(),
+                            "loc", m.loc(),
+                            "complexity", m.cyclomaticComplexity(),
+                            "location", m.sourceFile() == null ? m.fqn()
+                                    : m.sourceFile() + ":" + m.startLine()))
+                    .toList());
+            map.put("globals", pkg.fields().stream()
+                    .map(f -> Map.of("fqn", f.fqn(),
+                            "type", f.typeFqn() == null ? "" : f.typeFqn(),
+                            "location", f.sourceFile() == null ? f.fqn()
+                                    : f.sourceFile() + ":" + f.startLine()))
+                    .toList());
+            packages.add(map);
+        }
+        Map<String, Object> root = new LinkedHashMap<>();
+        root.put("count", packages.size());
+        root.put("items", packages);
+        return root;
+    }
+
+    private Map<String, Object> pyramidMap(AnalysisResult result) {
+        var p = result.pyramid();
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("packages", p.packages());
+        map.put("classes", p.classes());
+        map.put("methods", p.methods());
+        map.put("freeFunctions", p.freeFunctions());
+        map.put("linesOfCode", p.linesOfCode());
+        map.put("cyclomaticComplexity", p.cyclomaticComplexity());
+        map.put("calls", p.calls());
+        map.put("fanOut", p.fanOut());
+        map.put("classesPerPackage", round(p.classesPerPackage(), 2));
+        map.put("methodsPerClass", round(p.methodsPerClass(), 2));
+        map.put("linesPerMethod", round(p.linesPerMethod(), 2));
+        map.put("complexityDensity", round(p.complexityDensity(), 4));
+        map.put("couplingIntensity", round(p.couplingIntensity(), 2));
+        map.put("couplingDispersion", round(p.couplingDispersion(), 2));
+        map.put("averageInheritanceWidth", round(p.averageInheritanceWidth(), 3));
+        map.put("averageInheritanceHeight", round(p.averageInheritanceHeight(), 3));
+        return map;
+    }
+
+    private Map<String, Object> flawMap(FlawInstance flaw) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("flawId", flaw.flawId());
+        map.put("name", flaw.name());
+        map.put("entity", flaw.entityFqn());
+        map.put("location", flaw.location());
+        map.put("severity", flaw.severity().name());
+        map.put("score", round(flaw.score(), 2));
+        map.put("advice", flaw.advice());
+        map.put("source", flaw.source());
+        map.put("thresholdSource", flaw.thresholdSource());
+        map.put("evidence", flaw.evidence());
+        List<Map<String, Object>> trace = new ArrayList<>();
+        for (var decision : flaw.trace()) {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("condition", decision.condition());
+            entry.put("passed", decision.passed());
+            entry.put("actual", decision.actualValue());
+            entry.put("threshold", decision.threshold());
+            trace.add(entry);
+        }
+        map.put("trace", trace);
+        return map;
+    }
+
+    private Map<String, Double> roundMap(Map<String, Double> input) {
+        Map<String, Double> out = new LinkedHashMap<>();
+        input.forEach((key, value) -> out.put(key, round(value, 2)));
+        return out;
+    }
+
+    private double round(double value, int decimals) {
+        double factor = Math.pow(10, decimals);
+        return Math.round(value * factor) / factor;
+    }
+}

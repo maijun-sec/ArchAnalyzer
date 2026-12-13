@@ -1,0 +1,142 @@
+# Copyright (c) 2026 maijun
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
+# Detection strategies for method-level design flaws.
+#
+# The Feature Envy rule uses the Lanza and Marinescu formulation:
+#   FDP <= FEW(5) and ATFD > FEW(5) and LAA < 1/3
+#
+# ATFD counts distinct foreign attributes, whether they are reached through a
+# field or through an accessor; in Java the accessor is the normal way in.
+# Every rule carries where it comes from:
+#
+#   source          where the flaw itself comes from - the help document of a tool, a paper, or a catalog of smells. It is what makes a rule reviewable: a reader has to be able to look the flaw up and see that it is a real one.
+#   thresholdSource where the numbers of the condition come from - an academic baseline, the documentation of a tool, or the calibration of this project. A threshold without a source is a guess, and the two are told apart on purpose.
+#
+# The report shows both, so that every finding says where it stands.
+
+# The numbers of the conditions come from the baseline, not from this file:
+# see baselines/academic-baseline.yml in the core. A condition refers to a
+# threshold by name, so that every number can be traced to its source and
+# so that a team can run the same criteria with another set of numbers.
+rules:
+  - id: FEATURE_ENVY
+    name: 特性依恋 (Feature Envy)
+    scope: METHOD
+    condition: "fdp <= ${FEW} and atfd > ${FEW} and laa < ${TIGHT_COHESION}"
+    source: "Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) Feature Envy（inFusion 与 iPlasma 采用同一套判据）"
+    thresholdSource: "学术基线（baselines/academic-baseline.yml）：FEW=5、LAA=1/3（Lanza & Marinescu 2006）"
+    severity: MEDIUM
+    weight: 1.0
+    designProperties: [COUPLING, COHESION]
+    advice: 将方法移动到它最常访问的类中 (Move Method / Move Field)
+    severityBands:
+      - when: "atfd > 15 and laa < 0.2"
+        severity: HIGH
+        score: 3.0
+
+  - id: INTENSIVE_COUPLING
+    name: 过度紧密耦合 (Intensive Coupling)
+    scope: METHOD
+    condition: "atfd > 10 and fdp <= 3"
+    source: "inFusion 帮助文档 v1.8.0 Intensive Coupling"
+    thresholdSource: "本工具标定（inFusion 未给出数值）"
+    severity: MEDIUM
+    weight: 0.8
+    designProperties: [COUPLING]
+    advice: 将外部依赖提取并抽象到提供方类中
+
+  - id: LONG_METHOD
+    name: 过长方法 (Long Method)
+    scope: METHOD
+    condition: "loc > 80"
+    source: "Fowler《Refactoring》 Long Method"
+    thresholdSource: "本工具按语言行宽标定"
+    severity: LOW
+    weight: 0.4
+    designProperties: [SIZE_COMPLEXITY]
+    advice: 提取方法 (Extract Method)
+    severityBands:
+      - when: "loc > 150"
+        severity: MEDIUM
+        score: 2.0
+      - when: "loc > 300"
+        severity: HIGH
+        score: 3.0
+
+  - id: COMPLEX_METHOD
+    name: 复杂方法 (Complex Method)
+    scope: METHOD
+    condition: "cyclo > 20"
+    source: "Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) 圈复杂度 CYCLO；PMD 规则 CyclomaticComplexity"
+    thresholdSource: "学术基线（baselines/academic-baseline.yml）：CYCLOMATIC_HIGH=10；本工具取更严一档"
+    severity: LOW
+    weight: 0.4
+    designProperties: [SIZE_COMPLEXITY]
+    advice: 提取方法 (Extract Method)，或用更简单的控制结构重写
+    severityBands:
+      - when: "cyclo > 40"
+        severity: MEDIUM
+        score: 2.0
+      - when: "cyclo > 80"
+        severity: HIGH
+        score: 3.0
+
+  - id: LONG_PARAMETER_LIST
+    name: 过长参数列表 (Long Parameter List)
+    scope: METHOD
+    condition: "nparam > 5"
+    source: "Fowler《Refactoring》 Long Parameter List；Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006)"
+    thresholdSource: "本工具标定（Fowler 与文献均未给出数值）"
+    severity: LOW
+    weight: 0.4
+    designProperties: [COUPLING, ENCAPSULATION]
+    advice: 将参数打包为对象 (Introduce Parameter Object)
+    severityBands:
+      - when: "nparam > 8"
+        severity: MEDIUM
+        score: 2.0
+
+  - id: MESSAGE_CHAINS
+    name: 过长的消息链 (Message Chains)
+    scope: METHOD
+    condition: "chain_length >= 5"
+    source: "Fowler《Refactoring》 Message Chains；inFusion 帮助文档 v1.8.0 Message Chains"
+    thresholdSource: "学术基线：链长 >3；本工具取 5"
+    severity: MEDIUM
+    weight: 0.8
+    designProperties: [COUPLING, ENCAPSULATION]
+    advice: 缩短调用链，让中间对象提供真正需要的服务
+    severityBands:
+      - when: "chain_length >= 7"
+        severity: HIGH
+        score: 3.0
+
+  - id: DEEP_NESTING
+    name: 过深的嵌套 (Deep Nesting)
+    scope: METHOD
+    condition: "max_nesting >= 4"
+    source: "inFusion 帮助文档 v1.8.0 Blob Class 判据中的「嵌套深」；Fowler《Refactoring》 Long Method"
+    thresholdSource: "本工具按语言标定"
+    severity: MEDIUM
+    weight: 0.7
+    designProperties: [SIZE_COMPLEXITY, COHESION]
+    advice: 用卫语句或提取方法降低嵌套层次 (Replace Nested Conditional with Guard Clause)
+

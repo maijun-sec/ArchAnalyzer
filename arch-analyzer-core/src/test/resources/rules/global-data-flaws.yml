@@ -1,0 +1,19 @@
+# The rule of the accesses to the global data.
+#
+# The rule lives in the rule set of every frontend that has global variables.
+# It is not in the rule set of Java: the language has no global variable, so
+# the criterion can never be true there.
+#
+# This copy is here so that the core can test the rule itself: the core does
+# not ship the rule set of any language but Java.
+rules:
+  - id: GLOBAL_DATA_ACCESS
+    name: 全局数据访问 (Global Data Access)
+    scope: TYPE
+    condition: "cross_package_global_accesses >= 1"
+    source: "inFusion 帮助文档 v1.8.0 GAGD 族（Global Access of Global Data）"
+    thresholdSource: "结构判定，无阈值：一个类型访问了别的包的全局变量就是一条"
+    severity: MEDIUM
+    weight: 0.4
+    designProperties: [COUPLING]
+    advice: 把全局变量收进它所属的模块，不要从别的包直接读它

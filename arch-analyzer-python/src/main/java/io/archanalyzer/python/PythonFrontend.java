@@ -1,0 +1,1485 @@
+/*
+ * Copyright (c) 2026 maijun
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+package io.archanalyzer.python;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.archanalyzer.core.detection.Baseline;
+import io.archanalyzer.core.detection.BaselineLoader;
+import io.archanalyzer.core.detection.Rule;
+import io.archanalyzer.core.detection.RuleLoader;
+import io.archanalyzer.core.frontend.CommentStyle;
+import io.archanalyzer.core.frontend.FrontendException;
+import io.archanalyzer.core.frontend.GlobalAccessScanner;
+import io.archanalyzer.core.frontend.LineSignature;
+import io.archanalyzer.core.frontend.ParseRequest;
+import io.archanalyzer.core.frontend.SourceExclusions;
+import io.archanalyzer.core.frontend.SourceFrontend;
+import io.archanalyzer.core.frontend.SourceLines;
+import io.archanalyzer.core.model.BehaviouralNode;
+import io.archanalyzer.core.model.StructuralNode;
+import io.archanalyzer.core.model.PackageNode;
+import io.archanalyzer.core.model.ReferenceKind;
+import io.archanalyzer.core.model.StructuralNode;
+import io.archanalyzer.core.model.SystemModel;
+import io.archanalyzer.core.model.TypeKind;
+import io.archanalyzer.core.model.TypeNode;
+import io.archanalyzer.core.model.Visibility;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+/**
+ * The Python frontend: extracts the facts of a Python project with the parser
+ * of CPython and projects them onto the language-agnostic core model.
+ *
+ * <p>Python is not read by this frontend. The parser of CPython reads it, and
+ * the frontend asks the parser what it found. That keeps the facts of the
+ * model as close to the language as possible: what CPython sees is what the
+ * model holds.
+ *
+ * <p>The mapping onto the model is the following.
+ *
+ * <ul>
+ *   <li>a directory becomes a package, the same way it does in C and C++;</li>
+ *   <li>a class becomes a type;</li>
+ *   <li>a method of a class becomes a behavioural node of that class, a
+ *       function of a module becomes a behavioural node of the package;</li>
+ *   <li>an attribute of a class and a variable of a module become structural
+ *       nodes;</li>
+ *   <li>a base class becomes an inheritance edge;</li>
+ *   <li>a call becomes a call edge and an attribute access becomes a data
+ *       access;</li>
+ *   <li>a variable of a module belongs to no type, so the member that reads
+ *       it gets an edge of its own.</li>
+ * </ul>
+ *
+ * <p>The model is built in two steps. The first one registers the packages
+ * and the classes, the second one the members and the edges between them. The
+ * order matters: an edge may point at a class that lives in another module of
+ * the project, so every class has to be known before any edge is drawn.
+ */
+public final class PythonFrontend implements SourceFrontend {
+
+    /** The package that holds the modules which are not in a directory. */
+    static final String ROOT_PACKAGE = "_root";
+
+    /** The file extensions that are parsed. */
+    private static final Set<String> SOURCE_EXTENSIONS = Set.of(".py");
+
+    /** The reader of the facts the extractor writes. */
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    @Override
+    public String languageId() {
+        return "python";
+    }
+
+    @Override
+    public String displayName() {
+        return "Python (CPython ast)";
+    }
+
+    /** Python writes its comments with a hash. */
+    @Override
+    public CommentStyle commentStyle() {
+        return CommentStyle.HASH;
+    }
+
+    /**
+     * The rules that fit Python.
+     *
+     * <p>They differ from the rules of the core where the language makes a
+     * difference: Python has no interfaces, so the unused abstraction
+     * criterion looks at the abstract classes, and Python has no convention
+     * of getters, so the data class criterion looks at the state and at the
+     * behaviour instead.
+     */
+    @Override
+    public List<Rule> defaultRules() {
+        return defaultRules(BaselineLoader.bundled());
+    }
+
+    /**
+     * The rules of Python, resolved against a baseline.
+     *
+     * @param baseline the thresholds the conditions refer to
+     * @return the rules of this frontend
+     */
+    @Override
+    public List<Rule> defaultRules(Baseline baseline) {
+        try {
+            return RuleLoader.loadResource("/rules/python-flaws.yml", baseline);
+        } catch (IOException ex) {
+            throw new FrontendException("could not read the rules of the Python frontend", ex);
+        }
+    }
+
+    @Override
+    public SystemModel parse(ParseRequest request) {
+        List<Path> roots = request.sourceRoots();
+        if (sourcesOf(roots, request).isEmpty()) {
+            throw new FrontendException("no Python source files found under " + roots);
+        }
+
+        String interpreter = PythonInterpreter.locate();
+        List<Sourced> sourced = extract(interpreter, roots, request);
+
+        SystemModel model = new SystemModel("python-analysis");
+        // The frontend looks for all four kinds of reference, so that the
+        // accuracy audit can tell "nothing was found" from "nothing was
+        // looked for".
+        model.declareAllReferenceKinds();
+        PythonModelBuilder builder = new PythonModelBuilder(model);
+        PythonResolver resolver = new PythonResolver(builder);
+
+        // The packages and the classes. Every class of the project is known
+        // before any member is registered, because an edge may point at a
+        // class of another module.
+        Map<String, PackageNode> packages = new LinkedHashMap<>();
+        for (Sourced file : sourced) {
+            PackageNode pkg = packageFor(file, builder);
+            packages.put(file.file().path(), pkg);
+            for (PythonFacts.ClassDef definition : file.file().classes()) {
+                builder.addType(typeFqn(pkg, definition.name()), definition.name(),
+                        TypeKind.CLASS, isAbstract(definition), pkg, file.file().path(),
+                        definition.line(), definition.end());
+            }
+            recordUnusedImports(file, pkg, builder);
+        }
+
+        // The members: the methods, the functions of the modules, the
+        // attributes and the variables.
+        List<PythonResolver.MethodContext> contexts = new ArrayList<>();
+        Map<String, List<String>> linesByPath = new LinkedHashMap<>();
+        for (Sourced file : sourced) {
+            PackageNode pkg = packages.get(file.file().path());
+            List<String> lines = readLines(Path.of(file.file().path()));
+            linesByPath.put(file.file().path(), lines);
+            registerMembers(file, pkg, builder, lines, contexts);
+        }
+
+        // The edges between the members.
+        resolver.index();
+        linkEdges(sourced, packages, builder, resolver, contexts);
+
+        // The global variables the members read. They are looked for last,
+        // because the globals of the whole project have to be known before
+        // a single body is read.
+        linkGlobalAccesses(model, builder, contexts, linesByPath);
+
+        // The dependencies that the imports of the modules state.
+        linkImportDependencies(sourced, packages, builder);
+
+        linkPackageDependencies(model, builder);
+        return model;
+    }
+
+    // ---- the facts -----------------------------------------------------------
+
+    /** One module of the project, with the root it was found under. */
+    private record Sourced(Path root, PythonFacts.SourceFile file) {
+    }
+
+    /**
+     * Runs the fact extractor over every root and reads what it found.
+     *
+     * <p>The extractor runs again for every parse: its facts belong to the
+     * state of the project at the moment of the analysis, and a cached copy
+     * would be a copy of a project that no longer exists.
+     */
+    private List<Sourced> extract(String interpreter, List<Path> roots, ParseRequest request) {
+        Path script = PythonInterpreter.extractScript();
+        List<Sourced> out = new ArrayList<>();
+        try {
+            for (Path root : roots) {
+                Path output = Files.createTempFile("archanalyzer-python-", ".json");
+                try {
+                    PythonInterpreter.run(interpreter, script, root, output);
+                    PythonFacts.Dump dump = read(output);
+                    for (PythonFacts.SourceFile file : dump.files()) {
+                        if (isExcluded(Path.of(file.path()), request)) {
+                            continue;
+                        }
+                        out.add(new Sourced(root, file));
+                    }
+                    for (PythonFacts.SyntaxError error : dump.errors()) {
+                        System.err.println("[python error] " + error.path() + ":"
+                                + error.line() + ": " + error.message());
+                    }
+                } finally {
+                    Files.deleteIfExists(output);
+                }
+            }
+        } catch (IOException ex) {
+            throw new FrontendException("could not read the facts of the Python project", ex);
+        } finally {
+            try {
+                Files.deleteIfExists(script);
+            } catch (IOException ex) {
+                // The temporary file is left behind; it is in the temporary
+                // directory of the system and it does not hold anything.
+            }
+        }
+        return out;
+    }
+
+    private PythonFacts.Dump read(Path output) throws IOException {
+        if (!Files.isRegularFile(output)) {
+            return new PythonFacts.Dump(List.of(), List.of());
+        }
+        return MAPPER.readValue(output.toFile(), PythonFacts.Dump.class);
+    }
+
+    // ---- the packages and the types -----------------------------------------
+
+    /**
+     * The package of a module.
+     *
+     * <p>A package is the directory the module lives in, relative to the root
+     * it was found under. The modules of the root itself belong to the root
+     * package, which carries a fixed name so that it is never empty.
+     */
+    private PackageNode packageFor(Sourced file, PythonModelBuilder builder) {
+        String relative = relativeDirectory(file.root(), Path.of(file.file().path()));
+        String fqn = relative.isEmpty()
+                ? ROOT_PACKAGE
+                : relative.replace('/', '.');
+        String simple = relative.isEmpty()
+                ? ROOT_PACKAGE
+                : relative.substring(relative.lastIndexOf('/') + 1);
+        return builder.packageFor(fqn, simple, PackageNode.Kind.DIRECTORY, null,
+                file.file().path());
+    }
+
+    /** The qualified name of a class. */
+    static String typeFqn(PackageNode pkg, String name) {
+        return pkg.fqn() + "." + name;
+    }
+
+    /**
+     * The qualified name of a member.
+     *
+     * <p>A method of a class carries the name of the class and the number of
+     * its parameters, because a class may have several methods of the same
+     * name. A function of a module belongs to no class, so its name is the
+     * whole of it.
+     */
+    static String methodFqn(PythonFacts.Callable callable, TypeNode owner) {
+        String name = owner == null
+                ? callable.name()
+                : owner.fqn() + "." + callable.name();
+        return name + "(" + callable.arity() + ")";
+    }
+
+    /** Whether a class is abstract. */
+    private static boolean isAbstract(PythonFacts.ClassDef definition) {
+        for (PythonFacts.Callable method : definition.methods()) {
+            for (String decorator : method.decorators()) {
+                if (decorator != null && decorator.toLowerCase(Locale.ROOT).contains("abstract")) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // ---- the members ---------------------------------------------------------
+
+    private void registerMembers(Sourced file,
+                                 PackageNode pkg,
+                                 PythonModelBuilder builder,
+                                 List<String> lines,
+                                 List<PythonResolver.MethodContext> contexts) {
+        PythonFacts.SourceFile source = file.file();
+
+        for (PythonFacts.ClassDef definition : source.classes()) {
+            String classFqn = typeFqn(pkg, definition.name());
+            TypeNode type = builder.typeByFqn(classFqn);
+            for (PythonFacts.Field field : definition.fields()) {
+                StructuralNode attribute = builder.addField(classFqn + "." + field.name(),
+                        field.name(), type, pkg,
+                        source.path(), field.line(), field.end(), field.staticMember());
+                attribute.setVisibility(visibilityOf(field.name()));
+            }
+            for (PythonFacts.Callable callable : definition.methods()) {
+                BehaviouralNode method = registerMethod(callable, type, pkg, source, builder, lines);
+                contexts.add(new PythonResolver.MethodContext(method, callable, type, pkg,
+                        variablesOf(callable)));
+            }
+        }
+
+        for (PythonFacts.Callable callable : source.functions()) {
+            if (builder.methodByFqn(methodFqn(callable, null)) != null) {
+                // Two modules hold a function of the same name and the same
+                // number of parameters. The qualified name of a function of a
+                // module is its bare name, so the two cannot be told apart;
+                // the one that was registered first is kept.
+                System.err.println("[python warning] " + source.path() + ":"
+                        + callable.line() + ": the function " + callable.name()
+                        + " is already known and was not registered again");
+                continue;
+            }
+            BehaviouralNode method = registerMethod(callable, null, pkg, source, builder, lines);
+            contexts.add(new PythonResolver.MethodContext(method, callable, null, pkg,
+                    variablesOf(callable)));
+        }
+
+        for (PythonFacts.Global global : source.globals()) {
+            StructuralNode variable = builder.addField(pkg.fqn() + "." + global.name(),
+                    global.name(), null, pkg,
+                    source.path(), global.line(), global.end(), true);
+            variable.setVisibility(visibilityOf(global.name()));
+        }
+    }
+
+    /**
+     * The visibility of a name in Python.
+     *
+     * <p>Python has no access levels, but it has a convention that every
+     * project follows: a name that starts with two underscores is private to
+     * the class that declares it, a name that starts with one underscore is
+     * internal to the module, and a name that starts with neither is public.
+     *
+     * @param name the name as it was written
+     * @return the level of the name
+     */
+    private static Visibility visibilityOf(String name) {
+        if (name == null || name.isEmpty()) {
+            return Visibility.PUBLIC;
+        }
+        // A name that starts with two underscores is mangled, and it is
+        // private to the class that declares it. A name that starts with one
+        // underscore is internal to the module. A name that starts and ends
+        // with two underscores is a special name of the language, such as
+        // __init__, and it is public like any other.
+        if (name.startsWith("__") && !name.endsWith("__")) {
+            return Visibility.PRIVATE;
+        }
+        if (name.startsWith("_") && !name.startsWith("__")) {
+            return Visibility.PROTECTED;
+        }
+        return Visibility.PUBLIC;
+    }
+
+    private BehaviouralNode registerMethod(PythonFacts.Callable callable,
+                                           TypeNode owner,
+                                           PackageNode pkg,
+                                           PythonFacts.SourceFile source,
+                                           PythonModelBuilder builder,
+                                           List<String> lines) {
+        int loc = Math.max(callable.end() - callable.line() + 1, 0);
+        int nloc = SourceLines.countCodeLines(lines, callable.line(), callable.end(),
+                CommentStyle.HASH);
+        // A member of a class that takes no receiver touches no instance, so
+        // it behaves like a static member. A function of a module is static
+        // as well.
+        boolean isStatic = owner == null || callable.receiver() == null;
+        BehaviouralNode method = builder.addMethod(methodFqn(callable, owner),
+                callable.name(), owner, pkg, source.path(), callable.line(), callable.end(),
+                complexityOf(callable), loc, nloc,
+                callable.constructorMethod(), isStatic, true);
+        method.setVisibility(visibilityOf(callable.name()));
+        method.setMaxNestingDepth(Math.max(method.maxNestingDepth(), nestingOf(callable)));
+        method.setParameterTypes(parameterTypesOf(callable));
+        if (callable.accessorMethod()) {
+            method.markAccessor();
+        }
+        method.mergeSourceLineHashes(lineSignatures(lines, callable.line(), callable.end()));
+        return method;
+    }
+
+    /**
+     * The variables of a body, by name.
+     *
+     * <p>The parameters are variables too, and they are the ones a body reads
+     * most: an annotation on a parameter is the only place where the type of
+     * an object often is written down. An assignment that carries no
+     * annotation does not take the type of the parameter away.
+     */
+    private static Map<String, PythonFacts.Var> variablesOf(PythonFacts.Callable callable) {
+        Map<String, PythonFacts.Var> out = new LinkedHashMap<>();
+        for (PythonFacts.Param parameter : callable.params()) {
+            out.put(parameter.name(), new PythonFacts.Var(
+                    parameter.name(), parameter.type(), null, null, callable.line()));
+        }
+        for (PythonFacts.Var variable : callable.vars()) {
+            PythonFacts.Var known = out.get(variable.name());
+            if (known != null && known.type() != null && variable.type() == null) {
+                out.put(variable.name(), new PythonFacts.Var(
+                        variable.name(), known.type(), variable.value(), variable.builtin(),
+                        variable.line()));
+            } else {
+                out.put(variable.name(), variable);
+            }
+        }
+        return out;
+    }
+
+    /** The types of the parameters, in the order of the signature. */
+    private static List<String> parameterTypesOf(PythonFacts.Callable callable) {
+        List<String> out = new ArrayList<>();
+        for (PythonFacts.Param parameter : callable.params()) {
+            out.add(parameter.type() != null ? parameter.type() : parameter.name());
+        }
+        return out;
+    }
+
+    /**
+     * The cyclomatic complexity of a body.
+     *
+     * <p>One plus the number of decision points. A short circuit operator
+     * counts once per operator, because {@code a and b and c} holds two of
+     * them.
+     */
+    static int complexityOf(PythonFacts.Callable callable) {
+        int complexity = 1;
+        for (PythonFacts.Decision decision : callable.decisions()) {
+            if ("short_circuit".equals(decision.kind())) {
+                complexity += decision.count() == null ? 0 : decision.count();
+            } else {
+                complexity++;
+            }
+        }
+        return complexity;
+    }
+
+    /**
+     * The depth of the deepest block of a body.
+     *
+     * <p>The blocks are sorted by their start and walked with a stack, so that
+     * the depth of a block is the number of blocks that contain it. A clause
+     * that is an alternative to another one - the except of a try, the elif of
+     * an if - is not a block of its own and does not deepen the body.
+     */
+    static int nestingOf(PythonFacts.Callable callable) {
+        List<PythonFacts.Block> blocks = callable.blocks();
+        if (blocks.isEmpty()) {
+            return 0;
+        }
+        List<PythonFacts.Block> sorted = new ArrayList<>(blocks);
+        sorted.sort(Comparator.comparingInt(PythonFacts.Block::line)
+                .thenComparing(Comparator.comparingInt(PythonFacts.Block::end).reversed()));
+        List<PythonFacts.Block> stack = new ArrayList<>();
+        int max = 0;
+        for (PythonFacts.Block block : sorted) {
+            while (!stack.isEmpty()
+                    && stack.get(stack.size() - 1).end() < block.line()) {
+                stack.remove(stack.size() - 1);
+            }
+            max = Math.max(max, stack.size() + 1);
+            stack.add(block);
+        }
+        return max;
+    }
+
+    // ---- the unused imports ---------------------------------------------------
+
+    /**
+     * Records the imports of a module that nothing in the module uses.
+     *
+     * <p>An import binds a name; the module uses it when the name is
+     * mentioned somewhere outside the import statements. The text of the
+     * file is read rather than its syntax tree, because a name that is only
+     * mentioned in a comment still counts as used - that is what a reader of
+     * the file expects, and it keeps the frontend from reporting a name
+     * that the author wrote down on purpose.
+     *
+     * <p>A wildcard import binds names the frontend cannot enumerate, and a
+     * future statement binds a name that the body of a module never has to
+     * mention, so neither of them is reported.
+     *
+     * <p>The imports belong to the type that owns the file: the one whose
+     * name is the name of the file, or the first one the file declares. A
+     * module that declares no type has nowhere to keep them, and reports
+     * nothing.
+     *
+     * @param file    the module the imports belong to
+     * @param pkg     the package of the module
+     * @param builder the model of the project
+     */
+    private void recordUnusedImports(Sourced file,
+                                      PackageNode pkg,
+                                      PythonModelBuilder builder) {
+        TypeNode owner = ownerOfFile(file, pkg, builder);
+        if (owner == null) {
+            return;
+        }
+        List<String> lines = readLines(Path.of(file.file().path()));
+        if (lines.isEmpty()) {
+            return;
+        }
+        String body = bodyWithoutImports(lines, file.file().imports());
+        for (PythonFacts.Import imported : file.file().imports()) {
+            if (bindsNothing(imported)) {
+                continue;
+            }
+            for (String name : imported.names()) {
+                if (name.isEmpty() || mentions(body, name)) {
+                    continue;
+                }
+                owner.addUnusedImport(name);
+            }
+        }
+    }
+
+    /**
+     * Whether an import binds no name that the frontend can name.
+     *
+     * <p>A wildcard import binds names the frontend cannot enumerate, and a
+     * future statement binds a name that the body of a module never has to
+     * mention: neither of them is reported.
+     */
+    private static boolean bindsNothing(PythonFacts.Import imported) {
+        if ("__future__".equals(imported.module())) {
+            return true;
+        }
+        return imported.names().contains("*");
+    }
+
+    /**
+     * The type that owns the imports of a module.
+     *
+     * <p>The owner is the type whose name is the name of the file, or the
+     * first type the file declares when there is no such a type.
+     *
+     * @param file    the module the imports belong to
+     * @param pkg     the package of the module
+     * @param builder the model of the project
+     * @return the type, or null when the module declares none
+     */
+    private TypeNode ownerOfFile(Sourced file,
+                                 PackageNode pkg,
+                                 PythonModelBuilder builder) {
+        List<PythonFacts.ClassDef> classes = file.file().classes();
+        if (classes.isEmpty()) {
+            // A module of functions has no type of its own, and the imports
+            // of a module have nowhere to go.
+            return null;
+        }
+        String fileName = fileNameOf(file.file().path());
+        for (PythonFacts.ClassDef definition : classes) {
+            if (definition.name().equals(fileName)) {
+                return builder.typeByFqn(typeFqn(pkg, definition.name()));
+            }
+        }
+        return builder.typeByFqn(typeFqn(pkg, classes.get(0).name()));
+    }
+
+    /** The name of the file a module was read from, without its extension. */
+    private static String fileNameOf(String path) {
+        Path file = Path.of(path).getFileName();
+        if (file == null) {
+            return "";
+        }
+        String name = file.toString();
+        int dot = name.lastIndexOf('.');
+        return dot < 0 ? name : name.substring(0, dot);
+    }
+
+    /**
+     * The text of a module without its import statements.
+     *
+     * <p>The lines of the imports are left out, so that the name an import
+     * binds is not seen as a use of itself. The extractor knows which lines
+     * those are, and the frontend does not have to guess them.
+     */
+    private static String bodyWithoutImports(List<String> lines,
+                                              List<PythonFacts.Import> imports) {
+        Set<Integer> importLines = new HashSet<>();
+        for (PythonFacts.Import imported : imports) {
+            importLines.add(imported.line());
+        }
+        StringBuilder body = new StringBuilder();
+        for (int index = 0; index < lines.size(); index++) {
+            if (importLines.contains(index + 1)) {
+                continue;
+            }
+            body.append(lines.get(index)).append('\n');
+        }
+        return body.toString();
+    }
+
+    /** Whether the text mentions the name as a whole word. */
+    private static boolean mentions(String body, String name) {
+        return Pattern.compile("\\b" + Pattern.quote(name) + "\\b").matcher(body).find();
+    }
+
+    // ---- the edges -----------------------------------------------------------
+
+    private void linkEdges(List<Sourced> sourced,
+                           Map<String, PackageNode> packages,
+                           PythonModelBuilder builder,
+                           PythonResolver resolver,
+                           List<PythonResolver.MethodContext> contexts) {
+        linkInheritance(sourced, packages, builder, resolver);
+        linkFieldTypes(sourced, packages, builder, resolver);
+        linkMembers(contexts, builder, resolver);
+    }
+
+    // ---- the global variables -----------------------------------------------
+
+    /**
+     * Records the global variables that the members of the project read.
+     *
+     * <p>A global variable belongs to no type: it stands at file scope in a
+     * package. Which variables those are is a fact only the frontend has,
+     * because it is the one that reads the files and sees the assignments
+     * that stand at the top level of a module. The way a body is matched
+     * against the names of the globals is the same for every language, so
+     * that the answer does not depend on the frontend that produced it.
+     *
+     * <p>The globals of the whole project are looked at, not only the ones
+     * of the package of the member: a member may well read a global of
+     * another package, and that is exactly the dependency the criterion of
+     * the global data access is about.
+     *
+     * <p>A local variable of the same name hides the global: the name stands
+     * for the local one, and the global is not read at all. Such a name is
+     * left out, because a report that says a member reads a global that it
+     * does not read is worse than a report that says nothing.
+     *
+     * @param model       the model of the project
+     * @param builder     the builder the model is written with
+     * @param contexts    the members of the project and the facts they were built from
+     * @param linesByPath the lines of every file of the project
+     */
+    private void linkGlobalAccesses(SystemModel model,
+                                    PythonModelBuilder builder,
+                                    List<PythonResolver.MethodContext> contexts,
+                                    Map<String, List<String>> linesByPath) {
+        List<StructuralNode> globals = globalsOf(model);
+        if (globals.isEmpty()) {
+            return;
+        }
+        for (PythonResolver.MethodContext context : contexts) {
+            BehaviouralNode method = context.method();
+            PythonFacts.Callable callable = context.callable();
+            if (callable == null) {
+                continue;
+            }
+            List<String> lines = linesByPath.get(method.sourceFile());
+            String body = bodyOf(lines, callable.line(), callable.end());
+            if (body.isEmpty()) {
+                continue;
+            }
+            for (StructuralNode global : GlobalAccessScanner.mentioned(globals, body)) {
+                if (context.variables().containsKey(global.simpleName())) {
+                    // A local variable of the same name hides the global, so
+                    // the global is not read at all.
+                    continue;
+                }
+                builder.recordGlobalAccess(method, global);
+            }
+        }
+    }
+
+    /**
+     * The global variables of the project: the fields that belong to no type.
+     *
+     * <p>A field of a package is a variable of a module: it stands at file
+     * scope and belongs to no class.
+     *
+     * @param model the model of the project
+     * @return the global variables of the project
+     */
+    private static List<StructuralNode> globalsOf(SystemModel model) {
+        List<StructuralNode> globals = new ArrayList<>();
+        for (PackageNode pkg : model.packages()) {
+            for (StructuralNode field : pkg.fields()) {
+                if (field.owner() == null) {
+                    globals.add(field);
+                }
+            }
+        }
+        return globals;
+    }
+
+    /**
+     * The text of the body of a member: the lines of its file, from the
+     * first line of the member to its last one.
+     *
+     * @param lines     the lines of the file the member belongs to
+     * @param startLine the first line of the member
+     * @param endLine   the last line of the member
+     * @return the text of the body, empty when the file cannot be read
+     */
+    private static String bodyOf(List<String> lines, int startLine, int endLine) {
+        if (lines == null || lines.isEmpty() || startLine < 1) {
+            return "";
+        }
+        int end = Math.min(endLine, lines.size());
+        if (end < startLine) {
+            return "";
+        }
+        return String.join("\n", lines.subList(startLine - 1, end));
+    }
+
+    /** The base classes of the classes of the project. */
+    private void linkInheritance(List<Sourced> sourced,
+                                 Map<String, PackageNode> packages,
+                                 PythonModelBuilder builder,
+                                 PythonResolver resolver) {
+        for (Sourced file : sourced) {
+            PackageNode pkg = packages.get(file.file().path());
+            for (PythonFacts.ClassDef definition : file.file().classes()) {
+                TypeNode type = builder.typeByFqn(typeFqn(pkg, definition.name()));
+                for (String base : definition.bases()) {
+                    if (base == null || base.isBlank()) {
+                        continue;
+                    }
+                    if (resolver.isBuiltinBase(base)) {
+                        // A base class of Python itself is not part of the
+                        // model of the project, and the frontend did not
+                        // look for it in the project: it is neither counted
+                        // nor recorded.
+                        continue;
+                    }
+                    TypeNode superType = resolver.resolveTypeName(base, pkg);
+                    if (superType == null) {
+                        // The name of a base class that the model does not
+                        // hold belongs to the standard library or to a third
+                        // party package as often as it belongs to a class
+                        // that the model is missing. The sample says where
+                        // the name stands; it does not say that anything is
+                        // wrong.
+                        builder.countUnresolved(ReferenceKind.INHERIT,
+                                file.file().path(),
+                                definition.line(),
+                                base,
+                                "the base class is not bound in the analyzed model");
+                        continue;
+                    }
+                    builder.countReference(ReferenceKind.INHERIT, true);
+                    if (superType != type) {
+                        builder.recordInheritance(type, superType);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * The type of the attributes of the classes and of the variables of the
+     * modules.
+     *
+     * <p>The facts of a class attribute do not carry its type, but the
+     * constructor of the class does: an attribute that was given a parameter
+     * of the constructor usually holds what that parameter holds.
+     */
+    private void linkFieldTypes(List<Sourced> sourced,
+                                Map<String, PackageNode> packages,
+                                PythonModelBuilder builder,
+                                PythonResolver resolver) {
+        for (Sourced file : sourced) {
+            PackageNode pkg = packages.get(file.file().path());
+            for (PythonFacts.ClassDef definition : file.file().classes()) {
+                TypeNode type = builder.typeByFqn(typeFqn(pkg, definition.name()));
+                if (type == null) {
+                    continue;
+                }
+                // The type an attribute was declared with is the truth
+                // about it.
+                for (PythonFacts.Field attribute : definition.fields()) {
+                    if (attribute.type() == null) {
+                        continue;
+                    }
+                    TypeNode attributeType = resolver.resolveTypeName(attribute.type(), pkg);
+                    if (attributeType == null || attributeType == type) {
+                        continue;
+                    }
+                    StructuralNode node = resolver.findField(type, attribute.name());
+                    if (node == null) {
+                        continue;
+                    }
+                    node.setTypeFqn(attributeType.fqn());
+                    resolver.setFieldType(type, attribute.name(), attributeType);
+                    builder.countReference(ReferenceKind.TYPE, true);
+                    builder.recordReference(type, attributeType);
+                }
+                for (PythonFacts.Callable callable : definition.methods()) {
+                    if (!callable.constructorMethod()) {
+                        continue;
+                    }
+                    for (PythonFacts.Param parameter : callable.params()) {
+                        TypeNode parameterType = resolver.resolveTypeName(parameter.type(), pkg);
+                        if (parameterType == null) {
+                            // The parameter may hold an object of the
+                            // standard library, as "orders: list" does. Such
+                            // an object is not part of the model, and its
+                            // absence is not a gap in it.
+                            String builtin = resolver.builtinName(parameter.type());
+                            StructuralNode builtinField = builtin == null
+                                    ? null
+                                    : resolver.findField(type, parameter.name());
+                            if (builtinField != null && builtinField.typeFqn() == null) {
+                                resolver.setBuiltinFieldType(type, parameter.name(), builtin);
+                            }
+                            continue;
+                        }
+                        StructuralNode field = resolver.findField(type, parameter.name());
+                        if (field == null || field.typeFqn() != null) {
+                            // The attribute already knows its type, and the
+                            // declaration is worth more than the guess of
+                            // the constructor.
+                            continue;
+                        }
+                        field.setTypeFqn(parameterType.fqn());
+                        resolver.setFieldType(type, parameter.name(), parameterType);
+                        if (parameterType != type) {
+                            builder.countReference(ReferenceKind.TYPE, true);
+                            builder.recordReference(type, parameterType);
+                        }
+                    }
+                }
+                // An attribute that holds an object of the standard library,
+                // as a list holds, is not a type of the project. Such an
+                // object is not part of the model, and its absence from the
+                // model is not a gap in it.
+                for (PythonFacts.Field attribute : definition.fields()) {
+                    String builtin = attribute.builtin();
+                    if (builtin == null) {
+                        continue;
+                    }
+                    if (resolver.fieldType(type, attribute.name()) != null) {
+                        // The attribute already knows a type of the project,
+                        // and that type is worth more than the guess.
+                        continue;
+                    }
+                    resolver.setBuiltinFieldType(type, attribute.name(), builtin);
+                }
+            }
+            for (PythonFacts.Global global : file.file().globals()) {
+                TypeNode globalType = resolver.resolveTypeName(global.type(), pkg);
+                if (globalType == null) {
+                    continue;
+                }
+                StructuralNode field = builder.fieldByFqn(pkg.fqn() + "." + global.name());
+                if (field != null) {
+                    field.setTypeFqn(globalType.fqn());
+                    builder.countReference(ReferenceKind.TYPE, true);
+                }
+            }
+        }
+    }
+
+    /** The types, the accesses and the calls of the members. */
+    private void linkMembers(List<PythonResolver.MethodContext> contexts,
+                             PythonModelBuilder builder,
+                             PythonResolver resolver) {
+        for (PythonResolver.MethodContext context : contexts) {
+            BehaviouralNode method = context.method();
+            PythonFacts.Callable callable = context.callable();
+            if (callable == null) {
+                continue;
+            }
+            linkTypes(context, callable, builder, resolver);
+            linkAccesses(context, callable, builder, resolver);
+            linkCalls(context, callable, builder, resolver);
+            linkCallChains(context, callable);
+        }
+    }
+
+    /**
+     * The types that a member names in its signature and in its body.
+     */
+    private void linkTypes(PythonResolver.MethodContext context,
+                           PythonFacts.Callable callable,
+                           PythonModelBuilder builder,
+                           PythonResolver resolver) {
+        BehaviouralNode method = context.method();
+        for (PythonFacts.Param parameter : callable.params()) {
+            TypeNode target = resolver.resolveTypeName(parameter.type(), context.owningPackage());
+            recordTypeReference(context, target, builder);
+        }
+        TypeNode returned = resolver.resolveTypeName(callable.returns(), context.owningPackage());
+        recordTypeReference(context, returned, builder);
+        if (returned != null) {
+            // The type a function returns is a dependency of the member on
+            // it, and the model keeps it as a fact of its own.
+            context.method().setReturnTypeFqn(returned.fqn());
+        }
+
+        for (PythonFacts.Var variable : callable.vars()) {
+            TypeNode target = resolver.resolveTypeName(variable.type(), context.owningPackage());
+            recordTypeReference(context, target, builder);
+        }
+    }
+
+    private void recordTypeReference(PythonResolver.MethodContext context,
+                                     TypeNode target,
+                                     PythonModelBuilder builder) {
+        if (target == null) {
+            return;
+        }
+        BehaviouralNode method = context.method();
+        builder.countReference(ReferenceKind.TYPE, true);
+        if (target != method.owner()) {
+            builder.recordReference(method, target);
+            method.addReferencedType(target.fqn());
+        }
+    }
+
+    /**
+     * The attributes that a member reads and writes.
+     */
+    private void linkAccesses(PythonResolver.MethodContext context,
+                              PythonFacts.Callable callable,
+                              PythonModelBuilder builder,
+                              PythonResolver resolver) {
+        for (PythonFacts.Access access : callable.reads()) {
+            recordAccess(context, access, builder, resolver);
+        }
+        for (PythonFacts.Access access : callable.writes()) {
+            recordAccess(context, access, builder, resolver);
+        }
+    }
+
+    private void recordAccess(PythonResolver.MethodContext context,
+                              PythonFacts.Access access,
+                              PythonModelBuilder builder,
+                              PythonResolver resolver) {
+        String owner = access.owner();
+        if (owner == null || owner.isBlank()) {
+            // There is no owner to resolve: the attribute belongs to
+            // something that the facts do not name.
+            return;
+        }
+        PythonResolver.Owner resolved = resolver.resolveOwnerOf(owner, context);
+        if (resolved.isBuiltin()) {
+            // The object belongs to the standard library. It is not part of
+            // the model, and its absence from the model is not a gap in it.
+            return;
+        }
+        TypeNode ownerType = resolved.type();
+        if (ownerType == null) {
+            // Nothing is known about the owner of the access. Python does
+            // not say what the type of an object is unless the source
+            // annotates it, and an annotation that names a type of a third
+            // party package looks exactly like an annotation that names a
+            // type of the project that the model does not hold. The
+            // frontend cannot tell the two apart, so it counts neither:
+            // an unknown owner is a limit of the language, not a gap in
+            // the model. Counting it as a gap would report every
+            // unannotated parameter of every method as a missing type and
+            // drive the completeness of the model to zero.
+            return;
+        }
+        String name = access.name();
+        if (name == null || name.isBlank()) {
+            // There is no name to look for.
+            return;
+        }
+        StructuralNode field = resolver.findField(ownerType, name);
+        if (field == null) {
+            if (access.throughSubscript()) {
+                // The access reaches into the data that the owner holds, as
+                // a subscript does: "cfg['key']" reads a key of the data
+                // that the object of "cfg" holds. The model holds no
+                // attribute for such a name, and its absence is not a gap
+                // in the model. The dependency on the type that holds the
+                // data is real all the same, so it is recorded as one.
+                builder.countReference(ReferenceKind.FIELD, true);
+                builder.recordDataAccess(context.method(), ownerType, name,
+                        context.method().owner());
+                return;
+            }
+            // The owner is a type of the project, so the attribute belongs
+            // to the project and the model does not hold it. The attribute
+            // may be one that a library adds to the class at run time, so
+            // the sample says where the name stands and nothing more.
+            builder.countUnresolved(ReferenceKind.FIELD,
+                    context.method().sourceFile(),
+                    access.line(),
+                    name,
+                    "the attribute is not bound in the analyzed model");
+            return;
+        }
+        builder.countReference(ReferenceKind.FIELD, true);
+        builder.recordAccess(context.method(), field, context.method().owner());
+    }
+
+    /**
+     * The methods that a member calls.
+     */
+    private void linkCalls(PythonResolver.MethodContext context,
+                           PythonFacts.Callable callable,
+                           PythonModelBuilder builder,
+                           PythonResolver resolver) {
+        for (PythonFacts.Call call : callable.calls()) {
+            recordCall(context, call, builder, resolver);
+        }
+    }
+
+    private void recordCall(PythonResolver.MethodContext context,
+                            PythonFacts.Call call,
+                            PythonModelBuilder builder,
+                            PythonResolver resolver) {
+        String owner = call.owner();
+        TypeNode ownerType = null;
+        if (owner != null && !owner.isBlank()) {
+            PythonResolver.Owner resolved = resolver.resolveOwnerOf(owner, context);
+            if (resolved.isBuiltin()) {
+                // The object the call is made on belongs to the standard
+                // library. The call is not a call of the model, and its
+                // absence from the model is not a gap in the model.
+                return;
+            }
+            ownerType = resolved.type();
+            if (ownerType == null) {
+                // Nothing is known about the owner of the call, so the call
+                // cannot be linked. That is a limit of the language and not
+                // a gap in the model; see the access above.
+                return;
+            }
+        }
+        BehaviouralNode target = resolver.findMethod(ownerType, call.name());
+        if (target == null) {
+            if (ownerType == null) {
+                // The call has no owner, so the name may be a function of
+                // the standard library, as "len" is. The frontend cannot
+                // tell, and it did not look for the name in a type of the
+                // project: the call is not counted.
+                return;
+            }
+            // The owner is a type of the project, so the method belongs to
+            // the project and the model does not hold it. The method may be
+            // one that a library adds to the class at run time, so the
+            // sample says where the name stands and nothing more.
+            builder.countUnresolved(ReferenceKind.CALL,
+                    context.method().sourceFile(),
+                    call.line(),
+                    call.name(),
+                    "the method is not bound in the analyzed model");
+            return;
+        }
+        builder.countReference(ReferenceKind.CALL, true);
+        TypeNode declaring = target.owner();
+        builder.recordCall(context.method(), target.fqn(),
+                declaring == null ? null : declaring.fqn());
+        if (declaring != null && declaring != context.method().owner()) {
+            builder.recordReference(context.method(), declaring);
+            context.method().addReferencedType(declaring.fqn());
+        }
+    }
+
+    /**
+     * The chains of calls that a member performs.
+     *
+     * <p>A chain is a call on the result of another call, as in
+     * {@code a().b().c()}. Two sources are used.
+     *
+     * <p>The first one is the value of a local variable: it holds the source
+     * text of the expression, so the chain can be read from it.
+     *
+     * <p>The second one is the order of the calls themselves. A call that
+     * holds another call is found before the call it holds, so a call that is
+     * written before the one that was found first is inside it. Only a call
+     * that is written on an earlier line is used for this, because two calls
+     * that share a line could be two statements.
+     */
+    private void linkCallChains(PythonResolver.MethodContext context,
+                                PythonFacts.Callable callable) {
+        for (PythonFacts.Var variable : callable.vars()) {
+            List<String> chain = chainOf(variable.value());
+            if (chain.size() > 1) {
+                context.method().addCallChain(chain);
+            }
+        }
+        List<PythonFacts.Call> calls = callable.calls();
+        for (int i = 0; i + 1 < calls.size(); i++) {
+            PythonFacts.Call outer = calls.get(i);
+            PythonFacts.Call inner = calls.get(i + 1);
+            if (outer.owner() != null || inner.owner() != null) {
+                continue;
+            }
+            if (inner.line() < outer.line()) {
+                context.method().addCallChain(List.of(inner.name(), outer.name()));
+            }
+        }
+    }
+
+    /**
+     * The calls that are made on the result of the previous one.
+     *
+     * <p>The expression is walked from the left. A call whose result is used
+     * for another call continues the chain; a call whose result is used for
+     * anything else ends it.
+     */
+    static List<String> chainOf(String value) {
+        List<String> chain = new ArrayList<>();
+        if (value == null || value.isBlank()) {
+            return chain;
+        }
+        int index = 0;
+        while (index < value.length()) {
+            int open = value.indexOf('(', index);
+            if (open < 0) {
+                break;
+            }
+            int nameEnd = open;
+            while (nameEnd > index && !isNameCharacter(value.charAt(nameEnd - 1))) {
+                nameEnd--;
+            }
+            int nameStart = nameEnd;
+            while (nameStart > index && isNameCharacter(value.charAt(nameStart - 1))) {
+                nameStart--;
+            }
+            if (nameStart == nameEnd) {
+                index = open + 1;
+                continue;
+            }
+            String name = value.substring(nameStart, nameEnd);
+            int dot = name.lastIndexOf('.');
+            if (dot >= 0) {
+                name = name.substring(dot + 1);
+            }
+            int close = matchingParenthesis(value, open);
+            if (close < 0) {
+                break;
+            }
+            int after = close + 1;
+            while (after < value.length() && Character.isWhitespace(value.charAt(after))) {
+                after++;
+            }
+            if (after < value.length() && value.charAt(after) == '.'
+                    && callFollows(value, after)) {
+                chain.add(name);
+                index = after + 1;
+                continue;
+            }
+            chain.add(name);
+            if (chain.size() > 1) {
+                break;
+            }
+            chain.clear();
+            index = open + 1;
+        }
+        return chain;
+    }
+
+    /** Whether a call follows the dot at the given position. */
+    private static boolean callFollows(String value, int dotPosition) {
+        int index = dotPosition + 1;
+        while (index < value.length() && Character.isWhitespace(value.charAt(index))) {
+            index++;
+        }
+        int start = index;
+        while (index < value.length() && isNameCharacter(value.charAt(index))) {
+            index++;
+        }
+        if (start == index) {
+            return false;
+        }
+        while (index < value.length() && Character.isWhitespace(value.charAt(index))) {
+            index++;
+        }
+        return index < value.length() && value.charAt(index) == '(';
+    }
+
+    /** The parenthesis that closes the one at the given position. */
+    private static int matchingParenthesis(String value, int open) {
+        int depth = 0;
+        for (int index = open; index < value.length(); index++) {
+            char c = value.charAt(index);
+            if (c == '(') {
+                depth++;
+            } else if (c == ')') {
+                depth--;
+                if (depth == 0) {
+                    return index;
+                }
+            }
+        }
+        return -1;
+    }
+
+    private static boolean isNameCharacter(char c) {
+        return Character.isLetterOrDigit(c) || c == '_';
+    }
+
+    // ---- package dependencies -------------------------------------------------
+
+    /**
+     * The package dependencies that the imports of the modules state.
+     *
+     * <p>An import is a dependency of the module that writes it on the
+     * module it names, whether the body of the module calls a member of it
+     * or not: a module that imports a function and calls it, or that names a
+     * type of it in a signature, depends on the package the module lives
+     * in. The other frontends build their package graph the same way.
+     *
+     * <p>The module that is imported is looked up among the modules of the
+     * project. The import of a module of the standard library, or of a third
+     * party package, names nothing the project holds, and it states no
+     * dependency of the project.
+     *
+     * @param sourced  the modules of the project
+     * @param packages the package of every module
+     * @param builder  the model of the project
+     */
+    private void linkImportDependencies(List<Sourced> sourced,
+                                         Map<String, PackageNode> packages,
+                                         PythonModelBuilder builder) {
+        Map<Path, Map<String, String>> modules = modulePackages(sourced);
+        for (Sourced file : sourced) {
+            PackageNode from = packages.get(file.file().path());
+            if (from == null) {
+                continue;
+            }
+            Map<String, String> known = modules.get(file.root());
+            if (known == null) {
+                continue;
+            }
+            for (PythonFacts.Import imported : file.file().imports()) {
+                String targetFqn = packageOfImport(imported, from, known);
+                if (targetFqn == null || targetFqn.equals(from.fqn())) {
+                    continue;
+                }
+                PackageNode to = builder.packageByFqn(targetFqn);
+                if (to == null) {
+                    continue;
+                }
+                TypeNode origin = ownerOfFile(file, from, builder);
+                from.addOutgoing(to.fqn(), origin == null ? null : origin.fqn());
+                to.addIncoming(from.fqn());
+            }
+        }
+    }
+
+    /**
+     * The modules of the project, by the path they are imported under.
+     *
+     * <p>The path of a module is the path of the file it lives in, relative
+     * to the root the file was found under, without its extension: the
+     * module "shop/models.py" is imported as "shop.models". The package of a
+     * module is the directory it lives in, so the module "shop.models"
+     * belongs to the package "shop".
+     *
+     * <p>The directories are paths as well, so that the import of a package
+     * finds it: "import shop" names the package "shop" itself.
+     *
+     * @param sourced the modules of the project
+     * @return the packages of the modules, by root and by path
+     */
+    private Map<Path, Map<String, String>> modulePackages(List<Sourced> sourced) {
+        Map<Path, Map<String, String>> out = new LinkedHashMap<>();
+        for (Sourced file : sourced) {
+            Path root = file.root();
+            Map<String, String> modules = out.computeIfAbsent(root,
+                    key -> new LinkedHashMap<>());
+            String directory = relativeDirectory(root, Path.of(file.file().path()));
+            String packageFqn = directory.isEmpty()
+                    ? ROOT_PACKAGE
+                    : directory.replace('/', '.');
+            String name = fileNameOf(file.file().path());
+            if ("__init__".equals(name)) {
+                // The module of a package is the package itself.
+                if (!directory.isEmpty()) {
+                    modules.put(packageFqn, packageFqn);
+                }
+                continue;
+            }
+            modules.put(packageFqn, packageFqn);
+            modules.put(directory.isEmpty()
+                    ? name
+                    : packageFqn + "." + name, packageFqn);
+        }
+        return out;
+    }
+
+    /**
+     * The package that an imported module belongs to.
+     *
+     * <p>The longest path of the project that is a prefix of the name of the
+     * import is the module the import names: the import of "shop.models"
+     * names the module "shop.models", and the import of
+     * "shop.models.orders" names the module "shop.models" as well.
+     *
+     * @param imported the import of the module
+     * @param from     the package of the module that writes the import
+     * @param modules  the modules of the project, by path
+     * @return the package of the imported module, or null when the import
+     *         names nothing the project holds
+     */
+    private String packageOfImport(PythonFacts.Import imported,
+                                   PackageNode from,
+                                   Map<String, String> modules) {
+        String path = pathOfImport(imported, from);
+        if (path == null || path.isEmpty()) {
+            return null;
+        }
+        String best = null;
+        for (String known : modules.keySet()) {
+            if (!path.equals(known) && !path.startsWith(known + ".")) {
+                continue;
+            }
+            if (best == null || known.length() > best.length()) {
+                best = known;
+            }
+        }
+        return best == null ? null : modules.get(best);
+    }
+
+    /**
+     * The path of the module that an import names.
+     *
+     * <p>A relative import names a module of the package the importing
+     * module lives in, or of one of the packages above it: a level of one is
+     * the package itself, and every level above that climbs one package.
+     *
+     * @param imported the import of the module
+     * @param from     the package of the module that writes the import
+     * @return the path of the imported module, or null when the import
+     *         climbs above the root of the project
+     */
+    private static String pathOfImport(PythonFacts.Import imported, PackageNode from) {
+        if (imported.level() <= 0) {
+            return imported.module();
+        }
+        String base = ROOT_PACKAGE.equals(from.fqn()) ? "" : from.fqn();
+        String[] segments = base.isEmpty() ? new String[0] : base.split("\\.");
+        int climb = imported.level() - 1;
+        if (climb >= segments.length) {
+            return null;
+        }
+        StringBuilder path = new StringBuilder();
+        for (int index = 0; index < segments.length - climb; index++) {
+            if (path.length() > 0) {
+                path.append('.');
+            }
+            path.append(segments[index]);
+        }
+        String module = imported.module();
+        if (module == null || module.isEmpty()) {
+            return path.toString();
+        }
+        if (path.length() > 0) {
+            path.append('.');
+        }
+        path.append(module);
+        return path.toString();
+    }
+
+    /**
+     * Derives the package level dependencies from the type level relations, so
+     * that the architecture analysis works on the same edges the metrics use.
+     */
+    private void linkPackageDependencies(SystemModel model, PythonModelBuilder builder) {
+        for (TypeNode type : model.types()) {
+            PackageNode from = type.owningPackage();
+            if (from == null) {
+                continue;
+            }
+            for (BehaviouralNode member : type.members()) {
+                for (String calledTypeFqn : member.calledTypes()) {
+                    TypeNode called = builder.typeByFqn(calledTypeFqn);
+                    if (called == null || called.owningPackage() == null) {
+                        continue;
+                    }
+                    PackageNode to = called.owningPackage();
+                    if (to == from) {
+                        continue;
+                    }
+                    from.addOutgoing(to.fqn(), type.fqn());
+                    to.addIncoming(from.fqn());
+                }
+            }
+        }
+    }
+
+    // ---- files ----------------------------------------------------------------
+
+    /** The source files under the roots of the request. */
+    private List<Path> sourcesOf(List<Path> roots, ParseRequest request) {
+        List<Path> files = new ArrayList<>();
+        for (Path root : roots) {
+            if (Files.isDirectory(root)) {
+                try (Stream<Path> stream = Files.walk(root)) {
+                    stream.filter(Files::isRegularFile)
+                           .filter(this::isSourceFile)
+                           .filter(path -> !isExcluded(path, request))
+                           .sorted(Comparator.comparing(Path::toString))
+                           .forEach(files::add);
+                } catch (IOException ex) {
+                    throw new FrontendException("failed to scan " + root, ex);
+                }
+            } else if (Files.isRegularFile(root) && isSourceFile(root)) {
+                files.add(root);
+            }
+        }
+        return files;
+    }
+
+    private boolean isSourceFile(Path path) {
+        String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
+        return SOURCE_EXTENSIONS.stream().anyMatch(name::endsWith);
+    }
+
+    private boolean isExcluded(Path path, ParseRequest request) {
+        return SourceExclusions.isExcluded(path, request.excludes());
+    }
+
+    /** The directory of a file, relative to the root it was found under. */
+    private static String relativeDirectory(Path root, Path file) {
+        Path parent = file.toAbsolutePath().getParent();
+        Path base = root.toAbsolutePath();
+        if (parent == null) {
+            return "";
+        }
+        try {
+            Path relative = base.relativize(parent);
+            String name = relative.toString().replace('\\', '/');
+            return name.isEmpty() ? "" : name;
+        } catch (IllegalArgumentException ex) {
+            return "";
+        }
+    }
+
+    private List<String> readLines(Path file) {
+        try {
+            return Files.readAllLines(file);
+        } catch (IOException ex) {
+            return List.of();
+        }
+    }
+
+    /** The signatures of the code lines of a range. */
+    private static List<String> lineSignatures(List<String> lines, int startLine, int endLine) {
+        if (lines.isEmpty() || startLine < 1 || endLine > lines.size()) {
+            return List.of();
+        }
+        return LineSignature.of(lines.subList(startLine - 1, endLine), CommentStyle.HASH);
+    }
+
+}

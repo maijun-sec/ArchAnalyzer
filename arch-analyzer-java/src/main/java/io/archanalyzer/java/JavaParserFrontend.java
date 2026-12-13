@@ -1,0 +1,1318 @@
+/*
+ * Copyright (c) 2026 maijun
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+package io.archanalyzer.java;
+
+import com.github.javaparser.JavaParser;
+import com.github.javaparser.ParseResult;
+import com.github.javaparser.ParserConfiguration;
+import com.github.javaparser.Problem;
+import com.github.javaparser.ast.CompilationUnit;
+import com.github.javaparser.ast.ImportDeclaration;
+import com.github.javaparser.ast.Modifier;
+import com.github.javaparser.ast.PackageDeclaration;
+import com.github.javaparser.ast.nodeTypes.NodeWithModifiers;
+import com.github.javaparser.ast.body.AnnotationDeclaration;
+import com.github.javaparser.ast.body.BodyDeclaration;
+import com.github.javaparser.ast.body.CallableDeclaration;
+import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
+import com.github.javaparser.ast.body.ConstructorDeclaration;
+import com.github.javaparser.ast.body.EnumConstantDeclaration;
+import com.github.javaparser.ast.body.EnumDeclaration;
+import com.github.javaparser.ast.body.FieldDeclaration;
+import com.github.javaparser.ast.body.MethodDeclaration;
+import com.github.javaparser.ast.body.RecordDeclaration;
+import com.github.javaparser.ast.body.TypeDeclaration;
+import com.github.javaparser.ast.body.VariableDeclarator;
+import com.github.javaparser.ast.expr.FieldAccessExpr;
+import com.github.javaparser.ast.expr.MethodCallExpr;
+import com.github.javaparser.ast.expr.NameExpr;
+import com.github.javaparser.ast.expr.ObjectCreationExpr;
+import com.github.javaparser.ast.expr.VariableDeclarationExpr;
+import com.github.javaparser.ast.stmt.BlockStmt;
+import com.github.javaparser.ast.type.ClassOrInterfaceType;
+import com.github.javaparser.ast.type.Type;
+import com.github.javaparser.ast.body.Parameter;
+import com.github.javaparser.resolution.declarations.ResolvedConstructorDeclaration;
+import com.github.javaparser.resolution.declarations.ResolvedFieldDeclaration;
+import com.github.javaparser.resolution.declarations.ResolvedMethodDeclaration;
+import com.github.javaparser.resolution.types.ResolvedReferenceType;
+import com.github.javaparser.resolution.types.ResolvedType;
+import com.github.javaparser.symbolsolver.JavaSymbolSolver;
+import com.github.javaparser.symbolsolver.resolution.typesolvers.CombinedTypeSolver;
+import com.github.javaparser.symbolsolver.resolution.typesolvers.JavaParserTypeSolver;
+import com.github.javaparser.symbolsolver.resolution.typesolvers.ReflectionTypeSolver;
+import io.archanalyzer.core.detection.Baseline;
+import io.archanalyzer.core.detection.BaselineLoader;
+import io.archanalyzer.core.detection.Rule;
+import io.archanalyzer.core.detection.RuleLoader;
+import io.archanalyzer.core.frontend.FrontendException;
+import io.archanalyzer.core.frontend.LineSignature;
+import io.archanalyzer.core.frontend.SourceLines;
+import io.archanalyzer.core.frontend.ParseRequest;
+import io.archanalyzer.core.frontend.SourceExclusions;
+import io.archanalyzer.core.frontend.SourceFrontend;
+import io.archanalyzer.core.model.BehaviouralNode;
+import io.archanalyzer.core.model.PackageNode;
+import io.archanalyzer.core.model.ReferenceKind;
+import io.archanalyzer.core.model.StructuralNode;
+import io.archanalyzer.core.model.SystemModel;
+import io.archanalyzer.core.model.TypeKind;
+import io.archanalyzer.core.model.TypeNode;
+import io.archanalyzer.core.model.Visibility;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+/**
+ * The Java frontend: parses Java sources with JavaParser and projects them onto the
+ * language-agnostic core model.
+ *
+ * <p>Parsing happens in three passes. The first registers every type, the second
+ * registers every field and method, and the third resolves references. Splitting
+ * the work this way removes the ordering problem that a single pass would have,
+ * because by the time references are resolved every declaration already exists.
+ */
+public final class JavaParserFrontend implements SourceFrontend {
+
+    /** The name the model gives to the package that Java calls the default package. */
+    private static final String DEFAULT_PACKAGE = "(default)";
+
+    /** Maps a declaration to the model node it produced, across passes. */
+    private final Map<TypeDeclaration<?>, TypeNode> typeByDeclaration = new IdentityHashMap<>();
+    private final Map<CallableDeclaration<?>, BehaviouralNode> methodByDeclaration = new IdentityHashMap<>();
+    /** The lines of the analyzed source files, read once per file. */
+    private final Map<String, List<String>> sourceLines = new HashMap<>();
+
+    @Override
+    public String languageId() { return "java"; }
+
+    /**
+     * The rules that fit Java.
+     *
+     * <p>They live in the core, because the conventions of Java are the ones
+     * the core was written for.
+     */
+    @Override
+    public List<Rule> defaultRules() {
+        return defaultRules(BaselineLoader.bundled());
+    }
+
+    /**
+     * The rules of Java, resolved against a baseline.
+     *
+     * @param baseline the thresholds the conditions refer to
+     * @return the rules of this frontend
+     */
+    @Override
+    public List<Rule> defaultRules(Baseline baseline) {
+        try {
+            List<Rule> rules = new ArrayList<>();
+            rules.addAll(RuleLoader.loadResource("/rules/class-flaws.yml", baseline));
+            rules.addAll(RuleLoader.loadResource("/rules/method-flaws.yml", baseline));
+            rules.addAll(RuleLoader.loadResource("/rules/package-flaws.yml", baseline));
+            return rules;
+        } catch (IOException ex) {
+            throw new FrontendException("could not read the rules of the Java frontend", ex);
+        }
+    }
+
+    @Override
+    public String displayName() { return "Java"; }
+
+    @Override
+    public SystemModel parse(ParseRequest request) {
+        List<Path> sourceFiles = collectSourceFiles(request);
+        if (sourceFiles.isEmpty()) {
+            throw new FrontendException("no Java source files found under " + request.sourceRoots());
+        }
+
+        SystemModel model = new SystemModel("java-analysis");
+        // The frontend looks for the four kinds of reference that every
+        // frontend looks for, so that the accuracy audit can tell "nothing was
+        // found" from "nothing was looked for". The accesses to global data
+        // are not among them: Java has no global variable, so there is
+        // nothing to look for.
+        model.declareStandardReferenceKinds();
+        JavaModelBuilder builder = new JavaModelBuilder(model);
+
+        CombinedTypeSolver typeSolver = buildTypeSolver(request);
+        JavaParser parser = new JavaParser(buildParserConfiguration(typeSolver));
+        List<CompilationUnit> units = new ArrayList<>();
+        for (Path file : sourceFiles) {
+            try {
+                ParseResult<CompilationUnit> result = parser.parse(file);
+                if (result.getResult().isPresent()) {
+                    units.add(result.getResult().get());
+                } else {
+                    reportProblems(file, result.getProblems());
+                }
+            } catch (IOException ex) {
+                throw new FrontendException("failed to read " + file, ex);
+            }
+        }
+
+        // The symbol solver looks for a type at the place its package says:
+        // <root>/<the package as a path>/<the name of the type>.java. A
+        // repository whose modules live in their own directories - the normal
+        // case for a build with more than one module - has no such root, so
+        // the solver cannot name a type of the project and every reference to
+        // it is counted as a gap. The roots are known once the files are
+        // parsed, and the resolution of the references comes after the parse,
+        // so they can be added then.
+        addPackageRoots(typeSolver, units, request);
+
+        for (CompilationUnit unit : units) {
+            registerTypes(unit, builder);
+        }
+        for (CompilationUnit unit : units) {
+            registerMembers(unit, builder);
+        }
+        for (CompilationUnit unit : units) {
+            resolveReferences(unit, builder, model);
+        }
+
+        linkPackageDependencies(model, builder);
+        return model;
+    }
+
+    /** The type solver of the symbol solver. */
+    private CombinedTypeSolver buildTypeSolver(ParseRequest request) {
+        CombinedTypeSolver typeSolver = new CombinedTypeSolver();
+        typeSolver.add(new ReflectionTypeSolver(false));
+        for (Path root : request.sourceRoots()) {
+            if (Files.isDirectory(root)) {
+                typeSolver.add(new JavaParserTypeSolver(root));
+            }
+        }
+        for (Path entry : request.classpath()) {
+            if (Files.isDirectory(entry) || Files.isRegularFile(entry)) {
+                typeSolver.add(new JavaParserTypeSolver(entry));
+            }
+        }
+        return typeSolver;
+    }
+
+    private ParserConfiguration buildParserConfiguration(CombinedTypeSolver typeSolver) {
+        return new ParserConfiguration()
+                .setLanguageLevel(ParserConfiguration.LanguageLevel.JAVA_21)
+                .setSymbolResolver(new JavaSymbolSolver(typeSolver))
+                .setAttributeComments(false);
+    }
+
+    /**
+     * The directories under which the packages of the parsed files live.
+     *
+     * <p>The symbol solver looks for a type at the place its package says, so
+     * it needs a root for every package the project holds. The package of a
+     * file is known once the file is parsed, and the root follows from it:
+     * the directory of the file, as many levels up as the package has parts.
+     */
+    private void addPackageRoots(CombinedTypeSolver typeSolver,
+                                 List<CompilationUnit> units,
+                                 ParseRequest request) {
+        Set<Path> known = new LinkedHashSet<>();
+        for (Path root : request.sourceRoots()) {
+            known.add(root.toAbsolutePath().normalize());
+        }
+        for (CompilationUnit unit : units) {
+            Path root = packageRootOf(unit);
+            if (root != null && known.add(root)) {
+                typeSolver.add(new JavaParserTypeSolver(root));
+            }
+        }
+    }
+
+    /**
+     * The directory under which the package of a file lives.
+     *
+     * @param unit the parsed file
+     * @return the directory, or null when the file declares no package
+     */
+    private Path packageRootOf(CompilationUnit unit) {
+        Optional<PackageDeclaration> declaration = unit.getPackageDeclaration();
+        String file = unit.getStorage().map(s -> s.getPath().toString()).orElse(null);
+        if (declaration.isEmpty() || file == null) {
+            return null;
+        }
+        Path directory = Path.of(file).toAbsolutePath().normalize().getParent();
+        int parts = declaration.get().getNameAsString().split("\\.").length;
+        for (int i = 0; i < parts && directory != null; i++) {
+            directory = directory.getParent();
+        }
+        if (directory == null || !Files.isDirectory(directory)) {
+            return null;
+        }
+        return directory;
+    }
+
+    private List<Path> collectSourceFiles(ParseRequest request) {
+        List<Path> files = new ArrayList<>();
+        for (Path root : request.sourceRoots()) {
+            if (!Files.isDirectory(root)) {
+                continue;
+            }
+            try (Stream<Path> stream = Files.walk(root)) {
+                stream.filter(Files::isRegularFile)
+                       .filter(path -> path.toString().endsWith(".java"))
+                       .filter(path -> !isExcluded(path, request))
+                       .sorted(Comparator.comparing(Path::toString))
+                       .forEach(files::add);
+            } catch (IOException ex) {
+                throw new FrontendException("failed to scan " + root, ex);
+            }
+        }
+        return files;
+    }
+
+    private boolean isExcluded(Path path, ParseRequest request) {
+        return SourceExclusions.isExcluded(path, request.excludes());
+    }
+
+    private void reportProblems(Path file, List<Problem> problems) {
+        problems.stream()
+                .limit(5)
+                .forEach(p -> System.err.println("[parse problem] " + file + ": " + p.getMessage()));
+    }
+
+    // ---- pass 1: type declarations ------------------------------------------
+
+    private void registerTypes(CompilationUnit unit, JavaModelBuilder builder) {
+        PackageNode pkg = packageOf(unit, builder);
+        String file = pathOf(unit);
+        for (TypeDeclaration<?> declaration : unit.getTypes()) {
+            registerType(declaration, pkg, file, builder);
+        }
+        recordUnusedImports(unit);
+    }
+
+    /**
+     * Records the imports of the file that nothing in the file uses.
+     *
+     * <p>An import binds a name; the file uses it when the name is mentioned
+     * somewhere outside the import statements. The text of the file is read
+     * rather than its syntax tree, because a name that is only mentioned in a
+     * comment still counts as used - that is what a reader of the file
+     * expects, and what the compiler of the language says.
+     *
+     * <p>A wildcard import binds names the frontend cannot enumerate, and a
+     * static import binds a member whose use is not decidable here, so
+     * neither is reported.
+     *
+     * <p>The imports belong to the type that declares the file: the one whose
+     * name is the name of the file, or the first one the file declares.
+     */
+    private void recordUnusedImports(CompilationUnit unit) {
+        TypeNode owner = ownerOfFile(unit);
+        if (owner == null) {
+            return;
+        }
+        String body = bodyWithoutImports(unit);
+        for (ImportDeclaration declaration : unit.getImports()) {
+            if (declaration.isAsterisk() || declaration.isStatic()) {
+                continue;
+            }
+            // The import binds the last segment of its name: "java.util.List"
+            // binds "List", and that is the name the file mentions.
+            String qualified = declaration.getNameAsString();
+            int dot = qualified.lastIndexOf('.');
+            String name = dot < 0 ? qualified : qualified.substring(dot + 1);
+            if (name.isEmpty() || mentions(body, name)) {
+                continue;
+            }
+            owner.addUnusedImport(name);
+        }
+    }
+
+    /** The type that owns the imports of the file. */
+    private TypeNode ownerOfFile(CompilationUnit unit) {
+        List<TypeDeclaration<?>> declarations = unit.getTypes();
+        if (declarations.isEmpty()) {
+            return null;
+        }
+        String fileName = fileNameOf(unit);
+        for (TypeDeclaration<?> declaration : declarations) {
+            if (declaration.getNameAsString().equals(fileName)) {
+                return typeByDeclaration.get(declaration);
+            }
+        }
+        return typeByDeclaration.get(declarations.get(0));
+    }
+
+    /** The name of the file the unit was read from, without its extension. */
+    private String fileNameOf(CompilationUnit unit) {
+        String path = pathOf(unit);
+        if (path == null) {
+            return "";
+        }
+        int slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+        String name = slash < 0 ? path : path.substring(slash + 1);
+        int dot = name.lastIndexOf('.');
+        return dot < 0 ? name : name.substring(0, dot);
+    }
+
+    /** The text of the file without its import statements. */
+    private String bodyWithoutImports(CompilationUnit unit) {
+        StringBuilder body = new StringBuilder();
+        for (String line : textOf(unit).split("\\R")) {
+            if (line.stripLeading().startsWith("import ")) {
+                continue;
+            }
+            body.append(line).append('\n');
+        }
+        return body.toString();
+    }
+
+    /**
+     * The text of the file the unit was read from.
+     *
+     * <p>The file is read rather than printed from the tree, because a name
+     * that is only mentioned in a comment counts as used.
+     */
+    private String textOf(CompilationUnit unit) {
+        String path = pathOf(unit);
+        if (path != null) {
+            try {
+                return Files.readString(Path.of(path));
+            } catch (IOException | RuntimeException ex) {
+                // The tree still holds the text of the file.
+            }
+        }
+        return unit.toString();
+    }
+
+    /** Whether the text mentions the name as a whole word. */
+    private boolean mentions(String body, String name) {
+        return Pattern.compile("\\b" + Pattern.quote(name) + "\\b").matcher(body).find();
+    }
+
+
+    private PackageNode packageOf(CompilationUnit unit, JavaModelBuilder builder) {
+        String packageName = unit.getPackageDeclaration()
+                .map(p -> p.getNameAsString())
+                .orElse("");
+        return builder.packageFor(packageName, pathOf(unit));
+    }
+
+    private String pathOf(CompilationUnit unit) {
+        return unit.getStorage().map(s -> s.getPath().toString()).orElse(null);
+    }
+
+    private void registerType(TypeDeclaration<?> declaration,
+                              PackageNode pkg,
+                              String file,
+                              JavaModelBuilder builder) {
+        TypeKind kind = kindOf(declaration);
+        boolean isAbstract = declaration.hasModifier(Modifier.Keyword.ABSTRACT)
+                || kind == TypeKind.INTERFACE
+                || kind == TypeKind.ANNOTATION;
+
+        String fqn = pkg.fqn() + "." + declaration.getNameAsString();
+        TypeNode type = builder.addType(fqn, declaration.getNameAsString(), kind, isAbstract,
+                pkg, file, declaration.getBegin().map(p -> p.line).orElse(-1),
+                declaration.getEnd().map(p -> p.line).orElse(-1));
+        typeByDeclaration.put(declaration, type);
+
+        for (TypeDeclaration<?> nested : nestedTypes(declaration)) {
+            registerType(nested, pkg, file, builder, type);
+        }
+    }
+
+    private void registerType(TypeDeclaration<?> declaration,
+                              PackageNode pkg,
+                              String file,
+                              JavaModelBuilder builder,
+                              TypeNode outer) {
+        TypeKind kind = kindOf(declaration);
+        boolean isAbstract = declaration.hasModifier(Modifier.Keyword.ABSTRACT)
+                || kind == TypeKind.INTERFACE
+                || kind == TypeKind.ANNOTATION;
+
+        String fqn = outer.fqn() + "." + declaration.getNameAsString();
+        TypeNode type = builder.addType(fqn, declaration.getNameAsString(), kind, isAbstract,
+                pkg, file, declaration.getBegin().map(p -> p.line).orElse(-1),
+                declaration.getEnd().map(p -> p.line).orElse(-1));
+        typeByDeclaration.put(declaration, type);
+
+        for (TypeDeclaration<?> nested : nestedTypes(declaration)) {
+            registerType(nested, pkg, file, builder, type);
+        }
+    }
+
+    /** The nested type declarations of a type. */
+    private List<TypeDeclaration<?>> nestedTypes(TypeDeclaration<?> declaration) {
+        List<TypeDeclaration<?>> nested = new ArrayList<>();
+        for (BodyDeclaration<?> member : declaration.getMembers()) {
+            if (member instanceof TypeDeclaration<?> typeDeclaration) {
+                nested.add(typeDeclaration);
+            }
+        }
+        return nested;
+    }
+
+    private TypeKind kindOf(TypeDeclaration<?> declaration) {
+        if (declaration instanceof ClassOrInterfaceDeclaration classOrInterface) {
+            return classOrInterface.isInterface() ? TypeKind.INTERFACE : TypeKind.CLASS;
+        }
+        if (declaration instanceof EnumDeclaration) {
+            return TypeKind.ENUM;
+        }
+        if (declaration instanceof RecordDeclaration) {
+            return TypeKind.RECORD;
+        }
+        if (declaration instanceof AnnotationDeclaration) {
+            return TypeKind.ANNOTATION;
+        }
+        return TypeKind.CLASS;
+    }
+
+    // ---- pass 2: members ----------------------------------------------------
+
+    private void registerMembers(CompilationUnit unit, JavaModelBuilder builder) {
+        for (TypeDeclaration<?> declaration : unit.getTypes()) {
+            registerMembersOf(declaration, builder);
+        }
+    }
+
+    private void registerMembersOf(TypeDeclaration<?> declaration, JavaModelBuilder builder) {
+        TypeNode type = typeByDeclaration.get(declaration);
+        if (type == null) {
+            return;
+        }
+        PackageNode pkg = type.owningPackage();
+        String file = type.sourceFile();
+
+        // The constants of an enum are attributes of the enum, and
+        // every use of one is a reference to the type that owns it.
+        if (declaration instanceof EnumDeclaration enumDeclaration) {
+            for (EnumConstantDeclaration constant : enumDeclaration.getEntries()) {
+                String constantFqn = type.fqn() + "." + constant.getNameAsString();
+                StructuralNode constantField = builder.addField(constantFqn,
+                        constant.getNameAsString(), type, pkg, file,
+                        constant.getBegin().map(p -> p.line).orElse(-1),
+                        constant.getEnd().map(p -> p.line).orElse(-1),
+                        true);
+                // A constant of an enum is visible to everyone.
+                constantField.setVisibility(Visibility.PUBLIC);
+            }
+        }
+
+        // The components of a record are the state of the record, and the
+        // accessor that reads one is a method of the record like any other.
+        // The compiler writes both, so the frontend has to write them too:
+        // a record whose components are invisible has no state in the model,
+        // and every use of one looks like a reference that was never resolved.
+        if (declaration instanceof RecordDeclaration recordDeclaration) {
+            // The components of a record are parameters of its declaration.
+            for (Parameter component : recordDeclaration.getParameters()) {
+                String componentName = component.getNameAsString();
+                int line = component.getBegin().map(p -> p.line).orElse(-1);
+                StructuralNode node = builder.addField(
+                        type.fqn() + "." + componentName, componentName, type, pkg, file,
+                        line, line, false);
+                // The compiler writes the components of a record as private
+                // fields and reads them through public accessors.
+                node.setVisibility(Visibility.PRIVATE);
+                TypeNode componentType = recordTypeReference(builder, type, component.getType(),
+                        file, lineOf(component.getType(), line));
+                if (componentType != null) {
+                    node.setTypeFqn(componentType.fqn());
+                }
+                BehaviouralNode accessor = builder.addMethod(
+                        type.fqn() + "." + componentName + "(0)", componentName,
+                        type, pkg, file, line, line, 1, 1, 1, false, false, true);
+                accessor.setVisibility(Visibility.PUBLIC);
+                accessor.markAccessor();
+            }
+        }
+
+        for (FieldDeclaration field : declaration.getFields()) {
+            boolean isStatic = field.hasModifier(Modifier.Keyword.STATIC);
+            for (VariableDeclarator variable : field.getVariables()) {
+                String fieldFqn = type.fqn() + "." + variable.getNameAsString();
+                io.archanalyzer.core.model.StructuralNode node = builder.addField(
+                        fieldFqn, variable.getNameAsString(), type, pkg, file,
+                        variable.getBegin().map(p -> p.line).orElse(-1),
+                        variable.getEnd().map(p -> p.line).orElse(-1),
+                        isStatic);
+                node.setVisibility(visibilityOf(field));
+                // A field of another type is a dependency of the type on it.
+                TypeNode fieldType = recordTypeReference(builder, type, variable.getType(),
+                        file, lineOf(variable.getType(), lineOf(variable, -1)));
+                if (fieldType != null) {
+                    node.setTypeFqn(fieldType.fqn());
+                }
+            }
+        }
+
+        for (MethodDeclaration method : declaration.getMethods()) {
+            String methodFqn = type.fqn() + "." + method.getNameAsString()
+                    + "(" + method.getParameters().size() + ")";
+            int complexity = method.getBody().map(CyclomaticComplexityVisitor::compute).orElse(1);
+            int beginLine = method.getBegin().map(p -> p.line).orElse(-1);
+            int endLine = method.getEnd().map(p -> p.line).orElse(-1);
+            int loc = endLine - beginLine + 1;
+            BehaviouralNode node = builder.addMethod(methodFqn, method.getNameAsString(),
+                    type, pkg, file,
+                    beginLine, endLine,
+                    complexity, Math.max(loc, 0),
+                    SourceLines.countCodeLines(sourceLines(file), beginLine, endLine),
+                    false,
+                    method.hasModifier(Modifier.Keyword.STATIC),
+                    method.hasModifier(Modifier.Keyword.PUBLIC));
+            node.setVisibility(visibilityOf(method));
+            if (isAccessorMethod(type, method)) {
+                node.markAccessor();
+            }
+            for (Parameter parameter : method.getParameters()) {
+                recordParameterType(node, parameter, builder);
+            }
+            // The type a method returns is a dependency of the member on it,
+            // and the model keeps it as a fact of its own.
+            TypeNode returnType = recordTypeReference(builder, node, method.getType(),
+                    file, lineOf(method.getType(), beginLine));
+            if (returnType != null) {
+                node.setReturnTypeFqn(returnType.fqn());
+            }
+            methodByDeclaration.put(method, node);
+            describeMember(node, method.getBody().orElse(null), beginLine, endLine);
+        }
+
+        for (ConstructorDeclaration constructor : declaration.getConstructors()) {
+            String methodFqn = type.fqn() + "." + constructor.getNameAsString()
+                    + "(" + constructor.getParameters().size() + ")";
+            int complexity = CyclomaticComplexityVisitor.compute(constructor.getBody());
+            int beginLine = constructor.getBegin().map(p -> p.line).orElse(-1);
+            int endLine = constructor.getEnd().map(p -> p.line).orElse(-1);
+            int loc = endLine - beginLine + 1;
+            BehaviouralNode node = builder.addMethod(methodFqn, constructor.getNameAsString(),
+                    type, pkg, file,
+                    beginLine, endLine,
+                    complexity, Math.max(loc, 0),
+                    SourceLines.countCodeLines(sourceLines(file), beginLine, endLine),
+                    true, false,
+                    constructor.hasModifier(Modifier.Keyword.PUBLIC));
+            node.setVisibility(visibilityOf(constructor));
+            for (Parameter parameter : constructor.getParameters()) {
+                recordParameterType(node, parameter, builder);
+            }
+            methodByDeclaration.put(constructor, node);
+            describeMember(node, constructor.getBody(), beginLine, endLine);
+        }
+
+        for (TypeDeclaration<?> nested : nestedTypes(declaration)) {
+            registerMembersOf(nested, builder);
+        }
+    }
+
+    /**
+     * Whether a method is a pure accessor of its own class's state.
+     *
+     * <p>The classifier is deliberately conservative: the method must follow a
+     * recognised accessor naming convention, take the expected number of
+     * arguments, and consist of a single statement. A predicate such as
+     * {@code isVip()} that derives its result from the state still counts, because
+     * it reads state and nothing else.
+     */
+    /**
+     * The access level of a declaration.
+     *
+     * <p>Java has four levels. A declaration that states none of them is
+     * package private, which is the level that everything in the same
+     * package can see.
+     *
+     * @param declaration the declaration as it was written
+     * @return the level of the declaration
+     */
+    private static Visibility visibilityOf(NodeWithModifiers declaration) {
+        if (declaration.hasModifier(Modifier.Keyword.PUBLIC)) {
+            return Visibility.PUBLIC;
+        }
+        if (declaration.hasModifier(Modifier.Keyword.PROTECTED)) {
+            return Visibility.PROTECTED;
+        }
+        if (declaration.hasModifier(Modifier.Keyword.PRIVATE)) {
+            return Visibility.PRIVATE;
+        }
+        return Visibility.PACKAGE;
+    }
+
+    private boolean isAccessorMethod(TypeNode type, MethodDeclaration method) {
+        if (method.getBody().isEmpty()) {
+            return false;
+        }
+        BlockStmt body = method.getBody().get();
+        if (body.getStatements().size() != 1) {
+            return false;
+        }
+        String name = method.getNameAsString();
+        int parameterCount = method.getParameters().size();
+
+        if (name.startsWith("get") && name.length() > 3 && Character.isUpperCase(name.charAt(3))) {
+            return parameterCount == 0 && hasField(type, decapitalize(name.substring(3)));
+        }
+        if (name.startsWith("set") && name.length() > 3 && Character.isUpperCase(name.charAt(3))) {
+            return parameterCount == 1 && hasField(type, decapitalize(name.substring(3)));
+        }
+        if ((name.startsWith("is") && name.length() > 2 && Character.isUpperCase(name.charAt(2)))
+                || (name.startsWith("has") && name.length() > 3 && Character.isUpperCase(name.charAt(3)))) {
+            return parameterCount == 0;
+        }
+        return parameterCount == 0 && hasField(type, name);
+    }
+
+    /** Whether the type declares or inherits a field with the given name. */
+    private boolean hasField(TypeNode type, String fieldName) {
+        for (StructuralNode field : type.fields()) {
+            if (field.simpleName().equals(fieldName)) {
+                return true;
+            }
+        }
+        for (TypeNode superType : type.superTypes()) {
+            if (hasField(superType, fieldName)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Fills in the syntactic details of a member.
+     *
+     * <p>Three facts come from the syntax alone, so they are collected while
+     * the member is registered: how deeply its control structures are nested,
+     * which chains of calls it performs, and what its lines look like once the
+     * identifiers and literals are normalised away.
+     *
+     * @param node      the member of the model
+     * @param body      the body of the member, null when it has none
+     * @param beginLine the first line of the member
+     * @param endLine   the last line of the member
+     */
+    private void describeMember(BehaviouralNode node,
+                                BlockStmt body,
+                                int beginLine,
+                                int endLine) {
+        node.setMaxNestingDepth(body == null ? 0 : NestingDepthVisitor.compute(body));
+        if (body != null) {
+            for (List<String> chain : CallChainExtractor.extract(body)) {
+                node.addCallChain(chain);
+            }
+        }
+        recordSourceLines(node, beginLine, endLine);
+    }
+
+    /**
+     * Records the signatures of the lines of a member.
+     *
+     * <p>The lines are read from the source file rather than from the parsed
+     * tree, because the signatures have to describe the code as it was
+     * written. Lines that carry no code, such as blank lines and comments,
+     * contribute no signature.
+     */
+    private void recordSourceLines(BehaviouralNode node, int beginLine, int endLine) {
+        List<String> lines = sourceLines(node.sourceFile());
+        if (lines.isEmpty() || beginLine < 1) {
+            return;
+        }
+        int from = Math.min(beginLine - 1, lines.size());
+        int to = Math.min(endLine, lines.size());
+        if (to <= from) {
+            return;
+        }
+        // The closing brace of the body is left out: it is written the
+        // same way everywhere and it says nothing about the code.
+        for (String signature : LineSignature.ofBody(lines.subList(from, to))) {
+            node.addSourceLineHash(signature);
+        }
+    }
+
+    /** The lines of a source file, empty when the file cannot be read. */
+    private List<String> sourceLines(String file) {
+        if (file == null) {
+            return List.of();
+        }
+        return sourceLines.computeIfAbsent(file, path -> {
+            try {
+                return Files.readAllLines(Path.of(path));
+            } catch (IOException | RuntimeException ex) {
+                return List.of();
+            }
+        });
+    }
+
+    // ---- pass 3: references -------------------------------------------------
+
+    private void resolveReferences(CompilationUnit unit, JavaModelBuilder builder, SystemModel model) {
+        for (TypeDeclaration<?> declaration : unit.getTypes()) {
+            resolveTypeReferences(declaration, builder, model);
+        }
+    }
+
+    private void resolveTypeReferences(TypeDeclaration<?> declaration,
+                                       JavaModelBuilder builder,
+                                       SystemModel model) {
+        TypeNode type = typeByDeclaration.get(declaration);
+        if (type == null) {
+            return;
+        }
+
+        List<ClassOrInterfaceType> supertypes = new ArrayList<>();
+        if (declaration instanceof ClassOrInterfaceDeclaration classOrInterface) {
+            supertypes.addAll(classOrInterface.getExtendedTypes());
+            supertypes.addAll(classOrInterface.getImplementedTypes());
+        } else if (declaration instanceof EnumDeclaration enumDeclaration) {
+            supertypes.addAll(enumDeclaration.getImplementedTypes());
+        } else if (declaration instanceof RecordDeclaration recordDeclaration) {
+            supertypes.addAll(recordDeclaration.getImplementedTypes());
+        }
+        for (ClassOrInterfaceType supertype : supertypes) {
+            Optional<ResolvedReferenceType> resolved = resolveReferenceType(supertype);
+            if (resolved.isPresent()) {
+                TypeNode superNode = projectType(builder, resolved.get().getQualifiedName());
+                if (superNode != null) {
+                    model.countReference(ReferenceKind.INHERIT, true);
+                    builder.recordInheritance(type, superNode);
+                }
+                // A type that the solver names and that the model does not
+                // hold belongs to a library. Its absence from the model is
+                // not a gap in the model.
+                continue;
+            }
+            // The solver could not name the supertype. The model holds every
+            // type that was parsed, so the name of the supertype and the
+            // package of the type that declares it are enough to find it.
+            TypeNode superNode = findSupertypeInModel(supertype, type, builder);
+            if (superNode == null) {
+                model.countUnresolved(ReferenceKind.INHERIT,
+                        type.sourceFile(),
+                        lineOf(supertype, type.startLine()),
+                        supertype.getNameAsString(),
+                        "the supertype is not one of the types of the project");
+                continue;
+            }
+            model.countReference(ReferenceKind.INHERIT, true);
+            builder.recordInheritance(type, superNode);
+        }
+
+        for (MethodDeclaration method : declaration.getMethods()) {
+            BehaviouralNode node = methodByDeclaration.get(method);
+            if (node == null || method.getBody().isEmpty()) {
+                continue;
+            }
+            resolveBody(method.getBody().get(), node, type, builder, model);
+        }
+
+        // A constructor holds the calls and the data accesses of the object
+        // it builds, exactly like a method does.
+        for (ConstructorDeclaration constructor : declaration.getConstructors()) {
+            BehaviouralNode node = methodByDeclaration.get(constructor);
+            if (node == null || constructor.getBody().isEmpty()) {
+                continue;
+            }
+            resolveBody(constructor.getBody(), node, type, builder, model);
+        }
+
+        // A nested type is a type of its own. Its members carry the same
+        // edges as the members of a type that stands on its own.
+        for (TypeDeclaration<?> nested : nestedTypes(declaration)) {
+            resolveTypeReferences(nested, builder, model);
+        }
+    }
+
+    private void resolveBody(BlockStmt body,
+                             BehaviouralNode method,
+                             TypeNode enclosingType,
+                             JavaModelBuilder builder,
+                             SystemModel model) {
+        for (FieldAccessExpr access : body.findAll(FieldAccessExpr.class)) {
+            try {
+                if (access.resolve() instanceof ResolvedFieldDeclaration field) {
+                    if (!isProjectType(builder, field.declaringType().getQualifiedName())) {
+                        continue;
+                    }
+                    StructuralNode target = fieldOf(builder, field);
+                    if (target == null) {
+                        model.countUnresolved(ReferenceKind.FIELD,
+                                method.sourceFile(),
+                                lineOf(access, method.startLine()),
+                                field.getName(),
+                                "the attribute is not one of the attributes of the project");
+                    } else {
+                        model.countReference(ReferenceKind.FIELD, true);
+                    }
+                    if (target != null) {
+                        builder.recordAccess(method, target, enclosingType);
+                    }
+                }
+            } catch (RuntimeException ex) {
+                // The expression cannot be resolved at all. It is the scope
+                // of an access in most cases, and the scope is a type name,
+                // not a value. There is nothing missing from the model.
+            }
+        }
+
+        for (NameExpr name : body.findAll(NameExpr.class)) {
+            try {
+                if (name.resolve() instanceof ResolvedFieldDeclaration field) {
+                    if (!isProjectType(builder, field.declaringType().getQualifiedName())) {
+                        continue;
+                    }
+                    StructuralNode target = fieldOf(builder, field);
+                    if (target == null) {
+                        model.countUnresolved(ReferenceKind.FIELD,
+                                method.sourceFile(),
+                                lineOf(name, method.startLine()),
+                                field.getName(),
+                                "the attribute is not one of the attributes of the project");
+                    } else {
+                        model.countReference(ReferenceKind.FIELD, true);
+                    }
+                    if (target != null) {
+                        builder.recordAccess(method, target, enclosingType);
+                    }
+                }
+            } catch (RuntimeException ex) {
+                // The name cannot be resolved. It is the scope of a call or
+                // the name of a type in most cases, and neither is a value
+                // that the model should carry.
+            }
+        }
+
+        for (MethodCallExpr call : body.findAll(MethodCallExpr.class)) {
+            ResolvedMethodDeclaration declaration;
+            try {
+                declaration = call.resolve();
+            } catch (RuntimeException ex) {
+                // The call cannot be resolved. Nothing is known about its
+                // target, so nothing can be said about it.
+                continue;
+            }
+            TypeNode calledType = projectType(builder,
+                    declaration.declaringType().getQualifiedName());
+            if (calledType == null) {
+                // A call into the JDK or into a library is neither resolved nor
+                // missing: there is nothing to link and nothing is wrong.
+                continue;
+            }
+            model.countReference(ReferenceKind.CALL, true);
+            // The type that declares the callee is a type of the project, and
+            // the frontend bound it to a node of the model. It is a type
+            // reference of its own: the coupling between the types is
+            // computed from it.
+            model.countReference(ReferenceKind.TYPE, true);
+            // The name of a member carries the number of its parameters, the
+            // same way the model names it.
+            String declaringTypeFqn = calledType.fqn();
+            String targetFqn = declaringTypeFqn + "." + declaration.getName()
+                    + "(" + declaration.getNumberOfParams() + ")";
+            builder.recordCall(method, targetFqn, declaringTypeFqn);
+
+            method.addReferencedType(declaringTypeFqn);
+            if (calledType != enclosingType) {
+                builder.recordReference(method, calledType);
+            }
+            String attribute = attributeOf(builder, calledType, declaration);
+            if (attribute != null) {
+                builder.recordAccessorAccess(method, calledType, attribute, enclosingType);
+            }
+        }
+
+        // The creation of an object is a call to the constructor of its type.
+        // Without this edge a class that is only ever built and never named
+        // again is invisible to the coupling of the project.
+        for (ObjectCreationExpr creation : body.findAll(ObjectCreationExpr.class)) {
+            ResolvedConstructorDeclaration constructor;
+            try {
+                constructor = creation.resolve();
+            } catch (RuntimeException ex) {
+                // The creation cannot be resolved. Nothing is known about
+                // its target, so nothing can be said about it.
+                continue;
+            }
+            TypeNode createdType = projectType(builder,
+                    constructor.declaringType().getQualifiedName());
+            if (createdType == null) {
+                // An object of the JDK or of a library is neither resolved
+                // nor missing: there is nothing to link.
+                continue;
+            }
+            model.countReference(ReferenceKind.CALL, true);
+            model.countReference(ReferenceKind.TYPE, true);
+            String declaringTypeFqn = createdType.fqn();
+            String targetFqn = declaringTypeFqn + "." + constructor.getName()
+                    + "(" + constructor.getNumberOfParams() + ")";
+            builder.recordCall(method, targetFqn, declaringTypeFqn);
+            method.addReferencedType(declaringTypeFqn);
+            if (createdType != enclosingType) {
+                builder.recordReference(method, createdType);
+            }
+        }
+
+        // The type of a local variable is a dependency of the member on it.
+        // A method that only receives an object and passes it on says
+        // nothing about the types it works with otherwise.
+        for (VariableDeclarationExpr variable : body.findAll(VariableDeclarationExpr.class)) {
+            for (VariableDeclarator declarator : variable.getVariables()) {
+                recordTypeReference(builder, method, declarator.getType(),
+                        method.sourceFile(),
+                        lineOf(declarator.getType(), method.startLine()));
+            }
+        }
+    }
+
+    /** The line a node stands on, the given one when it is not known. */
+    private int lineOf(com.github.javaparser.ast.Node node, int fallbackLine) {
+        return node.getBegin().map(begin -> begin.line).orElse(fallbackLine);
+    }
+
+    /** Whether a type belongs to the analyzed project rather than to the JDK. */
+    private boolean isProjectType(JavaModelBuilder builder, String typeFqn) {
+        return projectType(builder, typeFqn) != null;
+    }
+
+    /**
+     * The type of the project that a qualified name stands for.
+     *
+     * <p>The symbol solver names a type by its package and its own name, and
+     * so does the model, with one exception: a type of the default package has
+     * no package in its name, while the model names the package it is in. The
+     * solver gives such a type its simple name, and the model knows it under
+     * the name of the default package.
+     *
+     * @param qualifiedName the name as the symbol solver gives it
+     * @param builder       the model of the project
+     * @return the type, or null when the name is not one of the project
+     */
+    private TypeNode projectType(JavaModelBuilder builder, String qualifiedName) {
+        if (qualifiedName == null || qualifiedName.isBlank()) {
+            return null;
+        }
+        TypeNode direct = builder.typeByFqn(qualifiedName);
+        if (direct != null) {
+            return direct;
+        }
+        if (!qualifiedName.contains(".")) {
+            return builder.typeByFqn(DEFAULT_PACKAGE + "." + qualifiedName);
+        }
+        return null;
+    }
+
+    /**
+     * The attribute of the project that a resolved field stands for.
+     *
+     * <p>The attribute is looked for in the type that declares it, so that it
+     * is the attribute the model knows and not the one the solver named.
+     *
+     * @param field   the field as the symbol solver resolved it
+     * @param builder the model of the project
+     * @return the attribute, or null when it is not one of the project
+     */
+    private StructuralNode fieldOf(JavaModelBuilder builder,
+                                   ResolvedFieldDeclaration field) {
+        TypeNode owner = projectType(builder, field.declaringType().getQualifiedName());
+        if (owner == null) {
+            return null;
+        }
+        for (StructuralNode candidate : owner.fields()) {
+            if (candidate.simpleName().equals(field.getName())) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The attribute an accessor call reads or writes, or null when the call is
+     * ordinary behaviour rather than attribute plumbing.
+     *
+     * <p>Three shapes are recognised: the {@code getX}/{@code setX} pair, the
+     * boolean {@code isX}/{@code hasX} predicate, and a no-argument method named
+     * exactly after a field of the provider type, which is how records and
+     * Kotlin-style value classes expose their state.
+     *
+     * <p>A {@code getX} or {@code setX} only counts when the provider really has
+     * an {@code x} field. Otherwise it is a derived value, not access to
+     * existing state, and counting it would inflate ATFD.
+     */
+    private String attributeOf(JavaModelBuilder builder,
+                               TypeNode provider,
+                               ResolvedMethodDeclaration declaration) {
+        String name = declaration.getName();
+        int parameterCount = declaration.getNumberOfParams();
+        String attribute = null;
+
+        if (name.startsWith("get") && name.length() > 3 && Character.isUpperCase(name.charAt(3))) {
+            attribute = decapitalize(name.substring(3));
+            if (parameterCount != 0 || !builder.hasField(provider.fqn(), attribute)) {
+                return null;
+            }
+        } else if (name.startsWith("set") && name.length() > 3 && Character.isUpperCase(name.charAt(3))) {
+            attribute = decapitalize(name.substring(3));
+            if (parameterCount != 1 || !builder.hasField(provider.fqn(), attribute)) {
+                return null;
+            }
+        } else if (name.startsWith("is") && name.length() > 2 && Character.isUpperCase(name.charAt(2))) {
+            attribute = decapitalize(name.substring(2));
+            if (parameterCount != 0) {
+                return null;
+            }
+        } else if (name.startsWith("has") && name.length() > 3 && Character.isUpperCase(name.charAt(3))) {
+            attribute = decapitalize(name.substring(3));
+            if (parameterCount != 0) {
+                return null;
+            }
+        } else if (parameterCount == 0 && builder.hasField(provider.fqn(), name)) {
+            attribute = name;
+        }
+
+        return attribute;
+    }
+
+    /** Lowercases the first character of an identifier. */
+    private String decapitalize(String name) {
+        if (name.isEmpty()) {
+            return name;
+        }
+        return Character.toLowerCase(name.charAt(0)) + name.substring(1);
+    }
+
+    /**
+     * Records the type of a parameter.
+     *
+     * <p>The type is recorded by its qualified name when it can be resolved,
+     * and by the name it was written with otherwise. The data clump criterion
+     * reads the list to see which members take the same types.
+     */
+    private void recordParameterType(BehaviouralNode node,
+                                         Parameter parameter,
+                                         JavaModelBuilder builder) {
+        Type type = parameter.getType();
+        String name;
+        if (type instanceof ClassOrInterfaceType referenceType) {
+            String qualified = resolveReferenceType(referenceType)
+                    .map(ResolvedReferenceType::getQualifiedName)
+                    .orElse(null);
+            TypeNode project = projectType(builder, qualified);
+            if (project != null) {
+                name = project.fqn();
+            } else {
+                name = qualified != null ? qualified : referenceType.getNameAsString();
+            }
+        } else {
+            name = type.asString();
+        }
+        node.addParameterType(name);
+        // A member that takes a type depends on it.
+        recordTypeReference(builder, node, type, node.sourceFile(), lineOf(type, node.startLine()));
+    }
+
+    /**
+     * Records that an entity names a type of the project.
+     *
+     * <p>Only the types of the project are recorded: a type of the JDK is
+     * not part of the model, and an edge to it would say nothing about the
+     * coupling of the project.
+     *
+     * <p>The name is counted as well, so that the report says how many of
+     * the type names the frontend looked for and how many of them it found.
+     * A type that the solver names and that the model does not hold belongs
+     * to a library: the frontend never looked for it in the project, and its
+     * absence from the model is not a gap in the model. A name that the
+     * solver cannot resolve is a name that was looked for and not found.
+     *
+     * @param builder the model of the project
+     * @param source  the entity that names the type
+     * @param type    the type as it was written
+     * @param file    the file the type stands in
+     * @param line    the line the type stands on
+     * @return the type of the project, or null when there is none
+     */
+    private TypeNode recordTypeReference(JavaModelBuilder builder,
+                                     io.archanalyzer.core.model.ModelEntity source,
+                                     Type type,
+                                     String file,
+                                     int line) {
+        if (!(type instanceof ClassOrInterfaceType writtenType)) {
+            return null;
+        }
+        ResolvedType resolved = resolveType(writtenType);
+        if (resolved == null) {
+            // The solver could not name the type. The frontend looked for it
+            // in the project and did not find it, and the place it stands is
+            // kept so that the list of them can be looked at.
+            builder.countUnresolved(ReferenceKind.TYPE, file, line,
+                    writtenType.getNameAsString(),
+                    "the type is not one of the types of the project");
+            return null;
+        }
+        if (resolved.isTypeVariable()) {
+            // A type variable is a placeholder that the declaration itself
+            // fills in. It is not a name of the project, and the frontend
+            // never looked for it in it.
+            return null;
+        }
+        if (!(resolved instanceof ResolvedReferenceType referenceType)) {
+            return null;
+        }
+        TypeNode target = projectType(builder, referenceType.getQualifiedName());
+        if (target == null) {
+            // The solver names the type and the model does not hold it: the
+            // type belongs to the JDK or to a library. The frontend never
+            // looked for it in the project, and its absence from the model
+            // is not a gap in the model.
+            return null;
+        }
+        builder.countReference(ReferenceKind.TYPE, true);
+        if (target == source) {
+            return null;
+        }
+        builder.recordReference(source, target);
+        return target;
+    }
+
+    /**
+     * The type of a supertype.
+     *
+     * <p>The symbol solver names the type when the source root follows the
+     * layout of the packages. When it does not - a repository whose modules
+     * live in their own directories is the normal case - the solver cannot
+     * name it, and the inheritance edge is lost. The model holds every type
+     * that was parsed, so the name of the supertype and the package of the
+     * type that declares it are enough to find it there.
+     *
+     * <p>The order of the attempts is the one the other frontends use: the
+     * solver first, then the qualified name, then the package of the
+     * declaring type, and finally a name that only one type of the project
+     * has.
+     *
+     * @param supertype the supertype as it was written
+     * @param owner     the type that declares it
+     * @param builder   the model of the project
+     * @return the type, or null when it is not one of the project
+     */
+    private TypeNode findSupertypeInModel(ClassOrInterfaceType supertype,
+                                       TypeNode owner,
+                                       JavaModelBuilder builder) {
+        String name = supertype.getNameAsString();
+        String qualified = qualifiedName(supertype);
+        if (qualified.contains(".")) {
+            TypeNode node = builder.typeByFqn(qualified);
+            if (node != null) {
+                return node;
+            }
+        }
+        PackageNode pkg = owner.owningPackage();
+        if (pkg != null) {
+            TypeNode node = builder.typeByFqn(pkg.fqn() + "." + name);
+            if (node != null) {
+                return node;
+            }
+        }
+        TypeNode found = null;
+        for (TypeNode candidate : builder.types().values()) {
+            if (!candidate.simpleName().equals(name)) {
+                continue;
+            }
+            if (found != null) {
+                // Two types of the project have the name: the choice would
+                // be a guess, and a wrong link is worse than no link.
+                return null;
+            }
+            found = candidate;
+        }
+        return found;
+    }
+
+    /** The name of a type as it was written, with the scopes in front of it. */
+    private String qualifiedName(ClassOrInterfaceType type) {
+        Optional<ClassOrInterfaceType> scope = type.getScope();
+        if (scope.isEmpty()) {
+            return type.getNameAsString();
+        }
+        return qualifiedName(scope.get()) + "." + type.getNameAsString();
+    }
+
+    private Optional<ResolvedReferenceType> resolveReferenceType(ClassOrInterfaceType type) {
+        ResolvedType resolved = resolveType(type);
+        if (resolved instanceof ResolvedReferenceType referenceType) {
+            return Optional.of(referenceType);
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * The type that a name stands for, as the symbol solver sees it.
+     *
+     * @param type the type as it was written
+     * @return the resolved type, or null when the solver could not name it
+     */
+    private ResolvedType resolveType(ClassOrInterfaceType type) {
+        try {
+            return type.resolve();
+        } catch (RuntimeException ex) {
+            // Unresolvable types are counted by the caller.
+            return null;
+        }
+    }
+
+    // ---- package dependencies ------------------------------------------------
+
+    /**
+     * Derives package-level dependencies from the type level relations, so that
+     * the architecture analysis works on the same edges the metrics use.
+     */
+    private void linkPackageDependencies(SystemModel model, JavaModelBuilder builder) {
+        for (TypeNode type : model.types()) {
+            PackageNode from = type.owningPackage();
+            if (from == null) {
+                continue;
+            }
+            for (BehaviouralNode member : type.members()) {
+                for (String calledTypeFqn : member.calledTypes()) {
+                    TypeNode called = projectType(builder, calledTypeFqn);
+                    if (called == null || called.owningPackage() == null) {
+                        continue;
+                    }
+                    PackageNode to = called.owningPackage();
+                    if (to == from) {
+                        continue;
+                    }
+                    from.addOutgoing(to.fqn(), type.fqn());
+                    to.addIncoming(from.fqn());
+                }
+            }
+        }
+    }
+}

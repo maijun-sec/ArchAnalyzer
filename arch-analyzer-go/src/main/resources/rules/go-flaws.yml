@@ -1,0 +1,372 @@
+# Copyright (c) 2026 maijun
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
+# Detection strategies for Go.
+#
+# The criteria are the same as the Java ones and the C/C++ ones, because the
+# metrics they are written over are the same. The language makes a difference
+# in four places, and the rules below follow the language there:
+#
+#   * Go has no class inheritance: a type never extends the
+#     implementation of another type. The only shape of Go that carries the
+#     behaviour of another type is the embedding of an interface, in a struct
+#     or in another interface, so the criteria that look at a hierarchy look
+#     at that, and the criterion for the refused bequest does not exist at
+#     all: an embedded interface brings no state, so there is no parent
+#     state to refuse.
+#
+#   * Go has no static methods and no convention of getters. A type that
+#     carries only behaviour and no state is the counterpart of the utility
+#     class, and the criterion for it looks at the state alone.
+#
+#   * Go writes its fields in the open, so a member that only reads the
+#     fields of its own type is an accessor even when it has no getter
+#     convention to follow.
+#
+#   * Go has no implements keyword: a type satisfies an interface when
+#     its method set holds the methods of that interface. The frontend makes
+#     that comparison and draws the relation as an inheritance edge, so that
+#     an interface that is satisfied is not an abstraction that nobody
+#     needed. The criterion of the tradition breaker therefore looks at the
+#     interfaces alone: a concrete type that implements an interface and
+#     adds nothing of its own is the ordinary way of writing Go.
+#
+#   * Go reads the standard library through imports, and the types of the
+#     standard library are not types of the project. A reference to one of
+#     them is not counted at all: the model was never meant to hold it, and
+#     its absence is not a gap in the model.
+#
+# The thresholds that come from the literature live in the baseline file, see
+# baselines/academic-baseline.yml. The ones this tool calibrates for itself are
+# plain numbers in this file, so that a team can tune them in a pull request
+# without touching code.
+# Every rule carries where it comes from:
+#
+#   source          where the flaw itself comes from - the help document of a tool, a paper, or a catalog of smells. It is what makes a rule reviewable: a reader has to be able to look the flaw up and see that it is a real one.
+#   thresholdSource where the numbers of the condition come from - an academic baseline, the documentation of a tool, or the calibration of this project. A threshold without a source is a guess, and the two are told apart on purpose.
+#
+# The report shows both, so that every finding says where it stands.
+
+# The numbers of the conditions come from the baseline, not from this file:
+# see baselines/academic-baseline.yml in the core. A condition refers to a
+# threshold by name, so that every number can be traced to its source and
+# so that a team can run the same criteria with another set of numbers.
+rules:
+  - id: GOD_CLASS
+    name: 上帝类 (God Class)
+    scope: TYPE
+    condition: "wmc >= ${VERY_HIGH} and afd > ${FEW} and tcc < ${TIGHT_COHESION}"
+    source: "Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) God Class 判据；inFusion 帮助文档 v1.8.0 God Class"
+    thresholdSource: "学术基线（baselines/academic-baseline.yml）：VERY_HIGH=47、FEW=5、TIGHT_COHESION=1/3（Lanza & Marinescu 2006）"
+    severity: MEDIUM
+    weight: 1.0
+    designProperties: [COHESION, COUPLING, SIZE_COMPLEXITY]
+    advice: 用组合拆分为多个专职类型；把只属于一个职责的数据和它放在一起
+    severityBands:
+      - when: "wmc >= 100 and atfd_max > 10 and tcc < 0.2"
+        severity: HIGH
+        score: 3.0
+
+  - id: BLOB_CLASS
+    name: 臃肿类 (Blob Class)
+    scope: TYPE
+    condition: "loc > ${LOC_BLOB_CLASS} and cyclo > 100"
+    source: "inFusion 帮助文档 v1.8.0 Blob Class（体量大 + 圈复杂度高 + 嵌套深）"
+    thresholdSource: "学术基线（baselines/academic-baseline.yml）：LOC_BLOB_CLASS=1000；圈复杂度阈值由本工具标定"
+    severity: MEDIUM
+    weight: 0.7
+    designProperties: [SIZE_COMPLEXITY]
+    advice: 按职责拆分为多个类型，长函数提取为包级函数
+
+  - id: DATA_CLASS
+    name: 数据类 (Data Class)
+    scope: TYPE
+    condition: "noa >= 3 and nom_nonacc <= 2 and wmc_sub <= 3"
+    source: "inFusion 帮助文档 v1.8.0 Data Class（轻量类 + 大量 getter/setter 或 public 属性 + 低复杂度 + 高频引用）"
+    thresholdSource: "getter 阈值参考 PMD DataClass 的 3；其余项由本工具按语言标定"
+    severity: LOW
+    weight: 0.4
+    designProperties: [ENCAPSULATION]
+    advice: 明确其数据契约，并为它补上真正的行为，或改用更小的类型
+
+  - id: SCHIZOPHRENIC_CLASS
+    name: 精神分裂的类 (Schizophrenic Class)
+    scope: TYPE
+    condition: "tcc < 0.2 and cbo > 10"
+    source: "inFusion 帮助文档 v1.8.0 Schizophrenic Class（低内聚 + 定义大量接口 + 被不同 client 使用）"
+    thresholdSource: "本工具标定（inFusion 未给出数值）"
+    severity: MEDIUM
+    weight: 0.8
+    designProperties: [COHESION, COUPLING]
+    advice: 把不同职责分割到其他类型中，让这个类型只服务一种数据类型
+
+  - id: DISTORTED_HIERARCHY
+    name: 扭曲的层次 (Distorted Hierarchy)
+    scope: TYPE
+    condition: "dit > 2"
+    source: "inFusion 帮助文档 v1.8.0 Distorted Hierarchy（继承过窄或过深）"
+    thresholdSource: "学术基线（baselines/academic-baseline.yml）：DEPTH_HIERARCHY_MAX=6；Go 没有类继承，本语言按接口嵌入深度标定为 2"
+    severity: MEDIUM
+    weight: 0.6
+    designProperties: [HIERARCHIES]
+    advice: 减少接口嵌入的深度并增加层次的宽度；Go 只有接口嵌入这一种层次，三层已经难读
+
+  - id: UNDERUTILIZED_INTERFACE
+    name: 未充分利用的抽象 (Underutilized Abstraction)
+    scope: TYPE
+    condition: "is_interface == 1 and fanin == 0 and nom >= 1"
+    source: "inFusion 帮助文档 v1.8.0 Underutilized Interface（对外暴露但大量未被其他模块使用）"
+    thresholdSource: "本工具标定（inFusion 未给出数值）"
+    severity: LOW
+    weight: 0.3
+    designProperties: [ENCAPSULATION]
+    advice: 没有任何类型用到的接口不应预先提供，删掉它或让使用者真正用起来
+
+  - id: EXCESSIVE_COUPLING
+    name: 过度耦合 (Excessive Coupling)
+    scope: TYPE
+    condition: "cbo > 20"
+    source: "inFusion 帮助文档 v1.8.0 Intensive Coupling（调用大量外部方法，且集中于少数几个类）"
+    thresholdSource: "本工具标定（inFusion 未给出数值）"
+    severity: MEDIUM
+    weight: 0.7
+    designProperties: [COUPLING]
+    advice: 引入抽象层，提取并封装被依赖的操作
+
+  - id: DATA_CLUMPS
+    name: 数据泥团 (Data Clumps)
+    scope: TYPE
+    condition: "clump_params >= 2"
+    source: "Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) Data Clumps；Fowler《Refactoring》 Data Clumps"
+    thresholdSource: "学术基线：项集大小 2~4、支持度 ≥3；本工具按「同一组参数出现于几个成员」标定"
+    severity: MEDIUM
+    weight: 0.8
+    designProperties: [COUPLING, ENCAPSULATION]
+    advice: 总是结伴出现的参数应提取为一个结构体
+
+  - id: TRADITION_BREAKER
+    name: 传统破坏者 (Tradition Breaker)
+    scope: TYPE
+    condition: "is_interface == 1 and noi >= 1 and nnew == 0"
+    source: "inFusion 帮助文档 v1.8.0 Tradition Breaker；Fowler《Refactoring》"
+    thresholdSource: "本工具标定（inFusion 未给出数值）；Go 的判据只看接口：一个实现了接口却没有自己方法的具体类型不是传统破坏者，而是 Go 里最普通的写法"
+    severity: LOW
+    weight: 0.4
+    designProperties: [HIERARCHIES]
+    advice: 这个接口只是转发了别的接口，一个只嵌入别人的接口应当删掉或写上自己的契约
+
+  - id: MIDDLE_MAN
+    name: 中间人 (Middle Man)
+    scope: TYPE
+    condition: "nom >= 2 and delegations >= nom - 1"
+    source: "Fowler《Refactoring》 Middle Man（几乎全部方法都转交给另一个类）"
+    thresholdSource: "本工具标定（Fowler 未给出数值）"
+    severity: LOW
+    weight: 0.4
+    designProperties: [COHESION]
+    advice: 此类只做转发，应删除它并让调用方直接依赖真正的提供方
+
+  - id: UTILITY_CLASS
+    name: 工具类 (Utility Class)
+    scope: TYPE
+    condition: "nom >= 3 and noa == 0"
+    source: "Fowler《Refactoring》 Utility Function 的类级形态；PMD 规则 UseUtilityClass"
+    thresholdSource: "本工具标定（Fowler 与 PMD 均未给出数值）"
+    severity: LOW
+    weight: 0.3
+    designProperties: [COHESION]
+    advice: 只有行为而没有状态的类型难以被替换，Go 的做法是把它改成包级函数
+
+  - id: DUPLICATED_CODE
+    name: 重复代码 (Duplicated Code)
+    scope: TYPE
+    condition: "dup_lines >= 10"
+    source: "Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) Duplicated Code；inFusion 帮助文档 v1.8.0 内部/外部/兄弟三型重复；Fowler《Refactoring》 Duplicated Code"
+    thresholdSource: "本工具标定：重复块口径为连续 5 行的规范化块"
+    severity: MEDIUM
+    weight: 0.9
+    designProperties: [SIZE_COMPLEXITY, COHESION]
+    advice: 抽取公共部分；Go 里一个小函数往往就够了
+    severityBands:
+      - when: "dup_lines >= 20 and dup_ratio >= 0.3"
+        severity: MEDIUM
+        score: 2.0
+      - when: "dup_lines >= 40 and dup_ratio >= 0.4"
+        severity: HIGH
+        score: 3.0
+
+  - id: FEATURE_ENVY
+    name: 特性依恋 (Feature Envy)
+    scope: METHOD
+    condition: "fdp <= ${FEW} and atfd > ${FEW} and laa < ${TIGHT_COHESION}"
+    source: "Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) Feature Envy（inFusion 与 iPlasma 采用同一套判据）"
+    thresholdSource: "学术基线（baselines/academic-baseline.yml）：FEW=5、LAA=1/3（Lanza & Marinescu 2006）"
+    severity: MEDIUM
+    weight: 1.0
+    designProperties: [COUPLING, COHESION]
+    advice: 这个函数更关心别人的数据，应把它移动到它最常访问的类型中
+
+  - id: INTENSIVE_COUPLING
+    name: 过度紧密耦合 (Intensive Coupling)
+    scope: METHOD
+    condition: "atfd > 10 and fdp <= 3"
+    source: "inFusion 帮助文档 v1.8.0 Intensive Coupling"
+    thresholdSource: "本工具标定（inFusion 未给出数值）"
+    severity: MEDIUM
+    weight: 0.8
+    designProperties: [COUPLING]
+    advice: 将外部依赖提取并抽象到提供方
+
+  - id: LONG_METHOD
+    name: 过长函数 (Long Function)
+    scope: METHOD
+    condition: "loc > 70"
+    source: "Fowler《Refactoring》 Long Method"
+    thresholdSource: "本工具按语言行宽标定：本语言阈值 70 行"
+    severity: LOW
+    weight: 0.4
+    designProperties: [SIZE_COMPLEXITY]
+    advice: 提取函数 (Extract Function)；Go 用制表符缩进，70 行已经很长了
+
+  - id: COMPLEX_METHOD
+    name: 复杂函数 (Complex Function)
+    scope: METHOD
+    condition: "cyclo > 20"
+    source: "Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) 圈复杂度 CYCLO；PMD 规则 CyclomaticComplexity"
+    thresholdSource: "学术基线（baselines/academic-baseline.yml）：CYCLOMATIC_HIGH=10；本工具取更严一档"
+    severity: LOW
+    weight: 0.4
+    designProperties: [SIZE_COMPLEXITY]
+    advice: 提取函数，或用更简单的控制结构重写；Go 的提前返回可以削平嵌套
+
+  - id: LONG_PARAMETER_LIST
+    name: 过长参数列表 (Long Parameter List)
+    scope: METHOD
+    condition: "nparam > 4"
+    source: "Fowler《Refactoring》 Long Parameter List；Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006)"
+    thresholdSource: "本工具标定：本语言阈值 4 个参数"
+    severity: LOW
+    weight: 0.4
+    designProperties: [COUPLING, ENCAPSULATION]
+    advice: 将参数打包为一个结构体；Go 的多返回值不能替代一个真正的对象
+
+  - id: MESSAGE_CHAINS
+    name: 过长的消息链 (Message Chains)
+    scope: METHOD
+    condition: "chain_length >= 5"
+    source: "Fowler《Refactoring》 Message Chains；inFusion 帮助文档 v1.8.0 Message Chains"
+    thresholdSource: "学术基线：链长 >3；本工具取 5"
+    severity: MEDIUM
+    weight: 0.8
+    designProperties: [COUPLING, ENCAPSULATION]
+    advice: 缩短调用链，让中间对象提供真正需要的服务
+    severityBands:
+      - when: "chain_length >= 7"
+        severity: HIGH
+        score: 3.0
+
+  - id: DEEP_NESTING
+    name: 过深的嵌套 (Deep Nesting)
+    scope: METHOD
+    condition: "max_nesting >= 3"
+    source: "inFusion 帮助文档 v1.8.0 Blob Class 判据中的「嵌套深」；Fowler《Refactoring》 Long Method"
+    thresholdSource: "本工具按语言标定：本语言阈值 3 层"
+    severity: MEDIUM
+    weight: 0.7
+    designProperties: [SIZE_COMPLEXITY, COHESION]
+    advice: 用卫语句或提取函数降低嵌套层次；Go 用制表符缩进，三层嵌套就已经难读
+
+  - id: DIVERGENT_CHANGE
+    name: 发散式修改 (Divergent Change)
+    scope: TYPE
+    condition: "nom >= 8 and client_classes >= 5"
+    source: "Fowler《Refactoring》 Divergent Change（一个类因不同的原因而以不同的方式变化）"
+    thresholdSource: "本工具标定（Fowler 未给出数值）"
+    severity: MEDIUM
+    weight: 0.8
+    designProperties: [COHESION, SIZE_COMPLEXITY]
+    advice: 按职责拆分，或把不同客户端的需求交给不同的协作者
+    severityBands:
+      - when: "nom >= 15 and client_classes >= 12"
+        severity: HIGH
+        score: 3.0
+
+  - id: SPECULATIVE_GENERALITY
+    name: 夸夸其谈的通用性 (Speculative Generality)
+    scope: TYPE
+    condition: "nom >= 8 and unused_members >= 5"
+    source: "Fowler《Refactoring》 Speculative Generality（为永远不会出现的需求预留的抽象）"
+    thresholdSource: "本工具标定（Fowler 未给出数值）"
+    severity: LOW
+    weight: 0.4
+    designProperties: [SIZE_COMPLEXITY]
+    advice: 删除没有人使用的成员，只保留真正被调用到的那些
+
+  - id: SHOTGUN_SURGERY
+    name: 霰弹式修改 (Shotgun Surgery)
+    scope: TYPE
+    condition: "shared_attributes >= 2 and noa >= 3"
+    source: "Fowler《Refactoring》 Shotgun Surgery；inFusion 帮助文档 v1.8.0 Shotgun Surgery"
+    thresholdSource: "本工具标定（inFusion 未给出数值）"
+    severity: MEDIUM
+    weight: 0.9
+    designProperties: [COUPLING, COHESION]
+    advice: 把需要一起修改的数据收拢到一个地方，或改用回调/事件把改动点集中起来
+
+  - id: SAP_BREAKER
+    name: 破坏稳定抽象原则 (SAP Breaker)
+    scope: PACKAGE
+    condition: "ce + ca > 0 and abs(a + if - 1) > 0.3"
+    source: "Martin《Design Principles and Code Packages》(1979) 的稳定抽象原则 SAP；inFusion 帮助文档 v1.8.0 SAP Breaker"
+    thresholdSource: "学术基线：容差 0.3（inFusion 帮助文档 v1.8.0）"
+    severity: MEDIUM
+    weight: 1.0
+    designProperties: [COUPLING, ENCAPSULATION]
+    advice: 稳定的包应当是抽象的；让具体实现留在自己的包里
+    severityBands:
+      - when: "abs(a + if - 1) > 0.5"
+        severity: HIGH
+        score: 3.0
+
+  - id: UNSTABLE_DEPENDENCIES
+    name: 不稳定依赖 (Unstable Dependencies)
+    scope: PACKAGE
+    condition: "ce + ca > 0 and if <= max_dep_if"
+    source: "Martin《Design Principles and Code Packages》(1979) 的稳定依赖原则 SDP；inFusion 帮助文档 v1.8.0 Unstable Dependencies"
+    thresholdSource: "结构判定，无阈值"
+    severity: MEDIUM
+    weight: 0.5
+    designProperties: [COUPLING]
+    advice: 检查依赖层次，稳定的包不应依赖不稳定的包
+    severityBands:
+      - when: "if < max_dep_if"
+        severity: HIGH
+        score: 3.0
+
+  - id: GLOBAL_DATA_ACCESS
+    name: 全局数据访问 (Global Data Access)
+    scope: TYPE
+    condition: "cross_package_global_accesses >= 1"
+    source: "inFusion 帮助文档 v1.8.0 GAGD 族（Global Access of Global Data）"
+    thresholdSource: "结构判定，无阈值：一个类型访问了别的包的全局变量就是一条"
+    severity: MEDIUM
+    weight: 0.4
+    designProperties: [COUPLING]
+    advice: 把全局变量收进它所属的模块，不要从别的包直接读它

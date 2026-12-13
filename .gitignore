@@ -1,0 +1,19 @@
+# Build output
+target/
+build/
+
+# Locally installed native libraries (the C/C++ frontend falls back to the
+# libclang of the system when this directory is empty)
+tools/libclang/
+
+# Editor and tooling leftovers
+.idea/
+*.iml
+.vscode/
+*.class
+__pycache__/
+node_modules/
+
+# Logs and crash dumps
+*.log
+hs_err_pid*.log

@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "name": "typescript-analysis",
+  "language": "typescript",
+  "commentStyle": "C_LIKE",
+  "packages": [
+    {
+      "fqn": "_root",
+      "simpleName": "_root",
+      "kind": "DIRECTORY",
+      "parent": null,
+      "sourceFile": null,
+      "startLine": -1,
+      "endLine": -1,
+      "attributes": [],
+      "members": []
+    }
+  ],
+  "types": [],
+  "relations": [],
+  "references": {
+    "total": 0,
+    "unresolved": 0
+  }
+}

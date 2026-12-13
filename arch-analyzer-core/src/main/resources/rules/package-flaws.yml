@@ -1,0 +1,69 @@
+# Copyright (c) 2026 maijun
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
+# Detection strategies for package-level architecture flaws.
+#
+# The SAP rule follows the main sequence of the Package Cycle Metrics:
+#   D(P) = |A(P) + IF(P) - 1|
+# A package that is far from the main sequence is either stable but concrete or
+# unstable but abstract, and both are violations of the Stable Abstractions
+# Principle. The guard "ce + ca > 0" keeps isolated packages out of the report:
+# a package nothing depends on has no stability to violate.
+# Every rule carries where it comes from:
+#
+#   source          where the flaw itself comes from - the help document of a tool, a paper, or a catalog of smells. It is what makes a rule reviewable: a reader has to be able to look the flaw up and see that it is a real one.
+#   thresholdSource where the numbers of the condition come from - an academic baseline, the documentation of a tool, or the calibration of this project. A threshold without a source is a guess, and the two are told apart on purpose.
+#
+# The report shows both, so that every finding says where it stands.
+
+# The numbers of the conditions come from the baseline, not from this file:
+# see baselines/academic-baseline.yml in the core. A condition refers to a
+# threshold by name, so that every number can be traced to its source and
+# so that a team can run the same criteria with another set of numbers.
+rules:
+  - id: SAP_BREAKER
+    name: 破坏稳定抽象原则 (SAP Breaker)
+    scope: PACKAGE
+    condition: "ce + ca > 0 and abs(a + if - 1) > 0.3"
+    source: "Martin《Design Principles and Code Packages》(1979) 的稳定抽象原则 SAP；inFusion 帮助文档 v1.8.0 SAP Breaker"
+    thresholdSource: "学术基线：容差 0.3（inFusion 帮助文档 v1.8.0）"
+    severity: MEDIUM
+    weight: 1.0
+    designProperties: [COUPLING, ENCAPSULATION]
+    advice: 稳定的包应当是抽象的，抽取接口以提升抽象度
+    severityBands:
+      - when: "abs(a + if - 1) > 0.5"
+        severity: HIGH
+        score: 3.0
+
+  - id: UNSTABLE_DEPENDENCIES
+    name: 不稳定依赖 (Unstable Dependencies)
+    scope: PACKAGE
+    condition: "ce + ca > 0 and if <= max_dep_if"
+    source: "Martin《Design Principles and Code Packages》(1979) 的稳定依赖原则 SDP；inFusion 帮助文档 v1.8.0 Unstable Dependencies"
+    thresholdSource: "结构判定，无阈值"
+    severity: MEDIUM
+    weight: 0.5
+    designProperties: [COUPLING]
+    advice: 检查依赖层次，稳定的包不应依赖不稳定的包
+    severityBands:
+      - when: "if < max_dep_if"
+        severity: HIGH
+        score: 3.0

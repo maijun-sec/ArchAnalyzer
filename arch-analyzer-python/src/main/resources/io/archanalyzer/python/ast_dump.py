@@ -1,0 +1,772 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 maijun
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
+"""Dump the facts about a Python project that the architecture analyzer needs.
+
+The analyzer is written in Java, but Python has an authoritative parser
+already: the one that runs the code. This script uses it, so the facts the
+analyzer works on are the facts CPython sees - not the facts of a
+hand-written approximation.
+
+The output is a JSON document with one entry per file. The Java frontend
+projects it onto the language-agnostic model; it never reads Python source
+itself.
+
+Usage:
+    python ast_dump.py <source-root> <output.json>
+
+The script never fails the whole run because of one broken file: a file that
+cannot be parsed is reported in the "errors" section and the rest of the
+project is still dumped.
+"""
+
+import ast
+import json
+import os
+import sys
+
+# Directories that hold no project code.
+SKIPPED_DIRECTORIES = {
+    ".git", ".hg", ".svn", ".tox", ".nox", ".venv", "venv", "env",
+    "__pycache__", ".mypy_cache", ".pytest_cache", ".ruff_cache",
+    "site-packages", "node_modules", "build", "dist", ".eggs",
+}
+
+# Decorators that make a method an attribute accessor.
+ACCESSOR_DECORATORS = {"property", "cached_property", "setter", "deleter"}
+
+# The types of the standard library. They belong to Python itself and not to
+# the model of a project, so a reference to one of them is not a gap in it.
+BUILTIN_TYPES = {
+    "list", "dict", "set", "frozenset", "tuple",
+    "str", "int", "float", "bool", "bytes",
+}
+
+
+def infer_builtin(node):
+    """The name of the builtin type an expression builds, or None.
+
+    A list, a dictionary and the other builtin containers belong to the
+    standard library. Saying which one of them an expression builds tells the
+    frontend that the object is outside the model of the project, and that
+    the model does not miss it.
+
+    A builtin type that is called, as in "list()", is a builtin too: the
+    call builds an object of that type.
+    """
+    if node is None:
+        return None
+    if isinstance(node, ast.List):
+        return "list"
+    if isinstance(node, ast.Dict):
+        return "dict"
+    if isinstance(node, ast.Set):
+        return "set"
+    if isinstance(node, ast.Tuple):
+        return "tuple"
+    if isinstance(node, ast.Constant):
+        value = node.value
+        # A boolean is an integer as well, so it is looked at first.
+        if isinstance(value, bool):
+            return "bool"
+        if isinstance(value, str):
+            return "str"
+        if isinstance(value, bytes):
+            return "bytes"
+        if isinstance(value, int):
+            return "int"
+        if isinstance(value, float):
+            return "float"
+        return None
+    if isinstance(node, ast.Call):
+        function = node.func
+        if isinstance(function, ast.Name) and function.id in BUILTIN_TYPES:
+            return function.id
+    return None
+
+
+class FileDumper(ast.NodeVisitor):
+    """Collects the facts of one module."""
+
+    def __init__(self, path, source):
+        self.path = path
+        self.source = source
+        self.classes = []
+        self.functions = []
+        self.globals = []
+        self.imports = []
+
+    # ---- module level -------------------------------------------------
+
+    def collect_import(self, node):
+        """Records an import statement of the module.
+
+        Only the imports of the module itself are recorded. An import inside
+        a function is a local one: it binds a name in the body of that
+        function, and it is not a dependency of the module on another one.
+
+        The name of the module that is imported is the dotted path of the
+        module, and the level says how many dots the import had in front of
+        it: a level of zero is an absolute import, and a level of one is an
+        import of the package the module lives in.
+        """
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                self.imports.append({
+                    "module": alias.name,
+                    "level": 0,
+                    # "import a.b" binds the name "a", and "import a.b as c"
+                    # binds the name "c".
+                    "names": [alias.asname or alias.name.split(".")[0]],
+                    "line": node.lineno,
+                })
+            return
+        self.imports.append({
+            "module": node.module or "",
+            "level": node.level,
+            "names": [alias.asname or alias.name for alias in node.names],
+            "line": node.lineno,
+        })
+
+    def visit_ClassDef(self, node):
+        self.classes.append(self.dump_class(node))
+
+    def visit_FunctionDef(self, node):
+        self.functions.append(self.dump_callable(node, static=False))
+
+    def visit_AsyncFunctionDef(self, node):
+        self.functions.append(self.dump_callable(node, static=True))
+
+    def visit_Assign(self, node):
+        for target in node.targets:
+            if isinstance(target, ast.Name):
+                self.globals.append({
+                    "name": target.id,
+                    "type": self.annotation_of(node),
+                    "line": node.lineno,
+                    "end": getattr(node, "end_lineno", node.lineno),
+                })
+        self.generic_visit(node)
+
+    def visit_AnnAssign(self, node):
+        if isinstance(node.target, ast.Name):
+            self.globals.append({
+                "name": node.target.id,
+                "type": self.annotation_of(node),
+                "line": node.lineno,
+                "end": getattr(node, "end_lineno", node.lineno),
+            })
+        self.generic_visit(node)
+
+    # ---- classes -------------------------------------------------------
+
+    def dump_class(self, node):
+        fields = []
+        for statement in node.body:
+            if isinstance(statement, ast.Assign):
+                for target in statement.targets:
+                    if isinstance(target, ast.Name):
+                        fields.append({
+                            "name": target.id,
+                            "static": True,
+                            # The value is the only clue to the type of a
+                            # class attribute that carries no annotation.
+                            "type": self.text_of(statement.value),
+                            # The value may also say that the attribute holds
+                            # an object of the standard library.
+                            "builtin": infer_builtin(statement.value),
+                            "line": statement.lineno,
+                            "end": getattr(statement, "end_lineno", statement.lineno),
+                        })
+            elif isinstance(statement, ast.AnnAssign):
+                if isinstance(statement.target, ast.Name):
+                    fields.append({
+                        "name": statement.target.id,
+                        "static": True,
+                        "type": self.text_of(statement.annotation),
+                        "builtin": infer_builtin(statement.value),
+                        "line": statement.lineno,
+                        "end": getattr(statement, "end_lineno", statement.lineno),
+                    })
+
+        methods = []
+        for statement in node.body:
+            if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                method = self.dump_callable(statement, static=False)
+                # The attributes that the methods write on the receiver are
+                # the instance attributes of the class.
+                for attribute in method.pop("selfFields"):
+                    fields.append(attribute)
+                methods.append(method)
+
+        return {
+            "name": node.name,
+            "bases": [self.base_name(base) for base in node.bases],
+            "line": node.lineno,
+            "end": getattr(node, "end_lineno", node.lineno),
+            "fields": fields,
+            "methods": methods,
+        }
+
+    def base_name(self, node):
+        if isinstance(node, ast.Name):
+            return node.id
+        if isinstance(node, ast.Attribute):
+            return node.attr
+        try:
+            return ast.unparse(node)
+        except Exception:
+            return ""
+
+    # ---- callables -----------------------------------------------------
+
+    def dump_callable(self, node, static):
+        collector = BodyCollector()
+        collector.collect(node)
+
+        decorators = []
+        for decorator in getattr(node, "decorator_list", []):
+            name = self.base_name(decorator)
+            if name:
+                decorators.append(name.split(".")[-1])
+
+        receiver = self.receiver_of(node, decorators)
+        parameters = []
+        arguments = node.args
+        positional = list(getattr(arguments, "posonlyargs", [])) + list(arguments.args)
+        if receiver is not None and positional:
+            positional = positional[1:]
+        for argument in positional:
+            parameters.append({
+                "name": argument.arg,
+                "type": self.text_of(argument.annotation),
+            })
+        for argument in arguments.kwonlyargs:
+            parameters.append({
+                "name": argument.arg,
+                "type": self.text_of(argument.annotation),
+            })
+        if arguments.vararg is not None:
+            parameters.append({
+                "name": arguments.vararg.arg,
+                "type": self.text_of(arguments.vararg.annotation),
+                "varargs": True,
+            })
+        if arguments.kwarg is not None:
+            parameters.append({
+                "name": arguments.kwarg.arg,
+                "type": self.text_of(arguments.kwarg.annotation),
+                "kwargs": True,
+            })
+
+        return {
+            "name": node.name,
+            "line": node.lineno,
+            "end": getattr(node, "end_lineno", node.lineno),
+            "async": isinstance(node, ast.AsyncFunctionDef),
+            "static": static,
+            "constructor": node.name == "__init__",
+            "accessor": any(d in ACCESSOR_DECORATORS for d in decorators),
+            "decorators": decorators,
+            "receiver": receiver,
+            "params": parameters,
+            "returns": self.text_of(node.returns),
+            "decisions": collector.decisions,
+            "blocks": collector.blocks,
+            "calls": collector.calls,
+            "reads": collector.reads,
+            "writes": collector.writes,
+            "vars": collector.variables,
+            "selfFields": collector.receiver_writes,
+        }
+
+    def receiver_of(self, node, decorators):
+        """The name of the receiver of a method, or None for a plain function."""
+        if "staticmethod" in decorators:
+            return None
+        arguments = node.args
+        positional = list(getattr(arguments, "posonlyargs", [])) + list(arguments.args)
+        if positional and positional[0].arg in ("self", "cls"):
+            return positional[0].arg
+        return None
+
+    def text_of(self, node):
+        if node is None:
+            return None
+        try:
+            text = ast.unparse(node)
+        except Exception:
+            return None
+        return text if text else None
+
+    def annotation_of(self, node):
+        return self.text_of(getattr(node, "annotation", None))
+
+
+class BodyCollector:
+    """Collects the decisions, the blocks, the calls and the accesses."""
+
+    def __init__(self):
+        self.decisions = []
+        self.blocks = []
+        self.calls = []
+        self.reads = []
+        self.writes = []
+        self.variables = []
+        # The attributes of the receiver that the body writes. They are the
+        # instance attributes of the class.
+        self.receiver_writes = []
+        # The attributes that are the target of a call. They are already
+        # recorded as a call, so they must not be recorded as a read too.
+        self.call_targets = set()
+        # The names that were already recorded as a variable.
+        self.recorded_variables = set()
+        # The attributes of the receiver that were already recorded as an
+        # attribute of the class. The assignment that writes them and the
+        # attribute itself must not record them twice.
+        self.recorded_receiver_fields = set()
+
+    def collect(self, function):
+        for statement in function.body:
+            self.walk(statement, in_elif=False)
+
+    def walk(self, node, in_elif=False):
+        if node is None:
+            return
+
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            # A nested definition is a callable of its own; its body does not
+            # belong to the flow of the enclosing function.
+            return
+
+        if isinstance(node, ast.If):
+            self.decisions.append({"kind": "if", "line": node.lineno})
+            if not in_elif:
+                self.blocks.append({
+                    "kind": "if",
+                    "line": node.lineno,
+                    "end": getattr(node, "end_lineno", node.lineno),
+                })
+            # The condition reads the state it guards. A read that only
+            # happens in the condition is a read all the same.
+            self.walk(node.test)
+            for statement in node.body:
+                self.walk(statement)
+            # The "orelse" of an if is an elif when it is another if, and a
+            # plain else otherwise. An elif is a decision but not a deeper
+            # level.
+            for statement in node.orelse:
+                self.walk(statement, in_elif=True)
+            return
+
+        if isinstance(node, (ast.For, ast.AsyncFor)):
+            self.decisions.append({"kind": "for", "line": node.lineno})
+            self.blocks.append({
+                "kind": "for",
+                "line": node.lineno,
+                "end": getattr(node, "end_lineno", node.lineno),
+            })
+            self.walk(node.iter)
+            for statement in node.body:
+                self.walk(statement)
+            for statement in node.orelse:
+                self.walk(statement)
+            return
+
+        if isinstance(node, ast.While):
+            self.decisions.append({"kind": "while", "line": node.lineno})
+            self.blocks.append({
+                "kind": "while",
+                "line": node.lineno,
+                "end": getattr(node, "end_lineno", node.lineno),
+            })
+            # The condition reads the state it guards.
+            self.walk(node.test)
+            for statement in node.body:
+                self.walk(statement)
+            for statement in node.orelse:
+                self.walk(statement)
+            return
+
+        if isinstance(node, (ast.Try, ast.TryStar)):
+            self.blocks.append({
+                "kind": "try",
+                "line": node.lineno,
+                "end": getattr(node, "end_lineno", node.lineno),
+            })
+            for statement in node.body:
+                self.walk(statement)
+            for handler in node.handlers:
+                # An except clause is an alternative to the body of the try,
+                # not something nested inside it.
+                self.decisions.append({"kind": "except", "line": handler.lineno})
+                for statement in handler.body:
+                    self.walk(statement)
+            for statement in node.orelse:
+                self.walk(statement)
+            for statement in node.finalbody:
+                self.walk(statement)
+            return
+
+        if isinstance(node, ast.Match):
+            self.blocks.append({
+                "kind": "match",
+                "line": node.lineno,
+                "end": getattr(node, "end_lineno", node.lineno),
+            })
+            # The subject and the patterns read the state they match on.
+            self.walk(node.subject)
+            for case in node.cases:
+                self.decisions.append({"kind": "case", "line": self.line_of_case(case)})
+                # A guard reads the state it narrows the case down with.
+                if case.guard is not None:
+                    self.walk(case.guard)
+                for statement in case.body:
+                    self.walk(statement)
+            return
+
+        if isinstance(node, ast.IfExp):
+            self.decisions.append({"kind": "ternary", "line": node.lineno})
+            self.walk(node.test)
+            self.walk(node.body)
+            self.walk(node.orelse)
+            return
+
+        if isinstance(node, ast.BoolOp):
+            # "a and b and c" holds two short circuit operators, exactly like
+            # the "&&" of the other languages.
+            self.decisions.append({
+                "kind": "short_circuit",
+                "line": node.lineno,
+                "count": max(0, len(node.values) - 1),
+            })
+            for value in node.values:
+                self.walk(value)
+            return
+
+        if isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            # The conditions of a comprehension live on its generators, not
+            # on the comprehension node itself: a list comprehension has the
+            # fields "elt" and "generators" only.
+            for generator in node.generators:
+                self.walk(generator.iter)
+                for condition in generator.ifs:
+                    self.decisions.append({
+                        "kind": "comprehension_if",
+                        "line": condition.lineno,
+                    })
+                    self.walk(condition)
+            if isinstance(node, ast.DictComp):
+                self.walk(node.key)
+                self.walk(node.value)
+            else:
+                self.walk(node.elt)
+            return
+
+        if isinstance(node, ast.Subscript):
+            self.record_subscript(node)
+            return
+
+        if isinstance(node, ast.Call):
+            self.record_call(node)
+            self.generic_children(node)
+            return
+
+        if isinstance(node, ast.Attribute):
+            self.record_attribute(node)
+            self.generic_children(node)
+            return
+
+        if isinstance(node, ast.Name):
+            if isinstance(node.ctx, ast.Store) and id(node) not in self.recorded_variables:
+                self.variables.append({
+                    "name": node.id,
+                    "type": None,
+                    "value": None,
+                    "line": node.lineno,
+                })
+            self.generic_children(node)
+            return
+
+        if isinstance(node, ast.Assign):
+            # A plain assignment. The value is kept as it was written, because
+            # it is often the only clue to the type of the variable.
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    self.recorded_variables.add(id(target))
+                    self.variables.append({
+                        "name": target.id,
+                        "type": None,
+                        "value": self.text_of(node.value),
+                        # The value may also say that the variable holds an
+                        # object of the standard library.
+                        "builtin": infer_builtin(node.value),
+                        "line": node.lineno,
+                    })
+                elif self.is_receiver_attribute(target) \
+                        and id(target) not in self.recorded_receiver_fields:
+                    # The attribute of the receiver that the body writes is
+                    # an attribute of the class. The value of the assignment
+                    # is the only clue to its type.
+                    self.recorded_receiver_fields.add(id(target))
+                    self.receiver_writes.append({
+                        "name": target.attr,
+                        "static": False,
+                        "builtin": infer_builtin(node.value),
+                        "line": target.lineno,
+                    })
+            self.generic_children(node)
+            return
+
+        if isinstance(node, ast.AnnAssign):
+            if isinstance(node.target, ast.Name):
+                self.recorded_variables.add(id(node.target))
+                self.variables.append({
+                    "name": node.target.id,
+                    "type": self.text_of(node.annotation),
+                    "value": self.text_of(node.value),
+                    "builtin": infer_builtin(node.value),
+                    "line": node.lineno,
+                })
+                self.generic_children(node)
+                return
+            if isinstance(node.target, ast.Attribute):
+                # A typed attribute of the receiver: "self.x: Product = ...".
+                if isinstance(node.target.value, ast.Name) \
+                        and node.target.value.id in ("self", "cls"):
+                    self.receiver_writes.append({
+                        "name": node.target.attr,
+                        "static": False,
+                        "type": self.text_of(node.annotation),
+                        "line": node.lineno,
+                    })
+                    self.walk(node.value)
+                    return
+            self.generic_children(node)
+            return
+
+        self.generic_children(node)
+
+    def line_of_case(self, case):
+        """The line of a "case" of a match statement.
+
+        A match case has no line of its own: the fields of the node are
+        "pattern", "guard" and "body" only. The line comes from the
+        pattern, and the body is the fallback.
+        """
+        pattern = getattr(case, "pattern", None)
+        line = getattr(pattern, "lineno", None)
+        if line is None and getattr(case, "body", None):
+            line = getattr(case.body[0], "lineno", None)
+        return line if line is not None else 1
+
+    def generic_children(self, node):
+        for child in ast.iter_child_nodes(node):
+            self.walk(child)
+
+    def record_call(self, node):
+        function = node.func
+        if isinstance(function, ast.Name):
+            self.calls.append({
+                "name": function.id,
+                "owner": None,
+                "line": node.lineno,
+            })
+            return
+        if isinstance(function, ast.Attribute):
+            owner = self.owner_of(function.value)
+            self.calls.append({
+                "name": function.attr,
+                "owner": owner,
+                "line": node.lineno,
+            })
+            # The attribute that holds the function is not a data access.
+            self.call_targets.add(id(function))
+
+    def record_attribute(self, node):
+        if id(node) in self.call_targets:
+            return
+        owner = self.owner_of(node.value)
+        write = isinstance(node.ctx, (ast.Store, ast.AugStore, ast.Del))
+        entry = {"name": node.attr, "owner": owner, "line": node.lineno}
+        if isinstance(node.value, ast.Subscript):
+            # The attribute belongs to the element of a container, as in
+            # "registry[id].name". The model holds no field for the element
+            # of a container, so the absence of the attribute is not a gap
+            # in the model.
+            entry["subscript"] = True
+        if write:
+            self.writes.append(entry)
+            if self.is_receiver_attribute(node) \
+                    and id(node) not in self.recorded_receiver_fields:
+                self.receiver_writes.append({
+                    "name": node.attr,
+                    "static": False,
+                    "line": node.lineno,
+                })
+        else:
+            self.reads.append(entry)
+
+    def is_receiver_attribute(self, node):
+        """Whether a node is an attribute written on the receiver."""
+        return (isinstance(node, ast.Attribute)
+                and isinstance(node.value, ast.Name)
+                and node.value.id in ("self", "cls"))
+
+    def record_subscript(self, node):
+        """Records the reach into the container of a subscript.
+
+        A subscript is a data access: "cfg['key']" reads the data of the
+        object that "cfg" holds, and "xs[0].name" reads an attribute of the
+        element of "xs". The container is read as well, because the body has
+        to hold it to reach the element, and the owner of the attribute of an
+        element is the chain that leads to the container, so that the element
+        is looked for where it is.
+        """
+        container = node.value
+        if isinstance(container, ast.Attribute):
+            # The container is an attribute of an object: the attribute is
+            # read to reach the element.
+            self.record_attribute(container)
+            self.walk(container.value)
+        else:
+            self.walk(container)
+        key = self.subscript_key(node)
+        owner = self.owner_of(container)
+        if owner and key:
+            entry = {
+                "name": key,
+                "owner": owner,
+                "line": node.lineno,
+                # The name is a key of the data the owner holds, and not an
+                # attribute of it, so the model holds no field for it.
+                "subscript": True,
+            }
+            if isinstance(node.ctx, (ast.Store, ast.AugStore, ast.Del)):
+                self.writes.append(entry)
+            else:
+                self.reads.append(entry)
+        self.walk(node.slice)
+
+    def subscript_key(self, node):
+        """The name of the piece of data that a subscript reads.
+
+        Only a key that names the data is a name: an index or an expression
+        says nothing about the piece of data that is read, and the model
+        holds no name for it.
+        """
+        key = node.slice
+        if isinstance(key, ast.Constant) and isinstance(key.value, str):
+            return key.value
+        return ""
+
+    def owner_of(self, node):
+        if isinstance(node, ast.Name):
+            return node.id
+        if isinstance(node, ast.Call):
+            return None
+        if isinstance(node, ast.Subscript):
+            # The owner of a subscripted expression is the chain that leads
+            # to the container: the expression reads an element of it, and
+            # the chain is what names the object that holds the element.
+            return self.owner_of(node.value)
+        try:
+            return ast.unparse(node)
+        except Exception:
+            return None
+
+    def text_of(self, node):
+        """The source text of an expression, or None."""
+        if node is None:
+            return None
+        try:
+            text = ast.unparse(node)
+        except Exception:
+            return None
+        return text if text else None
+
+
+def python_files(root):
+    """Every Python file under the root, in a stable order."""
+    found = []
+    for directory, subdirectories, names in os.walk(root):
+        subdirectories[:] = sorted(
+            name for name in subdirectories
+            if name not in SKIPPED_DIRECTORIES and not name.startswith(".")
+        )
+        for name in sorted(names):
+            if name.endswith(".py"):
+                found.append(os.path.join(directory, name))
+    return found
+
+
+def dump_file(path):
+    with open(path, "r", encoding="utf-8", errors="replace") as handle:
+        source = handle.read()
+    tree = ast.parse(source, filename=path)
+    dumper = FileDumper(path, source)
+    for statement in tree.body:
+        dumper.visit(statement)
+        # The imports of the module are read apart: a nested import is a
+        # local one, and the visitor would not tell the two apart.
+        if isinstance(statement, (ast.Import, ast.ImportFrom)):
+            dumper.collect_import(statement)
+    return {
+        "path": path,
+        "classes": dumper.classes,
+        "functions": dumper.functions,
+        "globals": dumper.globals,
+        "imports": dumper.imports,
+    }
+
+
+def main(argv):
+    if len(argv) < 3:
+        sys.stderr.write("usage: ast_dump.py <source-root> <output.json>" + chr(10))
+        return 2
+    root = argv[1]
+    output = argv[2]
+
+    files = []
+    errors = []
+    for path in python_files(root):
+        try:
+            files.append(dump_file(path))
+        except SyntaxError as error:
+            errors.append({
+                "path": path,
+                "line": error.lineno or 1,
+                "message": error.msg or "syntax error",
+            })
+        except Exception as error:  # a file that cannot be read at all
+            errors.append({
+                "path": path,
+                "line": 1,
+                "message": str(error),
+            })
+
+    with open(output, "w", encoding="utf-8") as handle:
+        json.dump({"files": files, "errors": errors}, handle, ensure_ascii=False)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -1,0 +1,99 @@
+/*
+ * Copyright (c) 2026 maijun
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+package io.archanalyzer.core.architecture;
+
+import io.archanalyzer.core.detection.FlawInstance;
+import io.archanalyzer.core.detection.Severity;
+import io.archanalyzer.core.metrics.MetricContext;
+import io.archanalyzer.core.model.SystemModel;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Detects architecture-level defects that live in the shape of the package
+ * dependency graph rather than in individual entities.
+ *
+ * <p>Cyclic dependencies are computed here, because a cycle is a property of the
+ * graph and not of any single metric. The metric-based architecture defects, such
+ * as the SAP Breaker and Unstable Dependencies, stay in the rule files so that
+ * their thresholds remain editable.
+ */
+public final class ArchitectureAnalyzer {
+
+    private final SystemModel model;
+    private final MetricContext metricContext;
+    private final ArchitectureConfig config;
+
+    public ArchitectureAnalyzer(SystemModel model, MetricContext metricContext) {
+        this(model, metricContext, ArchitectureConfig.defaults());
+    }
+
+    public ArchitectureAnalyzer(SystemModel model,
+                                MetricContext metricContext,
+                                ArchitectureConfig config) {
+        this.model = model;
+        this.metricContext = metricContext;
+        this.config = config == null ? ArchitectureConfig.defaults() : config;
+    }
+
+    /** Runs the structural architecture checks. */
+    public List<FlawInstance> analyze() {
+        List<FlawInstance> findings = new ArrayList<>();
+        findings.addAll(detectCyclicDependencies());
+        return findings;
+    }
+
+    private List<FlawInstance> detectCyclicDependencies() {
+        List<FlawInstance> findings = new ArrayList<>();
+        ArchitectureConfig.CyclicDependencies settings = config.cyclicDependencies();
+        if (!settings.enabled()) {
+            return findings;
+        }
+        PackageGraph graph = PackageGraph.from(model);
+        for (List<String> cycle : graph.cycles()) {
+            if (cycle.size() < settings.minCycleSize()) {
+                continue;
+            }
+            String breakPoint = graph.bestBreakPoint(cycle);
+            Map<String, Object> evidence = Map.of(
+                    "cycleSize", cycle.size(),
+                    "cycleMembers", cycle,
+                    "suggestedBreakPoint", breakPoint == null ? "" : breakPoint);
+            findings.add(new FlawInstance(
+                    "CYCLIC_DEPENDENCIES",
+                    "循环依赖 (Cyclic Dependencies)",
+                    null,
+                    String.join(" -> ", cycle),
+                    settings.severity(),
+                    settings.score() + cycle.size() * 0.1,
+                    evidence,
+                    List.of(),
+                    "抽取公共抽象或调整依赖方向以打断循环，建议从 " + breakPoint + " 入手",
+                    "inFusion 帮助文档 v1.8.0（Cyclic Dependencies）；Martin《Design Principles and Code Packages》(1979) 的 Acyclic 原则",
+                    "结构判定，无阈值"));
+        }
+        return findings;
+    }
+}

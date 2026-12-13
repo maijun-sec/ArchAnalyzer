@@ -1,0 +1,613 @@
+/*
+ * Copyright (c) 2026 maijun
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+package io.archanalyzer.core.cli;
+
+import io.archanalyzer.core.accuracy.AccuracyAudit;
+import io.archanalyzer.core.analysis.AnalysisResult;
+import io.archanalyzer.core.analysis.Analyzer;
+import io.archanalyzer.core.architecture.ArchitectureConfig;
+import io.archanalyzer.core.detection.AdaptiveBaseline;
+import io.archanalyzer.core.detection.Baseline;
+import io.archanalyzer.core.detection.BaselineLoader;
+import io.archanalyzer.core.detection.FlawInstance;
+import io.archanalyzer.core.detection.Rule;
+import io.archanalyzer.core.detection.RuleLoader;
+import io.archanalyzer.core.frontend.FrontendRegistry;
+import io.archanalyzer.core.frontend.ParseRequest;
+import io.archanalyzer.core.frontend.SourceExclusions;
+import io.archanalyzer.core.frontend.SourceFrontend;
+import io.archanalyzer.core.model.ModelExporter;
+import io.archanalyzer.core.model.ModelImporter;
+import io.archanalyzer.core.model.ModelJson;
+import io.archanalyzer.core.metrics.MetricContext;
+import io.archanalyzer.core.model.SystemModel;
+import io.archanalyzer.core.quality.QualityModel;
+import io.archanalyzer.core.report.AccuracyHtmlWriter;
+import io.archanalyzer.core.report.AccuracyReportWriter;
+import io.archanalyzer.core.report.HtmlReportWriter;
+import io.archanalyzer.core.report.ReportWriter;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * Command line entry point.
+ *
+ * <p>The entry point lives in the core, because it knows nothing about a
+ * language: the frontends are found through the service loader, and every
+ * frontend brings the rules that fit its language.
+ *
+ * <pre>
+ *   arch-analyzer analyze -s &lt;source-root&gt; [-o &lt;output.json&gt;] [--html &lt;output.html&gt;]
+ *                       [--rules &lt;file&gt;] [--lang &lt;id&gt;] [--compile-commands &lt;file&gt;]
+ *                       [--baseline &lt;academic|adaptive|file&gt;] [--architecture-only]
+ *                       [--fail-on &lt;severity&gt;] [--max-findings &lt;n&gt;]
+ *   arch-analyzer audit -s &lt;source-root&gt; [--lang &lt;id&gt;] [-o &lt;accuracy.json&gt;]
+ *                       [--html &lt;accuracy.html&gt;] [--probe &lt;n&gt;]
+ *   arch-analyzer frontends
+ * </pre>
+ */
+public final class Main {
+
+    public static void main(String[] args) {
+        if (args.length == 0) {
+            printUsage();
+            System.exit(2);
+        }
+
+        String command = args[0];
+        switch (command) {
+            case "analyze" -> System.exit(runAnalyze(args));
+            case "audit" -> System.exit(runAudit(args));
+            case "dump-model" -> System.exit(runDumpModel(args));
+            case "frontends" -> {
+                System.out.println("Registered frontends:");
+                System.out.println(FrontendRegistry.describe());
+            }
+            case "--help", "-h", "help" -> printUsage();
+            default -> {
+                System.err.println("Unknown command: " + command);
+                printUsage();
+                System.exit(2);
+            }
+        }
+    }
+
+    /**
+     * Writes the model of a project in its language-neutral form.
+     *
+     * <p>This is the other half of the contract: a frontend that is not
+     * written in Java writes the same form, and the two can then be compared
+     * entity by entity and metric by metric.
+     */
+    private static int runDumpModel(String[] args) {
+        Path sourceRoot = null;
+        Path output = null;
+        Path compileDatabase = null;
+        String language = null;
+        Set<String> excludes = new LinkedHashSet<>();
+
+        for (int i = 1; i < args.length; i++) {
+            switch (args[i]) {
+                case "-s", "--source" -> sourceRoot = Path.of(args[++i]);
+                case "-o", "--output" -> output = Path.of(args[++i]);
+                case "--compile-commands" -> compileDatabase = Path.of(args[++i]);
+                case "--lang" -> language = args[++i];
+                case "--exclude" -> excludes.add(args[++i]);
+                default -> {
+                    System.err.println("Unknown option: " + args[i]);
+                    printUsage();
+                    return 2;
+                }
+            }
+        }
+
+        if (sourceRoot == null) {
+            System.err.println("Missing --source");
+            printUsage();
+            return 2;
+        }
+        SourceFrontend frontend = FrontendRegistry.resolve(language).orElse(null);
+        if (frontend == null) {
+            System.err.println("No frontend available. Registered:");
+            System.err.println(FrontendRegistry.describe());
+            return 2;
+        }
+
+        try {
+            SystemModel model = frontend.parse(new ParseRequest(
+                    List.of(sourceRoot), List.of(), compileDatabase, null,
+                    SourceExclusions.withDefaults(excludes)));
+            // The frontend knows the language it read; the model keeps it, so
+            // that the model that is written out can be read and analyzed
+            // again without being told what it is.
+            model.setLanguage(frontend.languageId(), frontend.commentStyle());
+            ModelJson.Document exported = ModelExporter.export(model);
+            ModelJson.Document document = new ModelJson.Document(
+                    exported.version(),
+                    exported.name(),
+                    frontend.languageId(),
+                    frontend.commentStyle(),
+                    exported.packages(),
+                    exported.types(),
+                    exported.relations(),
+                    exported.references());
+            Path file = output != null ? output : Path.of("model.json");
+            ModelJson.write(document, file);
+            System.out.println("Model written to " + file.toAbsolutePath());
+            return 0;
+        } catch (Exception ex) {
+            System.err.println("Could not write the model: " + ex.getMessage());
+            return 1;
+        }
+    }
+
+    /**
+     * Reports how far the numbers of an analysis can be trusted.
+     *
+     * <p>The audit is about the analysis and not about the code: it says how
+     * many of the references the frontend looked for were found, where the
+     * ones that were not found stand, and which measures rest on which kind
+     * of reference. It is the answer to "can I trust these numbers".
+     */
+    private static int runAudit(String[] args) {
+        Path sourceRoot = null;
+        Path output = null;
+        Path htmlOutput = null;
+        Path modelFile = null;
+        Path compileDatabase = null;
+        String language = null;
+        int probe = AccuracyAudit.DEFAULT_PROBE_SAMPLE;
+        Set<String> excludes = new LinkedHashSet<>();
+
+        for (int i = 1; i < args.length; i++) {
+            switch (args[i]) {
+                case "-s", "--source" -> sourceRoot = Path.of(args[++i]);
+                case "-o", "--output" -> output = Path.of(args[++i]);
+                case "--html" -> htmlOutput = Path.of(args[++i]);
+                case "--lang" -> language = args[++i];
+                case "--model" -> modelFile = Path.of(args[++i]);
+                case "--compile-commands" -> compileDatabase = Path.of(args[++i]);
+                case "--exclude" -> excludes.add(args[++i]);
+                case "--probe" -> probe = Integer.parseInt(args[++i]);
+                default -> {
+                    System.err.println("Unknown option: " + args[i]);
+                    printUsage();
+                    return 2;
+                }
+            }
+        }
+
+        if (sourceRoot == null && modelFile == null) {
+            System.err.println("Missing --source or --model");
+            printUsage();
+            return 2;
+        }
+        if (sourceRoot != null && modelFile != null) {
+            System.err.println("Give either --source or --model, not both");
+            return 2;
+        }
+
+        try {
+            SystemModel model;
+            if (modelFile != null) {
+                model = ModelImporter.importModel(ModelJson.read(modelFile));
+            } else {
+                SourceFrontend frontend = FrontendRegistry.resolve(language).orElse(null);
+                if (frontend == null) {
+                    System.err.println("No frontend available. Registered:");
+                    System.err.println(FrontendRegistry.describe());
+                    return 2;
+                }
+                model = frontend.parse(new ParseRequest(
+                        List.of(sourceRoot), List.of(), compileDatabase, null,
+                        SourceExclusions.withDefaults(excludes)));
+                model.setLanguage(frontend.languageId(), frontend.commentStyle());
+            }
+
+            AccuracyAudit audit = AccuracyAudit.of(model, Analyzer.defaultMetrics(), probe);
+
+            if (output != null) {
+                new AccuracyReportWriter().write(audit, output);
+                System.out.println("Accuracy audit written to " + output.toAbsolutePath());
+            }
+            if (htmlOutput != null) {
+                new AccuracyHtmlWriter().write(audit, htmlOutput);
+                System.out.println("Accuracy audit written to " + htmlOutput.toAbsolutePath());
+            }
+
+            printAudit(audit);
+            return 0;
+        } catch (Exception ex) {
+            System.err.println("The audit failed: " + ex.getMessage());
+            ex.printStackTrace(System.err);
+            return 1;
+        }
+    }
+
+    /**
+     * The audit, on the console.
+     *
+     * <p>The console is where the question is asked most often, so the
+     * answer has to be there: the verdict, the resolution of every kind of
+     * reference, and the measures that could not be computed at all.
+     */
+    private static void printAudit(AccuracyAudit audit) {
+        System.out.println();
+        System.out.println("=== Accuracy audit ===");
+        System.out.println("Verdict: " + audit.verdict().state());
+        for (String finding : audit.verdict().findings()) {
+            System.out.println("  - " + finding);
+        }
+        System.out.println();
+        System.out.printf("%-22s %8s %10s %12s %10s%n",
+                "Kind of reference", "total", "resolved", "unresolved", "ratio");
+        for (AccuracyAudit.ReferenceAccuracy accuracy : audit.referenceAccuracy()) {
+            System.out.printf("%-22s %8d %10d %12d %9.1f%%%n",
+                    accuracy.kind().label(),
+                    accuracy.total(),
+                    accuracy.resolved(),
+                    accuracy.unresolved(),
+                    accuracy.ratio() * 100);
+        }
+        System.out.println();
+        System.out.println("Unresolved references listed: " + audit.unresolvedReferences().size()
+                + (audit.model().unresolvedSampleOverflow() > 0
+                    ? " (and " + audit.model().unresolvedSampleOverflow() + " more)" : ""));
+
+        long unusable = audit.metricAccuracy().stream()
+                .filter(m -> m.entities() > 0 && m.computed() == 0)
+                .count();
+        long partial = audit.metricAccuracy().stream()
+                .filter(m -> m.entities() > 0 && m.computed() > 0 && m.computed() < m.entities())
+                .count();
+        long resting = audit.metricAccuracy().stream()
+                .filter(m -> m.resolution().values().stream().anyMatch(ratio -> ratio < 1.0))
+                .count();
+        long unmeasured = audit.metricAccuracy().stream()
+                .filter(m -> !m.unmeasuredDependencies().isEmpty())
+                .count();
+        System.out.println("Measures that could not be computed for any entity: " + unusable);
+        System.out.println("Measures that could not be computed for every entity: " + partial);
+        System.out.println("Measures that rest on an unresolved kind of reference: " + resting);
+        System.out.println("Measures that rest on a kind of reference the frontend never counted: "
+                + unmeasured);
+        System.out.println();
+    }
+
+    /**
+     * Runs the analyze command and returns the exit code.
+     *
+     * <p>The method is visible to the tests of this package: they need the
+     * exit code, and a test cannot let the command end the JVM.
+     */
+    static int runAnalyze(String[] args) {
+        Path sourceRoot = null;
+        Path output = null;
+        Path htmlOutput = null;
+        Path rulesFile = null;
+        Path compileDatabase = null;
+        Path modelFile = null;
+        String language = null;
+        String baselineOption = null;
+        String failOnOption = null;
+        String maxFindingsOption = null;
+        boolean failOnHigh = false;
+        boolean architectureOnly = false;
+        Set<String> excludes = new LinkedHashSet<>();
+
+        for (int i = 1; i < args.length; i++) {
+            switch (args[i]) {
+                case "-s", "--source" -> sourceRoot = Path.of(args[++i]);
+                case "-o", "--output" -> output = Path.of(args[++i]);
+                case "--html" -> htmlOutput = Path.of(args[++i]);
+                case "--rules" -> rulesFile = Path.of(args[++i]);
+                case "--baseline" -> baselineOption = args[++i];
+                case "--compile-commands" -> compileDatabase = Path.of(args[++i]);
+                case "--model" -> modelFile = Path.of(args[++i]);
+                case "--lang" -> language = args[++i];
+                case "--exclude" -> excludes.add(args[++i]);
+                case "--fail-on-high" -> failOnHigh = true;
+                case "--architecture-only" -> architectureOnly = true;
+                case "--fail-on" -> {
+                    if (++i >= args.length) {
+                        System.err.println("Missing value for --fail-on");
+                        printUsage();
+                        return 2;
+                    }
+                    failOnOption = args[i];
+                }
+                case "--max-findings" -> {
+                    if (++i >= args.length) {
+                        System.err.println("Missing value for --max-findings");
+                        printUsage();
+                        return 2;
+                    }
+                    maxFindingsOption = args[i];
+                }
+                default -> {
+                    System.err.println("Unknown option: " + args[i]);
+                    printUsage();
+                    return 2;
+                }
+            }
+        }
+
+        // The gate is read before the analysis starts: a gate that names a
+        // severity nobody knows is a mistake of the command line, and a
+        // mistake of the command line is found before the work is done.
+        FailGate gate;
+        try {
+            gate = FailGate.of(failOnOption, maxFindingsOption);
+        } catch (IllegalArgumentException ex) {
+            System.err.println("Invalid gate: " + ex.getMessage());
+            printUsage();
+            return 2;
+        }
+
+        if (sourceRoot == null && modelFile == null) {
+            System.err.println("Missing --source or --model");
+            printUsage();
+            return 2;
+        }
+        if (sourceRoot != null && modelFile != null) {
+            System.err.println("Give either --source or --model, not both");
+            return 2;
+        }
+        if (sourceRoot != null && !Files.isDirectory(sourceRoot)) {
+            System.err.println("Source root is not a directory: " + sourceRoot);
+            return 2;
+        }
+        if (modelFile != null && !Files.isRegularFile(modelFile)) {
+            System.err.println("Model file is not a file: " + modelFile);
+            return 2;
+        }
+
+        try {
+            SystemModel model;
+            SourceFrontend frontend = null;
+            if (modelFile != null) {
+                // A model that a frontend of another language wrote. The
+                // rules still come from the frontend of that language.
+                ModelJson.Document document = ModelJson.read(modelFile);
+                model = ModelImporter.importModel(document);
+                if (language == null) {
+                    language = document.language();
+                }
+            } else {
+                frontend = FrontendRegistry.resolve(language).orElse(null);
+                if (frontend == null) {
+                    System.err.println("No frontend available. Registered:");
+                    System.err.println(FrontendRegistry.describe());
+                    return 2;
+                }
+                model = frontend.parse(new ParseRequest(
+                        List.of(sourceRoot), List.of(), compileDatabase, null,
+                        SourceExclusions.withDefaults(excludes)));
+                model.setLanguage(frontend.languageId(), frontend.commentStyle());
+            }
+
+            // The baseline is resolved after the model, because the adaptive
+            // baseline is computed from the distribution of the project.
+            Baseline baseline = baseline(model, baselineOption);
+
+            // The architecture layer and the design flaw rules are two
+            // separate layers. The architecture layer reads the shape of the
+            // dependency graph and is configured by the architecture file;
+            // the design flaws come from the rule set of the language. The
+            // architecture-only mode runs the first one and leaves the
+            // second one out.
+            List<Rule> rules = new ArrayList<>();
+            if (!architectureOnly) {
+                if (rulesFile != null) {
+                    rules.addAll(RuleLoader.load(rulesFile, baseline));
+                } else {
+                    if (frontend == null) {
+                        frontend = FrontendRegistry.resolve(language).orElse(null);
+                    }
+                    if (frontend != null) {
+                        rules.addAll(frontend.defaultRules(baseline));
+                    }
+                    if (rules.isEmpty()) {
+                        rules.addAll(RuleLoader.loadResource("/rules/class-flaws.yml", baseline));
+                        rules.addAll(RuleLoader.loadResource("/rules/method-flaws.yml", baseline));
+                        rules.addAll(RuleLoader.loadResource("/rules/package-flaws.yml", baseline));
+                    }
+                }
+            }
+
+            ArchitectureConfig architectureConfig = architectureConfig(rulesFile);
+            AnalysisResult result = new Analyzer(rules, QualityModel.defaults(),
+                    Analyzer.defaultMetrics(), architectureConfig, baseline).analyze(model);
+
+            if (output != null) {
+                new ReportWriter().write(result, output);
+                System.out.println("Report written to " + output.toAbsolutePath());
+            }
+            if (htmlOutput != null) {
+                new HtmlReportWriter().write(result, htmlOutput);
+                System.out.println("HTML report written to " + htmlOutput.toAbsolutePath());
+            }
+
+            if (gate.isActive()) {
+                System.out.println("Gate: exit 1 when " + gate.conditions() + ".");
+            }
+
+            printSummary(result, architectureOnly);
+
+            // The gate of the command line and the gate that was always
+            // there are the same kind of thing: a run that breaks one of
+            // them does not pass.
+            boolean failed = false;
+            if (failOnHigh) {
+                failed = result.flaws().stream()
+                        .anyMatch(f -> f.severity().rank() >= 3);
+            }
+            for (String reason : gate.failures(result.flaws())) {
+                System.out.println("Gate: FAILED - " + reason + ".");
+                failed = true;
+            }
+            return failed ? 1 : 0;
+        } catch (Exception ex) {
+            System.err.println("Analysis failed: " + ex.getMessage());
+            ex.printStackTrace(System.err);
+            return 1;
+        }
+    }
+
+    /**
+     * The baseline the thresholds come from.
+     *
+     * <p>"academic" is the set of numbers the literature gives, and it ships
+     * with the tool. "adaptive" takes them from the distribution of the
+     * project under analysis, which is what the mechanism analysis asks for.
+     * Anything else is read as the path of a baseline file, so that a team
+     * can run its own calibration.
+     *
+     * @param model  the model of the project under analysis
+     * @param option what the command line asked for, or null for the default
+     * @return the baseline the thresholds are resolved against
+     */
+    private static Baseline baseline(SystemModel model, String option) throws IOException {
+        Baseline academic = BaselineLoader.bundled();
+        if (option == null) {
+            return academic;
+        }
+        String name = option.trim().toLowerCase(Locale.ROOT);
+        if (name.equals(BaselineLoader.ACADEMIC)) {
+            return academic;
+        }
+        if (name.equals("adaptive") || name.equals(AdaptiveBaseline.NAME)) {
+            MetricContext context = new MetricContext(model);
+            return AdaptiveBaseline.from(model, context, Analyzer.defaultMetrics(), academic);
+        }
+        Path file = Path.of(option);
+        if (!Files.isRegularFile(file)) {
+            throw new IllegalArgumentException("no such baseline file: " + option);
+        }
+        return BaselineLoader.load(file);
+    }
+
+    /**
+     * The architecture layer configuration.
+     *
+     * <p>When the analysis runs with a custom rule file, the architecture
+     * configuration is taken from the companion file next to it, so that a team
+     * that ships its own rule set ships its own thresholds too.
+     */
+    private static ArchitectureConfig architectureConfig(Path rulesFile) {
+        try {
+            if (rulesFile != null) {
+                Path sibling = rulesFile.resolveSibling("architecture.yml");
+                if (Files.isRegularFile(sibling)) {
+                    return ArchitectureConfig.load(sibling);
+                }
+            }
+            return ArchitectureConfig.loadResource("/rules/architecture.yml");
+        } catch (Exception ex) {
+            System.err.println("Could not read the architecture configuration: " + ex.getMessage());
+            return ArchitectureConfig.defaults();
+        }
+    }
+
+    private static void printSummary(AnalysisResult result, boolean architectureOnly) {
+        var p = result.pyramid();
+        System.out.println();
+        System.out.println("=== ArchAnalyzer summary ===");
+        if (architectureOnly) {
+            System.out.println("Mode: architecture only (the architecture layer, no design flaws)");
+        }
+        System.out.printf("Packages: %d   Types: %d   Methods: %d   LOC: %d%n",
+                p.packages(), p.classes(), p.methods(), p.linesOfCode());
+        System.out.printf("Model completeness: %.1f%% resolved (%d unresolved of %d)%n",
+                result.model().resolutionRatio() * 100,
+                result.model().unresolvedReferences(),
+                result.model().totalReferences());
+        System.out.printf("QDI: total=%.2f  normalized=%.2f per KLOC%n",
+                result.qdi().total(), result.qdi().normalized());
+        if (!result.baseline().name().isBlank()) {
+            System.out.printf("Thresholds: %s (%d constants)%n",
+                    result.baseline().name(), result.baseline().constants().size());
+        }
+        System.out.println();
+
+        if (result.flaws().isEmpty()) {
+            System.out.println(architectureOnly
+                    ? "No architecture flaws detected."
+                    : "No design flaws detected.");
+            return;
+        }
+
+        System.out.println("Detected flaws:");
+        int index = 1;
+        for (FlawInstance flaw : result.flaws()) {
+            System.out.printf("%3d. [%-8s] %-42s %s%n",
+                    index++, flaw.severity(), flaw.name(), flaw.location());
+            if (!flaw.trace().isEmpty()) {
+                for (var decision : flaw.trace()) {
+                    System.out.printf("       %s %s (actual %s, threshold %s)%n",
+                            decision.passed() ? "[ok]" : "[--]",
+                            decision.condition(),
+                            decision.actualValue(),
+                            decision.threshold());
+                }
+            }
+        }
+    }
+
+    private static void printUsage() {
+        System.out.println("""
+                ArchAnalyzer - architecture and design quality analyzer
+
+                Usage:
+                  arch-analyzer analyze -s <source-root> [options]
+                  arch-analyzer analyze --model <model.json> [options]
+                  arch-analyzer audit -s <source-root> [options]
+                  arch-analyzer dump-model -s <source-root> --lang <id> -o <model.json>
+                  arch-analyzer frontends
+
+                Options:
+                  -s, --source <dir>    source root to analyze (required)
+                  -o, --output <file>   write the JSON report here
+                      --rules <file>    load detection strategies from this YAML file
+                      --baseline <x>    thresholds: "academic", "adaptive", or the path of a baseline YAML file
+                      --lang <id>       force a specific frontend (e.g. java, cxx)
+                      --model <file>    analyze a model that a frontend of another language wrote
+                      --exclude <path>  skip this path fragment (repeatable)
+                      --fail-on-high    exit with code 1 if a HIGH or CRITICAL flaw is found
+                      --fail-on <sev>   exit with code 1 if a flaw of this severity or worse is found
+                        (HIGH, CRITICAL, MEDIUM, LOW, ANY; HIGH is --fail-on-high)
+                      --max-findings <n>  exit with code 1 if more than n findings are produced
+                          (0 fails on every finding)
+                      --architecture-only  run only the architecture layer, no design flaws
+                      --probe <n>       entities per measure to look at when measuring what a measure
+                                       depends on (0 skips it)
+                """);
+    }
+}
