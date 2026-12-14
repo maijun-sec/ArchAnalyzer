@@ -896,13 +896,22 @@ public final class PythonFrontend implements SourceFrontend {
     private void linkMembers(List<PythonResolver.MethodContext> contexts,
                              PythonModelBuilder builder,
                              PythonResolver resolver) {
+        // The signature of every member is linked first. A body may read
+        // what a function that is written further down returns, so the
+        // return types of the whole project have to be known before the
+        // first body is read.
         for (PythonResolver.MethodContext context : contexts) {
-            BehaviouralNode method = context.method();
             PythonFacts.Callable callable = context.callable();
             if (callable == null) {
                 continue;
             }
             linkTypes(context, callable, builder, resolver);
+        }
+        for (PythonResolver.MethodContext context : contexts) {
+            PythonFacts.Callable callable = context.callable();
+            if (callable == null) {
+                continue;
+            }
             linkAccesses(context, callable, builder, resolver);
             linkCalls(context, callable, builder, resolver);
             linkCallChains(context, callable);

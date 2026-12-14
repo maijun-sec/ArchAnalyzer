@@ -418,8 +418,10 @@ final class PythonResolver {
             return Owner.unknown();
         }
         if (value.contains("(")) {
-            // "Order(...)": the name of the class that was built.
+            // "Order(...)" or "build_order(...)": the name of the class that
+            // was built, or the name of a function that says what it returns.
             String callee = value.substring(0, value.indexOf('(')).trim();
+            // "Order(...)": the name of the class that was built.
             TypeNode type = resolveTypeName(callee, context.owningPackage());
             if (type != null) {
                 return Owner.of(type);
@@ -428,12 +430,89 @@ final class PythonResolver {
             if (builtin != null) {
                 return Owner.builtin(builtin);
             }
+            // "build_order(...)": a function of the project that says what it
+            // returns hands back an object of that type.
+            Owner returned = ownerFromReturnType(callee, context);
+            if (returned != null) {
+                return returned;
+            }
             return Owner.unknown();
         }
         if (value.contains(".")) {
             return resolvePath(value, context, visiting);
         }
         return Owner.unknown();
+    }
+
+    /**
+     * The owner of the result of a call.
+     *
+     * <p>A function of the project that says what it returns gives the type
+     * of the object it hands back: {@code customer = build_customer(...)}
+     * holds a {@code Customer} when {@code build_customer} says it returns
+     * one, and the reads on that customer belong to that type. Without the
+     * annotation there is nothing to say, and the owner stays unknown.
+     *
+     * @param callee  the name of the callee, as it was written
+     * @param context the member the call stands in
+     * @return the owner, or null when the callee does not say what it returns
+     */
+    private Owner ownerFromReturnType(String callee, MethodContext context) {
+        BehaviouralNode target = findCallee(callee, context);
+        if (target == null) {
+            return null;
+        }
+        String fqn = target.returnTypeFqn();
+        if (fqn == null || fqn.isBlank()) {
+            return null;
+        }
+        TypeNode type = builder.typeByFqn(fqn);
+        return type == null ? null : Owner.of(type);
+    }
+
+    /**
+     * The member a call names.
+     *
+     * <p>A name without a receiver is a function of the module or a method
+     * of the body; a name with a receiver is a method of the type the
+     * receiver holds. A name that two of them share says nothing: the name
+     * alone does not tell them apart.
+     */
+    private BehaviouralNode findCallee(String callee, MethodContext context) {
+        if (callee == null || callee.isBlank()) {
+            return null;
+        }
+        int dot = callee.lastIndexOf('.');
+        if (dot < 0) {
+            // A name without a receiver reaches the module level in Python:
+            // inside a body a method of a class needs its receiver, so the
+            // methods of the classes are no candidates here. Two functions
+            // of the project that carry the name say nothing, for the name
+            // alone does not tell them apart.
+            BehaviouralNode found = null;
+            for (BehaviouralNode candidate : methodsBySimpleName.getOrDefault(callee, List.of())) {
+                if (candidate.owner() != null) {
+                    continue;
+                }
+                if (found != null) {
+                    return null;
+                }
+                found = candidate;
+            }
+            if (found == null || found.returnTypeFqn() == null || found.returnTypeFqn().isBlank()) {
+                return null;
+            }
+            return found;
+        }
+        Owner receiver = resolveOwnerOf(callee.substring(0, dot), context);
+        if (receiver.type() == null) {
+            return null;
+        }
+        BehaviouralNode target = findMethod(receiver.type(), callee.substring(dot + 1), -1);
+        if (target == null || target.returnTypeFqn() == null || target.returnTypeFqn().isBlank()) {
+            return null;
+        }
+        return target;
     }
 
     /**
