@@ -216,11 +216,25 @@ public final class PythonFacts {
     public record Access(@JsonProperty("name") String name,
                          @JsonProperty("owner") String owner,
                          @JsonProperty("line") int line,
-                         @JsonProperty("subscript") boolean subscript) {
+                         @JsonProperty("subscript") boolean subscript,
+                         @JsonProperty("dynamic") boolean dynamic) {
 
         /** Whether the access reaches into the data of the owner. */
         public boolean throughSubscript() {
             return subscript;
+        }
+
+        /**
+         * Whether the attribute is written or read by its name at run time.
+         *
+         * <p>{@code setattr(order, "total", 3)} writes an attribute that the
+         * source never writes as an attribute. The name is a literal there,
+         * so the access is a fact; but the attribute is created at run time,
+         * and the model holds no field for it unless the class writes it on
+         * the receiver.
+         */
+        public boolean dynamicAttribute() {
+            return dynamic;
         }
     }
 

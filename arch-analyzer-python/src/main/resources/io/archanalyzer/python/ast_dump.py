@@ -53,6 +53,11 @@ SKIPPED_DIRECTORIES = {
 # Decorators that make a method an attribute accessor.
 ACCESSOR_DECORATORS = {"property", "cached_property", "setter", "deleter"}
 
+# The builtins that write or read an attribute whose name the source
+# spells out as a literal: "setattr(order, 'total', 3)" writes the
+# attribute "total" of the object, and "getattr(order, 'total')" reads it.
+DYNAMIC_ATTRIBUTE_BUILTINS = ("setattr", "getattr", "delattr")
+
 # The types of the standard library. They belong to Python itself and not to
 # the model of a project, so a reference to one of them is not a gap in it.
 BUILTIN_TYPES = {
@@ -343,6 +348,10 @@ class BodyCollector:
         # attribute of the class. The assignment that writes them and the
         # attribute itself must not record them twice.
         self.recorded_receiver_fields = set()
+        # The attributes of the receiver that were written by their name at
+        # run time. They are instance attributes of the class as well, and
+        # each of them is recorded once.
+        self.recorded_dynamic_fields = set()
 
     def collect(self, function):
         for statement in function.body:
@@ -591,6 +600,9 @@ class BodyCollector:
                 "line": node.lineno,
                 "args": self.argument_count(node),
             })
+            # "setattr(order, 'total', 3)" writes an attribute that the
+            # source never writes as an attribute.
+            self.record_dynamic_attribute(node, function.id)
             return
         if isinstance(function, ast.Attribute):
             owner = self.owner_of(function.value)
@@ -602,6 +614,56 @@ class BodyCollector:
             })
             # The attribute that holds the function is not a data access.
             self.call_targets.add(id(function))
+
+    def record_dynamic_attribute(self, node, builtin):
+        """Records the attribute that a builtin writes or reads by its name.
+
+        Python can write and read an attribute whose name the source spells
+        out as a literal: "setattr(order, 'total', 3)" writes the attribute
+        "total" of the object, and "getattr(order, 'total')" reads it. The
+        name is written down, so the access is a fact and not a guess.
+
+        A name that is not a literal says nothing: the source does not tell
+        which attribute is meant, and a guess would be worse than nothing.
+        """
+        if builtin not in DYNAMIC_ATTRIBUTE_BUILTINS or len(node.args) < 2:
+            return
+        attribute = node.args[1]
+        if not isinstance(attribute, ast.Constant) \
+                or not isinstance(attribute.value, str):
+            return
+        target = node.args[0]
+        owner = self.owner_of(target)
+        if owner is None:
+            return
+        entry = {
+            "name": attribute.value,
+            "owner": owner,
+            "line": node.lineno,
+            # The attribute is written by its name at run time: the model
+            # holds no field for it unless the class writes it on the
+            # receiver.
+            "dynamic": True,
+        }
+        if builtin == "getattr":
+            self.reads.append(entry)
+            return
+        self.writes.append(entry)
+        if self.is_receiver(target) \
+                and attribute.value not in self.recorded_dynamic_fields:
+            # The attribute of the receiver that the body writes by its
+            # name is an instance attribute of the class, the same way
+            # "self.total = 3" is one.
+            self.recorded_dynamic_fields.add(attribute.value)
+            self.receiver_writes.append({
+                "name": attribute.value,
+                "static": False,
+                "line": node.lineno,
+            })
+
+    def is_receiver(self, node):
+        """Whether an expression is the receiver of the method."""
+        return isinstance(node, ast.Name) and node.id in ("self", "cls")
 
     def argument_count(self, node):
         """The number of arguments the call passes.

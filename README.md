@@ -20,7 +20,7 @@
 | 坏味道 | **29 种**（28 条规则 + 架构层的循环依赖） | 超过 inFusion 的 24 种 |
 | 语言前端 | Java（java-parser）、C/C++（libclang）、Python（CPython ast）、TypeScript / JavaScript（TS 编译器）、ArkTS（ArkTS 官方编译器）、Kotlin（Kotlin 编译器）、Go（内置 ANTLR 文法，含 Go 1.18 泛型） | 平级、主代码互不引用，只共享 core（仅测试域互相依赖） |
 | 报告 | JSON（机器契约）+ HTML（自包含评审页） | 同一份数据的两种看法 |
-| 测试 | 544 个 | core 123 / java 31 / cxx 61 / python 52 / typescript 89 / arkts 50 / kotlin 68 / go 70（含跨语言一致性核对与模型往返无损核对） |
+| 测试 | 548 个 | core 123 / java 31 / cxx 61 / python 56 / typescript 89 / arkts 50 / kotlin 68 / go 70（含跨语言一致性核对与模型往返无损核对） |
 
 > **度量口径**：每个度量的定义、文献出处与有意为之的偏差，写在
 > [`docs/度量口径.md`](docs/度量口径.md)。阈值标定过程也记在同一份文档里。
@@ -390,7 +390,7 @@ TCC 的 P10；样本不足时回退到学术基线）。报告头部会写明本
   并在本仓库自身的 1 万行 Java 上做过一轮标定（见 `docs/度量口径.md` §12）；
   跨项目的查准率仍未做大规模校准；
 - C/C++ 的访问器是认的 —— 只读写本类一个字段、此外什么都不做的成员算访问器，`NOM_ACC` 与 `WMC_SUB` 因此对 C/C++ 有意义；
-- Python 的动态属性（`setattr`、字典式属性）不在模型里；
+- Python 的动态属性只有字面量名看得见（`setattr`/`getattr`/`delattr` 的属性名是字面量时进模型，名字是变量时仍然看不见；字典式属性仍不可见）；
 - TypeScript 前端用编译器的**真实类型**：继承来的字段、跨文件引用、别名导入
   都能算准。仍推不出的（未标注的 `any`、动态下标、联合类型的动态成员）**跳过、不猜**；
   因此一个**没有导入**就使用的工程内类型不再按名字串联 —— 这是「不猜」的代价，不是缺陷；
@@ -462,7 +462,7 @@ Current state: **all eight frontends — Java, C/C++, Python, TypeScript, JavaSc
 | Bad smells | **29 kinds** (28 rules + the architectural cycle dependency) | more than inFusion's 24 kinds |
 | Language frontends | Java (java-parser), C/C++ (libclang), Python (CPython ast), TypeScript / JavaScript (TS compiler), ArkTS (the official ArkTS compiler), Kotlin (Kotlin compiler), Go (a vendored ANTLR grammar, Go 1.18 generics included) | peers, the main code of one never references another, they only share the core (only the test domain depends on each other) |
 | Reports | JSON (machine contract) + HTML (self-contained review page) | two views of the same data |
-| Tests | 544 | core 123 / java 31 / cxx 61 / python 52 / typescript 89 / arkts 50 / kotlin 68 / go 70 (including the cross-language consistency checks and the model round-trip losslessness checks) |
+| Tests | 548 | core 123 / java 31 / cxx 61 / python 56 / typescript 89 / arkts 50 / kotlin 68 / go 70 (including the cross-language consistency checks and the model round-trip losslessness checks) |
 
 > **Metric definitions**: the definition of every metric, its literature source and the deviations made on purpose are written in
 > [`docs/度量口径.md`](docs/度量口径.md). The threshold calibration process is recorded in the same document.
@@ -834,7 +834,7 @@ The condition expression language (**no script engine**, it only does numeric co
   and one round of calibration was done on the 1 ten-thousand lines of Java of this repository itself (see `docs/度量口径.md` §12);
   the precision across projects has still not been calibrated on a large scale;
 - The accessors of C/C++ are recognised: a member that only reads or writes one field of its own type and does nothing else is an accessor, so `NOM_ACC` and `WMC_SUB` say something for C and C++;
-- The dynamic attributes of Python (`setattr`, dictionary-style attributes) are not in the model;
+- Only the literal names of the dynamic attributes of Python are visible (`setattr`, `getattr` and `delattr` with a literal name are in the model; a name that is a variable stays invisible, and so do the dictionary-style attributes);
 - The TypeScript frontend uses the **real types** of the compiler: the inherited fields, the cross-file references and the alias imports
   are all computed accurately. What still cannot be inferred (an unannotated `any`, a dynamic subscript, a dynamic member of a union type) is **skipped, never guessed**;
   therefore a project-internal type that is used **without an import** is no longer linked by name —— that is the price of "never guessing", not a defect;

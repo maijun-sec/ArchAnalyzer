@@ -1002,11 +1002,13 @@ public final class PythonFrontend implements SourceFrontend {
         }
         StructuralNode field = resolver.findField(ownerType, name);
         if (field == null) {
-            if (access.throughSubscript()) {
+            if (access.throughSubscript() || access.dynamicAttribute()) {
                 // The access reaches into the data that the owner holds, as
                 // a subscript does: "cfg['key']" reads a key of the data
-                // that the object of "cfg" holds. The model holds no
-                // attribute for such a name, and its absence is not a gap
+                // that the object of "cfg" holds. A dynamic attribute is
+                // the same kind of reach: "setattr(order, 'total', 3)"
+                // writes an attribute that is created at run time, so the
+                // model holds no field for it and its absence is not a gap
                 // in the model. The dependency on the type that holds the
                 // data is real all the same, so it is recorded as one.
                 builder.countReference(ReferenceKind.FIELD, true);
