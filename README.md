@@ -20,7 +20,7 @@
 | 坏味道 | **30 种**（29 条规则 + 架构层的循环依赖） | 超过 inFusion 的 24 种 |
 | 语言前端 | Java（java-parser）、C/C++（libclang）、Python（CPython ast）、TypeScript / JavaScript（TS 编译器）、ArkTS（ArkTS 官方编译器）、Kotlin（Kotlin 编译器）、Go（内置 ANTLR 文法，含 Go 1.18 泛型） | 平级、主代码互不引用，只共享 core（仅测试域互相依赖） |
 | 报告 | JSON（机器契约）+ HTML（自包含评审页） | 同一份数据的两种看法 |
-| 测试 | 613 个 | core 141 / java 31 / cxx 61 / python 73 / typescript 107 / arkts 62 / kotlin 68 / go 70（含跨语言一致性核对与模型往返无损核对） |
+| 测试 | 620 个 | core 142 / java 31 / cxx 61 / python 79 / typescript 107 / arkts 62 / kotlin 68 / go 70（含跨语言一致性核对与模型往返无损核对） |
 
 > **度量口径**：每个度量的定义、文献出处与有意为之的偏差，写在
 > [`docs/度量口径.md`](docs/度量口径.md)。阈值标定过程也记在同一份文档里。
@@ -221,7 +221,7 @@ CLI 选项：
 
 | 文件 | 说明 |
 |---|---|
-| `core baselines/academic-baseline.yml` | 学术基线：FEW=5、VERY_HIGH=47、TIGHT_COHESION=0.333、DEPTH_HIERARCHY_MAX=6、CYCLOMATIC_HIGH=10、LOC_BLOB_CLASS=1000、WOC_GOD_CLASS=65、CPFD_MANY=3；每个常量都写明出处 |
+| `core baselines/academic-baseline.yml` | 学术基线（**10 个**常量）：FEW=5、VERY_HIGH=47、TIGHT_COHESION=0.333、WOC_GOD_CLASS=65、ATFD_FEATURE_ENVY=5、LAA_FEATURE_ENY=0.333、CYCLOMATIC_HIGH=10、LOC_BLOB_CLASS=1000、DEPTH_HIERARCHY_MAX=6、CPFD_MANY=3；每个常量都写明出处 |
 
 规则里的 `${VERY_HIGH}` 在读规则文件时就替换成数字 —— 引用一个谁也没定义过的常量是错误，
 不是零。命令行用 `--baseline academic|adaptive|<file>` 选基线：`adaptive` 把三个阈值换成
@@ -388,6 +388,8 @@ TCC 的 P10；样本不足时回退到学术基线）。报告头部会写明本
   宏展开按 FQN 归并；
 - 阈值以学术基线为起点（Lanza & Marinescu：FEW=5、VERY_HIGH=47、TCC<1/3、LAA<1/3），
   并在本仓库自身的 1 万行 Java 上做过一轮标定（见 `docs/度量口径.md` §12）；
+  **这一轮第一次在真实工程上标定**（本机 Python 3.15 标准库：2678 个文件 / 约 107.6 万行源码），
+  每条阈值与每条规则的命中率都写在同一份文档的 §12.2 与 §12.3 里；
   跨项目的查准率仍未做大规模校准；
 - C/C++ 的访问器是认的 —— 只读写本类一个字段、此外什么都不做的成员算访问器，`NOM_ACC` 与 `WMC_SUB` 因此对 C/C++ 有意义；
 - Python 的动态属性只有字面量名看得见（`setattr`/`getattr`/`delattr` 的属性名是字面量时进模型，名字是变量时仍然看不见；字典式属性 `obj.__dict__["x"]` 也进模型）；
@@ -462,7 +464,7 @@ Current state: **all eight frontends — Java, C/C++, Python, TypeScript, JavaSc
 | Bad smells | **30 kinds** (29 rules + the architectural cycle dependency) | more than inFusion's 24 kinds |
 | Language frontends | Java (java-parser), C/C++ (libclang), Python (CPython ast), TypeScript / JavaScript (TS compiler), ArkTS (the official ArkTS compiler), Kotlin (Kotlin compiler), Go (a vendored ANTLR grammar, Go 1.18 generics included) | peers, the main code of one never references another, they only share the core (only the test domain depends on each other) |
 | Reports | JSON (machine contract) + HTML (self-contained review page) | two views of the same data |
-| Tests | 613 | core 141 / java 31 / cxx 61 / python 73 / typescript 107 / arkts 62 / kotlin 68 / go 70 (including the cross-language consistency checks and the model round-trip losslessness checks) |
+| Tests | 620 | core 142 / java 31 / cxx 61 / python 79 / typescript 107 / arkts 62 / kotlin 68 / go 70 (including the cross-language consistency checks and the model round-trip losslessness checks) |
 
 > **Metric definitions**: the definition of every metric, its literature source and the deviations made on purpose are written in
 > [`docs/度量口径.md`](docs/度量口径.md). The threshold calibration process is recorded in the same document.
@@ -663,7 +665,7 @@ The thresholds live in a baseline file, and the rules refer to them by name:
 
 | File | What it holds |
 |---|---|
-| `core baselines/academic-baseline.yml` | the academic baseline: FEW=5, VERY_HIGH=47, TIGHT_COHESION=0.333, DEPTH_HIERARCHY_MAX=6, CYCLOMATIC_HIGH=10, LOC_BLOB_CLASS=1000, WOC_GOD_CLASS=65, CPFD_MANY=3; every constant says where it comes from |
+| `core baselines/academic-baseline.yml` | the academic baseline (**10 constants**): FEW=5, VERY_HIGH=47, TIGHT_COHESION=0.333, WOC_GOD_CLASS=65, ATFD_FEATURE_ENVY=5, LAA_FEATURE_ENVY=0.333, CYCLOMATIC_HIGH=10, LOC_BLOB_CLASS=1000, DEPTH_HIERARCHY_MAX=6, CPFD_MANY=3; every constant says where it comes from |
 
 A `${VERY_HIGH}` in a rule is replaced by the number while the rule file is read - a
 reference to a constant that nobody defined is an error, not a zero. The command line
@@ -832,6 +834,8 @@ The condition expression language (**no script engine**, it only does numeric co
 - The templates of C/C++ are modelled by their declaration and by their instantiation: the body of a template is visible in two places - when a header is parsed **as a translation unit of its own**, libclang holds the statements of the body of a member of a pattern right away; when the template is only instantiated implicitly **where it is used**, that parse holds the declaration of the member, and **the frontend parses a file a second time** for that - it adds the explicit instantiations that the project writes itself, together with the arguments that its own code uses, at the end of the file and parses the file again, so the statements, the state reads and the calls inside a template enter the model, and the second parse does not lose a body that was already seen; **a header is parsed with the flags of the translation unit that includes it**, so the include paths and the macros of the compile database are not lost and the standard library headers are found; the macro expansions are merged by FQN;
 - The thresholds start from the academic baseline (Lanza & Marinescu: FEW=5, VERY_HIGH=47, TCC<1/3, LAA<1/3),
   and one round of calibration was done on the 1 ten-thousand lines of Java of this repository itself (see `docs/度量口径.md` §12);
+  **this round calibrated on a real project for the first time** (the standard library of Python 3.15 on this machine: 2678 files / about 1 076 000 lines of source),
+  and the hit rate of every threshold and of every rule is written down in §12.2 and §12.3 of the same document;
   the precision across projects has still not been calibrated on a large scale;
 - The accessors of C/C++ are recognised: a member that only reads or writes one field of its own type and does nothing else is an accessor, so `NOM_ACC` and `WMC_SUB` say something for C and C++;
 - Only the literal names of the dynamic attributes of Python are visible (`setattr`, `getattr` and `delattr` with a literal name are in the model; a name that is a variable stays invisible; the dictionary style attributes `obj.__dict__["x"]` are in the model as well);
@@ -871,7 +875,7 @@ The condition expression language (**no script engine**, it only does numeric co
 | Document | Content |
 |---|---|
 | [`docs/度量口径.md`](docs/度量口径.md) | the definition of every metric, its literature source, the deviations made on purpose, and the threshold calibration record |
-| [`docs/度量依据.md`](docs/度量依据.md) | the provenance ledger: every one of the 101 measure ids and of the 27 bad smell rules points at a paper, at the help documentation of a tool or at a catalogue of smells, sorted into the three grades literature / derived / defined by this tool |
+| [`docs/度量依据.md`](docs/度量依据.md) | the provenance ledger: every one of the 105 measure ids and of the 29 bad smell rules points at a paper, at the help documentation of a tool or at a catalogue of smells, sorted into the three grades literature / derived / defined by this tool |
 | [`docs/gap-list.md`](docs/gap-list.md) | the gap list: what is still missing, what blocks it and what it costs, in the seven areas model / rules / metrics / frontends / engine / tests / documentation |
 | [`docs/design/01-语言前端设计报告.md`](docs/design/01-语言前端设计报告.md) | by language: one section for each of the eight languages (shape, parser, type strategy, sample numbers, known limits) + the side-by-side comparison + the cost of adding a language |
 | [`docs/design/02-指标设计报告.md`](docs/design/02-指标设计报告.md) | by metric: 109 calculators / 105 ids / four scopes, the complete metric table, one id in several scopes, the metrics that are always 0 |
