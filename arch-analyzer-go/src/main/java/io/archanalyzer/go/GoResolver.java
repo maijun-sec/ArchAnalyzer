@@ -657,8 +657,7 @@ final class GoResolver {
         builder.model().countUnresolved(ReferenceKind.CALL,
                 member.sourceFile(),
                 line,
-                receiver.fqn() + "." + name + "(" + arity + ")",
-                "the method is not bound in the analyzed model");
+                receiver.fqn() + "." + name + "(" + arity + ")");
         builder.recordUnresolvedCall(member,
                 receiver.fqn() + "." + name + "(" + arity + ")", receiver);
     }
@@ -695,8 +694,7 @@ final class GoResolver {
         builder.model().countUnresolved(ReferenceKind.CALL,
                 member.sourceFile(),
                 lineOf(base),
-                target.fqn() + "." + name + "(" + arity + ")",
-                "the function is not bound in the analyzed model");
+                target.fqn() + "." + name + "(" + arity + ")");
     }
 
     /** Reads an operand: a literal, a name or a method expression. */
@@ -762,8 +760,7 @@ final class GoResolver {
             builder.model().countUnresolved(ReferenceKind.FIELD,
                     member.sourceFile(),
                     line,
-                    name,
-                    "the attribute is not bound in the analyzed model");
+                    name);
             return;
         }
         if (!callee) {
@@ -1186,8 +1183,7 @@ final class GoResolver {
                 builder.model().countUnresolved(ReferenceKind.TYPE,
                         member.sourceFile(),
                         line,
-                        name,
-                        "the type is not one of the types of the project");
+                        name);
             }
             return null;
         }

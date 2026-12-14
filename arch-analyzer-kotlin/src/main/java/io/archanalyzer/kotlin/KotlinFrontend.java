@@ -1381,8 +1381,7 @@ public final class KotlinFrontend implements SourceFrontend {
             builder.countUnresolved(ReferenceKind.FIELD,
                     pathOf(file),
                     lineOf(file, name),
-                    access.name(),
-                    "the attribute is not one of the attributes of the project");
+                    access.name());
         }
 
         /**
@@ -1409,8 +1408,7 @@ public final class KotlinFrontend implements SourceFrontend {
             builder.countUnresolved(ReferenceKind.CALL,
                     pathOf(file),
                     lineOf(file, element),
-                    info.name(),
-                    "the member is not one of the members of the project");
+                    info.name());
         }
         /**
          * Records that an entity names a type.
@@ -1461,8 +1459,7 @@ public final class KotlinFrontend implements SourceFrontend {
             builder.countUnresolved(kind,
                     fileOf(scope),
                     lineOf(scope, reference),
-                    simple,
-                    reasonOf(kind));
+                    simple);
         }
 
         /** The file a reference stands in, null when it is not known. */
@@ -1489,14 +1486,6 @@ public final class KotlinFrontend implements SourceFrontend {
             }
             int line = lineOf(scope.file(), element);
             return line > 0 ? line : 0;
-        }
-
-        /** The reason why a reference was given up, for the kind of it. */
-        private static String reasonOf(ReferenceKind kind) {
-            if (kind == ReferenceKind.INHERIT) {
-                return "the supertype is not one of the types of the project";
-            }
-            return "the type is not one of the types of the project";
         }
 
         // ---- the global variables ----------------------------------------------

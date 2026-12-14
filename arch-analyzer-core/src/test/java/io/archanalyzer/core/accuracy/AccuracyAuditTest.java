@@ -25,6 +25,7 @@ package io.archanalyzer.core.accuracy;
 import io.archanalyzer.core.analysis.Analyzer;
 import io.archanalyzer.core.metrics.MetricRegistry;
 import io.archanalyzer.core.model.BehaviouralNode;
+import io.archanalyzer.core.model.GapReason;
 import io.archanalyzer.core.model.PackageNode;
 import io.archanalyzer.core.model.ReferenceKind;
 import io.archanalyzer.core.model.StructuralNode;
@@ -124,8 +125,7 @@ class AccuracyAuditTest {
     @Test
     @DisplayName("the references that were not found are listed with where they stand")
     void theUnresolvedReferencesAreListed() {
-        model.countUnresolved(ReferenceKind.TYPE, "A.java", 12, "Missing",
-                "the type is not one of the types of the project");
+        model.countUnresolved(ReferenceKind.TYPE, "A.java", 12, "Missing");
 
         AccuracyAudit audit = audit();
         assertEquals(1, audit.unresolvedReferences().size());
@@ -135,6 +135,8 @@ class AccuracyAuditTest {
         assertEquals(12, sample.line());
         assertEquals("Missing", sample.symbol());
         assertEquals("A.java:12", sample.location());
+        assertEquals(GapReason.TYPE.text(), sample.reason(),
+                "the wording of the gap is not the one of the core");
         assertEquals(1, audit.unresolvedByFile().get("A.java"));
     }
 
@@ -148,7 +150,7 @@ class AccuracyAuditTest {
         model.countReference(ReferenceKind.TYPE, true);
         assertEquals("COMPLETE", audit().verdict().state());
 
-        model.countUnresolved(ReferenceKind.FIELD, "A.java", 3, "f9", "not found");
+        model.countUnresolved(ReferenceKind.FIELD, "A.java", 3, "f9");
         AccuracyAudit audit = audit();
         assertEquals("INCOMPLETE", audit.verdict().state());
         assertFalse(audit.verdict().findings().isEmpty());
@@ -245,7 +247,7 @@ class AccuracyAuditTest {
     @DisplayName("a measure that rests on an unresolved kind says so")
     void aMeasureThatRestsOnAnUnresolvedKindSaysSo() {
         model.countReference(ReferenceKind.FIELD, true);
-        model.countUnresolved(ReferenceKind.FIELD, "A.java", 3, "f9", "not found");
+        model.countUnresolved(ReferenceKind.FIELD, "A.java", 3, "f9");
         AccuracyAudit audit = audit();
 
         AccuracyAudit.MetricAccuracy atfd = metric(audit, "ATFD");

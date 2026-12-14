@@ -56,10 +56,13 @@ public final class CrossProceduralMetrics {
      * The weighted Access To Foreign Data.
      *
      * <p>The plain ATFD counts the foreign attributes a method reads. The
-     * weighted variant counts them by how the data was reached, following
-     * Berg and Zazworka: touching the field of another object directly is
-     * worth two, and reaching it through its accessor is worth one, because
-     * the accessor keeps the access inside the class that owns the data.
+     * weighted variant counts them by how the data was reached, by the
+     * convention of this tool: touching the field of another object directly
+     * is worth two, and reaching it through its accessor is worth one,
+     * because the accessor keeps the access inside the class that owns the
+     * data. The plain ATFD is the measure of Lanza and Marinescu (2006); the
+     * weights of the weighted variant have no source that could be checked,
+     * so they are declared as defined by this tool.
      *
      * <p>A method that reaches into the fields of another class therefore
      * scores twice as high as one that plays by the rules of encapsulation,

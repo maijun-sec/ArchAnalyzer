@@ -358,14 +358,12 @@ public final class CxxModelBuilder {
      * @param file   the file the reference stands in, null when it is not known
      * @param line   the line the reference stands on, 0 when it is not known
      * @param symbol the name that was looked for
-     * @param reason why the frontend gave it up
      */
     public void countUnresolved(ReferenceKind kind,
                                 String file,
                                 int line,
-                                String symbol,
-                                String reason) {
-        model.countUnresolved(kind, file, line, symbol, reason);
+                                String symbol) {
+        model.countUnresolved(kind, file, line, symbol);
     }
 
     /** Records that an entity references a type. */

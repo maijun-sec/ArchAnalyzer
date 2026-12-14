@@ -776,8 +776,7 @@ public final class PythonFrontend implements SourceFrontend {
                         builder.countUnresolved(ReferenceKind.INHERIT,
                                 file.file().path(),
                                 definition.line(),
-                                base,
-                                "the base class is not bound in the analyzed model");
+                                base);
                         continue;
                     }
                     builder.countReference(ReferenceKind.INHERIT, true);
@@ -1023,8 +1022,7 @@ public final class PythonFrontend implements SourceFrontend {
             builder.countUnresolved(ReferenceKind.FIELD,
                     context.method().sourceFile(),
                     access.line(),
-                    name,
-                    "the attribute is not bound in the analyzed model");
+                    name);
             return;
         }
         builder.countReference(ReferenceKind.FIELD, true);
@@ -1081,8 +1079,7 @@ public final class PythonFrontend implements SourceFrontend {
             builder.countUnresolved(ReferenceKind.CALL,
                     context.method().sourceFile(),
                     call.line(),
-                    call.name(),
-                    "the method is not bound in the analyzed model");
+                    call.name());
             return;
         }
         builder.countReference(ReferenceKind.CALL, true);

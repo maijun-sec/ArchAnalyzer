@@ -53,8 +53,7 @@ class ReferenceCountTest {
         model.countReference(ReferenceKind.FIELD, true);
         // countUnresolved counts the reference as well and keeps where it
         // stands, so the reference is only counted once.
-        model.countUnresolved(ReferenceKind.FIELD, "A.java", 12, "missing",
-                "the attribute is not one of the attributes of the project");
+        model.countUnresolved(ReferenceKind.FIELD, "A.java", 12, "missing");
 
         SystemModel back = ModelImporter.importModel(ModelExporter.export(model));
 
@@ -73,8 +72,7 @@ class ReferenceCountTest {
     @DisplayName("the references that were not found survive the round trip")
     void theUnresolvedReferencesSurviveTheRoundTrip() {
         SystemModel model = new SystemModel("test");
-        model.countUnresolved(ReferenceKind.CALL, "B.java", 7, "doIt",
-                "the member is not one of the members of the project");
+        model.countUnresolved(ReferenceKind.CALL, "B.java", 7, "doIt");
 
         SystemModel back = ModelImporter.importModel(ModelExporter.export(model));
 
@@ -105,7 +103,7 @@ class ReferenceCountTest {
     void theListOfTheUnresolvedReferencesIsBounded() {
         SystemModel model = new SystemModel("test");
         for (int i = 0; i < SystemModel.MAX_UNRESOLVED_SAMPLES + 10; i++) {
-            model.countUnresolved(ReferenceKind.TYPE, "A.java", i, "name" + i, "not found");
+            model.countUnresolved(ReferenceKind.TYPE, "A.java", i, "name" + i);
         }
 
         assertEquals(SystemModel.MAX_UNRESOLVED_SAMPLES, model.unresolvedSamples().size());
@@ -137,7 +135,7 @@ class ReferenceCountTest {
         SystemModel model = new SystemModel("test");
         model.countReference(ReferenceKind.TYPE, true);
         model.countReference(ReferenceKind.FIELD, true);
-        model.countUnresolved(ReferenceKind.CALL, "A.java", 1, "x", "not found");
+        model.countUnresolved(ReferenceKind.CALL, "A.java", 1, "x");
 
         int total = 0;
         int missed = 0;

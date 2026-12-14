@@ -818,8 +818,7 @@ public final class JavaParserFrontend implements SourceFrontend {
                 model.countUnresolved(ReferenceKind.INHERIT,
                         type.sourceFile(),
                         lineOf(supertype, type.startLine()),
-                        supertype.getNameAsString(),
-                        "the supertype is not one of the types of the project");
+                        supertype.getNameAsString());
                 continue;
             }
             model.countReference(ReferenceKind.INHERIT, true);
@@ -867,8 +866,7 @@ public final class JavaParserFrontend implements SourceFrontend {
                         model.countUnresolved(ReferenceKind.FIELD,
                                 method.sourceFile(),
                                 lineOf(access, method.startLine()),
-                                field.getName(),
-                                "the attribute is not one of the attributes of the project");
+                                field.getName());
                     } else {
                         model.countReference(ReferenceKind.FIELD, true);
                     }
@@ -894,8 +892,7 @@ public final class JavaParserFrontend implements SourceFrontend {
                         model.countUnresolved(ReferenceKind.FIELD,
                                 method.sourceFile(),
                                 lineOf(name, method.startLine()),
-                                field.getName(),
-                                "the attribute is not one of the attributes of the project");
+                                field.getName());
                     } else {
                         model.countReference(ReferenceKind.FIELD, true);
                     }
@@ -1173,8 +1170,7 @@ public final class JavaParserFrontend implements SourceFrontend {
             // in the project and did not find it, and the place it stands is
             // kept so that the list of them can be looked at.
             builder.countUnresolved(ReferenceKind.TYPE, file, line,
-                    writtenType.getNameAsString(),
-                    "the type is not one of the types of the project");
+                    writtenType.getNameAsString());
             return null;
         }
         if (resolved.isTypeVariable()) {

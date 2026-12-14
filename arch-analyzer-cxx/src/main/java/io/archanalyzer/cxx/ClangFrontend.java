@@ -2809,8 +2809,7 @@ public final class ClangFrontend implements SourceFrontend {
                     builder.countUnresolved(ReferenceKind.INHERIT,
                             fileOf(unit, inheritance.typeId()),
                             inheritance.line(),
-                            base,
-                            "the base class is not one of the types of the project");
+                            base);
                 }
                 continue;
             }
@@ -2856,8 +2855,7 @@ public final class ClangFrontend implements SourceFrontend {
                     builder.countUnresolved(ReferenceKind.CALL,
                             fileOf(unit, call.methodId()),
                             call.line(),
-                            call.targetSpelling(),
-                            "the function is not one of the members of the project");
+                            call.targetSpelling());
                 }
             }
             builder.recordCall(method, targetFqn, ownerFqn);
@@ -2887,8 +2885,7 @@ public final class ClangFrontend implements SourceFrontend {
                     builder.countUnresolved(ReferenceKind.TYPE,
                             fileOf(unit, reference.ownerId()),
                             reference.line(),
-                            reference.targetSpelling(),
-                            "the type is not one of the types of the project");
+                            reference.targetSpelling());
                 }
                 continue;
             }
@@ -2977,8 +2974,7 @@ public final class ClangFrontend implements SourceFrontend {
                 builder.countUnresolved(ReferenceKind.FIELD,
                         fileOf(unit, access.methodId()),
                         access.line(),
-                        access.memberSpelling(),
-                        "the attribute is not one of the attributes of the project");
+                        access.memberSpelling());
             }
         }
     }

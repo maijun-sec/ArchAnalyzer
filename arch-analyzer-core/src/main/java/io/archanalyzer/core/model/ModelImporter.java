@@ -302,8 +302,13 @@ public final class ModelImporter {
             if (kind == null) {
                 continue;
             }
+            // The wording of the gap comes from the kind of the reference,
+            // so that it reads the same in every language. What the
+            // frontend wrote in the file is kept in the file, but it is
+            // not what the report says.
             model.addUnresolvedSample(new UnresolvedReference(kind,
-                    dto.file(), dto.line(), dto.symbol(), dto.reason()));
+                    dto.file(), dto.line(), dto.symbol(),
+                    GapReason.of(kind).text()));
         }
     }
 

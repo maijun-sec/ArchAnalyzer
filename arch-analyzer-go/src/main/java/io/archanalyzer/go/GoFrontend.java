@@ -782,8 +782,7 @@ public final class GoFrontend implements SourceFrontend {
                 builder.model().countUnresolved(ReferenceKind.INHERIT,
                         embedding.subType().sourceFile(),
                         embedding.line(),
-                        embedding.embedded().mentionedName(),
-                        "the supertype is not one of the types of the project");
+                        embedding.embedded().mentionedName());
             }
             return;
         }
@@ -940,8 +939,7 @@ public final class GoFrontend implements SourceFrontend {
                 builder.model().countUnresolved(ReferenceKind.TYPE,
                         field.sourceFile(),
                         field.startLine(),
-                        type.mentionedName(),
-                        "the type is not one of the types of the project");
+                        type.mentionedName());
             }
             return;
         }

@@ -132,14 +132,12 @@ const REFERENCE_KINDS = ['TYPE', 'FIELD', 'CALL', 'INHERIT', 'GLOBAL'];
 /**
  * Why a reference was not found.
  *
- * A name of a type that the project should hold and does not is a gap in the
- * model, and the reason says so in one line. Every kind of reference has a
- * reason of its own, because a missing attribute and a missing method are
- * missing in different ways.
+ * A name that the project should hold and does not is a gap in the model.
+ * The wording of the gap is not written here: the core owns it and derives
+ * it from the kind of the reference, so that a missing attribute reads the
+ * same in a project of this language and in a Java one. The name of the kind
+ * travels along, and the core turns it into the sentence.
  */
-const UNRESOLVED_REASON = 'the type is expected in the project but was not found';
-const UNRESOLVED_FIELD_REASON = 'the attribute is expected in the project but was not found';
-const UNRESOLVED_CALL_REASON = 'the method is expected in the project but was not found';
 
 /**
  * The dialects of the language that the extractor reads.
@@ -2242,7 +2240,7 @@ function referenceType(ctx, kind, file, name, resolved, line, expected) {
     file: file.path,
     line: line || 0,
     symbol: name,
-    reason: reasonOf(kind),
+    reason: kind,
   });
   return null;
 }
@@ -2255,19 +2253,6 @@ function referenceType(ctx, kind, file, name, resolved, line, expected) {
  */
 function isTypeName(kind) {
   return kind === REFERENCE_TYPE || kind === REFERENCE_INHERIT;
-}
-
-/**
- * Why a reference of a kind was not found.
- */
-function reasonOf(kind) {
-  if (kind === REFERENCE_FIELD) {
-    return UNRESOLVED_FIELD_REASON;
-  }
-  if (kind === REFERENCE_CALL) {
-    return UNRESOLVED_CALL_REASON;
-  }
-  return UNRESOLVED_REASON;
 }
 
 /**

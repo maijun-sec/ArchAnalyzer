@@ -55,7 +55,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * of the access is a type of the project, so the frontend looked for the
  * attribute in it and did not find it. The attribute may be one that a
  * library adds to the class at run time, so the frontend says that the name
- * is not bound in the analyzed model and not that anything is wrong.
+ * is not one of the attributes of the project and not that anything is wrong.
  */
 class PythonBuiltinOwnerTest {
 

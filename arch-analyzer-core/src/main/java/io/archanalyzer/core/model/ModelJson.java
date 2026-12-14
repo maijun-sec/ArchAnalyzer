@@ -276,7 +276,18 @@ public final class ModelJson {
     public record ReferenceCountDto(String kind, int total, int resolved, int unresolved) {
     }
 
-    /** One reference that was looked for and not found. */
+    /**
+     * One reference that was looked for and not found.
+     *
+     * @param kind   the kind of the reference
+     * @param file   the file the reference stands in
+     * @param line   the line the reference stands on
+     * @param symbol the name that was looked for
+     * @param reason what the frontend wrote; the model derives the wording
+     *               of the gap from the kind of the reference, so this is
+     *               the name of the kind for the frontends that speak in
+     *               codes
+     */
     public record UnresolvedReferenceDto(String kind,
                                           String file,
                                           int line,

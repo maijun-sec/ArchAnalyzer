@@ -262,23 +262,22 @@ public final class SystemModel {
      * Counts one reference that was looked for and not found, and keeps where
      * it stands so that the list of them can be looked at.
      *
+     * <p>The wording of the gap is not written by the frontend: it follows
+     * from the kind of the reference, so that the list of the gaps reads the
+     * same in every language. See {@link GapReason}.
+     *
      * @param kind   the kind of the reference
      * @param file   the file the reference stands in, null when it is not known
      * @param line   the line the reference stands on, 0 when it is not known
      * @param symbol the name that was looked for
-     * @param reason why the frontend gave it up
      */
     public void countUnresolved(ReferenceKind kind,
                                 String file,
                                 int line,
-                                String symbol,
-                                String reason) {
+                                String symbol) {
         countReference(kind, false);
-        if (unresolvedSamples.size() < MAX_UNRESOLVED_SAMPLES) {
-            unresolvedSamples.add(new UnresolvedReference(kind, file, line, symbol, reason));
-        } else {
-            unresolvedSampleOverflow++;
-        }
+        addUnresolvedSample(new UnresolvedReference(kind, file, line, symbol,
+                GapReason.of(kind).text()));
     }
 
     /**
