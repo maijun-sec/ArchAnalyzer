@@ -79,6 +79,24 @@ public final class TypeMetrics {
         }
     }
 
+    /**
+     * 1 when the type is exposed to the other modules, 0 otherwise.
+     *
+     * <p>The export statement of the language says it, and only the
+     * frontend that reads the language knows it. The criterion of the
+     * underutilised abstraction needs it: an abstraction that nobody
+     * outside its own module may use cannot be underutilised.
+     */
+    public static final class IsExported implements MetricCalculator<TypeNode, Integer> {
+        @Override public String id() { return "IS_EXPORTED"; }
+        @Override public MetricScope scope() { return MetricScope.TYPE; }
+
+        @Override
+        public Integer compute(TypeNode type, MetricContext ctx) {
+            return type.isExported() ? 1 : 0;
+        }
+    }
+
     /** 1 when the type is abstract, 0 otherwise. */
     public static final class IsAbstract implements MetricCalculator<TypeNode, Integer> {
         @Override public String id() { return "IS_ABSTRACT"; }

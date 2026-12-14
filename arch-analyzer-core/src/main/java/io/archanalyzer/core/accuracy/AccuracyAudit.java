@@ -544,7 +544,7 @@ public final class AccuracyAudit {
             types.add(new ModelJson.TypeDto(type.fqn(), type.simpleName(), type.kind(),
                     type.isAbstract(), type.packageFqn(), type.sourceFile(),
                     type.startLine(), type.endLine(), supertypes, attributes, members,
-                    type.unusedImports()));
+                    type.unusedImports(), type.exported()));
         }
 
         List<ModelJson.PackageDto> packages = new ArrayList<>();

@@ -45,9 +45,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <p>The sample carries a service that is more interested in the data of
  * the other classes than in its own, two classes that only carry state, a
- * class that inherits a state it never uses and a signature of six
- * parameters. The analysis has to find all of them, and it has to say
- * nothing about the classes of the healthy part of the sample.
+ * class that inherits a state it never uses, a signature of six
+ * parameters and three types that are exported and that nothing depends
+ * on. The analysis has to find all of them, and it has to say nothing
+ * about the classes of the healthy part of the sample.
  */
 class JavaScriptAnalysisTest {
 
@@ -82,7 +83,14 @@ class JavaScriptAnalysisTest {
         // The signature of six parameters.
         assertTrue(found.contains("LONG_PARAMETER_LIST@shop.PremiumCustomer.constructor(6)"),
                 "found " + found);
-        assertEquals(10, result.flaws().size(), "found " + found);
+        // Three types of the sample are exported and that nothing in the
+        // sample depends on: the service, the basket and the customer that
+        // pays in advance.
+        for (String type : List.of("shop.OrderService", "shop.Basket",
+                "shop.PremiumCustomer")) {
+            assertTrue(found.contains("UNDERUTILIZED_INTERFACE@" + type), "found " + found);
+        }
+        assertEquals(13, result.flaws().size(), "found " + found);
     }
 
     @Test

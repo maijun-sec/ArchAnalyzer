@@ -81,7 +81,8 @@ public final class ModelExporter {
                     supertypes,
                     attributes(type.fields()),
                     members(type.members()),
-                    type.unusedImports()));
+                    type.unusedImports(),
+                    type.isExported()));
         }
 
         List<ModelJson.RelationDto> relations = new ArrayList<>();

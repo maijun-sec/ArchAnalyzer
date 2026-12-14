@@ -43,6 +43,17 @@ public final class TypeNode implements ModelEntity {
     private final int endLine;
 
     private final List<String> unusedImports = new ArrayList<>();
+
+    /**
+     * Whether the type is exposed to the other modules.
+     *
+     * <p>Only the frontend knows: it is the one that reads the export
+     * statement of the language. A type that is not exported belongs to its
+     * own module, and the criterion of the underutilised abstraction tells
+     * the two apart: an abstraction that nobody outside the module may use
+     * cannot be underutilised.
+     */
+    private boolean exported;
     private final List<BehaviouralNode> members = new ArrayList<>();
     private final List<StructuralNode> fields = new ArrayList<>();
     private final Set<TypeNode> superTypes = new LinkedHashSet<>();
@@ -86,6 +97,12 @@ public final class TypeNode implements ModelEntity {
      * no place to keep them.
      */
     public List<String> unusedImports() { return unusedImports; }
+
+    /** Whether the type is exposed to the other modules. */
+    public boolean isExported() { return exported; }
+
+    /** Records that the type is exposed to the other modules. */
+    public void setExported(boolean exported) { this.exported = exported; }
 
     /** Records one import of the file that nothing in the file uses. */
     public void addUnusedImport(String name) {

@@ -163,6 +163,7 @@ public final class Analyzer {
                 new TypeMetrics.IsAbstract(),
                 new TypeMetrics.IsEnum(),
                 new TypeMetrics.IsStruct(),
+                new TypeMetrics.IsExported(),
                 new ImportMetrics.UnusedImports(),
                 new GlobalDataMetrics.Gagd(),
                 new GlobalDataMetrics.GlobalAccesses(),

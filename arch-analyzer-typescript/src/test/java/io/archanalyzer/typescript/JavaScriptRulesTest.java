@@ -84,8 +84,10 @@ class JavaScriptRulesTest {
         assertEquals("max_nesting >= 4.0", DialectRules.conditionOf(rules(), "DEEP_NESTING"));
 
         // JavaScript has no interfaces, so the criterion of an abstraction
-        // that is not used stays as it is in the family of the languages.
-        assertEquals("((is_interface == 1.0 and fanin == 0.0) and nom >= 1.0)",
+        // that nobody uses falls on the types that are exported: a type
+        // that nobody outside its own module may use cannot be
+        // underutilised.
+        assertEquals("((is_exported == 1.0 and fanin == 0.0) and nom >= 1.0)",
                 DialectRules.conditionOf(rules(), "UNDERUTILIZED_INTERFACE"));
     }
 }

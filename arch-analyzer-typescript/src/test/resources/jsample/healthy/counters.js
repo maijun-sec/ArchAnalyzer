@@ -1,7 +1,12 @@
 /**
  * A counter of the shop.
+ *
+ * The class belongs to this module alone: it is not exported, so nobody
+ * outside the module may use it. The criterion of the underutilised
+ * abstraction is about a type that is exposed and that nobody uses, and a
+ * type that is not exposed cannot be underutilised.
  */
-export class Counter {
+class Counter {
     /** @type {number} */
     count;
 
@@ -35,9 +40,10 @@ export class Counter {
  * A group of counters.
  *
  * It is small, it keeps to its own state and it does one thing, so none of
- * the criteria of the rule set has anything to say about it.
+ * the criteria of the rule set has anything to say about it. It belongs to
+ * this module alone, so it is not exported either.
  */
-export class CounterGroup {
+class CounterGroup {
     /** @type {Counter[]} */
     counters;
 

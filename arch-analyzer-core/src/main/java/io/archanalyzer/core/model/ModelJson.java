@@ -82,8 +82,14 @@ public final class ModelJson {
      * GLOBAL_ACCESS, which say which member reads which global variable. A
      * file of version 2 is still read: it holds no such edge, so the model
      * it produces simply says nothing about the accesses to global data.
+     *
+     * <p>Version 4 adds the fact that a type is exposed to the other modules:
+     * the export statement of the language says it, and only the frontend
+     * that reads the language can know it. A file of version 3 is still
+     * read: it does not state the fact, so the types it holds are read as
+     * types that are not exposed.
      */
-    public static final int VERSION = 3;
+    public static final int VERSION = 4;
 
     private ModelJson() {
     }
@@ -138,7 +144,8 @@ public final class ModelJson {
                            List<String> supertypes,
                            List<AttributeDto> attributes,
                            List<MemberDto> members,
-                           List<String> unusedImports) {
+                           List<String> unusedImports,
+                           boolean exported) {
         public TypeDto {
             supertypes = supertypes == null ? List.of() : List.copyOf(supertypes);
             attributes = attributes == null ? List.of() : List.copyOf(attributes);
@@ -164,7 +171,7 @@ public final class ModelJson {
                        List<AttributeDto> attributes,
                        List<MemberDto> members) {
             this(fqn, simpleName, kind, isAbstract, packageFqn, sourceFile,
-                    startLine, endLine, supertypes, attributes, members, List.of());
+                    startLine, endLine, supertypes, attributes, members, List.of(), false);
         }
     }
 

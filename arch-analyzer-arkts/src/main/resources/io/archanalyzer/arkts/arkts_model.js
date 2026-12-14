@@ -811,9 +811,38 @@ function isStruct(node) {
   return node.kind === ts.SyntaxKind.StructDeclaration;
 }
 
+/**
+ * The names that the file hands out with an export statement.
+ *
+ * A type that carries the export modifier is exported. A type that is
+ * exported at the bottom of the file with `export { Name }` carries no
+ * modifier at all, and the statement is the only place where the
+ * exposure shows.
+ */
+function exportedNames(statements) {
+  const names = new Set();
+  for (const statement of statements) {
+    if (ts.isExportDeclaration(statement) && !statement.moduleSpecifier) {
+      const clause = statement.exportClause;
+      if (clause && clause.elements) {
+        for (const specifier of clause.elements) {
+          // `export { Name as Other }` hands out Name under the name Other.
+          const local = specifier.propertyName || specifier.name;
+          if (local && ts.isIdentifier(local)) {
+            names.add(local.text);
+          }
+        }
+      }
+    } else if (ts.isExportAssignment(statement) && ts.isIdentifier(statement.expression)) {
+      names.add(statement.expression.text);
+    }
+  }
+  return names;
+}
 /** Registers the types, their attributes and their members. */
 function collectTypes(ctx) {
   for (const file of ctx.files) {
+    file.exportedNames = exportedNames(file.sourceFile.statements);
     collectStatements(ctx, file, file.sourceFile.statements, file.packageFqn, '');
   }
 }
@@ -886,6 +915,12 @@ function addType(ctx, file, node, kind, packageFqn, namespacePrefix) {
     simpleName: simpleName,
     kind: kind,
     isAbstract: kind === 'INTERFACE' || hasModifier(node, ts.SyntaxKind.AbstractKeyword),
+    // The export statement says that the type is exposed to the other
+    // modules. Only the frontend can know it, so it is a fact of the
+    // model. The modifier is one way of exporting a type; an
+    // `export { Name }` statement at the bottom of the file is the other.
+    exported: hasModifier(node, ts.SyntaxKind.ExportKeyword)
+        || (file.exportedNames ? file.exportedNames.has(simpleName) : false),
     packageFqn: packageFqn,
     sourceFile: file.path,
     startLine: lineOf(file, node.getStart(file.sourceFile)),
@@ -2761,6 +2796,7 @@ function typeList(ctx) {
       simpleName: type.simpleName,
       kind: type.kind,
       isAbstract: type.isAbstract,
+      exported: type.exported,
       packageFqn: type.packageFqn,
       sourceFile: type.sourceFile,
       startLine: type.startLine,

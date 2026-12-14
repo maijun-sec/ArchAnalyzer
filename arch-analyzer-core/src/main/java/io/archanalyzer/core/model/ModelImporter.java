@@ -125,6 +125,7 @@ public final class ModelImporter {
             for (String unused : dto.unusedImports()) {
                 type.addUnusedImport(unused);
             }
+            type.setExported(dto.exported());
             types.put(type.fqn(), type);
             entities.put(type.fqn(), type);
             model.addType(type);

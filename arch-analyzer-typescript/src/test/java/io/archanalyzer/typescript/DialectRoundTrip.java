@@ -67,6 +67,8 @@ final class DialectRoundTrip {
             assertEquals(type.superTypes().size(), other.superTypes().size());
             assertEquals(type.unusedImports(), other.unusedImports(),
                     "the unused imports of " + type.fqn());
+            assertEquals(type.isExported(), other.isExported(),
+                    "the export of " + type.fqn());
 
             for (BehaviouralNode member : type.members()) {
                 BehaviouralNode twin = other.memberByFqn(member.fqn());
