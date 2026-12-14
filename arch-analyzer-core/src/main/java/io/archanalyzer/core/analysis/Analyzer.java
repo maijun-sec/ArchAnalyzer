@@ -193,6 +193,7 @@ public final class Analyzer {
                 new RelationShapeMetrics.Delegations(),
                 new RelationShapeMetrics.DuplicatedLines(),
                 new RelationShapeMetrics.DuplicatedLinesLocal(),
+                new RelationShapeMetrics.DuplicatedLinesSibling(),
                 new RelationShapeMetrics.DuplicationRatio(),
                 new RelationShapeMetrics.ChainLength(),
                 new CrossProceduralMetrics.AtfdWeighted(),

@@ -118,6 +118,9 @@ class KotlinAnalysisTest {
         expected.put("MIDDLE_MAN", 1);
         expected.put("UTILITY_CLASS", 1);
         expected.put("DUPLICATED_CODE", 2);
+        // The sample has no two siblings that write the same code, so the
+        // rule of the sibling duplication finds nothing here.
+        expected.put("SIGNIFICANT_SIBLING_DUPLICATION", 0);
         expected.put("DIVERGENT_CHANGE", 1);
         expected.put("SPECULATIVE_GENERALITY", 1);
         expected.put("FEATURE_ENVY", 4);

@@ -393,6 +393,25 @@ public final class RelationShapeMetrics {
     }
 
     /**
+     * The number of code lines of a type that are copied in one of its siblings.
+     *
+     * <p>The inFusion help documentation names three kinds of duplication:
+     * inside one type, across types and between siblings. The third one is the
+     * code that two types with a common parent write twice: it belongs in the
+     * parent, and it is written below it twice. It is counted apart from the
+     * other two, so that a report can tell which kind it found.
+     */
+    public static final class DuplicatedLinesSibling implements MetricCalculator<TypeNode, Integer> {
+        @Override public String id() { return "DUP_LINES_SIBLING"; }
+        @Override public MetricScope scope() { return MetricScope.TYPE; }
+
+        @Override
+        public Integer compute(TypeNode type, MetricContext ctx) {
+            return ctx.duplicatedLinesSiblingOf(type);
+        }
+    }
+
+    /**
      * The share of the code lines of a type that belong to a duplicated block.
      *
      * <p>The denominator is the number of code lines of the type, so the

@@ -82,6 +82,8 @@ public final class MetricContext {
     private Map<String, Set<Integer>> duplicatedPositions;
     /** The lines of each member that belong to a block duplicated inside its own type. */
     private Map<String, Set<Integer>> duplicatedLocalPositions;
+    /** The lines of each member that belong to a block duplicated in a sibling type. */
+    private Map<String, Set<Integer>> duplicatedSiblingPositions;
     /** The groups of parameters that travel together. */
     private List<Set<String>> parameterClumpGroups;
 
@@ -272,6 +274,22 @@ public final class MetricContext {
         return coveredLines(duplicatedLocalPositions, type);
     }
 
+    /**
+     * The number of lines of a type that are copied in one of its siblings.
+     *
+     * <p>Two types are siblings when they have a parent in common. The code
+     * that two siblings write twice is the duplication of the inFusion help
+     * documentation calls sibling duplication: the part that belongs in the
+     * parent, written twice below it. It is counted apart from the other two
+     * kinds of duplication, so that a report can tell which one it found.
+     */
+    public int duplicatedLinesSiblingOf(TypeNode type) {
+        if (duplicatedSiblingPositions == null) {
+            buildDuplicationIndex();
+        }
+        return coveredLines(duplicatedSiblingPositions, type);
+    }
+
     /** The number of lines of the whole system that belong to a duplicated block. */
     public int duplicatedLinesInSystem() {
         if (duplicatedPositions == null) {
@@ -333,11 +351,15 @@ public final class MetricContext {
         }
         duplicatedPositions = new LinkedHashMap<>();
         duplicatedLocalPositions = new LinkedHashMap<>();
+        duplicatedSiblingPositions = new LinkedHashMap<>();
+        Map<String, Set<String>> siblingsByType = siblingsByType();
         for (TypeNode type : model.types()) {
+            Set<String> siblings = siblingsByType.getOrDefault(type.fqn(), Set.of());
             for (BehaviouralNode member : type.members()) {
                 List<String> hashes = member.sourceLineHashes();
                 Set<Integer> covered = new LinkedHashSet<>();
                 Set<Integer> coveredLocal = new LinkedHashSet<>();
+                Set<Integer> coveredSibling = new LinkedHashSet<>();
                 for (int i = 0; i + block <= hashes.size(); i++) {
                     String key = String.join("\n", hashes.subList(i, i + block));
                     Set<String> holders = membersByBlock.get(key);
@@ -348,12 +370,21 @@ public final class MetricContext {
                     boolean crossType = owners != null && owners.size() > 1;
                     boolean insideType = owners != null && owners.size() == 1
                             && holders != null && holders.size() > 1;
+                    // The third kind of duplication: the block is written twice
+                    // and one of the two is a sibling of this type, so the code
+                    // that belongs in the parent is written below it twice.
+                    boolean siblingType = owners != null && !siblings.isEmpty()
+                            && owners.stream().anyMatch(owner ->
+                                    !owner.equals(type.fqn()) && siblings.contains(owner));
                     for (int line = i; line < i + block; line++) {
                         if (crossType) {
                             covered.add(line);
                         }
                         if (insideType) {
                             coveredLocal.add(line);
+                        }
+                        if (siblingType) {
+                            coveredSibling.add(line);
                         }
                     }
                 }
@@ -363,8 +394,43 @@ public final class MetricContext {
                 if (!coveredLocal.isEmpty()) {
                     duplicatedLocalPositions.put(member.fqn(), coveredLocal);
                 }
+                if (!coveredSibling.isEmpty()) {
+                    duplicatedSiblingPositions.put(member.fqn(), coveredSibling);
+                }
             }
         }
+    }
+
+    /**
+     * The types that share a parent with a type.
+     *
+     * <p>Two types are siblings when they have a direct supertype in common.
+     * The parent may be a class or an interface: two types that implement the
+     * same interface are siblings as well, and the code they write twice is
+     * duplicated just as much. The parent is looked up by its qualified name,
+     * so that the answer does not depend on the frontends keeping the same
+     * object for the parent of two types.
+     */
+    private Map<String, Set<String>> siblingsByType() {
+        Map<String, Set<String>> siblings = new LinkedHashMap<>();
+        Map<String, List<TypeNode>> childrenByParent = new LinkedHashMap<>();
+        for (TypeNode type : model.types()) {
+            siblings.put(type.fqn(), new LinkedHashSet<>());
+            for (TypeNode superType : type.superTypes()) {
+                childrenByParent.computeIfAbsent(superType.fqn(), k -> new ArrayList<>())
+                        .add(type);
+            }
+        }
+        for (List<TypeNode> children : childrenByParent.values()) {
+            for (TypeNode child : children) {
+                for (TypeNode other : children) {
+                    if (other != child) {
+                        siblings.get(child.fqn()).add(other.fqn());
+                    }
+                }
+            }
+        }
+        return siblings;
     }
 
     /**

@@ -217,6 +217,17 @@ rules:
         severity: HIGH
         score: 3.0
 
+  - id: SIGNIFICANT_SIBLING_DUPLICATION
+    name: 显著兄弟重复 (Significant Sibling Duplication)
+    scope: TYPE
+    condition: "dup_lines_sibling >= 10"
+    source: "inFusion 帮助文档 v1.8.0 三型重复之一（兄弟重复 Significant Sibling Duplication）；Lanza & Marinescu 2006 Duplicated Code（跨类重复）"
+    thresholdSource: "本工具标定：与 DUPLICATED_CODE 同口径（重复块为连续 5 行的规范化块，阈值 10 行）；「兄弟」的读法（共享同一个直接父类型）是本工具自定"
+    severity: MEDIUM
+    weight: 0.8
+    designProperties: [SIZE_COMPLEXITY, COHESION, HIERARCHIES]
+    advice: 把两个兄弟写重的部分上提到共同的基类，或抽成一个共享的辅助类型
+
   - id: DIVERGENT_CHANGE
     name: 发散式修改 (Divergent Change)
     scope: TYPE

@@ -433,7 +433,7 @@ libclang 的查找顺序（四级）：
 | 缺陷可检出且数值可手算复核 | ✅ | 检出 5 条：过深嵌套、数据类、过长参数列表、通用性、传统破坏者，每条带 trace |
 | 与 Java 前端同一算法数值一致 | ✅ | `CrossLanguageConsistencyTest`：复杂度/LOC/NLOC/嵌套/参数/属性/类型权重逐项相等 |
 | 每个度量至少一个手算样例 | ✅ | `ExtendedMetricsTest`（10 个用例，覆盖 30 个新度量） |
-| 规则集可求值 | ✅ | `CxxRulesTest`：27 条规则的条件与严重度带全部可求值 |
+| 规则集可求值 | ✅ | `CxxRulesTest`：28 条规则的条件与严重度带全部可求值 |
 | 端到端 | ✅ | `CxxAnalysisTest`：模型 → 100 个度量 → 缺陷 → QDI |
 | 跨 TU 归并 | ✅ | `CxxMultiFileTest`：头文件声明与源文件定义收敛成一个成员（LOC 取定义，不取并集） |
 | 自由函数与全局变量入模 | ✅ | `CxxMultiFileTest`：`total(2)`、`main(0)` 进入模型与度量，金字塔 freeFunctions=2 |
@@ -896,8 +896,8 @@ searching upward from the current directory for `tools/libclang/` → handing th
 | the defects are detectable and their values can be checked by hand | ✅ | 5 detected: too deep nesting, data class, too long parameter list, lack of generality, traditional breaker, each with a trace |
 | the values agree with the Java frontend for the same algorithm | ✅ | `CrossLanguageConsistencyTest`: complexity/LOC/NLOC/nesting/parameters/attributes/type weight are equal item by item |
 | every metric has at least one hand-computed sample | ✅ | `ExtendedMetricsTest` (10 cases, covering 30 new metrics) |
-| the rule set is evaluable | ✅ | `CxxRulesTest`: the conditions and the severity bands of all 26 rules are evaluable |
-| end to end | ✅ | `CxxAnalysisTest`: model → 108 metrics → defects → QDI |
+| the rule set is evaluable | ✅ | `CxxRulesTest`: the conditions and the severity bands of all 28 rules are evaluable |
+| end to end | ✅ | `CxxAnalysisTest`: model → 109 metrics → defects → QDI |
 | merging across translation units | ✅ | `CxxMultiFileTest`: the declaration in the header and the definition in the source file converge into one member (LOC takes the definition, not the union) |
 | free functions and global variables enter the model | ✅ | `CxxMultiFileTest`: `total(2)` and `main(0)` enter the model and the metrics, pyramid freeFunctions=2 |
 | all five kinds of edge are present | ✅ | `CxxMultiFileTest` + the `relations` section of the report: ACCESS / CALL / REFER / INHERIT / GLOBAL_ACCESS |

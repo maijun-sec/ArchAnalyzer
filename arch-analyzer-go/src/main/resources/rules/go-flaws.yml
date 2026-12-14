@@ -223,6 +223,17 @@ rules:
         severity: HIGH
         score: 3.0
 
+  - id: SIGNIFICANT_SIBLING_DUPLICATION
+    name: 显著兄弟重复 (Significant Sibling Duplication)
+    scope: TYPE
+    condition: "dup_lines_sibling >= 10"
+    source: "inFusion 帮助文档 v1.8.0 三型重复之一（兄弟重复 Significant Sibling Duplication）；Lanza & Marinescu 2006 Duplicated Code（跨类重复）"
+    thresholdSource: "本工具标定：与 DUPLICATED_CODE 同口径（重复块为连续 5 行的规范化块，阈值 10 行）；「兄弟」的读法（共享同一个直接父类型）是本工具自定"
+    severity: MEDIUM
+    weight: 0.8
+    designProperties: [SIZE_COMPLEXITY, COHESION, HIERARCHIES]
+    advice: Go 没有类继承，兄弟是共享同一个嵌入接口的类型：把写重的部分抽成包级函数或共享的辅助类型
+
   - id: FEATURE_ENVY
     name: 特性依恋 (Feature Envy)
     scope: METHOD

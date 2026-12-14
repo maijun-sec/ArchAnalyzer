@@ -78,7 +78,7 @@ class KotlinFrontendTest {
         assertEquals("kotlin", frontend.languageId());
         assertEquals("Kotlin (Kotlin compiler)", frontend.displayName());
         assertEquals(CommentStyle.C_LIKE, frontend.commentStyle());
-        assertEquals(28, frontend.defaultRules().size());
+        assertEquals(29, frontend.defaultRules().size());
     }
 
     @Test
