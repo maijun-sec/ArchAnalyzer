@@ -52,7 +52,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BundledRulesTest {
 
     private static final List<String> EXPECTED_RULES = List.of(
-            "GOD_CLASS", "BLOB_CLASS", "DATA_CLASS", "SCHIZOPHRENIC_CLASS",
+            "GOD_CLASS", "GOD_CLASS_INFUSION", "BLOB_CLASS", "DATA_CLASS",
+            "SCHIZOPHRENIC_CLASS",
             "DISTORTED_HIERARCHY", "UNDERUTILIZED_INTERFACE", "EXCESSIVE_COUPLING",
             "FEATURE_ENVY", "INTENSIVE_COUPLING", "LONG_METHOD", "SHOTGUN_SURGERY",
             "SAP_BREAKER", "UNSTABLE_DEPENDENCIES");

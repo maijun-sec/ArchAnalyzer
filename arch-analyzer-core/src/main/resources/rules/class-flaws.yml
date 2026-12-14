@@ -59,6 +59,17 @@ rules:
         severity: CRITICAL
         score: 4.0
 
+  - id: GOD_CLASS_INFUSION
+    name: 上帝类（inFusion 口径）(God Class, inFusion form)
+    scope: TYPE
+    condition: "woc > ${WOC_GOD_CLASS} and tcc < ${TIGHT_COHESION} and cpfd >= ${CPFD_MANY}"
+    source: "inFusion 帮助文档 v1.8.0 God Class：CPFD 多 ∧ WOC > 65 ∧ TCC < 1/3"
+    thresholdSource: "学术基线（baselines/academic-baseline.yml）：WOC_GOD_CLASS=65、TIGHT_COHESION=0.333（均出自 inFusion 帮助文档）、CPFD_MANY=3（帮助文档只写「多」，数值是本工具自定）；本工具的 WOC 等于 WMC（未加 DIT 项，见《度量口径》§10 偏差 2）"
+    severity: MEDIUM
+    weight: 1.0
+    designProperties: [COHESION, COUPLING, SIZE_COMPLEXITY]
+    advice: 按职责拆分这个类型（Extract Class），把不相关的数据访问分开
+
   - id: BLOB_CLASS
     name: 臃肿类 (Blob Class)
     scope: TYPE

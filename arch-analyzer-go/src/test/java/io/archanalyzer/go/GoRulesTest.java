@@ -57,7 +57,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class GoRulesTest {
 
     private static final List<String> EXPECTED_RULES = List.of(
-            "GOD_CLASS", "BLOB_CLASS", "DATA_CLASS", "SCHIZOPHRENIC_CLASS",
+            "GOD_CLASS", "GOD_CLASS_INFUSION", "BLOB_CLASS", "DATA_CLASS",
+            "SCHIZOPHRENIC_CLASS",
             "DISTORTED_HIERARCHY", "UNDERUTILIZED_INTERFACE", "EXCESSIVE_COUPLING",
             "DATA_CLUMPS", "TRADITION_BREAKER", "MIDDLE_MAN", "UTILITY_CLASS",
             "DUPLICATED_CODE", "FEATURE_ENVY", "INTENSIVE_COUPLING",

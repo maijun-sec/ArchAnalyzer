@@ -62,6 +62,10 @@ constants:
   LOC_BLOB_CLASS: 1000
   # The depth of an inheritance hierarchy that a human can still hold.
   DEPTH_HIERARCHY_MAX: 6
+  # The number of unrelated types a class gets data from that makes it a god
+  # class in the form of the inFusion help documentation. The documentation
+  # says "several" and gives no number, so this one is this tool's choice.
+  CPFD_MANY: 3
 
 sources:
   FEW: "学术基线：Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) FEW=5"
@@ -73,3 +77,4 @@ sources:
   CYCLOMATIC_HIGH: "学术基线：Lanza & Marinescu 2006 圈复杂度 CYCLO 的高值档"
   LOC_BLOB_CLASS: "工具文档：inFusion 帮助文档 v1.8.0 Blob Class，LOC>1000"
   DEPTH_HIERARCHY_MAX: "学术基线：继承深度上限 6（Lanza & Marinescu 2006）"
+  CPFD_MANY: "工具文档：inFusion 帮助文档 v1.8.0 God Class 判据写「CPFD 多」，没有给出数字；此处取 3，是本工具自定的"

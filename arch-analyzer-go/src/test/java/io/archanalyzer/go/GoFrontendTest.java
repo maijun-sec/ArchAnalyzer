@@ -70,7 +70,7 @@ class GoFrontendTest {
     @Test
     @DisplayName("the frontend ships a rule set")
     void theFrontendShipsRules() {
-        assertEquals(25, new GoFrontend().defaultRules().size());
+        assertEquals(26, new GoFrontend().defaultRules().size());
     }
 
     @Test

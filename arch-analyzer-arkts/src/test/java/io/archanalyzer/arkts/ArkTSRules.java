@@ -55,7 +55,8 @@ final class ArkTSRules {
 
     /** The criteria of the family, in the order they are shipped. */
     static final List<String> EXPECTED = List.of(
-            "GOD_CLASS", "BLOB_CLASS", "DATA_CLASS", "SCHIZOPHRENIC_CLASS",
+            "GOD_CLASS", "GOD_CLASS_INFUSION", "BLOB_CLASS", "DATA_CLASS",
+            "SCHIZOPHRENIC_CLASS",
             "DISTORTED_HIERARCHY", "UNDERUTILIZED_INTERFACE", "EXCESSIVE_COUPLING",
             "DATA_CLUMPS", "REFUSED_BEQUEST", "TRADITION_BREAKER", "MIDDLE_MAN",
             "UTILITY_CLASS", "DUPLICATED_CODE", "DIVERGENT_CHANGE",

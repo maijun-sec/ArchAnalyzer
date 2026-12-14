@@ -102,6 +102,10 @@ class KotlinAnalysisTest {
         }
         Map<String, Integer> expected = new LinkedHashMap<>();
         expected.put("GOD_CLASS", 1);
+        // The second form of the god class criterion, the one of the inFusion
+        // help documentation, needs a class that takes its data from several
+        // unrelated classes; the sample has none.
+        expected.put("GOD_CLASS_INFUSION", 0);
         expected.put("BLOB_CLASS", 0);
         expected.put("DATA_CLASS", 4);
         expected.put("SCHIZOPHRENIC_CLASS", 1);

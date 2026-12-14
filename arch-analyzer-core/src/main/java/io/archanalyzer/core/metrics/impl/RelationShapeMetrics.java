@@ -286,6 +286,53 @@ public final class RelationShapeMetrics {
     }
 
     /**
+     * The number of unrelated types the members of a type get data from.
+     *
+     * <p>The mechanism analysis gives the measure of the inFusion form of
+     * the God Class criterion: "Capsules Providing Foreign Data", a class
+     * that obtains data from several unrelated classes. "Unrelated" is read
+     * as "in another package and not an ancestor", so that the measure
+     * counts the data that reaches the class from outside its own module.
+     *
+     * <p>The number of the capsules is the measure; the number of them that
+     * makes a class a God Class is a threshold of its own, and it lives in
+     * the baseline file next to the other thresholds.
+     */
+    public static final class CapsulesProvidingForeignData
+            implements MetricCalculator<TypeNode, Integer> {
+        @Override public String id() { return "CPFD"; }
+        @Override public MetricScope scope() { return MetricScope.TYPE; }
+
+        @Override
+        public Integer compute(TypeNode type, MetricContext ctx) {
+            Set<String> ancestors = new HashSet<>();
+            for (TypeNode ancestor : ctx.allSuperTypes(type)) {
+                ancestors.add(ancestor.fqn());
+            }
+            String ownPackage = packageOf(type);
+            Set<String> capsules = new LinkedHashSet<>();
+            for (BehaviouralNode member : type.members()) {
+                for (String provider : member.foreignDataProviders()) {
+                    TypeNode other = ctx.model().typeByFqn(provider).orElse(null);
+                    if (other == null || ancestors.contains(other.fqn())) {
+                        continue;
+                    }
+                    if (packageOf(other).equals(ownPackage)) {
+                        continue;
+                    }
+                    capsules.add(other.fqn());
+                }
+            }
+            return capsules.size();
+        }
+
+        /** The package of a type, the empty string when it has none. */
+        private static String packageOf(TypeNode type) {
+            return type.owningPackage() == null ? "" : type.owningPackage().fqn();
+        }
+    }
+
+    /**
      * The number of members that only pass their work on.
      *
      * <p>A member that calls exactly one method of another type and touches no

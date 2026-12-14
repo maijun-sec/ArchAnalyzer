@@ -188,6 +188,7 @@ public final class Analyzer {
                 new RelationShapeMetrics.InheritedOperationsUsed(),
                 new RelationShapeMetrics.Attributes(),
                 new RelationShapeMetrics.AccessedTypes(),
+                new RelationShapeMetrics.CapsulesProvidingForeignData(),
                 new RelationShapeMetrics.Delegations(),
                 new RelationShapeMetrics.DuplicatedLines(),
                 new RelationShapeMetrics.DuplicatedLinesLocal(),

@@ -16,11 +16,11 @@
 
 | | 数量 | 说明 |
 |---|---|---|
-| 度量 | **105 个度量计算器**（101 个不重复的度量 id） | SIZE / COHESION / COUPLING / INHERITANCE / 形态 / 关系 / 跨过程 / 包形态 / 系统级 / 可见性 |
-| 坏味道 | **28 种**（27 条规则 + 架构层的循环依赖） | 超过 inFusion 的 24 种 |
+| 度量 | **106 个度量计算器**（102 个不重复的度量 id） | SIZE / COHESION / COUPLING / INHERITANCE / 形态 / 关系 / 跨过程 / 包形态 / 系统级 / 可见性 |
+| 坏味道 | **29 种**（28 条规则 + 架构层的循环依赖） | 超过 inFusion 的 24 种 |
 | 语言前端 | Java（java-parser）、C/C++（libclang）、Python（CPython ast）、TypeScript / JavaScript（TS 编译器）、ArkTS（ArkTS 官方编译器）、Kotlin（Kotlin 编译器）、Go（内置 ANTLR 文法，含 Go 1.18 泛型） | 平级、主代码互不引用，只共享 core（仅测试域互相依赖） |
 | 报告 | JSON（机器契约）+ HTML（自包含评审页） | 同一份数据的两种看法 |
-| 测试 | 539 个 | core 118 / java 31 / cxx 61 / python 52 / typescript 89 / arkts 50 / kotlin 68 / go 70（含跨语言一致性核对与模型往返无损核对） |
+| 测试 | 544 个 | core 123 / java 31 / cxx 61 / python 52 / typescript 89 / arkts 50 / kotlin 68 / go 70（含跨语言一致性核对与模型往返无损核对） |
 
 > **度量口径**：每个度量的定义、文献出处与有意为之的偏差，写在
 > [`docs/度量口径.md`](docs/度量口径.md)。阈值标定过程也记在同一份文档里。
@@ -36,7 +36,7 @@ ArchAnalyzer/
 ├── arch-analyzer-core/            # 语言无关核心（不含任何具体语言的代码）
 │   ├── model/                     #   FAMIX 式中间模型
 │   ├── frontend/                  #   SourceFrontend SPI + ServiceLoader 发现
-│   ├── metrics/                   #   度量引擎与 105 个度量计算器（101 个不重复 id）
+│   ├── metrics/                   #   度量引擎与 106 个度量计算器（102 个不重复 id）
 │   ├── detection/                 #   表达式语言、规则加载、判定引擎
 │   ├── quality/                   #   质量模型与 QDI
 │   ├── architecture/              #   包图、循环依赖
@@ -69,8 +69,8 @@ ArchAnalyzer/
 │   ├── gap-list.md                  #   ★ 欠缺清单：还差什么、卡在哪、代价多少
 │   └── design/                     #   ★ 四份设计报告（每个一份，中英双语）
 │       ├── 01-语言前端设计报告.md    #   按语言：八种语言各一节 + 横向对照
-│       ├── 02-指标设计报告.md        #   按指标：105 个计算器、101 个 id、四种作用域
-│       ├── 03-坏味道设计报告.md      #   按坏味道：27 条规则 + 架构层 1 条 + 跨语言差异
+│       ├── 02-指标设计报告.md        #   按指标：106 个计算器、102 个 id、四种作用域
+│       ├── 03-坏味道设计报告.md      #   按坏味道：28 条规则 + 架构层 1 条 + 跨语言差异
 │       └── 04-使用方式设计报告.md    #   按使用方式：CLI / 库 / CI / 契约 / 环境要求
 └── build/                         # 构建产物与报告输出
 `@
@@ -93,7 +93,7 @@ ArchAnalyzer/
    │                                                          │
    │   model/       FAMIX 中间模型（Type/Method/Field +      │
    │                ACCESS/CALL/REFER/INHERIT 四类边）        │
-   │   metrics/     105 个度量（SIZE / COHESION / COUPLING /  │
+   │   metrics/     106 个度量（SIZE / COHESION / COUPLING /  │
    │                INHERITANCE / 形态 / 关系 / 包形态 / 系统）        │
    │   detection/   规则表达式语言 + 规则加载 + 判定引擎       │
    │   quality/     质量模型 + QDI                            │
@@ -205,23 +205,23 @@ CLI 选项：
 
 | 文件 | 条数 | 覆盖的缺陷 |
 |---|---|---|
-| `core rules/class-flaws.yml` | 16 | God Class、Blob Class、Data Class、Schizophrenic Class、Distorted Hierarchy、Underutilized Interface、Excessive Coupling、Data Clumps、Refused Bequest、Tradition Breaker、Middle Man、Utility Class、Duplicated Code、Divergent Change、Speculative Generality、Shotgun Surgery |
+| `core rules/class-flaws.yml` | 18 | God Class、God Class（inFusion 口径）、Blob Class、Data Class、Schizophrenic Class、Distorted Hierarchy、Underutilized Interface、Excessive Coupling、Data Clumps、Refused Bequest、Tradition Breaker、Middle Man、Utility Class、Duplicated Code、Divergent Change、Speculative Generality、Shotgun Surgery、Unnecessary Coupling、Global Data Access |
 | `core rules/method-flaws.yml` | 7 | Feature Envy、Intensive Coupling、Long Method、Complex Method、Long Parameter List、Message Chains、Deep Nesting |
 | `core rules/package-flaws.yml` | 2 | SAP Breaker、Unstable Dependencies |
-| `cxx rules/cxx-flaws.yml` | 25 | 与上面一一对应，判据按 C/C++ 语义调整 |
-| `python rules/python-flaws.yml` | 25 | 与上面一一对应，判据按 Python 语义调整（缩进、参数、属性） |
-| `typescript rules/typescript-flaws.yml` | 25 | 与上面一一对应，判据按 TypeScript 语义调整（属性访问、类成员） |
-| `typescript rules/javascript-flaws.yml` | 25 | 与上面一一对应，判据按 JavaScript 语义调整（无接口、无访问器惯例） |
-| `arkts rules/arkts-flaws.yml` | 25 | 与上面一一对应，判据按 ArkTS 语义调整（`build()` 是 UI 构建方法） |
-| `kotlin rules/kotlin-flaws.yml` | 25 | 与上面一一对应，判据按 Kotlin 语义调整（`val`/`var`、`data class`） |
-| `go rules/go-flaws.yml` | 24 | 与上面一一对应；Go 没有实现继承，`REFUSED_BEQUEST` 不适用而删除，其余按 Go 语义改判据 |
+| `cxx rules/cxx-flaws.yml` | 27 | 与上面一一对应，判据按 C/C++ 语义调整 |
+| `python rules/python-flaws.yml` | 28 | 与上面一一对应，判据按 Python 语义调整（缩进、参数、属性） |
+| `typescript rules/typescript-flaws.yml` | 28 | 与上面一一对应，判据按 TypeScript 语义调整（属性访问、类成员） |
+| `typescript rules/javascript-flaws.yml` | 28 | 与上面一一对应，判据按 JavaScript 语义调整（无接口、无访问器惯例） |
+| `arkts rules/arkts-flaws.yml` | 28 | 与上面一一对应，判据按 ArkTS 语义调整（`build()` 是 UI 构建方法） |
+| `kotlin rules/kotlin-flaws.yml` | 28 | 与上面一一对应，判据按 Kotlin 语义调整（`val`/`var`、`data class`） |
+| `go rules/go-flaws.yml` | 26 | 与上面一一对应；Go 没有实现继承，`REFUSED_BEQUEST` 不适用而删除，其余按 Go 语义改判据 |
 | `core rules/architecture.yml` | — | 架构层（结构判定）的阈值 |
 
 阈值住在基线文件里，规则按名字引用它：
 
 | 文件 | 说明 |
 |---|---|
-| `core baselines/academic-baseline.yml` | 学术基线：FEW=5、VERY_HIGH=47、TIGHT_COHESION=0.333、DEPTH_HIERARCHY_MAX=6、CYCLOMATIC_HIGH=10、LOC_BLOB_CLASS=1000、WOC_GOD_CLASS=65；每个常量都写明出处 |
+| `core baselines/academic-baseline.yml` | 学术基线：FEW=5、VERY_HIGH=47、TIGHT_COHESION=0.333、DEPTH_HIERARCHY_MAX=6、CYCLOMATIC_HIGH=10、LOC_BLOB_CLASS=1000、WOC_GOD_CLASS=65、CPFD_MANY=3；每个常量都写明出处 |
 
 规则里的 `${VERY_HIGH}` 在读规则文件时就替换成数字 —— 引用一个谁也没定义过的常量是错误，
 不是零。命令行用 `--baseline academic|adaptive|<file>` 选基线：`adaptive` 把三个阈值换成
@@ -371,7 +371,7 @@ TCC 的 P10；样本不足时回退到学术基线）。报告头部会写明本
 | M0 | 多模块骨架、SPI、报告契约 | ✅ |
 | M1 | FAMIX 中间模型 + 度量引擎 + 单元测试 | ✅ |
 | M2 | 判定引擎 + 规则外置 + Java 前端端到端 | ✅ |
-| M3 | **C/C++ 前端（libclang）+ 双前端一致性核对 + 度量/规则扩充到 68/24**（M5 起已扩到 105/27） | ✅ |
+| M3 | **C/C++ 前端（libclang）+ 双前端一致性核对 + 度量/规则扩充到 68/24**（M5 起已扩到 106/28） | ✅ |
 | M4 | HTML 报告、增量分析、IDE 集成、项目自适应阈值 | HTML ✅ / 其余 ⏳ |
 | M5 | **指标准确性审计与修正 + Python 前端（CPython ast）** | ✅ |
 | M6 | **前端形态放开（进程外前端 + 语言无关模型契约）+ JS / TS / ArkTS / Kotlin / Go 前端** | 全部 ✅（契约 + 五个新前端），见 [`docs/语言前端路线图.md`](docs/语言前端路线图.md) |
@@ -427,10 +427,10 @@ TCC 的 P10；样本不足时回退到学术基线）。报告头部会写明本
 | 文档 | 内容 |
 |---|---|
 | [`docs/度量口径.md`](docs/度量口径.md) | 每个度量的口径、文献出处、有意为之的偏差，以及阈值标定记录 |
-| [`docs/度量依据.md`](docs/度量依据.md) | 出处台账：101 个度量 id 与 27 条坏味道规则逐条指到文献、工具帮助文档或坏味道目录，并区分「文献 / 派生 / 本工具自定义」三档 |
+| [`docs/度量依据.md`](docs/度量依据.md) | 出处台账：102 个度量 id 与 28 条坏味道规则逐条指到文献、工具帮助文档或坏味道目录，并区分「文献 / 派生 / 本工具自定义」三档 |
 | [`docs/gap-list.md`](docs/gap-list.md) | 欠缺清单：还差什么、卡在哪、代价多少，按模型 / 规则 / 度量 / 前端 / 引擎 / 测试 / 文档七类列出 |
 | [`docs/design/01-语言前端设计报告.md`](docs/design/01-语言前端设计报告.md) | 按语言：八种语言各一节（形态、解析器、类型策略、样例数字、已知限制）+ 横向对照 + 新增一种语言的代价 |
-| [`docs/design/02-指标设计报告.md`](docs/design/02-指标设计报告.md) | 按指标：105 个计算器 / 101 个 id / 四种作用域、完整指标表、同一 id 的多作用域、恒为 0 的指标 |
+| [`docs/design/02-指标设计报告.md`](docs/design/02-指标设计报告.md) | 按指标：106 个计算器 / 102 个 id / 四种作用域、完整指标表、同一 id 的多作用域、恒为 0 的指标 |
 | [`docs/design/03-坏味道设计报告.md`](docs/design/03-坏味道设计报告.md) | 按坏味道：26 种的逐条判据与严重度带、九条跨语言差异、死规则、表达式语言、QDI 算法 |
 | [`docs/design/04-使用方式设计报告.md`](docs/design/04-使用方式设计报告.md) | 按使用方式：命令行、库嵌入、CI 门禁、模型契约、环境要求、扩展步骤、故障排查 |
 | [`docs/C++前端接入指南.md`](docs/C++前端接入指南.md) | C++ 前端的实现记录与实测 ABI 结论 |
@@ -458,11 +458,11 @@ Current state: **all eight frontends — Java, C/C++, Python, TypeScript, JavaSc
 
 | | Count | Description |
 |---|---|---|
-| Metrics | **105 metric calculators** (101 distinct metric ids) | SIZE / COHESION / COUPLING / INHERITANCE / shape / relations / cross-procedural / package shape / system level / visibility |
-| Bad smells | **28 kinds** (27 rules + the architectural cycle dependency) | more than inFusion's 24 kinds |
+| Metrics | **106 metric calculators** (102 distinct metric ids) | SIZE / COHESION / COUPLING / INHERITANCE / shape / relations / cross-procedural / package shape / system level / visibility |
+| Bad smells | **29 kinds** (28 rules + the architectural cycle dependency) | more than inFusion's 24 kinds |
 | Language frontends | Java (java-parser), C/C++ (libclang), Python (CPython ast), TypeScript / JavaScript (TS compiler), ArkTS (the official ArkTS compiler), Kotlin (Kotlin compiler), Go (a vendored ANTLR grammar, Go 1.18 generics included) | peers, the main code of one never references another, they only share the core (only the test domain depends on each other) |
 | Reports | JSON (machine contract) + HTML (self-contained review page) | two views of the same data |
-| Tests | 539 | core 118 / java 31 / cxx 61 / python 52 / typescript 89 / arkts 50 / kotlin 68 / go 70 (including the cross-language consistency checks and the model round-trip losslessness checks) |
+| Tests | 544 | core 123 / java 31 / cxx 61 / python 52 / typescript 89 / arkts 50 / kotlin 68 / go 70 (including the cross-language consistency checks and the model round-trip losslessness checks) |
 
 > **Metric definitions**: the definition of every metric, its literature source and the deviations made on purpose are written in
 > [`docs/度量口径.md`](docs/度量口径.md). The threshold calibration process is recorded in the same document.
@@ -477,7 +477,7 @@ ArchAnalyzer/
 ├── arch-analyzer-core/            # the language-neutral core (no code of any concrete language)
 │   ├── model/                     #   the FAMIX-style intermediate model
 │   ├── frontend/                  #   the SourceFrontend SPI + the ServiceLoader discovery
-│   ├── metrics/                   #   the metric engine with 105 metric calculators (101 distinct ids)
+│   ├── metrics/                   #   the metric engine with 106 metric calculators (102 distinct ids)
 │   ├── detection/                 #   the expression language, the rule loader, the detection engine
 │   ├── quality/                   #   the quality model and the QDI
 │   ├── architecture/              #   the package graph, the cyclic dependencies
@@ -490,17 +490,17 @@ ArchAnalyzer/
 │   ├── src/test/resources/sample/ #   the sample project (one set of true positives)
 │   └── src/test/resources/clean/  #   the true-negative samples (clean code must not be reported)
 ├── arch-analyzer-cxx/             # the C/C++ frontend (libclang, FFM binding)
-│   └── src/main/resources/rules/  #   ★ the C++ rule set (26 rules)
+│   └── src/main/resources/rules/  #   ★ the C++ rule set (27 rules)
 ├── arch-analyzer-python/          # the Python frontend (the ast of the CPython that is installed)
-│   └── src/main/resources/rules/  #   ★ the Python rule set (27 rules)
+│   └── src/main/resources/rules/  #   ★ the Python rule set (28 rules)
 ├── arch-analyzer-typescript/      # the TypeScript / JavaScript frontend (the TS compiler, the first out-of-process frontend)
-│   └── src/main/resources/rules/  #   ★ two rule sets of their own (27 rules each)
+│   └── src/main/resources/rules/  #   ★ two rule sets of their own (28 rules each)
 ├── arch-analyzer-arkts/           # the ArkTS frontend (the official ArkTS compiler, a module of its own)
-│   └── src/main/resources/rules/  #   ★ the ArkTS rule set (27 rules)
+│   └── src/main/resources/rules/  #   ★ the ArkTS rule set (28 rules)
 ├── arch-analyzer-kotlin/          # the Kotlin frontend (the Kotlin compiler embedded, shape A)
-│   └── src/main/resources/rules/  #   ★ the Kotlin rule set (27 rules)
+│   └── src/main/resources/rules/  #   ★ the Kotlin rule set (28 rules)
 ├── arch-analyzer-go/              # the Go frontend (a vendored ANTLR grammar, shape A, Go 1.18 generics included)
-│   └── src/main/resources/rules/  #   ★ the Go rule set (25 rules)
+│   └── src/main/resources/rules/  #   ★ the Go rule set (26 rules)
 ├── tools/libclang/                #   libclang 18.1.1 (win_amd64), not in the repository; the system libclang is used when the directory is empty
 ├── tools/arkts-compiler/          #   the bundled ArkTS compiler (@ohos/typescript 4.2.3-r2)
 ├── docs/
@@ -511,8 +511,8 @@ ArchAnalyzer/
 │   ├── gap-list.md                  #   ★ the gap list: what is still missing, what blocks it and what it costs
 │   └── design/                     #   ★ the four design reports (one each, bilingual)
 │       ├── 01-语言前端设计报告.md    #   by language: one section per language + the comparison
-│       ├── 02-指标设计报告.md        #   by metric: 105 calculators, 101 ids, four scopes
-│       ├── 03-坏味道设计报告.md      #   by smell: 27 rules + 1 at the architecture layer + the differences between the languages
+│       ├── 02-指标设计报告.md        #   by metric: 106 calculators, 102 ids, four scopes
+│       ├── 03-坏味道设计报告.md      #   by smell: 28 rules + 1 at the architecture layer + the differences between the languages
 │       └── 04-使用方式设计报告.md    #   by use: CLI / library / CI / contract / environment
 └── build/                         # the build output and the reports
 `@
@@ -535,7 +535,7 @@ ArchAnalyzer/
    │                                                          │
    │   model/       FAMIX 中间模型（Type/Method/Field +      │
    │                ACCESS/CALL/REFER/INHERIT 四类边）        │
-   │   metrics/     105 个度量（SIZE / COHESION / COUPLING /  │
+   │   metrics/     106 个度量（SIZE / COHESION / COUPLING /  │
    │                INHERITANCE / 形态 / 关系 / 包形态 / 系统）        │
    │   detection/   规则表达式语言 + 规则加载 + 判定引擎       │
    │   quality/     质量模型 + QDI                            │
@@ -647,23 +647,23 @@ CLI options:
 
 | File | Count | Covered defects |
 |---|---|---|
-| `core rules/class-flaws.yml` | 16 | God Class, Blob Class, Data Class, Schizophrenic Class, Distorted Hierarchy, Underutilized Interface, Excessive Coupling, Data Clumps, Refused Bequest, Tradition Breaker, Middle Man, Utility Class, Duplicated Code, Divergent Change, Speculative Generality, Shotgun Surgery |
+| `core rules/class-flaws.yml` | 18 | God Class, God Class (inFusion form), Blob Class, Data Class, Schizophrenic Class, Distorted Hierarchy, Underutilized Interface, Excessive Coupling, Data Clumps, Refused Bequest, Tradition Breaker, Middle Man, Utility Class, Duplicated Code, Divergent Change, Speculative Generality, Shotgun Surgery, Unnecessary Coupling, Global Data Access |
 | `core rules/method-flaws.yml` | 7 | Feature Envy, Intensive Coupling, Long Method, Complex Method, Long Parameter List, Message Chains, Deep Nesting |
 | `core rules/package-flaws.yml` | 2 | SAP Breaker, Unstable Dependencies |
-| `cxx rules/cxx-flaws.yml` | 25 | one to one with the above, the criteria are adjusted to C/C++ semantics |
-| `python rules/python-flaws.yml` | 25 | one to one with the above, the criteria are adjusted to Python semantics (indentation, parameters, attributes) |
-| `typescript rules/typescript-flaws.yml` | 25 | one to one with the above, the criteria are adjusted to TypeScript semantics (attribute access, class members) |
-| `typescript rules/javascript-flaws.yml` | 25 | one to one with the above, the criteria are adjusted to JavaScript semantics (no interfaces, no accessor conventions) |
-| `arkts rules/arkts-flaws.yml` | 25 | one to one with the above, the criteria are adjusted to ArkTS semantics (`build()` is the UI building method) |
-| `kotlin rules/kotlin-flaws.yml` | 25 | one to one with the above, the criteria are adjusted to Kotlin semantics (`val`/`var`, `data class`) |
-| `go rules/go-flaws.yml` | 24 | one to one with the above; Go has no implementation inheritance, so `REFUSED_BEQUEST` does not apply and was deleted, the remaining criteria are adjusted to Go semantics |
+| `cxx rules/cxx-flaws.yml` | 27 | one to one with the above, the criteria are adjusted to C/C++ semantics |
+| `python rules/python-flaws.yml` | 28 | one to one with the above, the criteria are adjusted to Python semantics (indentation, parameters, attributes) |
+| `typescript rules/typescript-flaws.yml` | 28 | one to one with the above, the criteria are adjusted to TypeScript semantics (attribute access, class members) |
+| `typescript rules/javascript-flaws.yml` | 28 | one to one with the above, the criteria are adjusted to JavaScript semantics (no interfaces, no accessor conventions) |
+| `arkts rules/arkts-flaws.yml` | 28 | one to one with the above, the criteria are adjusted to ArkTS semantics (`build()` is the UI building method) |
+| `kotlin rules/kotlin-flaws.yml` | 28 | one to one with the above, the criteria are adjusted to Kotlin semantics (`val`/`var`, `data class`) |
+| `go rules/go-flaws.yml` | 26 | one to one with the above; Go has no implementation inheritance, so `REFUSED_BEQUEST` does not apply and was deleted, the remaining criteria are adjusted to Go semantics |
 | `core rules/architecture.yml` | — | the thresholds of the architecture layer (structural decisions) |
 
 The thresholds live in a baseline file, and the rules refer to them by name:
 
 | File | What it holds |
 |---|---|
-| `core baselines/academic-baseline.yml` | the academic baseline: FEW=5, VERY_HIGH=47, TIGHT_COHESION=0.333, DEPTH_HIERARCHY_MAX=6, CYCLOMATIC_HIGH=10, LOC_BLOB_CLASS=1000, WOC_GOD_CLASS=65; every constant says where it comes from |
+| `core baselines/academic-baseline.yml` | the academic baseline: FEW=5, VERY_HIGH=47, TIGHT_COHESION=0.333, DEPTH_HIERARCHY_MAX=6, CYCLOMATIC_HIGH=10, LOC_BLOB_CLASS=1000, WOC_GOD_CLASS=65, CPFD_MANY=3; every constant says where it comes from |
 
 A `${VERY_HIGH}` in a rule is replaced by the number while the rule file is read - a
 reference to a constant that nobody defined is an error, not a zero. The command line
@@ -840,7 +840,7 @@ The condition expression language (**no script engine**, it only does numeric co
   therefore a project-internal type that is used **without an import** is no longer linked by name —— that is the price of "never guessing", not a defect;
 - The TypeScript frontend requires node on this machine (on the PATH, or pointed at by `ARCHANALYZER_NODE`);
 - Go has no implementation inheritance: an INHERIT edge only means an interface embedding, so the inheritance family of metrics measures the depth and the width of the interface embedding;
-  `REFUSED_BEQUEST` does not apply to Go and has been deleted from the rule set of Go (25 rules instead of 27);
+  `REFUSED_BEQUEST` does not apply to Go and has been deleted from the rule set of Go (26 rules instead of 28);
 - Go does no cross-expression inference (the type of `x := f()` is not inferred), the type of a call result is not propagated,
   and the ATFD / FDP of these places are too small;
 - The UI tree of ArkTS is invisible: the builder calls of the declarative ArkUI DSL are neither types nor members, so they do not enter the model —
@@ -874,7 +874,7 @@ The condition expression language (**no script engine**, it only does numeric co
 | [`docs/度量依据.md`](docs/度量依据.md) | the provenance ledger: every one of the 101 measure ids and of the 27 bad smell rules points at a paper, at the help documentation of a tool or at a catalogue of smells, sorted into the three grades literature / derived / defined by this tool |
 | [`docs/gap-list.md`](docs/gap-list.md) | the gap list: what is still missing, what blocks it and what it costs, in the seven areas model / rules / metrics / frontends / engine / tests / documentation |
 | [`docs/design/01-语言前端设计报告.md`](docs/design/01-语言前端设计报告.md) | by language: one section for each of the eight languages (shape, parser, type strategy, sample numbers, known limits) + the side-by-side comparison + the cost of adding a language |
-| [`docs/design/02-指标设计报告.md`](docs/design/02-指标设计报告.md) | by metric: 105 calculators / 101 ids / four scopes, the complete metric table, one id in several scopes, the metrics that are always 0 |
+| [`docs/design/02-指标设计报告.md`](docs/design/02-指标设计报告.md) | by metric: 106 calculators / 102 ids / four scopes, the complete metric table, one id in several scopes, the metrics that are always 0 |
 | [`docs/design/03-坏味道设计报告.md`](docs/design/03-坏味道设计报告.md) | by bad smell: the criterion and the severity band of each of the 27 kinds, the nine cross-language differences, the dead rules, the expression language, the QDI algorithm |
 | [`docs/design/04-使用方式设计报告.md`](docs/design/04-使用方式设计报告.md) | by usage: command line, library embedding, CI gating, model contract, environment requirements, extension steps, troubleshooting |
 | [`docs/C++前端接入指南.md`](docs/C++前端接入指南.md) | the implementation record of the C++ frontend and the measured ABI conclusions |
