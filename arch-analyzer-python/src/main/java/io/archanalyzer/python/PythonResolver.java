@@ -471,6 +471,44 @@ final class PythonResolver {
     }
 
     /**
+     * The type of an expression that stands in a call.
+     *
+     * <p>The expression is the text of the source, the way the facts keep
+     * it: a name, a path, or a call. The type is the one of the project that
+     * the expression names - the class that was built, the type that a
+     * function returns, or the type of the variable or of the attribute the
+     * expression reads.
+     *
+     * @param expression the expression as it was written
+     * @param context    the member the expression stands in
+     * @return the type of the project, or null when the expression says
+     *         nothing about a type
+     */
+    TypeNode typeOfExpression(String expression, MethodContext context) {
+        if (expression == null || expression.isBlank()) {
+            return null;
+        }
+        String value = expression.trim();
+        if (value.contains("(")) {
+            String callee = value.substring(0, value.indexOf('(')).trim();
+            TypeNode built = resolveTypeName(callee, context.owningPackage());
+            if (built != null) {
+                return built;
+            }
+            Owner returned = ownerFromReturnType(callee, context);
+            return returned == null ? null : returned.type();
+        }
+        if (value.contains(".")) {
+            return resolveOwnerOf(value, context).type();
+        }
+        PythonFacts.Var variable = context.variables().get(value);
+        if (variable == null) {
+            return null;
+        }
+        return ownerOfVariable(variable, context, new LinkedHashSet<>()).type();
+    }
+
+    /**
      * The member a call names.
      *
      * <p>A name without a receiver is a function of the module or a method

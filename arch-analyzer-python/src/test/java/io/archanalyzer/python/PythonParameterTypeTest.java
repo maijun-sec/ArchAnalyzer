@@ -79,9 +79,10 @@ class PythonParameterTypeTest {
         SystemModel model = model();
 
         // "price(self, order: Order, customer: Customer)": the types are
-        // the ones the source spells out.
+        // the ones the source spells out, named by their qualified name the
+        // way the other frontends write them.
         BehaviouralNode pricer = member(model, "data.Priced", "data.Priced.price(2)");
-        assertEquals(List.of("Order", "Customer"), pricer.parameterTypes());
+        assertEquals(List.of("data.Order", "data.Customer"), pricer.parameterTypes());
     }
 
     @Test

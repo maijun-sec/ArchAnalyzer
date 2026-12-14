@@ -200,7 +200,15 @@ public final class PythonFacts {
     public record Call(@JsonProperty("name") String name,
                        @JsonProperty("owner") String owner,
                        @JsonProperty("line") int line,
-                       @JsonProperty("args") int args) {
+                       @JsonProperty("args") int args,
+                       @JsonProperty("arguments") List<String> arguments) {
+        public Call {
+            // The list keeps the place of every argument, so an argument
+            // that cannot be written down is a null entry.
+            arguments = arguments == null ? List.of()
+                    : java.util.Collections.unmodifiableList(
+                            new java.util.ArrayList<>(arguments));
+        }
     }
 
     /**

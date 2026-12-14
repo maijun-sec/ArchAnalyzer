@@ -217,14 +217,16 @@ class PythonFrontendTest {
         assertEquals(22, register.loc());
         assertEquals(22, register.nloc());
         assertEquals(1, register.maxNestingDepth());
-        assertEquals(List.of("Order", "Customer"), register.parameterTypes());
+        // A type of the project is named by its qualified name, the way
+        // the other frontends write it.
+        assertEquals(List.of("shop.Order", "shop.Customer"), register.parameterTypes());
 
         // Four nested guards: the body is four levels deep.
         BehaviouralNode price = model.typeByFqn("shop.PriceCalculator").orElseThrow()
                 .memberByFqn("shop.PriceCalculator.price_of(3)");
         assertEquals(5, price.cyclomaticComplexity());
         assertEquals(4, price.maxNestingDepth());
-        assertEquals(List.of("Order", "Customer", "Product"), price.parameterTypes());
+        assertEquals(List.of("shop.Order", "shop.Customer", "shop.Product"), price.parameterTypes());
     }
 
     @Test

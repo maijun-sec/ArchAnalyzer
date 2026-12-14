@@ -52,6 +52,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -916,14 +917,82 @@ public final class PythonFrontend implements SourceFrontend {
             }
             linkTypes(context, callable, builder, resolver);
         }
+        // The calls come next: a call site says what the parameter it fills
+        // holds, and the body of the callee needs to know that.
+        Map<String, Map<Integer, Set<String>>> given = new LinkedHashMap<>();
+        for (PythonResolver.MethodContext context : contexts) {
+            PythonFacts.Callable callable = context.callable();
+            if (callable == null) {
+                continue;
+            }
+            linkCalls(context, callable, builder, resolver, given);
+        }
+        applyGivenTypes(contexts, given);
         for (PythonResolver.MethodContext context : contexts) {
             PythonFacts.Callable callable = context.callable();
             if (callable == null) {
                 continue;
             }
             linkAccesses(context, callable, builder, resolver);
-            linkCalls(context, callable, builder, resolver);
             linkCallChains(context, callable);
+        }
+    }
+
+    /**
+     * The parameter types the call sites agree on.
+     *
+     * <p>A parameter that carries no annotation is typed by the arguments
+     * the call sites pass for it: a caller that hands over an object of a
+     * type says what the parameter holds. The types of every call site are
+     * gathered, and a parameter whose call sites disagree keeps no type -
+     * nothing says which one of them it is, and a wrong type is worse than
+     * no type.
+     *
+     * @param contexts the members of the project
+     * @param given    the types the call sites give, by member and by the
+     *                 number of the parameter
+     */
+    private void applyGivenTypes(List<PythonResolver.MethodContext> contexts,
+                                 Map<String, Map<Integer, Set<String>>> given) {
+        for (PythonResolver.MethodContext context : contexts) {
+            Map<Integer, Set<String>> byIndex = given.get(context.method().fqn());
+            if (byIndex == null) {
+                continue;
+            }
+            List<String> types = new ArrayList<>(context.method().parameterTypes());
+            List<PythonFacts.Param> params = context.callable().params();
+            boolean changed = false;
+            for (Map.Entry<Integer, Set<String>> entry : byIndex.entrySet()) {
+                int index = entry.getKey();
+                if (index >= types.size() || types.get(index) != null) {
+                    // The declaration of the parameter says more than the
+                    // call sites do.
+                    continue;
+                }
+                Set<String> candidates = entry.getValue();
+                if (candidates.size() != 1) {
+                    // The call sites disagree: the parameter holds more than
+                    // one type, and nothing says which one it is.
+                    continue;
+                }
+                String fqn = candidates.iterator().next();
+                types.set(index, fqn);
+                changed = true;
+                if (index < params.size()) {
+                    // The body of the member sees the parameter as a
+                    // variable of that type.
+                    String name = params.get(index).name();
+                    PythonFacts.Var variable = context.variables().get(name);
+                    if (variable != null) {
+                        context.variables().put(name, new PythonFacts.Var(
+                                variable.name(), fqn, variable.value(),
+                                variable.builtin(), variable.line()));
+                    }
+                }
+            }
+            if (changed) {
+                context.method().setParameterTypes(types);
+            }
         }
     }
 
@@ -935,10 +1004,17 @@ public final class PythonFrontend implements SourceFrontend {
                            PythonModelBuilder builder,
                            PythonResolver resolver) {
         BehaviouralNode method = context.method();
+        // The types of the parameters, as the source writes them. A type of
+        // the project is named by its qualified name, so that the types of
+        // the parameters of the whole project are written the same way and
+        // the pairs of them can be compared.
+        List<String> parameterTypes = new ArrayList<>();
         for (PythonFacts.Param parameter : callable.params()) {
             TypeNode target = resolver.resolveTypeName(parameter.type(), context.owningPackage());
             recordTypeReference(context, target, builder);
+            parameterTypes.add(target != null ? target.fqn() : parameter.type());
         }
+        method.setParameterTypes(parameterTypes);
         TypeNode returned = resolver.resolveTypeName(callable.returns(), context.owningPackage());
         recordTypeReference(context, returned, builder);
         if (returned != null) {
@@ -1053,16 +1129,18 @@ public final class PythonFrontend implements SourceFrontend {
     private void linkCalls(PythonResolver.MethodContext context,
                            PythonFacts.Callable callable,
                            PythonModelBuilder builder,
-                           PythonResolver resolver) {
+                           PythonResolver resolver,
+                           Map<String, Map<Integer, Set<String>>> given) {
         for (PythonFacts.Call call : callable.calls()) {
-            recordCall(context, call, builder, resolver);
+            recordCall(context, call, builder, resolver, given);
         }
     }
 
     private void recordCall(PythonResolver.MethodContext context,
                             PythonFacts.Call call,
                             PythonModelBuilder builder,
-                            PythonResolver resolver) {
+                            PythonResolver resolver,
+                            Map<String, Map<Integer, Set<String>>> given) {
         String owner = call.owner();
         TypeNode ownerType = null;
         if (owner != null && !owner.isBlank()) {
@@ -1107,6 +1185,35 @@ public final class PythonFrontend implements SourceFrontend {
         if (declaring != null && declaring != context.method().owner()) {
             builder.recordReference(context.method(), declaring);
             context.method().addReferencedType(declaring.fqn());
+        }
+        recordGivenTypes(context, call, target, resolver, given);
+    }
+
+    /**
+     * The types the call site gives to the parameters of the callee.
+     *
+     * <p>An argument that the caller knows the type of says what the
+     * parameter it stands for holds. The types of every call site are
+     * gathered, and the ones that disagree leave the parameter without a
+     * type.
+     */
+    private void recordGivenTypes(PythonResolver.MethodContext context,
+                                  PythonFacts.Call call,
+                                  BehaviouralNode target,
+                                  PythonResolver resolver,
+                                  Map<String, Map<Integer, Set<String>>> given) {
+        List<String> arguments = call.arguments();
+        if (arguments.isEmpty()) {
+            return;
+        }
+        Map<Integer, Set<String>> byIndex = given.computeIfAbsent(target.fqn(),
+                k -> new LinkedHashMap<>());
+        for (int index = 0; index < arguments.size(); index++) {
+            TypeNode type = resolver.typeOfExpression(arguments.get(index), context);
+            if (type == null) {
+                continue;
+            }
+            byIndex.computeIfAbsent(index, k -> new LinkedHashSet<>()).add(type.fqn());
         }
     }
 

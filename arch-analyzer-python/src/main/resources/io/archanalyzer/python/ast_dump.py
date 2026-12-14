@@ -599,6 +599,10 @@ class BodyCollector:
                 "owner": None,
                 "line": node.lineno,
                 "args": self.argument_count(node),
+                # The arguments as they were written. The frontend reads the
+                # type of an argument at the call site, and that is what
+                # tells the type of the parameter the argument stands for.
+                "arguments": self.arguments_of(node),
             })
             # "setattr(order, 'total', 3)" writes an attribute that the
             # source never writes as an attribute.
@@ -611,6 +615,7 @@ class BodyCollector:
                 "owner": owner,
                 "line": node.lineno,
                 "args": self.argument_count(node),
+                "arguments": self.arguments_of(node),
             })
             # The attribute that holds the function is not a data access.
             self.call_targets.add(id(function))
@@ -664,6 +669,17 @@ class BodyCollector:
     def is_receiver(self, node):
         """Whether an expression is the receiver of the method."""
         return isinstance(node, ast.Name) and node.id in ("self", "cls")
+
+    def arguments_of(self, node):
+        """The positional arguments of a call, as they were written.
+
+        The list keeps the place of every argument: an argument that cannot
+        be written down is None, so that the arguments behind it keep the
+        number of the parameter they stand for. A keyword argument is not
+        in the list: it names the parameter it stands for, and the frontend
+        does not read it.
+        """
+        return [self.text_of(argument) for argument in node.args]
 
     def argument_count(self, node):
         """The number of arguments the call passes.
