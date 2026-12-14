@@ -253,7 +253,8 @@ public final class Analyzer {
         Map<String, Map<String, Double>> metrics = collectMetrics(model, metricContext);
         AnalysisResult.PyramidMetrics pyramid = computePyramid(model, metricContext, totalLoc);
 
-        return new AnalysisResult(model, flaws, qdi, metrics, pyramid, baseline, qualityModel);
+        return new AnalysisResult(model, flaws, qdi, metrics, pyramid, baseline,
+                qualityModel, io.archanalyzer.core.trend.SnapshotComparison.none());
     }
 
     private List<String> designPropertiesOf(String flawId) {

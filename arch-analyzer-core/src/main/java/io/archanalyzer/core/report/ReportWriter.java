@@ -29,6 +29,8 @@ import io.archanalyzer.core.detection.FlawInstance;
 import io.archanalyzer.core.quality.DesignProperty;
 import io.archanalyzer.core.quality.QualityAttribute;
 import io.archanalyzer.core.quality.QualityModel;
+import io.archanalyzer.core.trend.Snapshot;
+import io.archanalyzer.core.trend.SnapshotComparison;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -86,6 +88,7 @@ public final class ReportWriter {
 
         root.put("thresholdBaseline", baselineMap(result));
         root.put("qualityModel", qualityModelMap(result));
+        root.put("snapshotComparison", snapshotMap(result));
         root.put("pyramid", pyramidMap(result));
         root.put("relations", relationsMap(result));
         root.put("packages", packagesMap(result));
@@ -163,6 +166,43 @@ public final class ReportWriter {
         }
         map.put("attributes", attributes);
         map.put("flawWeights", model.flawWeights());
+        return map;
+    }
+
+    /**
+     * How the run compares with the snapshot of an earlier run.
+     *
+     * <p>The mechanism analysis asks for a comparison with the last snapshot
+     * and for a report of what is new only. The comparison travels with the
+     * result, so the report can say what changed since then - and the
+     * machine that reads it can gate on the new findings.
+     */
+    private Map<String, Object> snapshotMap(AnalysisResult result) {
+        SnapshotComparison comparison = result.snapshotComparison();
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("snapshot", comparison.snapshot());
+        map.put("sameThresholds", comparison.sameThresholds());
+        map.put("totalFindings", comparison.totalFindings());
+        map.put("newFindings", comparison.newFindings().size());
+        map.put("fixedFindings", comparison.fixedFindings().size());
+        map.put("qdiDeltaPerKloc", round(comparison.qdiDelta(), 2));
+
+        Map<String, Object> fresh = new LinkedHashMap<>();
+        for (FlawInstance flaw : comparison.newFindings()) {
+            fresh.put(flaw.flawId() + "@" + flaw.entityFqn(),
+                    flaw.severity() == null ? "" : flaw.severity().name());
+        }
+        map.put("newFlaws", fresh);
+
+        List<Map<String, Object>> fixed = new ArrayList<>();
+        for (Snapshot.Finding finding : comparison.fixedFindings()) {
+            Map<String, Object> one = new LinkedHashMap<>();
+            one.put("flawId", finding.flawId());
+            one.put("entity", finding.entity());
+            one.put("severity", finding.severity());
+            fixed.add(one);
+        }
+        map.put("fixedFlaws", fixed);
         return map;
     }
 

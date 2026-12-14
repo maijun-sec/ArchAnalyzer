@@ -43,6 +43,9 @@ import io.archanalyzer.core.metrics.MetricContext;
 import io.archanalyzer.core.model.SystemModel;
 import io.archanalyzer.core.quality.QualityModel;
 import io.archanalyzer.core.quality.QualityModelLoader;
+import io.archanalyzer.core.trend.Snapshot;
+import io.archanalyzer.core.trend.SnapshotComparison;
+import io.archanalyzer.core.trend.SnapshotIO;
 import io.archanalyzer.core.report.AccuracyHtmlWriter;
 import io.archanalyzer.core.report.AccuracyReportWriter;
 import io.archanalyzer.core.report.HtmlReportWriter;
@@ -68,6 +71,7 @@ import java.util.Set;
  *   arch-analyzer analyze -s &lt;source-root&gt; [-o &lt;output.json&gt;] [--html &lt;output.html&gt;]
  *                       [--rules &lt;file&gt;] [--lang &lt;id&gt;] [--compile-commands &lt;file&gt;]
  *                       [--baseline &lt;academic|adaptive|file&gt;] [--quality-model &lt;file&gt;] [--architecture-only]
+ *                       [--snapshot &lt;file&gt;] [--save-snapshot &lt;file&gt;] [--only-new]
  *                       [--fail-on &lt;severity&gt;] [--max-findings &lt;n&gt;]
  *   arch-analyzer audit -s &lt;source-root&gt; [--lang &lt;id&gt;] [-o &lt;accuracy.json&gt;]
  *                       [--html &lt;accuracy.html&gt;] [--probe &lt;n&gt;]
@@ -320,6 +324,9 @@ public final class Main {
         String qualityModelOption = null;
         String failOnOption = null;
         String maxFindingsOption = null;
+        String snapshotOption = null;
+        String saveSnapshotOption = null;
+        boolean onlyNew = false;
         boolean failOnHigh = false;
         boolean architectureOnly = false;
         Set<String> excludes = new LinkedHashSet<>();
@@ -332,6 +339,9 @@ public final class Main {
                 case "--rules" -> rulesFile = Path.of(args[++i]);
                 case "--baseline" -> baselineOption = args[++i];
                 case "--quality-model" -> qualityModelOption = args[++i];
+                case "--snapshot" -> snapshotOption = args[++i];
+                case "--save-snapshot" -> saveSnapshotOption = args[++i];
+                case "--only-new" -> onlyNew = true;
                 case "--compile-commands" -> compileDatabase = Path.of(args[++i]);
                 case "--model" -> modelFile = Path.of(args[++i]);
                 case "--lang" -> language = args[++i];
@@ -389,6 +399,11 @@ public final class Main {
         }
         if (modelFile != null && !Files.isRegularFile(modelFile)) {
             System.err.println("Model file is not a file: " + modelFile);
+            return 2;
+        }
+        if (onlyNew && snapshotOption == null) {
+            System.err.println("--only-new needs --snapshot: there is nothing to compare with");
+            printUsage();
             return 2;
         }
 
@@ -453,6 +468,40 @@ public final class Main {
             ArchitectureConfig architectureConfig = architectureConfig(rulesFile);
             AnalysisResult result = new Analyzer(rules, qualityModel,
                     Analyzer.defaultMetrics(), architectureConfig, baseline).analyze(model);
+
+            // The historical baseline: the snapshot of an earlier run. The
+            // team keeps the file next to its code, and the comparison says
+            // what is new since then.
+            if (saveSnapshotOption != null) {
+                Path file = Path.of(saveSnapshotOption);
+                SnapshotIO.write(Snapshot.of(result), file);
+                System.out.println("Snapshot written to " + file.toAbsolutePath());
+            }
+            if (snapshotOption != null) {
+                Path file = Path.of(snapshotOption);
+                if (!Files.isRegularFile(file)) {
+                    System.err.println("No such snapshot file: " + snapshotOption);
+                    return 2;
+                }
+                Snapshot snapshot = SnapshotIO.read(file);
+                SnapshotComparison comparison =
+                        SnapshotComparison.of(snapshot, snapshotOption, result);
+                // The comparison travels with the result, and the
+                // findings are narrowed afterwards - otherwise the report
+                // would not say what the new findings are.
+                result = result.withSnapshotComparison(comparison);
+                if (onlyNew) {
+                    result = result.withFlaws(comparison.newFindings());
+                }
+                System.out.printf(
+                        "Compared with %s: %d new, %d fixed, QDI %+.2f per KLOC%n",
+                        snapshotOption, comparison.newFindings().size(),
+                        comparison.fixedFindings().size(), comparison.qdiDelta());
+                if (!comparison.sameThresholds()) {
+                    System.out.println("Warning: the thresholds of the snapshot and of "
+                            + "this run are not the same - the difference is not only the code.");
+                }
+            }
 
             if (output != null) {
                 new ReportWriter().write(result, output);
@@ -632,6 +681,11 @@ public final class Main {
                       --baseline <x>    thresholds: "academic", "adaptive", or the path of a baseline YAML file
                       --quality-model <file>  the YAML file that maps the design properties onto the
                                        quality attributes and weighs them
+                      --snapshot <file>    the snapshot of an earlier run to compare with
+                      --save-snapshot <file>  write the snapshot of this run (the historical baseline)
+                      --only-new          report only the findings that are new since the snapshot
+                                       (needs --snapshot; with --fail-on it is the gate the
+                                       mechanism analysis recommends)
                       --lang <id>       force a specific frontend (e.g. java, cxx)
                       --model <file>    analyze a model that a frontend of another language wrote
                       --exclude <path>  skip this path fragment (repeatable)

@@ -20,7 +20,7 @@
 | 坏味道 | **28 种**（27 条规则 + 架构层的循环依赖） | 超过 inFusion 的 24 种 |
 | 语言前端 | Java（java-parser）、C/C++（libclang）、Python（CPython ast）、TypeScript / JavaScript（TS 编译器）、ArkTS（ArkTS 官方编译器）、Kotlin（Kotlin 编译器）、Go（内置 ANTLR 文法，含 Go 1.18 泛型） | 平级、主代码互不引用，只共享 core（仅测试域互相依赖） |
 | 报告 | JSON（机器契约）+ HTML（自包含评审页） | 同一份数据的两种看法 |
-| 测试 | 525 个 | core 106 / java 31 / cxx 61 / python 50 / typescript 89 / arkts 50 / kotlin 68 / go 70（含跨语言一致性核对与模型往返无损核对） |
+| 测试 | 539 个 | core 118 / java 31 / cxx 61 / python 52 / typescript 89 / arkts 50 / kotlin 68 / go 70（含跨语言一致性核对与模型往返无损核对） |
 
 > **度量口径**：每个度量的定义、文献出处与有意为之的偏差，写在
 > [`docs/度量口径.md`](docs/度量口径.md)。阈值标定过程也记在同一份文档里。
@@ -186,6 +186,9 @@ CLI 选项：
 | `--architecture-only` | 只跑架构层（`architecture.yml` 的结构性规则），不报设计缺陷 |
 | `--baseline <x>` | 阈值基线：`academic`（默认，学术基线）、`adaptive`（按被测项目自身的分位数）、或一个基线 YAML 文件的路径 |
 | `--quality-model <file>` | 质量模型文件：设计属性到质量属性的映射与各属性权重；默认用工具自带的 `quality-model.yml` |
+| `--save-snapshot <file>` | 把本次运行写成快照（历史基线：缺陷清单、当时生效的阈值、QDI、项目规模） |
+| `--snapshot <file>` | 与上一次快照对比 |
+| `--only-new` | 只报快照里没有的缺陷（需要 `--snapshot`；配合 `--fail-on HIGH` 就是机制分析推荐的 CI 门禁） |
 | `--probe <n>` | 准确性核查时每个度量看多少个实体（用来量「这个度量依赖哪类引用」），0 表示跳过 |
 
 ### 两份报告，一份数据
@@ -225,6 +228,11 @@ CLI 选项：
 被测项目自身的分位数（VERY_HIGH 取 WMC 的 P90、FEW 取类级 ATFD 的 P90、TIGHT_COHESION 取
 TCC 的 P10；样本不足时回退到学术基线）。报告头部会写明本次生效的是哪一套阈值，以及每个
 阈值的出处。
+
+第三层是团队自己积累的**历史基线**：每次运行用 `--save-snapshot` 存一份快照（缺陷清单、
+当时生效的阈值、QDI、项目规模），下一次运行用 `--snapshot` 与它比，`--only-new` 只报新增
+的缺陷 —— 配合 `--fail-on HIGH` 就是机制分析推荐的 CI 门禁。快照里记着阈值，所以两次运行
+的阈值不同时，比较会明说「差异不只是代码的变化」。
 
 一条规则的完整形态：
 
@@ -454,7 +462,7 @@ Current state: **all eight frontends — Java, C/C++, Python, TypeScript, JavaSc
 | Bad smells | **28 kinds** (27 rules + the architectural cycle dependency) | more than inFusion's 24 kinds |
 | Language frontends | Java (java-parser), C/C++ (libclang), Python (CPython ast), TypeScript / JavaScript (TS compiler), ArkTS (the official ArkTS compiler), Kotlin (Kotlin compiler), Go (a vendored ANTLR grammar, Go 1.18 generics included) | peers, the main code of one never references another, they only share the core (only the test domain depends on each other) |
 | Reports | JSON (machine contract) + HTML (self-contained review page) | two views of the same data |
-| Tests | 525 | core 106 / java 31 / cxx 61 / python 50 / typescript 89 / arkts 50 / kotlin 68 / go 70 (including the cross-language consistency checks and the model round-trip losslessness checks) |
+| Tests | 539 | core 118 / java 31 / cxx 61 / python 52 / typescript 89 / arkts 50 / kotlin 68 / go 70 (including the cross-language consistency checks and the model round-trip losslessness checks) |
 
 > **Metric definitions**: the definition of every metric, its literature source and the deviations made on purpose are written in
 > [`docs/度量口径.md`](docs/度量口径.md). The threshold calibration process is recorded in the same document.
@@ -620,6 +628,9 @@ CLI options:
 | `--architecture-only` | run the architecture layer only (the structural rules of `architecture.yml`), no design flaws |
 | `--baseline <x>` | the threshold baseline: `academic` (the default), `adaptive` (the quantiles of the project under analysis), or the path of a baseline YAML file |
 | `--quality-model <file>` | the quality model file: the mapping of the design properties onto the quality attributes and the weight of every attribute; the tool ships with a `quality-model.yml` |
+| `--save-snapshot <file>` | write the snapshot of this run (the historical baseline: the findings, the thresholds, the QDI, the size of the project) |
+| `--snapshot <file>` | compare this run with the snapshot of an earlier one |
+| `--only-new` | report only the findings the snapshot does not know (needs `--snapshot`; with `--fail-on HIGH` it is the CI gate the mechanism analysis recommends) |
 | `--probe <n>` | how many entities per measure the accuracy audit looks at while measuring what a measure depends on; 0 skips it |
 
 ### Two reports, one dataset
@@ -662,6 +673,14 @@ percentile of WMC, FEW from the 90th percentile of the class-level ATFD, TIGHT_C
 from the 10th percentile of TCC; the academic baseline is the fallback when there are too
 few values). The head of the report says which thresholds were in effect and where each
 of them comes from.
+
+The third layer is the **historical baseline** a team accumulates itself: every run writes
+a snapshot of itself with `--save-snapshot` (the findings, the thresholds that produced
+them, the QDI, the size of the project), the next run compares with it through
+`--snapshot`, and `--only-new` reports only the findings that are new - together with
+`--fail-on HIGH` that is the CI gate the mechanism analysis recommends. The thresholds
+travel with the snapshot, so a comparison of two runs that were judged against different
+thresholds says so instead of pretending that the difference is a change of the code.
 
 The full shape of one rule:
 

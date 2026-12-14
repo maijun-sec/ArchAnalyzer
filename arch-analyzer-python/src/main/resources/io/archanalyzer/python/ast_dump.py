@@ -589,6 +589,7 @@ class BodyCollector:
                 "name": function.id,
                 "owner": None,
                 "line": node.lineno,
+                "args": self.argument_count(node),
             })
             return
         if isinstance(function, ast.Attribute):
@@ -597,9 +598,20 @@ class BodyCollector:
                 "name": function.attr,
                 "owner": owner,
                 "line": node.lineno,
+                "args": self.argument_count(node),
             })
             # The attribute that holds the function is not a data access.
             self.call_targets.add(id(function))
+
+    def argument_count(self, node):
+        """The number of arguments the call passes.
+
+        The count is what tells two methods of the same name apart: a call
+        that passes one argument cannot be a call of a method that takes
+        two. A call that unpacks a list or a dictionary ("f(*items)") passes
+        an unknown number of them, so the count is a lower bound there.
+        """
+        return len(node.args) + len(node.keywords)
 
     def record_attribute(self, node):
         if id(node) in self.call_targets:

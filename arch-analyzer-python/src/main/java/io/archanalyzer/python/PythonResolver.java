@@ -439,12 +439,22 @@ final class PythonResolver {
     /**
      * The member a call names.
      *
-     * <p>The arity of the call is not in the facts, so the member is found by
-     * its name alone. A name that belongs to one member of one class is that
-     * member; a name that belongs to several is left alone, because a wrong
-     * link is worse than no link.
+     * <p>A name that belongs to one member of one class is that member. A
+     * name that belongs to several is decided by the number of arguments the
+     * call passes, when that leaves exactly one candidate: two classes may
+     * carry a method of the same name, and the call site says how many
+     * arguments it gives.
+     *
+     * <p>When the number of arguments leaves more than one candidate, or
+     * none, the call is left alone, because a wrong link is worse than no
+     * link.
+     *
+     * @param ownerType the type the call is made on, null when it is unknown
+     * @param name      the name of the method
+     * @param argCount  the number of arguments at the call site, or -1 when
+     *                   the call site does not say
      */
-    BehaviouralNode findMethod(TypeNode ownerType, String name) {
+    BehaviouralNode findMethod(TypeNode ownerType, String name, int argCount) {
         List<BehaviouralNode> candidates = new ArrayList<>();
         if (ownerType != null) {
             collectMethods(ownerType, name, candidates);
@@ -457,7 +467,22 @@ final class PythonResolver {
         if (candidates.size() == 1) {
             return candidates.get(0);
         }
-        return null;
+        if (argCount < 0) {
+            return null;
+        }
+        BehaviouralNode found = null;
+        for (BehaviouralNode candidate : candidates) {
+            if (candidate.parameterTypes().size() != argCount) {
+                continue;
+            }
+            if (found != null) {
+                // Two members of the same name and the same number of
+                // arguments: the call cannot be resolved to one of them.
+                return null;
+            }
+            found = candidate;
+        }
+        return found;
     }
 
     private void collectMethods(TypeNode type, String name, List<BehaviouralNode> out) {

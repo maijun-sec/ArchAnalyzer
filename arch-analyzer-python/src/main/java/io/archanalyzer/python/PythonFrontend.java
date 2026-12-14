@@ -1063,7 +1063,7 @@ public final class PythonFrontend implements SourceFrontend {
                 return;
             }
         }
-        BehaviouralNode target = resolver.findMethod(ownerType, call.name());
+        BehaviouralNode target = resolver.findMethod(ownerType, call.name(), call.args());
         if (target == null) {
             if (ownerType == null) {
                 // The call has no owner, so the name may be a function of

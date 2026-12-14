@@ -27,6 +27,7 @@ import io.archanalyzer.core.detection.FlawInstance;
 import io.archanalyzer.core.quality.QdiCalculator;
 import io.archanalyzer.core.quality.QualityModel;
 import io.archanalyzer.core.model.SystemModel;
+import io.archanalyzer.core.trend.SnapshotComparison;
 
 import java.util.List;
 import java.util.Map;
@@ -42,6 +43,8 @@ import java.util.Map;
  * @param baseline  the thresholds that were in effect, and where they come from
  * @param qualityModel the quality model the quality index was aggregated with,
  *                     and where it came from
+ * @param snapshotComparison how the run compares with the snapshot of an
+ *                     earlier run, when one was compared with
  */
 public record AnalysisResult(SystemModel model,
                               List<FlawInstance> flaws,
@@ -49,12 +52,33 @@ public record AnalysisResult(SystemModel model,
                               Map<String, Map<String, Double>> metrics,
                               PyramidMetrics pyramid,
                               Baseline baseline,
-                              QualityModel qualityModel) {
+                              QualityModel qualityModel,
+                              SnapshotComparison snapshotComparison) {
 
     public AnalysisResult {
         flaws = List.copyOf(flaws);
         baseline = baseline == null ? Baseline.empty() : baseline;
         qualityModel = qualityModel == null ? QualityModel.empty() : qualityModel;
+        snapshotComparison = snapshotComparison == null
+                ? SnapshotComparison.none()
+                : snapshotComparison;
+    }
+
+    /**
+     * The result of a run that did not compare itself with a snapshot.
+     *
+     * <p>The quality model was still there; what is missing is the record of
+     * the weights it was aggregated with.
+     */
+    public AnalysisResult(SystemModel model,
+                          List<FlawInstance> flaws,
+                          QdiCalculator.QdiResult qdi,
+                          Map<String, Map<String, Double>> metrics,
+                          PyramidMetrics pyramid,
+                          Baseline baseline,
+                          QualityModel qualityModel) {
+        this(model, flaws, qdi, metrics, pyramid, baseline, qualityModel,
+                SnapshotComparison.none());
     }
 
     /**
@@ -84,6 +108,24 @@ public record AnalysisResult(SystemModel model,
                           Map<String, Map<String, Double>> metrics,
                           PyramidMetrics pyramid) {
         this(model, flaws, qdi, metrics, pyramid, Baseline.empty());
+    }
+
+    /**
+     * The same run, with another set of findings.
+     *
+     * <p>The command line uses this to report only what is new since the
+     * last snapshot. The rest of the run stays what it was: the quality
+     * deficit of the project does not change because the report shows less.
+     */
+    public AnalysisResult withFlaws(List<FlawInstance> newFlaws) {
+        return new AnalysisResult(model, newFlaws, qdi, metrics, pyramid,
+                baseline, qualityModel, snapshotComparison);
+    }
+
+    /** The same run, with a comparison against a snapshot. */
+    public AnalysisResult withSnapshotComparison(SnapshotComparison comparison) {
+        return new AnalysisResult(model, flaws, qdi, metrics, pyramid,
+                baseline, qualityModel, comparison);
     }
 
     /**

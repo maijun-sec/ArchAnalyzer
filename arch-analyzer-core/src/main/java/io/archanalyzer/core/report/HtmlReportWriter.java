@@ -36,6 +36,8 @@ import io.archanalyzer.core.model.TypeNode;
 import io.archanalyzer.core.quality.DesignProperty;
 import io.archanalyzer.core.quality.QualityAttribute;
 import io.archanalyzer.core.quality.QualityModel;
+import io.archanalyzer.core.trend.Snapshot;
+import io.archanalyzer.core.trend.SnapshotComparison;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -89,6 +91,7 @@ public final class HtmlReportWriter {
         kpis(html, result);
         thresholds(html, result);
         qualityModel(html, result);
+        snapshotComparison(html, result);
         pyramid(html, result);
         quality(html, result);
         findings(html, result);
@@ -116,6 +119,7 @@ public final class HtmlReportWriter {
         sectionLink(html, "kpi", "总览 / Overview");
         sectionLink(html, "thresholds", "阈值来源 / Thresholds");
         sectionLink(html, "quality-model", "质量模型 / Quality Model");
+        sectionLink(html, "snapshot", "与上次对比 / Since last time");
         sectionLink(html, "pyramid", "指标金字塔 / Metric Pyramid");
         sectionLink(html, "quality", "质量 / Quality");
         sectionLink(html, "findings", "缺陷清单 / Findings");
@@ -254,6 +258,58 @@ public final class HtmlReportWriter {
                     .append("</td></tr>\n");
         }
         html.append("</tbody></table>\n</section>\n");
+    }
+
+    /**
+     * How the run compares with the snapshot of an earlier run.
+     *
+     * <p>The mechanism analysis asks for it: a team keeps a snapshot of every
+     * run, and the question is what is new since the last one.
+     */
+    private void snapshotComparison(StringBuilder html, AnalysisResult result) {
+        SnapshotComparison comparison = result.snapshotComparison();
+        html.append("<section id=\"snapshot\">\n<h2>与上次快照对比 / Compared with the last snapshot</h2>\n");
+        if (comparison.snapshot().isBlank()) {
+            html.append("<p class=\"empty\">本次运行没有与快照对比。"
+                    + " / This run was not compared with a snapshot.</p>\n");
+            html.append("</section>\n");
+            return;
+        }
+        html.append("<p class=\"note\">对比对象 / Snapshot <code>")
+                .append(escape(comparison.snapshot()))
+                .append("</code> · 新增 / New <strong>").append(comparison.newFindings().size())
+                .append("</strong> · 已修复 / Fixed <strong>")
+                .append(comparison.fixedFindings().size())
+                .append("</strong> · QDI ").append(escape(String.format("%+.2f", comparison.qdiDelta())))
+                .append(" 每千行 / per thousand lines</p>\n");
+        if (!comparison.sameThresholds()) {
+            html.append("<p class=\"note\">两次运行的阈值不同，差异不只是代码的变化。"
+                    + " / The thresholds of the two runs are not the same, so the difference "
+                    + "is not only the code.</p>\n");
+        }
+        if (!comparison.newFindings().isEmpty()) {
+            html.append("<table class=\"grid\"><thead><tr><th>新增缺陷 / New flaw</th>"
+                    + "<th>实体 / Entity</th><th>严重度 / Severity</th></tr></thead><tbody>\n");
+            for (FlawInstance flaw : comparison.newFindings()) {
+                html.append("<tr><td><code>").append(escape(flaw.flawId())).append("</code> ")
+                        .append(escape(flaw.name())).append("</td><td><code>")
+                        .append(escape(flaw.entityFqn())).append("</code></td><td>")
+                        .append(escape(flaw.severity() == null ? "" : flaw.severity().name()))
+                        .append("</td></tr>\n");
+            }
+            html.append("</tbody></table>\n");
+        }
+        if (!comparison.fixedFindings().isEmpty()) {
+            html.append("<table class=\"grid\"><thead><tr><th>已修复 / Fixed</th>"
+                    + "<th>实体 / Entity</th><th>严重度 / Severity</th></tr></thead><tbody>\n");
+            for (Snapshot.Finding finding : comparison.fixedFindings()) {
+                html.append("<tr><td><code>").append(escape(finding.flawId())).append("</code></td><td><code>")
+                        .append(escape(finding.entity())).append("</code></td><td>")
+                        .append(escape(finding.severity())).append("</td></tr>\n");
+            }
+            html.append("</tbody></table>\n");
+        }
+        html.append("</section>\n");
     }
 
     private void card(StringBuilder html, String label, String value, String hint) {

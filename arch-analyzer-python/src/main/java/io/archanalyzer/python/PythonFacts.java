@@ -189,11 +189,18 @@ public final class PythonFacts {
                         @JsonProperty("end") int end) {
     }
 
-    /** A call of a body. */
+    /**
+     * A call of a body.
+     *
+     * <p>The number of arguments is the arity of the call: it is what tells
+     * two methods of the same name apart. A call site that does not say how
+     * many arguments it passes says -1, and the name alone has to do then.
+     */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Call(@JsonProperty("name") String name,
                        @JsonProperty("owner") String owner,
-                       @JsonProperty("line") int line) {
+                       @JsonProperty("line") int line,
+                       @JsonProperty("args") int args) {
     }
 
     /**
