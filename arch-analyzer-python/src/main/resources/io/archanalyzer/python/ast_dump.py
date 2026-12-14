@@ -166,6 +166,9 @@ class FileDumper(ast.NodeVisitor):
                 self.globals.append({
                     "name": target.id,
                     "type": self.annotation_of(node),
+                    # The value may name a type, as "Alias = Base" does. The
+                    # frontend follows such a name when it looks for a type.
+                    "value": self.text_of(node.value),
                     "line": node.lineno,
                     "end": getattr(node, "end_lineno", node.lineno),
                 })
@@ -176,6 +179,9 @@ class FileDumper(ast.NodeVisitor):
             self.globals.append({
                 "name": node.target.id,
                 "type": self.annotation_of(node),
+                # The value may name a type, as "Alias = Base" does. The
+                # frontend follows such a name when it looks for a type.
+                "value": self.text_of(node.value),
                 "line": node.lineno,
                 "end": getattr(node, "end_lineno", node.lineno),
             })

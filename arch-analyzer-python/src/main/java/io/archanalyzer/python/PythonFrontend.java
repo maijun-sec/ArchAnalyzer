@@ -192,6 +192,10 @@ public final class PythonFrontend implements SourceFrontend {
 
         // The edges between the members.
         resolver.index();
+        // The names that the modules bind to a type of the project. They
+        // are known before the edges are linked, because a class may derive
+        // from one of them.
+        collectAliases(sourced, packages, resolver);
         linkEdges(sourced, packages, builder, resolver, contexts);
 
         // The global variables the members read. They are looked for last,
@@ -647,6 +651,29 @@ public final class PythonFrontend implements SourceFrontend {
 
     // ---- the edges -----------------------------------------------------------
 
+    /**
+     * The names that the modules bind to something.
+     *
+     * <p>A module may bind a name to a type of the project, as
+     * {@code Alias = Base} does. The frontend follows such a name when it
+     * looks for a type, so that a class that derives from the alias
+     * derives from the type behind it.
+     *
+     * @param sourced  the modules of the project
+     * @param packages the package every module belongs to
+     * @param resolver the resolver the names are given to
+     */
+    private void collectAliases(List<Sourced> sourced,
+                                Map<String, PackageNode> packages,
+                                PythonResolver resolver) {
+        for (Sourced file : sourced) {
+            PackageNode pkg = packages.get(file.file().path());
+            for (PythonFacts.Global global : file.file().globals()) {
+                resolver.addAlias(global.name(), global.value(), pkg);
+            }
+        }
+    }
+
     private void linkEdges(List<Sourced> sourced,
                            Map<String, PackageNode> packages,
                            PythonModelBuilder builder,
@@ -768,7 +795,7 @@ public final class PythonFrontend implements SourceFrontend {
                     if (base == null || base.isBlank()) {
                         continue;
                     }
-                    if (resolver.isBuiltinBase(base)) {
+                    if (PythonResolver.isBuiltinBase(base, file.file())) {
                         // A base class of Python itself is not part of the
                         // model of the project, and the frontend did not
                         // look for it in the project: it is neither counted
@@ -847,12 +874,15 @@ public final class PythonFrontend implements SourceFrontend {
                             // standard library, as "orders: list" does. Such
                             // an object is not part of the model, and its
                             // absence is not a gap in it.
-                            String builtin = resolver.builtinName(parameter.type());
+                            String builtin = PythonResolver.builtinAnnotation(parameter.type());
                             StructuralNode builtinField = builtin == null
                                     ? null
                                     : resolver.findField(type, parameter.name());
                             if (builtinField != null && builtinField.typeFqn() == null) {
-                                resolver.setBuiltinFieldType(type, parameter.name(), builtin);
+                                TypeNode element = resolver.resolveContainerElement(
+                                        parameter.type(), pkg);
+                                resolver.setBuiltinFieldType(type, parameter.name(),
+                                        builtin, element);
                             }
                             continue;
                         }
@@ -878,6 +908,14 @@ public final class PythonFrontend implements SourceFrontend {
                 for (PythonFacts.Field attribute : definition.fields()) {
                     String builtin = attribute.builtin();
                     if (builtin == null) {
+                        // The attribute may be declared with the annotation
+                        // of a container of the standard library, as
+                        // "items: list[Order]" is. The container is not a
+                        // type of the project, and the object the
+                        // attribute holds is not one either.
+                        builtin = PythonResolver.builtinAnnotation(attribute.type());
+                    }
+                    if (builtin == null) {
                         continue;
                     }
                     if (resolver.fieldType(type, attribute.name()) != null) {
@@ -885,7 +923,8 @@ public final class PythonFrontend implements SourceFrontend {
                         // and that type is worth more than the guess.
                         continue;
                     }
-                    resolver.setBuiltinFieldType(type, attribute.name(), builtin);
+                    TypeNode element = resolver.resolveContainerElement(attribute.type(), pkg);
+                    resolver.setBuiltinFieldType(type, attribute.name(), builtin, element);
                 }
             }
             for (PythonFacts.Global global : file.file().globals()) {
@@ -1069,12 +1108,21 @@ public final class PythonFrontend implements SourceFrontend {
             return;
         }
         PythonResolver.Owner resolved = resolver.resolveOwnerOf(owner, context);
-        if (resolved.isBuiltin()) {
-            // The object belongs to the standard library. It is not part of
-            // the model, and its absence from the model is not a gap in it.
-            return;
-        }
         TypeNode ownerType = resolved.type();
+        if (ownerType == null && resolved.isBuiltin()) {
+            if (access.throughSubscript() && resolved.hasElement()) {
+                // The access reaches into an element of a container of the
+                // standard library, as "products[0].sku" does. The element
+                // is of the type the annotation gives the container, so
+                // the attribute belongs to that type.
+                ownerType = resolved.element();
+            } else {
+                // The object belongs to the standard library. It is not
+                // part of the model, and its absence from the model is not
+                // a gap in it.
+                return;
+            }
+        }
         if (ownerType == null) {
             // Nothing is known about the owner of the access. Python does
             // not say what the type of an object is unless the source
@@ -1110,6 +1158,16 @@ public final class PythonFrontend implements SourceFrontend {
                 builder.countReference(ReferenceKind.FIELD, true);
                 builder.recordDataAccess(context.method(), ownerType, name,
                         context.method().owner());
+                return;
+            }
+            if (resolver.hasMember(ownerType, name)) {
+                // The name is a method of the class: "self.callback" reads
+                // the bound method and hands it on. The model holds no
+                // attribute for it, and the class holds the name all the
+                // same, so its absence is not a gap in the model. The
+                // reference is counted and resolved, and it is not an
+                // access of data: a method is not data.
+                builder.countReference(ReferenceKind.FIELD, true);
                 return;
             }
             // The owner is a type of the project, so the attribute belongs

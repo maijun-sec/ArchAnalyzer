@@ -76,6 +76,22 @@ final class PythonResolver {
     }
 
     /**
+     * A container of the standard library and what it holds.
+     *
+     * <p>{@code list[Order]} names the list of the standard library and
+     * gives it the element type {@code Order}. The list is not a type of the
+     * project, and the order it holds is not the type of the list: the two
+     * are kept apart so that a call on the list is a call of the standard
+     * library and an attribute of an element is an attribute of the order.
+     *
+     * @param builtin the name of the builtin container
+     * @param element the type of the objects the container holds, null when
+     *                the annotation does not say
+     */
+    record Container(String builtin, TypeNode element) {
+    }
+
+    /**
      * The owner of an access or of a call.
      *
      * <p>The owner is either a type of the project, an object of the
@@ -92,34 +108,92 @@ final class PythonResolver {
      *                the project
      * @param builtin the name of the builtin type of the owner, null when the
      *                owner is a type of the project
+     * @param element the type of the objects a container of the standard
+     *                library holds, null when the owner is not one
      */
-    record Owner(TypeNode type, String builtin) {
+    record Owner(TypeNode type, String builtin, TypeNode element) {
 
         /** The owner is a type of the project. */
         static Owner of(TypeNode type) {
-            return new Owner(type, null);
+            return new Owner(type, null, null);
         }
 
         /** The owner is an object of the standard library. */
         static Owner builtin(String builtin) {
-            return new Owner(null, builtin);
+            return new Owner(null, builtin, null);
+        }
+
+        /** The owner is a container of the standard library. */
+        static Owner container(Container container) {
+            return new Owner(null, container.builtin(), container.element());
         }
 
         /** Nothing is known about the owner. */
         static Owner unknown() {
-            return new Owner(null, null);
+            return new Owner(null, null, null);
         }
 
         /** Whether the owner belongs to the standard library. */
         boolean isBuiltin() {
             return builtin != null;
         }
+
+        /** Whether the owner holds objects of a type of the project. */
+        boolean hasElement() {
+            return element != null;
+        }
     }
 
-    /** The types of the standard library, which no model of a project holds. */
+    /**
+     * The types of the standard library, which no model of a project holds.
+     *
+     * <p>Python 3.15 keeps its exceptions in the interpreter itself: there
+     * is no Python source for {@code Exception} and {@code ValueError}, so a
+     * class of the standard library that derives from one of them names a
+     * type that no model of a project can hold.
+     */
     static final Set<String> BUILTIN_TYPES = Set.of(
-            "list", "dict", "set", "frozenset", "tuple",
-            "str", "int", "float", "bool", "bytes");
+            // The types of the data model.
+            "bool", "bytearray", "bytes", "complex", "dict", "float",
+            "frozenset", "int", "list", "memoryview", "range", "set",
+            "slice", "str", "tuple",
+            // The classes that are not values but factories.
+            "classmethod", "enumerate", "filter", "map", "property",
+            "reversed", "staticmethod", "super", "type", "zip",
+            // The exceptions of the language.
+            "ArithmeticError", "AssertionError", "AttributeError",
+            "BaseException", "BaseExceptionGroup", "BlockingIOError",
+            "BrokenPipeError", "BufferError", "BytesWarning",
+            "ChildProcessError", "ConnectionAbortedError",
+            "ConnectionError", "ConnectionRefusedError",
+            "ConnectionResetError", "DeprecationWarning", "EOFError",
+            "Exception", "ExceptionGroup", "FileExistsError",
+            "FileNotFoundError", "FloatingPointError", "FutureWarning",
+            "ImportError", "ImportWarning", "IndentationError",
+            "InterruptedError", "IsADirectoryError", "KeyError",
+            "LookupError", "MemoryError", "ModuleNotFoundError",
+            "NameError", "NotADirectoryError", "NotImplementedError",
+            "OSError", "OverflowError", "PendingDeprecationWarning",
+            "PermissionError", "ProcessLookupError", "RecursionError",
+            "ReferenceError", "ResourceWarning", "RuntimeError",
+            "RuntimeWarning", "StopAsyncIteration", "StopIteration",
+            "SyntaxError", "SyntaxWarning", "SystemError", "TabError",
+            "TimeoutError", "TypeError", "UnboundLocalError",
+            "UnicodeDecodeError", "UnicodeEncodeError", "UnicodeError",
+            "UnicodeTranslateError", "UnicodeWarning", "UserWarning",
+            "ValueError", "Warning", "ZeroDivisionError");
+
+    /**
+     * The builtin containers, the ones that take a type argument.
+     *
+     * <p>{@code list[Order]} names the list of the standard library: the
+     * element type is what the list holds and not what the object is. The
+     * containers are therefore read as themselves and not as their element
+     * type, in the same way that the Java frontend reads a
+     * {@code List<Order>} as a list and not as an order.
+     */
+    static final Set<String> BUILTIN_CONTAINERS = Set.of(
+            "list", "dict", "set", "frozenset", "tuple", "bytearray");
 
     private final PythonModelBuilder builder;
 
@@ -129,11 +203,42 @@ final class PythonResolver {
     private final Map<String, List<BehaviouralNode>> methodsBySimpleName = new LinkedHashMap<>();
     /** The type of every known attribute, by the class that holds it. */
     private final Map<String, Map<String, TypeNode>> fieldTypes = new LinkedHashMap<>();
+    /** The aliases of the project, by the name they bind. */
+    private final Map<String, List<TypeAlias>> aliasesByName = new LinkedHashMap<>();
     /** The builtin type of every known attribute, by the class that holds it. */
-    private final Map<String, Map<String, String>> builtinFieldTypes = new LinkedHashMap<>();
+    private final Map<String, Map<String, Container>> builtinFieldTypes = new LinkedHashMap<>();
 
     PythonResolver(PythonModelBuilder builder) {
         this.builder = builder;
+    }
+
+    /**
+     * The name of a module that stands for a type of the project.
+     *
+     * <p>A module may bind a name to a type: {@code Alias = Base} makes
+     * {@code Alias} another name of {@code Base}. A class that derives from
+     * the alias derives from the type behind it, and the frontend has to
+     * follow the name to find it.
+     *
+     * @param value   the text of what the module assigns to the name
+     * @param context the package the name was written in
+     */
+    record TypeAlias(String value, PackageNode context) {
+    }
+
+    /**
+     * Records that a module binds a name to something.
+     *
+     * @param name    the name the module binds
+     * @param value   the text of what the module assigns to the name
+     * @param context the package the name was written in
+     */
+    void addAlias(String name, String value, PackageNode context) {
+        if (name == null || value == null || value.isBlank()) {
+            return;
+        }
+        aliasesByName.computeIfAbsent(name, k -> new ArrayList<>())
+                .add(new TypeAlias(value.trim(), context));
     }
 
     /** Reads the types and the members that have been registered so far. */
@@ -180,21 +285,27 @@ final class PythonResolver {
     /**
      * Records that an attribute of a class holds an object of the standard
      * library, as a list.
+     *
+     * @param owner     the class that holds the attribute
+     * @param fieldName the name of the attribute
+     * @param builtin   the name of the builtin type the attribute holds
+     * @param element   the type of the objects the container holds, null
+     *                 when the attribute does not say
      */
-    void setBuiltinFieldType(TypeNode owner, String fieldName, String builtin) {
+    void setBuiltinFieldType(TypeNode owner, String fieldName, String builtin, TypeNode element) {
         if (owner == null || fieldName == null || builtin == null) {
             return;
         }
         builtinFieldTypes.computeIfAbsent(owner.fqn(), k -> new LinkedHashMap<>())
-                .put(fieldName, builtin);
+                .put(fieldName, new Container(builtin, element));
     }
 
     /** The builtin type of an attribute of a class, inherited ones included. */
-    String builtinFieldType(TypeNode type, String fieldName) {
+    Container builtinFieldType(TypeNode type, String fieldName) {
         if (type == null || fieldName == null) {
             return null;
         }
-        String found = builtinFieldTypes.getOrDefault(type.fqn(), Map.of()).get(fieldName);
+        Container found = builtinFieldTypes.getOrDefault(type.fqn(), Map.of()).get(fieldName);
         if (found != null) {
             return found;
         }
@@ -226,15 +337,120 @@ final class PythonResolver {
      * Whether a base class belongs to Python itself.
      *
      * <p>Every class of Python derives from {@code object}, and a class may
-     * derive from a container of the standard library. Such a base class is
-     * not part of the model of a project, and the frontend knows it before
-     * it looks: it is neither counted nor recorded as a gap.
+     * derive from a type of the language: the exceptions of the language are
+     * the common case, and Python 3.15 has no Python source for them at all.
+     * Such a base class is not part of the model of a project, and the
+     * frontend knows it before it looks: it is neither counted nor recorded
+     * as a gap.
+     *
+     * <p>The name is the builtin of the language only when the module does
+     * not bind it itself: a module that imports the name or declares a class
+     * of that name means that name, and not the builtin.
      *
      * @param name the name of the base class as it was written
+     * @param file the module that writes the base class
      * @return whether the name is one of Python itself
      */
-    static boolean isBuiltinBase(String name) {
-        return name != null && ("object".equals(name.trim()) || builtinName(name) != null);
+    static boolean isBuiltinBase(String name, PythonFacts.SourceFile file) {
+        if (name == null) {
+            return false;
+        }
+        String trimmed = name.trim();
+        if (!"object".equals(trimmed) && !BUILTIN_TYPES.contains(trimmed)) {
+            return false;
+        }
+        if (file != null) {
+            for (PythonFacts.ClassDef definition : file.classes()) {
+                if (trimmed.equals(definition.name())) {
+                    return false;
+                }
+            }
+            for (PythonFacts.Import imported : file.imports()) {
+                if (imported.names().contains(trimmed)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The builtin type an annotation names, when it names one.
+     *
+     * <p>The annotation is stripped of the wrappers Python puts around a
+     * type first: {@code list[Order]} names the list of the standard library
+     * and not a type of the project, and the element type does not change
+     * that.
+     *
+     * @param annotation the annotation as it was written
+     * @return the name of the builtin, or null when the annotation names none
+     */
+    static String builtinAnnotation(String annotation) {
+        String name = cleanAnnotation(annotation);
+        return name == null ? null : builtinName(name);
+    }
+
+    /**
+     * The type argument of a container of the standard library, when the
+     * annotation names one.
+     *
+     * <p>{@code list[Order]} names the list of the standard library and
+     * gives it the type argument {@code Order}: the list holds orders, and
+     * an order is not what the list is. The argument is what the container
+     * holds, and the name of the container is what the object is.
+     *
+     * @param annotation the annotation as it was written
+     * @return the type argument, or null when the annotation names no
+     *         container that takes one
+     */
+    static String containerArgument(String annotation) {
+        if (annotation == null) {
+            return null;
+        }
+        String value = annotation.trim();
+        if (value.isEmpty()) {
+            return null;
+        }
+        if (value.startsWith("final ")) {
+            value = value.substring("final ".length()).trim();
+        }
+        if (value.contains("|")) {
+            for (String part : value.split("\\|")) {
+                String trimmed = part.trim();
+                if (!trimmed.isEmpty() && !"None".equals(trimmed)
+                        && !"NoneType".equals(trimmed)) {
+                    value = trimmed;
+                    break;
+                }
+            }
+        }
+        int bracket = value.indexOf('[');
+        if (bracket <= 0 || !value.endsWith("]")) {
+            return null;
+        }
+        if (!BUILTIN_CONTAINERS.contains(value.substring(0, bracket).trim())) {
+            return null;
+        }
+        String inner = value.substring(bracket + 1, value.length() - 1).trim();
+        int comma = inner.indexOf(',');
+        if (comma >= 0) {
+            inner = inner.substring(0, comma).trim();
+        }
+        return inner.isEmpty() ? null : inner;
+    }
+
+    /**
+     * The type of the objects that a container of the standard library
+     * holds, when the annotation says it.
+     *
+     * @param annotation the annotation as it was written
+     * @param context    the package the name was written in
+     * @return the type of the elements, or null when the annotation names no
+     *         element of the project
+     */
+    TypeNode resolveContainerElement(String annotation, PackageNode context) {
+        String argument = containerArgument(annotation);
+        return argument == null ? null : resolveTypeName(argument, context);
     }
 
     /**
@@ -250,6 +466,20 @@ final class PythonResolver {
      * @return the type, or null when the name is not one of the project
      */
     TypeNode resolveTypeName(String annotation, PackageNode context) {
+        return resolveTypeName(annotation, context, new LinkedHashSet<>());
+    }
+
+    /**
+     * Finds the type that an annotation names.
+     *
+     * @param annotation the annotation as it was written
+     * @param context    the package the name was written in
+     * @param visiting   the names that are already on the way
+     * @return the type, or null when the name is not one of the project
+     */
+    private TypeNode resolveTypeName(String annotation,
+                                     PackageNode context,
+                                     Set<String> visiting) {
         String name = cleanAnnotation(annotation);
         if (name == null || name.isBlank()) {
             return null;
@@ -261,7 +491,9 @@ final class PythonResolver {
         String simple = name.substring(name.lastIndexOf('.') + 1);
         List<TypeNode> candidates = typesBySimpleName.get(simple);
         if (candidates == null || candidates.isEmpty()) {
-            return null;
+            // The name is not a type of the project. It may be an alias of
+            // one: "Alias = Base" binds a name of the module to a type.
+            return resolveAlias(simple, context, visiting);
         }
         if (candidates.size() == 1) {
             return candidates.get(0);
@@ -279,12 +511,91 @@ final class PythonResolver {
     }
 
     /**
+     * The type that an alias of a module stands for.
+     *
+     * <p>A module may bind a name to a type: {@code Alias = Base} makes
+     * {@code Alias} another name of {@code Base}. The frontend follows the
+     * name, so that a class that derives from the alias derives from the
+     * type behind it.
+     *
+     * @param name     the name the module binds
+     * @param context  the package the name was written in
+     * @param visiting the names that are already on the way
+     * @return the type, or null when the name stands for no type
+     */
+    private TypeNode resolveAlias(String name, PackageNode context, Set<String> visiting) {
+        if (name == null || name.isBlank() || !visiting.add(name)) {
+            // The alias stands for itself: two names that stand for each
+            // other say nothing about a type, so the walk ends here.
+            return null;
+        }
+        List<TypeAlias> candidates = aliasesByName.get(name);
+        if (candidates == null || candidates.isEmpty()) {
+            return null;
+        }
+        TypeAlias chosen = candidates.get(0);
+        if (candidates.size() > 1 && context != null) {
+            // The same name in two modules: the one of the module the name
+            // was written in wins, because that is the one the author meant.
+            for (TypeAlias candidate : candidates) {
+                if (candidate.context() == context) {
+                    chosen = candidate;
+                    break;
+                }
+            }
+        }
+        String target = aliasTarget(chosen.value());
+        if (target == null) {
+            return null;
+        }
+        TypeNode resolved = resolveTypeName(target, chosen.context(), visiting);
+        if (resolved != null) {
+            return resolved;
+        }
+        // The alias stands for another alias.
+        return resolveAlias(target.substring(target.lastIndexOf('.') + 1),
+                chosen.context(), visiting);
+    }
+
+    /**
+     * The name that an alias stands for.
+     *
+     * <p>{@code Base} is the name of the type, {@code Base()} is the type
+     * that was built, and {@code a.b.Base} is a qualified name. Anything
+     * else says nothing about a type.
+     *
+     * @param value the text of what the module assigns to the name
+     * @return the name the alias stands for, or null when it stands for
+     *         none
+     */
+    private static String aliasTarget(String value) {
+        if (value == null) {
+            return null;
+        }
+        String target = value.trim();
+        int parenthesis = target.indexOf('(');
+        if (parenthesis >= 0) {
+            target = target.substring(0, parenthesis).trim();
+        }
+        if (!target.matches("[A-Za-z_][A-Za-z0-9_.]*")) {
+            return null;
+        }
+        return target;
+    }
+
+    /**
      * The bare name of a type, without the wrappers Python puts around it.
      *
      * <p>{@code Optional[X]}, {@code list[X]}, {@code dict[K, V]} and
      * {@code Union[X, Y]} all name one type: the first one of their
      * arguments. {@code X | None} names {@code X}. {@code final} and
      * {@code ClassVar} say nothing about the type.
+     *
+     * <p>A builtin container is the one exception: {@code list[X]} names
+     * the list of the standard library and not the element type, because
+     * the object the annotation describes is the list and not what the list
+     * holds. The element type is a dependency of the code that holds the
+     * list, and not the type of the object.
      */
     static String cleanAnnotation(String annotation) {
         if (annotation == null) {
@@ -312,6 +623,11 @@ final class PythonResolver {
         }
         int bracket = value.indexOf('[');
         if (bracket > 0 && value.endsWith("]")) {
+            String outer = value.substring(0, bracket).trim();
+            if (BUILTIN_CONTAINERS.contains(outer)) {
+                // "list[Order]" names the list of the standard library.
+                return outer;
+            }
             String inner = value.substring(bracket + 1, value.length() - 1);
             int comma = inner.indexOf(',');
             if (comma >= 0) {
@@ -396,9 +712,9 @@ final class PythonResolver {
                 current = Owner.of(next);
                 continue;
             }
-            String builtin = builtinFieldType(currentType, segments[i]);
-            if (builtin != null) {
-                current = Owner.builtin(builtin);
+            Container container = builtinFieldType(currentType, segments[i]);
+            if (container != null) {
+                current = Owner.container(container);
                 continue;
             }
             return Owner.unknown();
@@ -418,11 +734,20 @@ final class PythonResolver {
                                   MethodContext context,
                                   Set<String> visiting) {
         if (variable.type() != null) {
+            if (containerArgument(variable.type()) != null) {
+                // The object is a container of the standard library: the
+                // element type is what the container holds and not what the
+                // container is.
+                TypeNode element = resolveContainerElement(variable.type(),
+                        context.owningPackage());
+                return Owner.container(new Container(
+                        builtinAnnotation(variable.type()), element));
+            }
             TypeNode annotated = resolveTypeName(variable.type(), context.owningPackage());
             if (annotated != null) {
                 return Owner.of(annotated);
             }
-            String annotatedBuiltin = builtinName(variable.type());
+            String annotatedBuiltin = builtinAnnotation(variable.type());
             if (annotatedBuiltin != null) {
                 return Owner.builtin(annotatedBuiltin);
             }
@@ -677,6 +1002,35 @@ final class PythonResolver {
     /** Whether the attribute belongs to every object and not to the project. */
     public static boolean isBuiltinAttribute(String name) {
         return BUILTIN_ATTRIBUTES.contains(name);
+    }
+
+    /**
+     * Whether a type holds a member of a name.
+     *
+     * <p>A name may be a method of the class: {@code self.callback} reads
+     * the bound method and hands it on, and the class holds the name. The
+     * model holds no attribute for it, but its absence is not a gap in the
+     * model: the frontend looked for the name in the class and found it.
+     *
+     * @param type the type that may hold the member
+     * @param name the name of the member
+     * @return whether the type, or one of its bases, holds the member
+     */
+    boolean hasMember(TypeNode type, String name) {
+        if (type == null || name == null) {
+            return false;
+        }
+        for (BehaviouralNode member : type.members()) {
+            if (member.simpleName().equals(name)) {
+                return true;
+            }
+        }
+        for (TypeNode superType : builder.superTypesOf(type)) {
+            if (hasMember(superType, name)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The attribute of a class, inherited attributes included. */

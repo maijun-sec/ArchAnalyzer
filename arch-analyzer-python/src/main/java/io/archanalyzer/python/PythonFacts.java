@@ -261,10 +261,18 @@ public final class PythonFacts {
                       @JsonProperty("line") int line) {
     }
 
-    /** A variable of a module, outside of any class. */
+    /**
+     * A variable of a module, outside of any class.
+     *
+     * <p>The {@code value} component holds the text of what the module
+     * assigns to the variable, when it assigns something. A module level
+     * assignment may name a type, as {@code Alias = Base} does, and the
+     * frontend cannot tell what such a name stands for without it.
+     */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Global(@JsonProperty("name") String name,
                          @JsonProperty("type") String type,
+                         @JsonProperty("value") String value,
                          @JsonProperty("line") int line,
                          @JsonProperty("end") int end) {
     }
