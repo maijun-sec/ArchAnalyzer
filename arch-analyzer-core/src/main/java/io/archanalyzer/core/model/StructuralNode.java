@@ -44,9 +44,13 @@ public final class StructuralNode implements ModelEntity {
      * The visibility of this attribute.
      *
      * <p>The frontend states it, because only the frontend knows the access
-     * levels of the language it reads. An attribute of a class that the
-     * frontend does not classify stays at {@link Visibility#PACKAGE}, the
-     * level a field has when the language says nothing about it.
+     * levels of the language it reads. An attribute that the frontend does
+     * not classify stays at {@link Visibility#PACKAGE}, the level a field
+     * has when the language says nothing about it. A language that has no
+     * access control at all, such as JavaScript, states the attributes of a
+     * class as {@link Visibility#PUBLIC}, because the language hides
+     * nothing, and the declarations at the file scope as
+     * {@link Visibility#PACKAGE}.
      */
     private Visibility visibility = Visibility.PACKAGE;
 

@@ -965,8 +965,9 @@ function addAliasAttribute(ctx, file, type, candidate) {
 
 function collectMember(ctx, file, type, member) {
   // The access level is written on the declaration of the member, even when
-  // the member is the function that a property holds.
-  const visibility = visibilityOf(ctx.dialect, member);
+  // the member is the function that a property holds. The member stands in
+  // a class, so the scope it lives in is the class.
+  const visibility = visibilityOf(ctx.dialect, member, true);
   if (ts.isPropertyDeclaration(member)) {
     if (member.initializer
         && (ts.isArrowFunction(member.initializer) || ts.isFunctionExpression(member.initializer))) {
@@ -1095,7 +1096,9 @@ function addAttribute(ctx, file, type, node, name, isStatic) {
     typeNode: node.type || null,
     typeFqn: null,
     accessors: [],
-    visibility: visibilityOf(ctx.dialect, node),
+    // The attribute belongs to a type, so it lives in the class of the
+    // type that declares it.
+    visibility: visibilityOf(ctx.dialect, node, true),
     file: file,
     node: node,
   };
@@ -1229,12 +1232,13 @@ function addPackageMember(ctx, file, node, packageFqn, name, declaration) {
     }
     // The function was found as a signature first, and its body is here
     // now: the body is the function, and the signature is folded into it.
-    foldMember(file, existing, node, visibilityOf(ctx.dialect, node));
+    foldMember(file, existing, node, visibilityOf(ctx.dialect, node, false));
     return;
   }
   const startLine = lineOf(file, node.getStart(file.sourceFile));
   const endLine = lineOf(file, node.getEnd());
-  const visibility = visibilityOf(ctx.dialect, node);
+  // The function stands at the file scope, so it is bound to that file.
+  const visibility = visibilityOf(ctx.dialect, node, false);
   const member = {
     fqn: fqn,
     simpleName: name,
@@ -1302,7 +1306,8 @@ function addPackageAttribute(ctx, file, declaration, packageFqn) {
     typeNode: declaration.type || null,
     typeFqn: null,
     accessors: [],
-    visibility: visibilityOf(ctx.dialect, declaration),
+    // The variable stands at the file scope, so it is bound to that file.
+    visibility: visibilityOf(ctx.dialect, declaration, false),
     file: file,
     node: declaration,
   };
@@ -2898,10 +2903,18 @@ function hasModifier(node, kind) {
  * of the language: everything that is not marked otherwise can be reached
  * from anywhere.
  *
- * JavaScript has no access levels at all, so every declaration of it is at
- * the package level, which is the level of a declaration that states none.
+ * JavaScript has no access levels at all, so what it knows is the scope
+ * a declaration lives in, and not who may reach it. A member of a class
+ * is read from everywhere the class itself is read, because the language
+ * has nothing that hides it, so it is public. A declaration at the file
+ * scope is bound to that file, so it stays at the package level, which is
+ * the level of a declaration that states none.
+ *
+ * The scope of the declaration is told apart by the caller, because only
+ * the caller knows where the declaration stands: a member of a class and
+ * a declaration at the file scope are read from the same function.
  */
-function visibilityOf(dialect, node) {
+function visibilityOf(dialect, node, inClass) {
   if (!node) {
     return VISIBILITY_PACKAGE;
   }
@@ -2911,7 +2924,7 @@ function visibilityOf(dialect, node) {
     return VISIBILITY_PRIVATE;
   }
   if (!dialect.accessLevels) {
-    return VISIBILITY_PACKAGE;
+    return inClass ? VISIBILITY_PUBLIC : VISIBILITY_PACKAGE;
   }
   const flags = ts.getCombinedModifierFlags(node);
   if (flags & ts.ModifierFlags.Private) {

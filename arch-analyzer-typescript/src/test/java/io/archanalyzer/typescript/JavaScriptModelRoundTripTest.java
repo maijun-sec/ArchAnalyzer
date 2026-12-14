@@ -55,21 +55,26 @@ class JavaScriptModelRoundTripTest {
     }
 
     @Test
-    @DisplayName("every declaration of a JavaScript project is at the package level")
-    void everyDeclarationIsAtThePackageLevel() {
+    @DisplayName("the members of a class of JavaScript are public")
+    void theMembersOfAClassArePublic() {
         SystemModel original = new JavaScriptFrontend()
                 .parse(ParseRequest.ofSources(List.of(SAMPLE)));
         SystemModel reloaded = ModelImporter.importModel(ModelExporter.export(original));
 
-        // JavaScript has no access levels, so every declaration of it is at
-        // the package level.
+        // JavaScript has no access levels, so a member of a class is read
+        // from everywhere the class itself is read, and it is public. The
+        // hash in front of a name is the one thing the language keeps to
+        // itself.
         for (TypeNode type : reloaded.types()) {
             for (BehaviouralNode member : type.members()) {
-                assertEquals(Visibility.PACKAGE, member.visibility(),
+                assertEquals(Visibility.PUBLIC, member.visibility(),
                         "the visibility of " + member.fqn());
             }
             for (StructuralNode field : type.fields()) {
-                assertEquals(Visibility.PACKAGE, field.visibility(),
+                Visibility expected = field.simpleName().startsWith("#")
+                        ? Visibility.PRIVATE
+                        : Visibility.PUBLIC;
+                assertEquals(expected, field.visibility(),
                         "the visibility of " + field.fqn());
             }
         }

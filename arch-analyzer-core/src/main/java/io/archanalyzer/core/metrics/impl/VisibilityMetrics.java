@@ -40,7 +40,10 @@ import io.archanalyzer.core.model.Visibility;
  * <p>The visibility comes from the frontend, because only the frontend knows
  * the access rules of the language. A frontend that states nothing leaves
  * every attribute at the package level, which is the level that is visible
- * to the package but not to the world.
+ * to the package but not to the world. A language that has no access rules at
+ * all, such as JavaScript, states the attributes of a class as public,
+ * because the language hides nothing; the number of the public attributes is
+ * then the number of all of them, which is what the language says.
  *
  * <p>The count of the attributes that are <em>not</em> visible is not a
  * measure of its own: it is the number of the attributes minus the number

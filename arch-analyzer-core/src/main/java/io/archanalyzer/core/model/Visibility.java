@@ -28,8 +28,10 @@ package io.archanalyzer.core.model;
  * <p>The set is the union of the access levels the supported languages use, so
  * that a single definition, for example "the number of public attributes",
  * stays meaningful across frontends. A language that has no access levels at
- * all, such as JavaScript, reports {@link #PACKAGE}, which is the level that
- * everything in the same file can see.
+ * all, such as JavaScript, reports {@link #PUBLIC} for the members of a class,
+ * because the language hides nothing, and {@link #PACKAGE} for the
+ * declarations at the file scope, because the language binds those to the
+ * file that holds them.
  *
  * <p>The frontend decides the level, because only the frontend knows the
  * access rules of the language it reads. The core uses it for the measures of
