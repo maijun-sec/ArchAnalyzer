@@ -42,6 +42,9 @@ import java.util.Set;
  *   <li>a directory becomes a package, the same way it does in C and C++;</li>
  *   <li>a class becomes a type, an interface becomes an interface and an
  *       enum becomes an enum;</li>
+ *   <li>a type alias that writes the type out becomes a type of its own,
+ *       and one that names a type that is named elsewhere is expanded into
+ *       that type, the way a typedef of C is expanded;</li>
  *   <li>a field of a class, and a parameter of a constructor that declares a
  *       property, become attributes;</li>
  *   <li>a method, a constructor, an accessor and a class property that holds

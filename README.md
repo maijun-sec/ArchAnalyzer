@@ -20,7 +20,7 @@
 | 坏味道 | **30 种**（29 条规则 + 架构层的循环依赖） | 超过 inFusion 的 24 种 |
 | 语言前端 | Java（java-parser）、C/C++（libclang）、Python（CPython ast）、TypeScript / JavaScript（TS 编译器）、ArkTS（ArkTS 官方编译器）、Kotlin（Kotlin 编译器）、Go（内置 ANTLR 文法，含 Go 1.18 泛型） | 平级、主代码互不引用，只共享 core（仅测试域互相依赖） |
 | 报告 | JSON（机器契约）+ HTML（自包含评审页） | 同一份数据的两种看法 |
-| 测试 | 587 个 | core 133 / java 31 / cxx 61 / python 73 / typescript 98 / arkts 53 / kotlin 68 / go 70（含跨语言一致性核对与模型往返无损核对） |
+| 测试 | 595 个 | core 133 / java 31 / cxx 61 / python 73 / typescript 102 / arkts 57 / kotlin 68 / go 70（含跨语言一致性核对与模型往返无损核对） |
 
 > **度量口径**：每个度量的定义、文献出处与有意为之的偏差，写在
 > [`docs/度量口径.md`](docs/度量口径.md)。阈值标定过程也记在同一份文档里。
@@ -462,7 +462,7 @@ Current state: **all eight frontends — Java, C/C++, Python, TypeScript, JavaSc
 | Bad smells | **30 kinds** (29 rules + the architectural cycle dependency) | more than inFusion's 24 kinds |
 | Language frontends | Java (java-parser), C/C++ (libclang), Python (CPython ast), TypeScript / JavaScript (TS compiler), ArkTS (the official ArkTS compiler), Kotlin (Kotlin compiler), Go (a vendored ANTLR grammar, Go 1.18 generics included) | peers, the main code of one never references another, they only share the core (only the test domain depends on each other) |
 | Reports | JSON (machine contract) + HTML (self-contained review page) | two views of the same data |
-| Tests | 587 | core 133 / java 31 / cxx 61 / python 73 / typescript 98 / arkts 53 / kotlin 68 / go 70 (including the cross-language consistency checks and the model round-trip losslessness checks) |
+| Tests | 595 | core 133 / java 31 / cxx 61 / python 73 / typescript 102 / arkts 57 / kotlin 68 / go 70 (including the cross-language consistency checks and the model round-trip losslessness checks) |
 
 > **Metric definitions**: the definition of every metric, its literature source and the deviations made on purpose are written in
 > [`docs/度量口径.md`](docs/度量口径.md). The threshold calibration process is recorded in the same document.

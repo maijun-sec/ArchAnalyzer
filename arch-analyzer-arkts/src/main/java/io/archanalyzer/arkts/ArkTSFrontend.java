@@ -68,6 +68,9 @@ import java.util.Set;
  *   <li>a component becomes a type of the kind {@code STRUCT}, a class
  *       becomes a class, an interface becomes an interface and an enum
  *       becomes an enum;</li>
+ *   <li>a type alias that writes the type out becomes a type of the kind
+ *       {@code STRUCT}, and one that names a type that is named elsewhere is
+ *       expanded into that type, the way a typedef of C is expanded;</li>
  *   <li>a field of a component or of a class becomes an attribute, and so
  *       does a parameter of a constructor that declares a property;</li>
  *   <li>a method, a constructor and an accessor become members;</li>

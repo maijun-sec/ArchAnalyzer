@@ -576,6 +576,11 @@ function declaresType(file, moduleName, name) {
     if (ts.isEnumDeclaration(statement) && statement.name.text === name) {
       return true;
     }
+    // A type alias is a name of a type as well, so an import of it is an
+    // import of a type and not an import of a value.
+    if (ts.isTypeAliasDeclaration(statement) && statement.name.text === name) {
+      return true;
+    }
   }
   return false;
 }
@@ -861,6 +866,8 @@ function collectStatements(ctx, file, statements, packageFqn, namespacePrefix) {
       addType(ctx, file, statement, 'INTERFACE', packageFqn, namespacePrefix);
     } else if (ts.isEnumDeclaration(statement)) {
       addType(ctx, file, statement, 'ENUM', packageFqn, namespacePrefix);
+    } else if (ts.isTypeAliasDeclaration(statement)) {
+      addAlias(ctx, file, statement, packageFqn, namespacePrefix);
     } else if (ts.isModuleDeclaration(statement)) {
       const body = statement.body;
       if (body && ts.isModuleBlock(body)) {
@@ -966,6 +973,157 @@ function addType(ctx, file, node, kind, packageFqn, namespacePrefix) {
   for (const member of node.members) {
     collectMember(ctx, file, type, member);
   }
+}
+
+/**
+ * Registers a type alias.
+ *
+ * <p>An alias is a name that the code gives to a type. When the alias writes
+ * the type out - an object type with its properties - the alias is the name
+ * of that type, and the type is a structure whose properties are its
+ * attributes. When the alias stands for a type that is named somewhere else -
+ * a class, an interface, another alias - the alias is expanded into that
+ * type, the way a typedef of C is expanded, and it does not make a second
+ * type of the same thing.
+ *
+ * <p>The name of the alias is a name of a type of the project in either
+ * case: an import of it is an import of a type, and a reference to it is
+ * resolved.
+ */
+/**
+ * Registers a type alias.
+ *
+ * <p>An alias is a name that the code gives to a type. An alias that writes
+ * the type out - an object type, a union, a collection, a mapped type -
+ * names a type that the project holds nowhere else, and the alias is the
+ * name of that type. An alias that names a type by its name stands for
+ * that type, and it is expanded into it, the way a typedef of C is
+ * expanded, and it does not make a second type of the same thing.
+ *
+ * <p>The name of the alias is a name of a type of the project in either
+ * case: an import of it is an import of a type, and a reference to it is
+ * resolved.
+ */
+function addAlias(ctx, file, node, packageFqn, namespacePrefix) {
+  if (!aliasNamesAType(node)) {
+    // The alias stands for a type that is named elsewhere, and it is
+    // expanded into that type.
+    return;
+  }
+  const simpleName = node.name.text;
+  const fqn = namespacePrefix === ''
+    ? packageFqn + '.' + simpleName
+    : packageFqn + '.' + namespacePrefix + '.' + simpleName;
+  if (ctx.types.has(fqn)) {
+    process.stderr.write('[arkts warning] ' + file.path + ': the type ' + fqn
+      + ' is declared twice and was kept once\n');
+    return;
+  }
+  const type = {
+    fqn: fqn,
+    simpleName: simpleName,
+    kind: 'STRUCT',
+    isAbstract: false,
+    exported: hasModifier(node, ts.SyntaxKind.ExportKeyword)
+        || (file.exportedNames ? file.exportedNames.has(simpleName) : false),
+    packageFqn: packageFqn,
+    sourceFile: file.path,
+    startLine: lineOf(file, node.getStart(file.sourceFile)),
+    endLine: lineOf(file, node.getEnd()),
+    supertypeNames: [],
+    supertypes: [],
+    attributes: [],
+    members: [],
+    decorators: decoratorNames(node, file),
+    isComponent: false,
+    unusedImports: [],
+    namespacePrefix: namespacePrefix,
+    node: node,
+    file: file,
+  };
+  ctx.types.set(fqn, type);
+  // The types of a file, in the order the file declares them. The imports of
+  // a file belong to one of them, and this list is the one that says which.
+  file.declaredTypes.push(type);
+  // The compiler finds a type by the file it was declared in and by the
+  // name it was declared under, and an alias is declared under a name as
+  // well.
+  ctx.typeByDeclaration.set(normalizePath(file.path) + '::' + simpleName, fqn);
+  if (ts.isTypeLiteralNode(node.type)) {
+    // The properties of the shape are the attributes of the type.
+    for (const member of node.type.members) {
+      collectMember(ctx, file, type, member);
+    }
+    return;
+  }
+  // The type is made of other types: the members of a union, the types of
+  // an intersection, the type of a collection. They are the attributes of
+  // the type, because the model holds the parts of a type nowhere else.
+  for (const candidate of typeReferenceCandidates(file, node.type)) {
+    if (candidate.keyword) {
+      continue;
+    }
+    addAliasAttribute(ctx, file, type, candidate);
+  }
+}
+
+/**
+ * Whether the alias names a type of its own.
+ *
+ * <p>An alias that names a type by its name - a class, an interface,
+ * another alias, a type of the language or a type of a library - stands
+ * for that type, and it is expanded into it.
+ *
+ * <p>An alias that writes the type out names a type that the project holds
+ * nowhere else, and the alias is the name of that type.
+ */
+function aliasNamesAType(node) {
+  const target = node.type;
+  if (KEYWORD_TYPES.has(target.kind)) {
+    // A type of the language is a type of the language and not of the
+    // project.
+    return false;
+  }
+  if (ts.isTypeReferenceNode(target) && !(target.typeArguments || []).length) {
+    // The alias names a type by its name, and that type has a name of its
+    // own.
+    return false;
+  }
+  return true;
+}
+
+/**
+ * The attribute that holds one of the types an alias is made of.
+ *
+ * <p>The attribute is not written in the source: it is one of the types the
+ * alias stands for, and the name of the type is the name of the attribute.
+ */
+function addAliasAttribute(ctx, file, type, candidate) {
+  const fqn = type.fqn + '.' + candidate.name;
+  if (ctx.attributes.has(fqn)) {
+    return;
+  }
+  const line = lineOfNode(file, candidate.node);
+  const attribute = {
+    fqn: fqn,
+    simpleName: candidate.name,
+    ownerFqn: type.fqn,
+    packageFqn: type.packageFqn,
+    sourceFile: file.path,
+    startLine: line,
+    endLine: line,
+    isStatic: false,
+    typeName: candidate.name,
+    typeNode: candidate.node,
+    typeFqn: null,
+    accessors: [],
+    visibility: VISIBILITY_PUBLIC,
+    decorators: decoratorNames(candidate.node, file),
+    file: file,
+    node: candidate.node,
+  };
+  ctx.attributes.set(fqn, attribute);
+  type.attributes.push(attribute);
 }
 
 function collectMember(ctx, file, type, member) {
