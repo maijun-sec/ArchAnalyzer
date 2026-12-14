@@ -800,6 +800,14 @@ public final class PythonFrontend implements SourceFrontend {
                         // model of the project, and the frontend did not
                         // look for it in the project: it is neither counted
                         // nor recorded.
+                        if (PythonResolver.BUILTIN_EXCEPTIONS.contains(base.trim())) {
+                            // The class is an exception of the project, and
+                            // it holds the attributes that every exception
+                            // holds. The frontend has to know that to tell
+                            // "self.args" from an attribute the project
+                            // forgot.
+                            resolver.markExceptionType(type);
+                        }
                         continue;
                     }
                     TypeNode superType = resolver.resolveTypeName(base, pkg);
@@ -1144,7 +1152,7 @@ public final class PythonFrontend implements SourceFrontend {
         StructuralNode field = resolver.findField(ownerType, name);
         if (field == null) {
             if (access.throughSubscript() || access.dynamicAttribute()
-                    || PythonResolver.isBuiltinAttribute(name)) {
+                    || resolver.isBuiltinAttributeOf(ownerType, name)) {
                 // The access reaches into the data that the owner holds, as
                 // a subscript does: "cfg['key']" reads a key of the data
                 // that the object of "cfg" holds. A dynamic attribute is
@@ -1167,6 +1175,19 @@ public final class PythonFrontend implements SourceFrontend {
                 // same, so its absence is not a gap in the model. The
                 // reference is counted and resolved, and it is not an
                 // access of data: a method is not data.
+                builder.countReference(ReferenceKind.FIELD, true);
+                return;
+            }
+            if (resolver.hasMemberInSubtype(ownerType, name)) {
+                // The class leaves the member to the classes that derive
+                // from it: "self._selector" is written in a base class and
+                // the class that derives from it is the one that holds the
+                // attribute. The model holds the member, so its absence
+                // from the class that was written is not a gap in the
+                // model. The reference is counted and resolved, and no edge
+                // is drawn: the frontend cannot say which of the classes
+                // that derive from it holds the member, and a wrong edge is
+                // worse than no edge.
                 builder.countReference(ReferenceKind.FIELD, true);
                 return;
             }
@@ -1227,6 +1248,32 @@ public final class PythonFrontend implements SourceFrontend {
                 // the standard library, as "len" is. The frontend cannot
                 // tell, and it did not look for the name in a type of the
                 // project: the call is not counted.
+                return;
+            }
+            StructuralNode callable = resolver.findField(ownerType, call.name());
+            if (callable != null) {
+                // The call is made on an attribute that holds a callable:
+                // "self.callback()" is one of the commonest shapes of
+                // Python. The model holds the attribute, so the name is not
+                // missing from it, and the reference is counted and
+                // resolved. There is no method to point at, but the
+                // attribute is read all the same, and the read is recorded.
+                builder.countReference(ReferenceKind.CALL, true);
+                builder.recordAccess(context.method(), callable,
+                        context.method().owner());
+                return;
+            }
+            if (resolver.hasMemberInSubtype(ownerType, call.name())) {
+                // The class leaves the member to the classes that derive
+                // from it: a mixin calls "self.acquire()" and the class
+                // that uses the mixin is the one that holds the method.
+                // The model holds the member, so its absence from the class
+                // that was written is not a gap in the model. The reference
+                // is counted and resolved, and no edge is drawn: the
+                // frontend cannot say which of the classes that derive
+                // from it holds the member, and a wrong edge is worse than
+                // no edge.
+                builder.countReference(ReferenceKind.CALL, true);
                 return;
             }
             // The owner is a type of the project, so the method belongs to

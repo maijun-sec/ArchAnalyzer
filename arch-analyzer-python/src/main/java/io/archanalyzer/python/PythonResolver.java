@@ -145,22 +145,14 @@ final class PythonResolver {
     }
 
     /**
-     * The types of the standard library, which no model of a project holds.
+     * The exceptions of the language.
      *
      * <p>Python 3.15 keeps its exceptions in the interpreter itself: there
      * is no Python source for {@code Exception} and {@code ValueError}, so a
      * class of the standard library that derives from one of them names a
      * type that no model of a project can hold.
      */
-    static final Set<String> BUILTIN_TYPES = Set.of(
-            // The types of the data model.
-            "bool", "bytearray", "bytes", "complex", "dict", "float",
-            "frozenset", "int", "list", "memoryview", "range", "set",
-            "slice", "str", "tuple",
-            // The classes that are not values but factories.
-            "classmethod", "enumerate", "filter", "map", "property",
-            "reversed", "staticmethod", "super", "type", "zip",
-            // The exceptions of the language.
+    static final Set<String> BUILTIN_EXCEPTIONS = Set.of(
             "ArithmeticError", "AssertionError", "AttributeError",
             "BaseException", "BaseExceptionGroup", "BlockingIOError",
             "BrokenPipeError", "BufferError", "BytesWarning",
@@ -182,6 +174,26 @@ final class PythonResolver {
             "UnicodeDecodeError", "UnicodeEncodeError", "UnicodeError",
             "UnicodeTranslateError", "UnicodeWarning", "UserWarning",
             "ValueError", "Warning", "ZeroDivisionError");
+
+    /**
+     * The types of the standard library, which no model of a project holds.
+     */
+    static final Set<String> BUILTIN_TYPES = builtinTypes();
+
+    /** The types of the standard library and the exceptions of the language. */
+    private static Set<String> builtinTypes() {
+        Set<String> all = new LinkedHashSet<>();
+        all.addAll(Set.of(
+                // The types of the data model.
+                "bool", "bytearray", "bytes", "complex", "dict", "float",
+                "frozenset", "int", "list", "memoryview", "range", "set",
+                "slice", "str", "tuple",
+                // The classes that are not values but factories.
+                "classmethod", "enumerate", "filter", "map", "property",
+                "reversed", "staticmethod", "super", "type", "zip"));
+        all.addAll(BUILTIN_EXCEPTIONS);
+        return Set.copyOf(all);
+    }
 
     /**
      * The builtin containers, the ones that take a type argument.
@@ -207,6 +219,12 @@ final class PythonResolver {
     private final Map<String, List<TypeAlias>> aliasesByName = new LinkedHashMap<>();
     /** The builtin type of every known attribute, by the class that holds it. */
     private final Map<String, Map<String, Container>> builtinFieldTypes = new LinkedHashMap<>();
+    /** The types that derive from a type, by the qualified name of the type. */
+    private final Map<String, List<TypeNode>> subtypesByFqn = new LinkedHashMap<>();
+    /** Whether the index of the subtypes has been built. */
+    private boolean subtypesIndexed;
+    /** The types of the project that derive from an exception of the language. */
+    private final Set<String> exceptionTypes = new LinkedHashSet<>();
 
     PythonResolver(PythonModelBuilder builder) {
         this.builder = builder;
@@ -1005,6 +1023,76 @@ final class PythonResolver {
     }
 
     /**
+     * The attributes that every exception of the language holds.
+     *
+     * <p>They come from {@code BaseException} and not from the project:
+     * {@code self.args} is the tuple of the arguments the exception was
+     * raised with, and no class of a project has to declare it.
+     */
+    private static final Set<String> EXCEPTION_ATTRIBUTES = Set.of(
+            "args", "with_traceback", "add_note");
+
+    /**
+     * Whether an attribute belongs to the language and not to the project.
+     *
+     * <p>Every object has the attributes of the data model, and every
+     * exception has the attributes of {@code BaseException}. Neither of them
+     * has to be declared by the project, so their absence from the model is
+     * not a gap in it.
+     *
+     * @param type the type the attribute is read from
+     * @param name the name of the attribute
+     * @return whether the language writes the attribute
+     */
+    boolean isBuiltinAttributeOf(TypeNode type, String name) {
+        if (isBuiltinAttribute(name)) {
+            return true;
+        }
+        return EXCEPTION_ATTRIBUTES.contains(name) && isExceptionType(type);
+    }
+
+    /**
+     * Records that a type of the project derives from an exception of the
+     * language.
+     *
+     * @param type the type that derives from the exception
+     */
+    void markExceptionType(TypeNode type) {
+        if (type != null) {
+            exceptionTypes.add(type.fqn());
+        }
+    }
+
+    /**
+     * Whether a type of the project is an exception of the language.
+     *
+     * <p>The exception may be reached through the classes of the project: a
+     * class that derives from a class that derives from {@code ValueError} is
+     * an exception all the same.
+     *
+     * @param type the type to look at
+     * @return whether the type derives from an exception of the language
+     */
+    boolean isExceptionType(TypeNode type) {
+        return isExceptionType(type, new LinkedHashSet<>());
+    }
+
+    private boolean isExceptionType(TypeNode type, Set<String> visiting) {
+        if (type == null || !visiting.add(type.fqn())) {
+            return false;
+        }
+        if (exceptionTypes.contains(type.fqn())) {
+            return true;
+        }
+        for (TypeNode superType : builder.superTypesOf(type)) {
+            if (isExceptionType(superType, visiting)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Whether a type holds a member of a name.
      *
      * <p>A name may be a method of the class: {@code self.callback} reads
@@ -1028,6 +1116,71 @@ final class PythonResolver {
         for (TypeNode superType : builder.superTypesOf(type)) {
             if (hasMember(superType, name)) {
                 return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The types that derive from the given type.
+     *
+     * <p>A class may leave a member to the classes that derive from it: a
+     * mixin calls {@code self.acquire()} and the class that uses the mixin
+     * is the one that holds the method. The frontend has to look at the
+     * classes that derive from the one it is looking at to know whether the
+     * project holds the name.
+     *
+     * @param type the type to look at
+     * @return the types that derive from it, never null
+     */
+    List<TypeNode> subtypesOf(TypeNode type) {
+        if (type == null) {
+            return List.of();
+        }
+        indexSubtypes();
+        return subtypesByFqn.getOrDefault(type.fqn(), List.of());
+    }
+
+    /** Builds the index of the types that derive from a type. */
+    private void indexSubtypes() {
+        if (subtypesIndexed) {
+            return;
+        }
+        subtypesIndexed = true;
+        for (TypeNode type : builder.types().values()) {
+            for (TypeNode superType : new LinkedHashSet<>(builder.superTypesOf(type))) {
+                subtypesByFqn.computeIfAbsent(superType.fqn(), k -> new ArrayList<>())
+                        .add(type);
+            }
+        }
+    }
+
+    /**
+     * Whether a class that derives from the given type holds a member of a
+     * name.
+     *
+     * <p>The member may be a method or an attribute: a base class reads
+     * {@code self._selector} and the class that derives from it is the one
+     * that holds the attribute.
+     *
+     * @param type the type to look at
+     * @param name the name of the member
+     * @return whether a class that derives from the type holds the member
+     */
+    boolean hasMemberInSubtype(TypeNode type, String name) {
+        if (type == null || name == null) {
+            return false;
+        }
+        for (TypeNode subtype : subtypesOf(type)) {
+            for (BehaviouralNode member : subtype.members()) {
+                if (member.simpleName().equals(name)) {
+                    return true;
+                }
+            }
+            for (StructuralNode field : subtype.fields()) {
+                if (field.simpleName().equals(name)) {
+                    return true;
+                }
             }
         }
         return false;
