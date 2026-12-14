@@ -20,7 +20,7 @@
 | 坏味道 | **30 种**（29 条规则 + 架构层的循环依赖） | 超过 inFusion 的 24 种 |
 | 语言前端 | Java（java-parser）、C/C++（libclang）、Python（CPython ast）、TypeScript / JavaScript（TS 编译器）、ArkTS（ArkTS 官方编译器）、Kotlin（Kotlin 编译器）、Go（内置 ANTLR 文法，含 Go 1.18 泛型） | 平级、主代码互不引用，只共享 core（仅测试域互相依赖） |
 | 报告 | JSON（机器契约）+ HTML（自包含评审页） | 同一份数据的两种看法 |
-| 测试 | 595 个 | core 133 / java 31 / cxx 61 / python 73 / typescript 102 / arkts 57 / kotlin 68 / go 70（含跨语言一致性核对与模型往返无损核对） |
+| 测试 | 613 个 | core 141 / java 31 / cxx 61 / python 73 / typescript 107 / arkts 62 / kotlin 68 / go 70（含跨语言一致性核对与模型往返无损核对） |
 
 > **度量口径**：每个度量的定义、文献出处与有意为之的偏差，写在
 > [`docs/度量口径.md`](docs/度量口径.md)。阈值标定过程也记在同一份文档里。
@@ -205,16 +205,16 @@ CLI 选项：
 
 | 文件 | 条数 | 覆盖的缺陷 |
 |---|---|---|
-| `core rules/class-flaws.yml` | 18 | God Class、God Class（inFusion 口径）、Blob Class、Data Class、Schizophrenic Class、Distorted Hierarchy、Underutilized Interface、Excessive Coupling、Data Clumps、Refused Bequest、Tradition Breaker、Middle Man、Utility Class、Duplicated Code、Divergent Change、Speculative Generality、Shotgun Surgery、Unnecessary Coupling、Global Data Access |
+| `core rules/class-flaws.yml` | 19 | God Class、God Class（inFusion 口径）、Blob Class、Data Class、Schizophrenic Class、Distorted Hierarchy、Unnecessary Coupling、Underutilized Interface、Excessive Coupling、Data Clumps、Refused Bequest、Tradition Breaker、Middle Man、Utility Class、Duplicated Code、Significant Sibling Duplication、Divergent Change、Speculative Generality、Shotgun Surgery |
 | `core rules/method-flaws.yml` | 7 | Feature Envy、Intensive Coupling、Long Method、Complex Method、Long Parameter List、Message Chains、Deep Nesting |
 | `core rules/package-flaws.yml` | 2 | SAP Breaker、Unstable Dependencies |
-| `cxx rules/cxx-flaws.yml` | 27 | 与上面一一对应，判据按 C/C++ 语义调整 |
-| `python rules/python-flaws.yml` | 28 | 与上面一一对应，判据按 Python 语义调整（缩进、参数、属性） |
-| `typescript rules/typescript-flaws.yml` | 28 | 与上面一一对应，判据按 TypeScript 语义调整（属性访问、类成员） |
-| `typescript rules/javascript-flaws.yml` | 28 | 与上面一一对应，判据按 JavaScript 语义调整（无接口、无访问器惯例） |
-| `arkts rules/arkts-flaws.yml` | 28 | 与上面一一对应，判据按 ArkTS 语义调整（`build()` 是 UI 构建方法） |
-| `kotlin rules/kotlin-flaws.yml` | 28 | 与上面一一对应，判据按 Kotlin 语义调整（`val`/`var`、`data class`） |
-| `go rules/go-flaws.yml` | 26 | 与上面一一对应；Go 没有实现继承，`REFUSED_BEQUEST` 不适用而删除，其余按 Go 语义改判据 |
+| `cxx rules/cxx-flaws.yml` | 28 | 与上面一一对应，判据按 C/C++ 语义调整 |
+| `python rules/python-flaws.yml` | 29 | 与上面一一对应，判据按 Python 语义调整（缩进、参数、属性） |
+| `typescript rules/typescript-flaws.yml` | 29 | 与上面一一对应，判据按 TypeScript 语义调整（属性访问、类成员） |
+| `typescript rules/javascript-flaws.yml` | 29 | 与上面一一对应，判据按 JavaScript 语义调整（无接口、无访问器惯例） |
+| `arkts rules/arkts-flaws.yml` | 29 | 与上面一一对应，判据按 ArkTS 语义调整（`build()` 是 UI 构建方法） |
+| `kotlin rules/kotlin-flaws.yml` | 29 | 与上面一一对应，判据按 Kotlin 语义调整（`val`/`var`、`data class`） |
+| `go rules/go-flaws.yml` | 27 | 与上面一一对应；Go 没有实现继承，`REFUSED_BEQUEST` 不适用而删除，其余按 Go 语义改判据 |
 | `core rules/architecture.yml` | — | 架构层（结构判定）的阈值 |
 
 阈值住在基线文件里，规则按名字引用它：
@@ -462,7 +462,7 @@ Current state: **all eight frontends — Java, C/C++, Python, TypeScript, JavaSc
 | Bad smells | **30 kinds** (29 rules + the architectural cycle dependency) | more than inFusion's 24 kinds |
 | Language frontends | Java (java-parser), C/C++ (libclang), Python (CPython ast), TypeScript / JavaScript (TS compiler), ArkTS (the official ArkTS compiler), Kotlin (Kotlin compiler), Go (a vendored ANTLR grammar, Go 1.18 generics included) | peers, the main code of one never references another, they only share the core (only the test domain depends on each other) |
 | Reports | JSON (machine contract) + HTML (self-contained review page) | two views of the same data |
-| Tests | 595 | core 133 / java 31 / cxx 61 / python 73 / typescript 102 / arkts 57 / kotlin 68 / go 70 (including the cross-language consistency checks and the model round-trip losslessness checks) |
+| Tests | 613 | core 141 / java 31 / cxx 61 / python 73 / typescript 107 / arkts 62 / kotlin 68 / go 70 (including the cross-language consistency checks and the model round-trip losslessness checks) |
 
 > **Metric definitions**: the definition of every metric, its literature source and the deviations made on purpose are written in
 > [`docs/度量口径.md`](docs/度量口径.md). The threshold calibration process is recorded in the same document.
@@ -647,16 +647,16 @@ CLI options:
 
 | File | Count | Covered defects |
 |---|---|---|
-| `core rules/class-flaws.yml` | 18 | God Class, God Class (inFusion form), Blob Class, Data Class, Schizophrenic Class, Distorted Hierarchy, Underutilized Interface, Excessive Coupling, Data Clumps, Refused Bequest, Tradition Breaker, Middle Man, Utility Class, Duplicated Code, Divergent Change, Speculative Generality, Shotgun Surgery, Unnecessary Coupling, Global Data Access |
+| `core rules/class-flaws.yml` | 19 | God Class, God Class (inFusion form), Blob Class, Data Class, Schizophrenic Class, Distorted Hierarchy, Unnecessary Coupling, Underutilized Interface, Excessive Coupling, Data Clumps, Refused Bequest, Tradition Breaker, Middle Man, Utility Class, Duplicated Code, Significant Sibling Duplication, Divergent Change, Speculative Generality, Shotgun Surgery |
 | `core rules/method-flaws.yml` | 7 | Feature Envy, Intensive Coupling, Long Method, Complex Method, Long Parameter List, Message Chains, Deep Nesting |
 | `core rules/package-flaws.yml` | 2 | SAP Breaker, Unstable Dependencies |
-| `cxx rules/cxx-flaws.yml` | 27 | one to one with the above, the criteria are adjusted to C/C++ semantics |
-| `python rules/python-flaws.yml` | 28 | one to one with the above, the criteria are adjusted to Python semantics (indentation, parameters, attributes) |
-| `typescript rules/typescript-flaws.yml` | 28 | one to one with the above, the criteria are adjusted to TypeScript semantics (attribute access, class members) |
-| `typescript rules/javascript-flaws.yml` | 28 | one to one with the above, the criteria are adjusted to JavaScript semantics (no interfaces, no accessor conventions) |
-| `arkts rules/arkts-flaws.yml` | 28 | one to one with the above, the criteria are adjusted to ArkTS semantics (`build()` is the UI building method) |
-| `kotlin rules/kotlin-flaws.yml` | 28 | one to one with the above, the criteria are adjusted to Kotlin semantics (`val`/`var`, `data class`) |
-| `go rules/go-flaws.yml` | 26 | one to one with the above; Go has no implementation inheritance, so `REFUSED_BEQUEST` does not apply and was deleted, the remaining criteria are adjusted to Go semantics |
+| `cxx rules/cxx-flaws.yml` | 28 | one to one with the above, the criteria are adjusted to C/C++ semantics |
+| `python rules/python-flaws.yml` | 29 | one to one with the above, the criteria are adjusted to Python semantics (indentation, parameters, attributes) |
+| `typescript rules/typescript-flaws.yml` | 29 | one to one with the above, the criteria are adjusted to TypeScript semantics (attribute access, class members) |
+| `typescript rules/javascript-flaws.yml` | 29 | one to one with the above, the criteria are adjusted to JavaScript semantics (no interfaces, no accessor conventions) |
+| `arkts rules/arkts-flaws.yml` | 29 | one to one with the above, the criteria are adjusted to ArkTS semantics (`build()` is the UI building method) |
+| `kotlin rules/kotlin-flaws.yml` | 29 | one to one with the above, the criteria are adjusted to Kotlin semantics (`val`/`var`, `data class`) |
+| `go rules/go-flaws.yml` | 27 | one to one with the above; Go has no implementation inheritance, so `REFUSED_BEQUEST` does not apply and was deleted, the remaining criteria are adjusted to Go semantics |
 | `core rules/architecture.yml` | — | the thresholds of the architecture layer (structural decisions) |
 
 The thresholds live in a baseline file, and the rules refer to them by name:
