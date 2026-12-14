@@ -24,7 +24,7 @@
 | D. Frontends, per language | 6 | 49 (D1, D2, D3, D5, D7, D8, D12, D13, D15, D16, D17 to D55) |
 | E. Engine, CLI and product surface | 2 | 5 (E1, E2, E3, E4, E5) |
 | F. Tests and verification | 2 | 4 (F1, F4, F5, F6) |
-| G. Documentation consistency | 0 | 6 |
+| G. Documentation consistency | 0 | 7 |
 | **Total** | **14 open** | **70 fixed** |
 
 Section H lists what is deliberately **not** going to be done, with the reason. An item
@@ -180,7 +180,7 @@ Recorded in: the metric definitions document, section 12; the roadmap section 7.
 
 ## G. Documentation consistency
 
-Six inconsistencies were found while this list was being compiled. All six have been fixed in this
+Seven inconsistencies were found while this list was being compiled. All seven have been fixed in this
 round; they are listed here because the list is the record of what the audit found, and because the
 fixes are the proof that the audit was not a reading exercise.
 
@@ -197,6 +197,7 @@ that the documents say so.
 | **G4** | Roadmap section 7.2, item 4 | It says *Python and C++ have no model round-trip test*. C/C++ has had one since an earlier round (`CxxModelRoundTripTest`). Only Python lacks it. | **fixed this round** - the roadmap now says Python alone |
 | **G5** | README, document index | The metric counts read *100 calculators / 96 ids* while the code had 102 / 98. | **fixed this round** - now 101 / 97, with `AP` withdrawn and `NPA` added |
 | **G6** | Roadmap section 7.2, item 8 | The exposed-state measurement was quoted with the old metric ids. | **fixed this round** - re-measured with `npa` and `noa`, and the TypeScript and ArkTS counts that were missing have been added |
+| **G7** | Metric design report, section 5 (the measured coverage of the metrics in the eight samples) | The table was written by hand and had drifted from the reports: 53 rows were stale (the denominator of the Kotlin sample was still 148 members where the sample now holds 170), all 15 rows of the system scope read `0` although the system scope holds one entity that has a value, and `NOO_SUPERCLASS` was missing altogether. | **fixed this round** - the table was **recomputed from the reports** (100 ids x 8 languages) and both halves of the document were checked cell by cell against the measured reports: no difference is left |
 
 ---
 
