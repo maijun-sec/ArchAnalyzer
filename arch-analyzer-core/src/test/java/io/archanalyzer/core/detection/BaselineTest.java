@@ -154,6 +154,38 @@ class BaselineTest {
     @Test
     @DisplayName("the adaptive baseline replaces the thresholds with the quantiles of the project")
     void theAdaptiveBaselineUsesTheQuantilesOfTheProject() {
+        SystemModel model = modelOfFortyTypes();
+
+        Baseline academic = BaselineLoader.bundled();
+        Baseline adaptive = AdaptiveBaseline.from(model, new MetricContext(model), registry, academic);
+
+        assertEquals("project-adaptive", adaptive.name());
+        assertEquals(36.0, adaptive.constant("VERY_HIGH"));
+        // The thresholds that have no adaptive rule keep their academic value.
+        assertEquals(1000.0, adaptive.constant("LOC_BLOB_CLASS"));
+        assertTrue(adaptive.sources().get("VERY_HIGH").contains("36"),
+                "the report has to say which value was used");
+    }
+
+    @Test
+    @DisplayName("a bound of zero is not a calibration: the academic value stays")
+    void aZeroBoundFallsBackToTheAcademicBaseline() {
+        SystemModel model = modelOfFortyTypes();
+
+        Baseline academic = BaselineLoader.bundled();
+        Baseline adaptive = AdaptiveBaseline.from(model, new MetricContext(model), registry, academic);
+
+        // The 90th percentile of the class level ATFD is 0 here: not one of the
+        // types reads foreign data. A bound of zero would make the criterion
+        // of the feature envy unsatisfiable - that switches the rule off
+        // instead of tuning it - so the academic value is kept.
+        assertEquals(5.0, adaptive.constant("FEW"));
+        assertTrue(adaptive.sources().get("FEW").contains("零界"),
+                "the report has to say why the academic value was kept");
+    }
+
+    /** A project of forty types that read no foreign data at all. */
+    private SystemModel modelOfFortyTypes() {
         SystemModel model = new SystemModel("test");
         PackageNode pkg = new PackageNode("p", "p", PackageNode.Kind.PACKAGE,
                 null, null, -1, -1);
@@ -166,16 +198,7 @@ class BaselineTest {
                     "A.java", 1, 10, i, 10, 8, false, false, false);
             type.addMember(member);
         }
-
-        Baseline academic = BaselineLoader.bundled();
-        Baseline adaptive = AdaptiveBaseline.from(model, new MetricContext(model), registry, academic);
-
-        assertEquals("project-adaptive", adaptive.name());
-        assertEquals(36.0, adaptive.constant("VERY_HIGH"));
-        // The thresholds that have no adaptive rule keep their academic value.
-        assertEquals(1000.0, adaptive.constant("LOC_BLOB_CLASS"));
-        assertTrue(adaptive.sources().get("VERY_HIGH").contains("36"),
-                "the report has to say which value was used");
+        return model;
     }
 
     private Rule rule(String id) throws IOException {

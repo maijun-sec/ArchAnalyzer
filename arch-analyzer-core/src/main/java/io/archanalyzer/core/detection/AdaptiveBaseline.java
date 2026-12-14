@@ -106,9 +106,16 @@ public final class AdaptiveBaseline {
         for (Resolution resolution : RESOLUTIONS) {
             List<Double> values = values(model, context, registry, resolution);
             double fallback = academic.constant(resolution.constant());
-            double value = quantile(values, resolution.quantile(), fallback, academic.minSamples());
+            double computed = quantile(values, resolution.quantile(), fallback, academic.minSamples());
+            // A zero bound is not a calibration. The thresholds of this layer
+            // are compared with measures that are never negative, so a bound
+            // of zero makes every criterion that uses it unsatisfiable: the
+            // rule is not tuned, it is switched off. The academic value stays,
+            // and the report says so.
+            double value = computed <= 0 && fallback > 0 ? fallback : computed;
             constants.put(resolution.constant(), value);
-            sources.put(resolution.constant(), describe(resolution, values, value, fallback));
+            sources.put(resolution.constant(),
+                    describe(resolution, values, computed, value, fallback, academic.minSamples()));
         }
 
         String description = "The thresholds of the academic baseline, "
@@ -178,15 +185,26 @@ public final class AdaptiveBaseline {
     /** What the report says about one resolved threshold. */
     private static String describe(Resolution resolution,
                                    List<Double> values,
+                                   double computed,
                                    double value,
-                                   double fallback) {
+                                   double fallback,
+                                   int minSamples) {
         String kind = resolution.scope() == MetricScope.TYPE ? "个类型" : "个方法";
         StringBuilder text = new StringBuilder();
+        if (values.size() < minSamples) {
+            text.append("自适应：样本只有 ").append(values.size()).append(kind)
+                .append("（最少 ").append(minSamples).append("），用学术基线 ")
+                .append(Baseline.format(fallback));
+            return text.toString();
+        }
         text.append("自适应：").append(resolution.metric()).append(" 的 P")
             .append((int) Math.round(resolution.quantile() * 100))
             .append(" 分位数（样本 ").append(values.size()).append(kind).append("）= ")
-            .append(Baseline.format(value));
-        if (Double.compare(value, fallback) != 0) {
+            .append(Baseline.format(computed));
+        if (computed <= 0 && fallback > 0) {
+            text.append(" → 零界会让用它的判据无法成立（那是把规则关掉，不是标定），")
+                .append("改用学术基线 ").append(Baseline.format(value));
+        } else if (Double.compare(value, fallback) != 0) {
             text.append("（学术基线 ").append(Baseline.format(fallback)).append("）");
         }
         return text.toString();

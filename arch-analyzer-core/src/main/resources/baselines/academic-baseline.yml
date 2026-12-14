@@ -31,6 +31,19 @@
 # criteria, and those criteria have no rule. They are left out rather than
 # carried as numbers nothing can read.
 #
+# The file holds ten constants. Seven of them are read by the rule files:
+# FEW, VERY_HIGH, TIGHT_COHESION, WOC_GOD_CLASS, CPFD_MANY, LOC_BLOB_CLASS and
+# DEPTH_HIERARCHY_MAX. The three that are not read by a rule are the academic
+# reference points of the criteria whose operative number this tool
+# calibrated: ATFD_FEATURE_ENVY (5) and LAA_FEATURE_ENY (0.333) are the
+# thresholds of the feature envy of Lanza & Marinescu, the same numbers as
+# FEW and TIGHT_COHESION, and CYCLOMATIC_HIGH (10) is the academic high value
+# of the cyclomatic complexity, while the criterion of the complex method uses
+# the stricter 20 that this tool calibrated. They stay here because the
+# threshold of a criterion and the number it was derived from belong together,
+# and because a team that wants the academic form has to be able to point at
+# it.
+#
 # Every constant below has a source in the "sources" block. A threshold that
 # cannot be traced is a guess, and a guess does not belong in this file.
 name: academic

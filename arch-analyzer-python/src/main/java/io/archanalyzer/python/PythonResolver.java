@@ -348,14 +348,31 @@ final class PythonResolver {
      * @return the owner, never null
      */
     Owner resolveOwnerOf(String owner, MethodContext context) {
+        return resolveOwnerOf(owner, context, new LinkedHashSet<>());
+    }
+
+    /**
+     * The owner of an access or of a call, with the names that are already
+     * on the way.
+     *
+     * <p>The set is what stops the walk when it comes back to a name it has
+     * already been: two variables that call each other say nothing about a
+     * type, and the walk has to end somewhere.
+     */
+    private Owner resolveOwnerOf(String owner, MethodContext context, Set<String> visiting) {
         if (owner == null || owner.isBlank()) {
             return Owner.unknown();
         }
-        return resolvePath(owner, context, new LinkedHashSet<>());
+        return resolvePath(owner, context, visiting);
     }
 
     private Owner resolvePath(String path, MethodContext context, Set<String> visiting) {
         String[] segments = path.split("\\.");
+        if (segments.length == 0) {
+            // A path that is nothing but dots ("...") says nothing about a
+            // type: the split of it is empty.
+            return Owner.unknown();
+        }
         Owner current;
         String head = segments[0];
         if ("self".equals(head) || "cls".equals(head)) {
@@ -432,7 +449,7 @@ final class PythonResolver {
             }
             // "build_order(...)": a function of the project that says what it
             // returns hands back an object of that type.
-            Owner returned = ownerFromReturnType(callee, context);
+            Owner returned = ownerFromReturnType(callee, context, visiting);
             if (returned != null) {
                 return returned;
             }
@@ -457,8 +474,14 @@ final class PythonResolver {
      * @param context the member the call stands in
      * @return the owner, or null when the callee does not say what it returns
      */
-    private Owner ownerFromReturnType(String callee, MethodContext context) {
-        BehaviouralNode target = findCallee(callee, context);
+    private Owner ownerFromReturnType(String callee, MethodContext context, Set<String> visiting) {
+        if (!visiting.add(callee)) {
+            // The walk came back to a name it has already been: two
+            // variables that call each other say nothing about a type, so
+            // the walk ends here instead of going round and round.
+            return null;
+        }
+        BehaviouralNode target = findCallee(callee, context, visiting);
         if (target == null) {
             return null;
         }
@@ -495,7 +518,7 @@ final class PythonResolver {
             if (built != null) {
                 return built;
             }
-            Owner returned = ownerFromReturnType(callee, context);
+            Owner returned = ownerFromReturnType(callee, context, new LinkedHashSet<>());
             return returned == null ? null : returned.type();
         }
         if (value.contains(".")) {
@@ -516,7 +539,7 @@ final class PythonResolver {
      * receiver holds. A name that two of them share says nothing: the name
      * alone does not tell them apart.
      */
-    private BehaviouralNode findCallee(String callee, MethodContext context) {
+    private BehaviouralNode findCallee(String callee, MethodContext context, Set<String> visiting) {
         if (callee == null || callee.isBlank()) {
             return null;
         }
@@ -542,7 +565,7 @@ final class PythonResolver {
             }
             return found;
         }
-        Owner receiver = resolveOwnerOf(callee.substring(0, dot), context);
+        Owner receiver = resolveOwnerOf(callee.substring(0, dot), context, visiting);
         if (receiver.type() == null) {
             return null;
         }
@@ -574,9 +597,13 @@ final class PythonResolver {
     BehaviouralNode findMethod(TypeNode ownerType, String name, int argCount) {
         List<BehaviouralNode> candidates = new ArrayList<>();
         if (ownerType != null) {
+            // The class itself comes first: a class that declares the method
+            // replaces the one of its base, and that is an override and not
+            // an ambiguity. Only when the class does not declare it at all
+            // are the base classes looked at, level by level.
             collectMethods(ownerType, name, candidates);
-            for (TypeNode superType : builder.superTypesOf(ownerType)) {
-                collectMethods(superType, name, candidates);
+            if (candidates.isEmpty()) {
+                collectInheritedMethods(ownerType, name, candidates);
             }
         } else {
             candidates.addAll(methodsBySimpleName.getOrDefault(name, List.of()));
@@ -602,12 +629,54 @@ final class PythonResolver {
         return found;
     }
 
+    /**
+     * The methods of the base classes, level by level.
+     *
+     * <p>The first level that declares the method is the one that counts: a
+     * class that does not declare the method itself has it from the nearest
+     * base that declares it, and a base further up that carries the same
+     * name is overridden by that one. It is therefore not a second
+     * candidate: two methods of the same name in the same class are an
+     * ambiguity, one in the class and one in its base are an override.
+     */
+    private void collectInheritedMethods(TypeNode type, String name, List<BehaviouralNode> out) {
+        for (TypeNode superType : type.superTypes()) {
+            List<BehaviouralNode> level = new ArrayList<>();
+            collectMethods(superType, name, level);
+            if (!level.isEmpty()) {
+                out.addAll(level);
+                return;
+            }
+            collectInheritedMethods(superType, name, out);
+        }
+    }
+
     private void collectMethods(TypeNode type, String name, List<BehaviouralNode> out) {
         for (BehaviouralNode method : type.members()) {
             if (method.simpleName().equals(name)) {
                 out.add(method);
             }
         }
+    }
+
+    /**
+     * The attributes that every object has, and the ones that every class
+     * has.
+     *
+     * <p>They come from the data model of Python: the language writes them,
+     * not the project, so their absence from the model is not a gap in it.
+     */
+    private static final Set<String> BUILTIN_ATTRIBUTES = Set.of(
+            "__class__", "__dict__", "__doc__", "__dir__", "__eq__", "__format__",
+            "__ge__", "__getattribute__", "__hash__", "__init__", "__init_subclass__",
+            "__le__", "__lt__", "__ne__", "__new__", "__reduce__", "__reduce_ex__",
+            "__repr__", "__setattr__", "__sizeof__", "__str__", "__subclasshook__",
+            "__mro__", "__bases__", "__subclasses__", "__qualname__", "__module__",
+            "__name__");
+
+    /** Whether the attribute belongs to every object and not to the project. */
+    public static boolean isBuiltinAttribute(String name) {
+        return BUILTIN_ATTRIBUTES.contains(name);
     }
 
     /** The attribute of a class, inherited attributes included. */
