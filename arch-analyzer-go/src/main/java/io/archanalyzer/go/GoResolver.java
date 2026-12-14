@@ -89,6 +89,14 @@ final class GoResolver {
      * builds, and the declaration is read before the call that uses it.
      */
     private final Map<String, TypeNode> returnTypes = new LinkedHashMap<>();
+    /**
+     * The types that the methods of the project return, by the name of the
+     * type that declares them and the name of the method.
+     *
+     * <p>The result of a method is written in its declaration, and a chain
+     * that goes through a call reaches the fields of that result.
+     */
+    private final Map<String, TypeNode> methodResults = new LinkedHashMap<>();
 
     GoResolver(GoModelBuilder builder,
                PackageNode pkg,
@@ -151,6 +159,11 @@ final class GoResolver {
             if (resultType != null) {
                 member.setReturnTypeFqn(resultType.fqn());
                 returnTypes.put(member.simpleName(), resultType);
+                if (owner != null) {
+                    // The result of a method tells what the call of it builds.
+                    methodResults.put(owner.simpleName() + "." + member.simpleName(),
+                            resultType);
+                }
             }
         }
 
@@ -810,10 +823,12 @@ final class GoResolver {
     // ---- the types ----------------------------------------------------------
 
     /**
-     * The type of an expression, when the source writes it down.
+     * The type of an expression, when it can be known.
      *
-     * <p>The type of a call is not known: the result of a call is written
-     * nowhere, and the frontend does not follow it.
+     * <p>A call does not write its type down, but the declaration of the
+     * callee does: a method that returns a type of the project says what
+     * the call builds, and so does a function of the package. A chain that
+     * goes through a call therefore reaches the fields of that result.
      */
     private GoTypeRef typeOf(ParseTree node) {
         if (node instanceof GoParser.PrimaryExprContext primary) {
@@ -821,7 +836,7 @@ final class GoResolver {
                 return GoTypeReader.read(primary.typeAssertion().type_());
             }
             if (primary.arguments() != null) {
-                return null;
+                return callResultType(primary);
             }
             if (primary.index() != null) {
                 GoTypeRef receiver = typeOf(primary.primaryExpr());
@@ -842,6 +857,85 @@ final class GoResolver {
             return operandType(operand);
         }
         return null;
+    }
+
+    /**
+     * The type a call builds, when the callee says what it returns.
+     *
+     * <p>A method call is typed by the type of its receiver, a call of a
+     * function of the package by the name of the function. The result is
+     * the type the declaration of the callee writes down, so the chain
+     * {@code a.M().Field} reaches the field of the type that {@code M}
+     * returns.
+     */
+    private GoTypeRef callResultType(GoParser.PrimaryExprContext primary) {
+        GoParser.PrimaryExprContext selector = primary.primaryExpr();
+        if (selector == null) {
+            return null;
+        }
+        if (selector.IDENTIFIER() != null) {
+            // A method call: the receiver tells the type that declares it.
+            TypeNode receiver = resolve(typeOf(selector.primaryExpr()));
+            if (receiver == null) {
+                return null;
+            }
+            return namedOf(methodResultOf(receiver, selector.IDENTIFIER().getText()));
+        }
+        if (selector.operand() != null) {
+            // A call of a function of the package.
+            GoParser.OperandNameContext name = selector.operand().operandName();
+            if (name == null || name.qualifiedIdent() != null) {
+                return null;
+            }
+            return namedOf(returnTypes.get(text(name.IDENTIFIER())));
+        }
+        return null;
+    }
+
+    /**
+     * The type a method of a type returns, the promoted methods included.
+     *
+     * <p>A structure that embeds another one promotes its methods, so a call
+     * of a promoted method answers with the result of the method that is
+     * declared in the embedded type.
+     */
+    private TypeNode methodResultOf(TypeNode type, String name) {
+        return methodResultOf(type, name, new LinkedHashSet<>());
+    }
+
+    /** The result of a method of a type, the types seen on the way. */
+    private TypeNode methodResultOf(TypeNode type, String name, Set<TypeNode> seen) {
+        if (type == null) {
+            return null;
+        }
+        TypeNode result = methodResults.get(type.simpleName() + "." + name);
+        if (result != null) {
+            return result;
+        }
+        if (!seen.add(type)) {
+            return null;
+        }
+        for (StructuralNode embedded : type.fields()) {
+            TypeNode target = resolve(builder.fieldType(embedded));
+            if (target == null || target == type) {
+                continue;
+            }
+            result = methodResultOf(target, name, seen);
+            if (result != null) {
+                return result;
+            }
+        }
+        return null;
+    }
+
+    /** A reference to a type of the model, by the name it is known under. */
+    private GoTypeRef namedOf(TypeNode type) {
+        if (type == null || type.owningPackage() == null) {
+            return null;
+        }
+        return GoTypeRef.named(type.simpleName(),
+                type.owningPackage().simpleName(),
+                type.simpleName());
     }
 
     /** The type of an operand: a name or a composite literal. */
@@ -888,7 +982,11 @@ final class GoResolver {
                 // A call: the ones that write a type down are the builtins
                 // new(T) and make([]T, n) and a generic instantiation.
                 GoTypeRef builtin = builtinTypeOf(primary);
-                return builtin != null ? builtin : instantiatedTypeOf(primary);
+                if (builtin != null) {
+                    return builtin;
+                }
+                GoTypeRef instantiation = instantiatedTypeOf(primary);
+                return instantiation != null ? instantiation : callResultType(primary);
             }
             if (primary.primaryExpr() != null) {
                 return null;

@@ -20,7 +20,7 @@
 | 坏味道 | **28 种**（27 条规则 + 架构层的循环依赖） | 超过 inFusion 的 24 种 |
 | 语言前端 | Java（java-parser）、C/C++（libclang）、Python（CPython ast）、TypeScript / JavaScript（TS 编译器）、ArkTS（ArkTS 官方编译器）、Kotlin（Kotlin 编译器）、Go（内置 ANTLR 文法，含 Go 1.18 泛型） | 平级、主代码互不引用，只共享 core（仅测试域互相依赖） |
 | 报告 | JSON（机器契约）+ HTML（自包含评审页） | 同一份数据的两种看法 |
-| 测试 | 511 个 | core 95 / java 31 / cxx 61 / python 50 / typescript 89 / arkts 50 / kotlin 68 / go 67（含跨语言一致性核对与模型往返无损核对） |
+| 测试 | 525 个 | core 106 / java 31 / cxx 61 / python 50 / typescript 89 / arkts 50 / kotlin 68 / go 70（含跨语言一致性核对与模型往返无损核对） |
 
 > **度量口径**：每个度量的定义、文献出处与有意为之的偏差，写在
 > [`docs/度量口径.md`](docs/度量口径.md)。阈值标定过程也记在同一份文档里。
@@ -185,6 +185,7 @@ CLI 选项：
 | `--max-findings <n>` | 缺陷数大于 n 时退出码为 1；0 表示有缺陷就失败 |
 | `--architecture-only` | 只跑架构层（`architecture.yml` 的结构性规则），不报设计缺陷 |
 | `--baseline <x>` | 阈值基线：`academic`（默认，学术基线）、`adaptive`（按被测项目自身的分位数）、或一个基线 YAML 文件的路径 |
+| `--quality-model <file>` | 质量模型文件：设计属性到质量属性的映射与各属性权重；默认用工具自带的 `quality-model.yml` |
 | `--probe <n>` | 准确性核查时每个度量看多少个实体（用来量「这个度量依赖哪类引用」），0 表示跳过 |
 
 ### 两份报告，一份数据
@@ -192,7 +193,7 @@ CLI 选项：
 | | JSON（`-o`） | HTML（`--html`） |
 |---|---|---|
 | 用途 | 机器可读契约：CI 门禁、回归对比、外部工具消费 | 人读的评审页：总览、金字塔、质量、缺陷清单、热点、依赖、度量 |
-| 内容 | `system` / `modelCompleteness` / `pyramid` / `relations` / `packages` / `qdi` / `flaws` / `metrics` | 同一份数据的分节呈现，每条缺陷可下钻到「条件 / 实际值 / 阈值」 |
+| 内容 | `system` / `modelCompleteness` / `thresholdBaseline` / `qualityModel` / `pyramid` / `relations` / `packages` / `qdi` / `flaws` / `metrics` | 同一份数据的分节呈现，每条缺陷可下钻到「条件 / 实际值 / 阈值」 |
 | 依赖 | 无 | 无（样式、脚本、数据全部内联，双击即可打开） |
 
 ---
@@ -453,7 +454,7 @@ Current state: **all eight frontends — Java, C/C++, Python, TypeScript, JavaSc
 | Bad smells | **28 kinds** (27 rules + the architectural cycle dependency) | more than inFusion's 24 kinds |
 | Language frontends | Java (java-parser), C/C++ (libclang), Python (CPython ast), TypeScript / JavaScript (TS compiler), ArkTS (the official ArkTS compiler), Kotlin (Kotlin compiler), Go (a vendored ANTLR grammar, Go 1.18 generics included) | peers, the main code of one never references another, they only share the core (only the test domain depends on each other) |
 | Reports | JSON (machine contract) + HTML (self-contained review page) | two views of the same data |
-| Tests | 511 | core 95 / java 31 / cxx 61 / python 50 / typescript 89 / arkts 50 / kotlin 68 / go 67 (including the cross-language consistency checks and the model round-trip losslessness checks) |
+| Tests | 525 | core 106 / java 31 / cxx 61 / python 50 / typescript 89 / arkts 50 / kotlin 68 / go 70 (including the cross-language consistency checks and the model round-trip losslessness checks) |
 
 > **Metric definitions**: the definition of every metric, its literature source and the deviations made on purpose are written in
 > [`docs/度量口径.md`](docs/度量口径.md). The threshold calibration process is recorded in the same document.
@@ -618,6 +619,7 @@ CLI options:
 | `--max-findings <n>` | exit code 1 when the number of findings is greater than n; 0 fails on any finding |
 | `--architecture-only` | run the architecture layer only (the structural rules of `architecture.yml`), no design flaws |
 | `--baseline <x>` | the threshold baseline: `academic` (the default), `adaptive` (the quantiles of the project under analysis), or the path of a baseline YAML file |
+| `--quality-model <file>` | the quality model file: the mapping of the design properties onto the quality attributes and the weight of every attribute; the tool ships with a `quality-model.yml` |
 | `--probe <n>` | how many entities per measure the accuracy audit looks at while measuring what a measure depends on; 0 skips it |
 
 ### Two reports, one dataset
@@ -625,7 +627,7 @@ CLI options:
 | | JSON (`-o`) | HTML (`--html`) |
 |---|---|---|
 | Purpose | machine-readable contract: CI gating, regression comparison, consumption by external tools | a review page for humans: overview, pyramid, quality, flaw list, hotspots, dependencies, metrics |
-| Content | `system` / `modelCompleteness` / `pyramid` / `relations` / `packages` / `qdi` / `flaws` / `metrics` | the same data presented section by section, every flaw can be drilled down to "condition / actual value / threshold" |
+| Content | `system` / `modelCompleteness` / `thresholdBaseline` / `qualityModel` / `pyramid` / `relations` / `packages` / `qdi` / `flaws` / `metrics` | the same data presented section by section, every flaw can be drilled down to "condition / actual value / threshold" |
 | Dependencies | none | none (styles, scripts and data are all inlined, a double click opens it) |
 
 ---

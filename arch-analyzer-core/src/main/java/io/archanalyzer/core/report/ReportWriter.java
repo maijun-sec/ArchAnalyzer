@@ -26,6 +26,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import io.archanalyzer.core.analysis.AnalysisResult;
 import io.archanalyzer.core.detection.FlawInstance;
+import io.archanalyzer.core.quality.DesignProperty;
+import io.archanalyzer.core.quality.QualityAttribute;
+import io.archanalyzer.core.quality.QualityModel;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -82,6 +85,7 @@ public final class ReportWriter {
         root.put("modelCompleteness", completeness);
 
         root.put("thresholdBaseline", baselineMap(result));
+        root.put("qualityModel", qualityModelMap(result));
         root.put("pyramid", pyramidMap(result));
         root.put("relations", relationsMap(result));
         root.put("packages", packagesMap(result));
@@ -127,6 +131,38 @@ public final class ReportWriter {
             constants.put(entry.getKey(), one);
         }
         map.put("constants", constants);
+        return map;
+    }
+
+    /**
+     * The quality model the quality index was aggregated with.
+     *
+     * <p>The weights decide how the defects of a project add up to a number
+     * of quality, so a machine that compares two runs has to know whether
+     * the two were weighed the same way. The model therefore travels with
+     * the report, the way the threshold baseline does.
+     */
+    private Map<String, Object> qualityModelMap(AnalysisResult result) {
+        QualityModel model = result.qualityModel();
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("name", model.name());
+        map.put("description", model.description());
+        map.put("source", model.source());
+
+        Map<String, Object> properties = new LinkedHashMap<>();
+        for (Map.Entry<DesignProperty, List<QualityAttribute>> entry
+                : model.propertyMapping().entrySet()) {
+            properties.put(entry.getKey().name(),
+                    entry.getValue().stream().map(Enum::name).toList());
+        }
+        map.put("properties", properties);
+
+        Map<String, Object> attributes = new LinkedHashMap<>();
+        for (Map.Entry<QualityAttribute, Double> entry : model.attributeWeights().entrySet()) {
+            attributes.put(entry.getKey().name(), entry.getValue());
+        }
+        map.put("attributes", attributes);
+        map.put("flawWeights", model.flawWeights());
         return map;
     }
 

@@ -1,0 +1,45 @@
+# The quality model of the tool: how the design properties roll up into
+# the quality attributes, and how much each attribute counts.
+#
+# The mechanism analysis asks for this to live in a file of its own, so that a
+# team can change the policy of the quality index without touching the code.
+# The file is read by QualityModelLoader.
+#
+# properties:  the design property -> the quality attributes it contributes to
+# attributes:  the quality attribute -> the share of the quality score it carries
+# flawWeights: an optional multiplier per flaw id (1.0 when it is not named)
+#
+# Every design property and every quality attribute has to be named: a
+# mapping that is not written down is a guess, and a guess in the quality
+# index is a number nobody can review.
+
+name: default
+description: The quality model that ships with the tool.
+
+properties:
+  SIZE_COMPLEXITY:
+    - UNDERSTANDABILITY
+    - MAINTAINABILITY
+  ENCAPSULATION:
+    - MAINTAINABILITY
+    - REUSABILITY
+  COUPLING:
+    - MAINTAINABILITY
+    - REUSABILITY
+  COHESION:
+    - MAINTAINABILITY
+    - UNDERSTANDABILITY
+  HIERARCHIES:
+    - REUSABILITY
+    - MAINTAINABILITY
+  TESTABILITY:
+    - TESTABILITY
+    - UNDERSTANDABILITY
+
+attributes:
+  UNDERSTANDABILITY: 0.20
+  MAINTAINABILITY: 0.40
+  REUSABILITY: 0.25
+  TESTABILITY: 0.15
+
+flawWeights: {}

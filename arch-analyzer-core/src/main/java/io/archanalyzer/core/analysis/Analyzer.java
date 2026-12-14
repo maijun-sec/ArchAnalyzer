@@ -253,7 +253,7 @@ public final class Analyzer {
         Map<String, Map<String, Double>> metrics = collectMetrics(model, metricContext);
         AnalysisResult.PyramidMetrics pyramid = computePyramid(model, metricContext, totalLoc);
 
-        return new AnalysisResult(model, flaws, qdi, metrics, pyramid, baseline);
+        return new AnalysisResult(model, flaws, qdi, metrics, pyramid, baseline, qualityModel);
     }
 
     private List<String> designPropertiesOf(String flawId) {

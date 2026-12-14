@@ -33,6 +33,9 @@ import io.archanalyzer.core.model.Relation;
 import io.archanalyzer.core.model.RelationKind;
 import io.archanalyzer.core.model.SystemModel;
 import io.archanalyzer.core.model.TypeNode;
+import io.archanalyzer.core.quality.DesignProperty;
+import io.archanalyzer.core.quality.QualityAttribute;
+import io.archanalyzer.core.quality.QualityModel;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -85,6 +88,7 @@ public final class HtmlReportWriter {
         header(html, result);
         kpis(html, result);
         thresholds(html, result);
+        qualityModel(html, result);
         pyramid(html, result);
         quality(html, result);
         findings(html, result);
@@ -111,6 +115,7 @@ public final class HtmlReportWriter {
         html.append("<nav class=\"toc\">");
         sectionLink(html, "kpi", "总览 / Overview");
         sectionLink(html, "thresholds", "阈值来源 / Thresholds");
+        sectionLink(html, "quality-model", "质量模型 / Quality Model");
         sectionLink(html, "pyramid", "指标金字塔 / Metric Pyramid");
         sectionLink(html, "quality", "质量 / Quality");
         sectionLink(html, "findings", "缺陷清单 / Findings");
@@ -199,6 +204,53 @@ public final class HtmlReportWriter {
                     .append(escape(Baseline.format(entry.getValue())))
                     .append("</td><td class=\"source\">")
                     .append(escape(baseline.sources().getOrDefault(entry.getKey(), "")))
+                    .append("</td></tr>\n");
+        }
+        html.append("</tbody></table>\n</section>\n");
+    }
+
+    /**
+     * The quality model the quality index was aggregated with.
+     *
+     * <p>The weights decide how the defects of a project add up to a number
+     * of quality, so a reader who does not know them cannot judge that
+     * number. The mechanism analysis asks for this to be visible.
+     */
+    private void qualityModel(StringBuilder html, AnalysisResult result) {
+        QualityModel model = result.qualityModel();
+        html.append("<section id=\"quality-model\">\n<h2>质量模型 / Quality Model</h2>\n");
+        if (model.name().isBlank()) {
+            html.append("<p class=\"empty\">本次运行没有记录质量模型。"
+                    + " / This run did not record a quality model.</p>\n");
+            html.append("</section>\n");
+            return;
+        }
+        html.append("<p class=\"note\">生效模型 / Model in effect <code>")
+                .append(escape(model.name())).append("</code>");
+        if (!model.description().isBlank()) {
+            html.append(" · ").append(escape(model.description()));
+        }
+        html.append(" · 来源 / Source <code>").append(escape(model.source()))
+                .append("</code>").append("</p>\n");
+        html.append("<table class=\"grid\"><thead><tr><th>设计属性 / Design property</th>"
+                + "<th>质量属性 / Quality attribute</th></tr></thead><tbody>\n");
+        for (Map.Entry<DesignProperty, List<QualityAttribute>> entry
+                : model.propertyMapping().entrySet()) {
+            String attributes = entry.getValue().stream()
+                    .map(a -> a.name() + " (" + a.label() + ")")
+                    .collect(java.util.stream.Collectors.joining(", "));
+            html.append("<tr><td><code>").append(escape(entry.getKey().name()))
+                    .append("</code> ").append(escape(entry.getKey().label()))
+                    .append("</td><td>").append(escape(attributes))
+                    .append("</td></tr>\n");
+        }
+        html.append("</tbody></table>\n");
+        html.append("<table class=\"grid\"><thead><tr><th>质量属性 / Quality attribute</th>"
+                + "<th>权重 / Weight</th></tr></thead><tbody>\n");
+        for (Map.Entry<QualityAttribute, Double> entry : model.attributeWeights().entrySet()) {
+            html.append("<tr><td><code>").append(escape(entry.getKey().name())).append("</code> ")
+                    .append(escape(entry.getKey().label())).append("</td><td>")
+                    .append(escape(Baseline.format(entry.getValue())))
                     .append("</td></tr>\n");
         }
         html.append("</tbody></table>\n</section>\n");

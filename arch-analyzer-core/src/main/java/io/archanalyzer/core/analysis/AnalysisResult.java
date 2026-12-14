@@ -25,6 +25,7 @@ package io.archanalyzer.core.analysis;
 import io.archanalyzer.core.detection.Baseline;
 import io.archanalyzer.core.detection.FlawInstance;
 import io.archanalyzer.core.quality.QdiCalculator;
+import io.archanalyzer.core.quality.QualityModel;
 import io.archanalyzer.core.model.SystemModel;
 
 import java.util.List;
@@ -39,17 +40,36 @@ import java.util.Map;
  * @param metrics   the metric value of every entity, keyed by entity FQN
  * @param pyramid   the metrics pyramid ratios
  * @param baseline  the thresholds that were in effect, and where they come from
+ * @param qualityModel the quality model the quality index was aggregated with,
+ *                     and where it came from
  */
 public record AnalysisResult(SystemModel model,
                               List<FlawInstance> flaws,
                               QdiCalculator.QdiResult qdi,
                               Map<String, Map<String, Double>> metrics,
                               PyramidMetrics pyramid,
-                              Baseline baseline) {
+                              Baseline baseline,
+                              QualityModel qualityModel) {
 
     public AnalysisResult {
         flaws = List.copyOf(flaws);
         baseline = baseline == null ? Baseline.empty() : baseline;
+        qualityModel = qualityModel == null ? QualityModel.empty() : qualityModel;
+    }
+
+    /**
+     * The result of a run that did not name a quality model.
+     *
+     * <p>The quality index was still aggregated; what is missing is the
+     * record of the weights it was aggregated with.
+     */
+    public AnalysisResult(SystemModel model,
+                          List<FlawInstance> flaws,
+                          QdiCalculator.QdiResult qdi,
+                          Map<String, Map<String, Double>> metrics,
+                          PyramidMetrics pyramid,
+                          Baseline baseline) {
+        this(model, flaws, qdi, metrics, pyramid, baseline, QualityModel.empty());
     }
 
     /**

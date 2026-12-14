@@ -42,6 +42,7 @@ import io.archanalyzer.core.model.ModelJson;
 import io.archanalyzer.core.metrics.MetricContext;
 import io.archanalyzer.core.model.SystemModel;
 import io.archanalyzer.core.quality.QualityModel;
+import io.archanalyzer.core.quality.QualityModelLoader;
 import io.archanalyzer.core.report.AccuracyHtmlWriter;
 import io.archanalyzer.core.report.AccuracyReportWriter;
 import io.archanalyzer.core.report.HtmlReportWriter;
@@ -66,7 +67,7 @@ import java.util.Set;
  * <pre>
  *   arch-analyzer analyze -s &lt;source-root&gt; [-o &lt;output.json&gt;] [--html &lt;output.html&gt;]
  *                       [--rules &lt;file&gt;] [--lang &lt;id&gt;] [--compile-commands &lt;file&gt;]
- *                       [--baseline &lt;academic|adaptive|file&gt;] [--architecture-only]
+ *                       [--baseline &lt;academic|adaptive|file&gt;] [--quality-model &lt;file&gt;] [--architecture-only]
  *                       [--fail-on &lt;severity&gt;] [--max-findings &lt;n&gt;]
  *   arch-analyzer audit -s &lt;source-root&gt; [--lang &lt;id&gt;] [-o &lt;accuracy.json&gt;]
  *                       [--html &lt;accuracy.html&gt;] [--probe &lt;n&gt;]
@@ -316,6 +317,7 @@ public final class Main {
         Path modelFile = null;
         String language = null;
         String baselineOption = null;
+        String qualityModelOption = null;
         String failOnOption = null;
         String maxFindingsOption = null;
         boolean failOnHigh = false;
@@ -329,6 +331,7 @@ public final class Main {
                 case "--html" -> htmlOutput = Path.of(args[++i]);
                 case "--rules" -> rulesFile = Path.of(args[++i]);
                 case "--baseline" -> baselineOption = args[++i];
+                case "--quality-model" -> qualityModelOption = args[++i];
                 case "--compile-commands" -> compileDatabase = Path.of(args[++i]);
                 case "--model" -> modelFile = Path.of(args[++i]);
                 case "--lang" -> language = args[++i];
@@ -417,6 +420,11 @@ public final class Main {
             // baseline is computed from the distribution of the project.
             Baseline baseline = baseline(model, baselineOption);
 
+            // The quality model says how the design properties roll up into
+            // the quality attributes. It is read from a file, so that the
+            // policy of the quality index is not written into the code.
+            QualityModel qualityModel = qualityModel(qualityModelOption);
+
             // The architecture layer and the design flaw rules are two
             // separate layers. The architecture layer reads the shape of the
             // dependency graph and is configured by the architecture file;
@@ -443,7 +451,7 @@ public final class Main {
             }
 
             ArchitectureConfig architectureConfig = architectureConfig(rulesFile);
-            AnalysisResult result = new Analyzer(rules, QualityModel.defaults(),
+            AnalysisResult result = new Analyzer(rules, qualityModel,
                     Analyzer.defaultMetrics(), architectureConfig, baseline).analyze(model);
 
             if (output != null) {
@@ -515,6 +523,27 @@ public final class Main {
     }
 
     /**
+     * The quality model the quality index is aggregated with.
+     *
+     * <p>The model that ships with the tool is the default. A file of its own
+     * can be named, so that a team can weigh the quality attributes the way
+     * its own process does; the report then says which file was in effect.
+     *
+     * @param option what the command line asked for, or null for the default
+     * @return the quality model of the run
+     */
+    private static QualityModel qualityModel(String option) throws IOException {
+        if (option == null) {
+            return QualityModelLoader.bundled();
+        }
+        Path file = Path.of(option);
+        if (!Files.isRegularFile(file)) {
+            throw new IllegalArgumentException("no such quality model file: " + option);
+        }
+        return QualityModelLoader.load(file);
+    }
+
+    /**
      * The architecture layer configuration.
      *
      * <p>When the analysis runs with a custom rule file, the architecture
@@ -554,6 +583,10 @@ public final class Main {
         if (!result.baseline().name().isBlank()) {
             System.out.printf("Thresholds: %s (%d constants)%n",
                     result.baseline().name(), result.baseline().constants().size());
+        }
+        if (!result.qualityModel().name().isBlank()) {
+            System.out.printf("Quality model: %s (%s)%n",
+                    result.qualityModel().name(), result.qualityModel().source());
         }
         System.out.println();
 
@@ -597,6 +630,8 @@ public final class Main {
                   -o, --output <file>   write the JSON report here
                       --rules <file>    load detection strategies from this YAML file
                       --baseline <x>    thresholds: "academic", "adaptive", or the path of a baseline YAML file
+                      --quality-model <file>  the YAML file that maps the design properties onto the
+                                       quality attributes and weighs them
                       --lang <id>       force a specific frontend (e.g. java, cxx)
                       --model <file>    analyze a model that a frontend of another language wrote
                       --exclude <path>  skip this path fragment (repeatable)

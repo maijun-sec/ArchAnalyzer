@@ -29,21 +29,16 @@ package io.archanalyzer.core.quality;
  * design, not external or process quality.
  */
 public enum QualityAttribute {
-    UNDERSTANDABILITY("可理解性", 0.20),
-    MAINTAINABILITY("可维护性", 0.40),
-    REUSABILITY("可重用性", 0.25),
-    TESTABILITY("可测试性", 0.15);
+    UNDERSTANDABILITY("可理解性"),
+    MAINTAINABILITY("可维护性"),
+    REUSABILITY("可重用性"),
+    TESTABILITY("可测试性");
 
     private final String label;
-    private final double defaultWeight;
 
-    QualityAttribute(String label, double defaultWeight) {
+    QualityAttribute(String label) {
         this.label = label;
-        this.defaultWeight = defaultWeight;
     }
 
     public String label() { return label; }
-
-    /** The default share of the quality score this attribute carries. */
-    public double defaultWeight() { return defaultWeight; }
 }
