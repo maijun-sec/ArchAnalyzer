@@ -716,6 +716,12 @@ class BodyCollector:
         is looked for where it is.
         """
         container = node.value
+        if isinstance(container, ast.Attribute) and container.attr == "__dict__":
+            # The dictionary of the attributes of the object:
+            # "order.__dict__['total']" reaches the attribute "total" of
+            # the object, the same way "order.total" does.
+            self.record_dict_attribute(node)
+            return
         if isinstance(container, ast.Attribute):
             # The container is an attribute of an object: the attribute is
             # read to reach the element.
@@ -739,6 +745,48 @@ class BodyCollector:
             else:
                 self.reads.append(entry)
         self.walk(node.slice)
+
+    def record_dict_attribute(self, node):
+        """Records the attribute that the dictionary of the attributes reaches.
+
+        "order.__dict__['total']" is the attribute "total" of the object,
+        reached through the dictionary that holds the attributes at run
+        time. The name is written down, so the access is a fact and not a
+        guess. The attribute is dynamic in the same way the one of
+        "setattr" is: the class may declare it or not.
+        """
+        container = node.value
+        key = self.subscript_key(node)
+        owner = self.owner_of(container.value)
+        if not owner or not key:
+            self.walk(container.value)
+            return
+        entry = {
+            "name": key,
+            "owner": owner,
+            "line": node.lineno,
+            # The attribute is reached through the dictionary of the
+            # attributes, so the model holds no field for it unless the
+            # class declares it.
+            "dynamic": True,
+        }
+        write = isinstance(node.ctx, (ast.Store, ast.AugStore, ast.Del))
+        if write:
+            self.writes.append(entry)
+        else:
+            self.reads.append(entry)
+        if write and self.is_receiver(container.value) \
+                and key not in self.recorded_dynamic_fields:
+            # The attribute of the receiver that the body writes through
+            # the dictionary is an instance attribute of the class, the same
+            # way "self.total = 3" is one.
+            self.recorded_dynamic_fields.add(key)
+            self.receiver_writes.append({
+                "name": key,
+                "static": False,
+                "line": node.lineno,
+            })
+        self.walk(container.value)
 
     def subscript_key(self, node):
         """The name of the piece of data that a subscript reads.
