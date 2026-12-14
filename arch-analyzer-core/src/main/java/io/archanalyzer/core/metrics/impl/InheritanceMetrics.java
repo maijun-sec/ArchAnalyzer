@@ -56,17 +56,17 @@ public final class InheritanceMetrics {
 
         @Override
         public Integer compute(TypeNode type, MetricContext ctx) {
-            return depthOf(type, new LinkedHashSet<>());
+            return depthOf(type, ctx, new LinkedHashSet<>());
         }
 
         /** The longest path from the type to a root of the inheritance tree. */
-        private int depthOf(TypeNode type, Set<TypeNode> path) {
+        private int depthOf(TypeNode type, MetricContext ctx, Set<TypeNode> path) {
             if (!path.add(type)) {
                 return 0;
             }
             int deepest = 0;
-            for (TypeNode superType : type.superTypes()) {
-                deepest = Math.max(deepest, depthOf(superType, path));
+            for (TypeNode superType : ctx.hierarchySuperTypes(type)) {
+                deepest = Math.max(deepest, depthOf(superType, ctx, path));
             }
             path.remove(type);
             return deepest + 1;
@@ -80,7 +80,7 @@ public final class InheritanceMetrics {
 
         @Override
         public Integer compute(TypeNode type, MetricContext ctx) {
-            return ctx.allSuperTypes(type).size();
+            return ctx.hierarchyAncestors(type).size();
         }
     }
 
@@ -90,7 +90,7 @@ public final class InheritanceMetrics {
         @Override public MetricScope scope() { return MetricScope.TYPE; }
 
         @Override public Integer compute(TypeNode type, MetricContext ctx) {
-            return type.subTypes().size();
+            return ctx.hierarchySubTypes(type).size();
         }
     }
 
@@ -102,7 +102,7 @@ public final class InheritanceMetrics {
         @Override
         public Integer compute(TypeNode type, MetricContext ctx) {
             int max = 0;
-            for (TypeNode subType : ctx.allSubTypes(type)) {
+            for (TypeNode subType : ctx.hierarchySubTypes(type)) {
                 max = Math.max(max, 1 + ctx.value(new Hit(), subType));
             }
             return max;
@@ -129,15 +129,19 @@ public final class InheritanceMetrics {
             }
             int descendants = 0;
             for (TypeNode type : types) {
-                descendants += type.subTypes().size();
+                descendants += ctx.hierarchySubTypes(type).size();
             }
             return (double) descendants / types.size();
         }
     }
 
     /**
-     * The share of the types of a package that are a descendant of one of its
-     * types, directly or not.
+     * The share of the transitive descendants of the types of a package in
+     * the number of the types of the package.
+     *
+     * <p>The descendants are taken transitive: a type that stands two steps
+     * down the tree is a descendant as well, even when the type in between
+     * stands in another package.
      */
     public static final class DescendantRatio implements MetricCalculator<io.archanalyzer.core.model.PackageNode, Double> {
         @Override public String id() { return "DESCENDANT_RATIO"; }
@@ -151,7 +155,7 @@ public final class InheritanceMetrics {
             }
             Set<String> descendants = new HashSet<>();
             for (TypeNode type : types) {
-                for (TypeNode subType : ctx.allSubTypes(type)) {
+                for (TypeNode subType : ctx.hierarchyDescendants(type)) {
                     descendants.add(subType.fqn());
                 }
             }
@@ -175,7 +179,7 @@ public final class InheritanceMetrics {
             }
             Set<String> roots = new HashSet<>();
             for (TypeNode type : types) {
-                if (type.superTypes().isEmpty()) {
+                if (ctx.hierarchySuperTypes(type).isEmpty()) {
                     roots.add(type.fqn());
                 }
             }

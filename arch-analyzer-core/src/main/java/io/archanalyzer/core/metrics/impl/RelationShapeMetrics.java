@@ -180,7 +180,7 @@ public final class RelationShapeMetrics {
         @Override
         public Integer compute(TypeNode type, MetricContext ctx) {
             Set<String> superTypes = new HashSet<>();
-            for (TypeNode superType : ctx.allSuperTypes(type)) {
+            for (TypeNode superType : ctx.hierarchyAncestors(type)) {
                 superTypes.add(superType.fqn());
             }
             Set<String> used = new LinkedHashSet<>();

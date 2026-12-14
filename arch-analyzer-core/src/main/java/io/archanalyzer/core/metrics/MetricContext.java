@@ -28,6 +28,7 @@ import io.archanalyzer.core.model.PackageNode;
 import io.archanalyzer.core.model.Relation;
 import io.archanalyzer.core.model.StructuralNode;
 import io.archanalyzer.core.model.SystemModel;
+import io.archanalyzer.core.model.TypeKind;
 import io.archanalyzer.core.model.TypeNode;
 
 import java.util.ArrayList;
@@ -54,6 +55,12 @@ public final class MetricContext {
 
     private final Map<TypeNode, List<TypeNode>> allSuperTypes = new IdentityHashMap<>();
     private final Map<TypeNode, List<TypeNode>> allSubTypes = new IdentityHashMap<>();
+    // The ancestors and the descendants of the inheritance family. An
+    // interface is a promise and not an ancestor, so the tree of the classes
+    // and the tree of the contracts are two trees.
+    private final Map<TypeNode, List<TypeNode>> hierarchyAncestors = new IdentityHashMap<>();
+    private final Map<TypeNode, List<TypeNode>> hierarchySubTypes = new IdentityHashMap<>();
+    private final Map<TypeNode, List<TypeNode>> hierarchyDescendants = new IdentityHashMap<>();
     private final Map<TypeNode, List<BehaviouralNode>> instanceMethods = new IdentityHashMap<>();
     private final Map<TypeNode, List<StructuralNode>> allFields = new IdentityHashMap<>();
     private final Map<TypeNode, Set<StructuralNode>> inheritedFields = new IdentityHashMap<>();
@@ -135,6 +142,21 @@ public final class MetricContext {
             }
         }
         for (TypeNode type : model.types()) {
+            collectAncestors(type, hierarchyAncestors.computeIfAbsent(type, k -> new ArrayList<>()),
+                    new LinkedHashSet<>());
+        }
+        for (TypeNode type : model.types()) {
+            for (TypeNode superType : type.superTypes()) {
+                if (isHierarchyEdge(type, superType)) {
+                    hierarchySubTypes.computeIfAbsent(superType, k -> new ArrayList<>()).add(type);
+                }
+            }
+        }
+        for (TypeNode type : model.types()) {
+            collectDescendants(type, hierarchyDescendants.computeIfAbsent(type, k -> new ArrayList<>()),
+                    new LinkedHashSet<>());
+        }
+        for (TypeNode type : model.types()) {
             List<BehaviouralNode> cohesion = new ArrayList<>();
             for (BehaviouralNode member : type.members()) {
                 if (member.isCohesionCandidate()) {
@@ -151,7 +173,7 @@ public final class MetricContext {
         }
         for (TypeNode type : model.types()) {
             Set<StructuralNode> inherited = new LinkedHashSet<>();
-            for (TypeNode superType : allSuperTypes.getOrDefault(type, List.of())) {
+            for (TypeNode superType : hierarchyAncestors.getOrDefault(type, List.of())) {
                 inherited.addAll(superType.fields());
             }
             inheritedFields.put(type, inherited);
@@ -167,6 +189,49 @@ public final class MetricContext {
         }
     }
 
+    /** The descendants of the type in the sense of the inheritance family, transitive. */
+    private void collectDescendants(TypeNode type, List<TypeNode> out, Set<TypeNode> seen) {
+        for (TypeNode subType : hierarchySubTypes(type)) {
+            if (seen.add(subType)) {
+                out.add(subType);
+                collectDescendants(subType, out, seen);
+            }
+        }
+    }
+
+    /** The ancestors of the type in the sense of the inheritance family. */
+    private void collectAncestors(TypeNode type, List<TypeNode> out, Set<TypeNode> seen) {
+        for (TypeNode superType : hierarchySuperTypes(type)) {
+            if (seen.add(superType)) {
+                out.add(superType);
+                collectAncestors(superType, out, seen);
+            }
+        }
+    }
+
+    /**
+     * Whether the type carries a promise and not an implementation.
+     *
+     * <p>An interface (and an annotation, which is an interface of the
+     * language of Java) states what a type has to do and not what it has.
+     */
+    private static boolean isContract(TypeNode type) {
+        return type.kind() == TypeKind.INTERFACE || type.kind() == TypeKind.ANNOTATION;
+    }
+
+    /**
+     * Whether the edge between the two types is a hierarchy edge.
+     *
+     * <p>An edge between a class and an interface is the keeping of a
+     * promise and not an inheritance: the class has to provide the
+     * operations of the interface, but it inherits nothing from it. Every
+     * other edge is a hierarchy edge - between two classes, or between two
+     * contracts.
+     */
+    private static boolean isHierarchyEdge(TypeNode subType, TypeNode superType) {
+        return isContract(subType) == isContract(superType);
+    }
+
     // ---- indexes ------------------------------------------------------------
 
     /** All supertypes, transitive, nearest first. */
@@ -174,9 +239,52 @@ public final class MetricContext {
         return allSuperTypes.getOrDefault(type, List.of());
     }
 
-    /** All subtypes, transitive. */
+    /** The direct subtypes of the type. */
     public List<TypeNode> allSubTypes(TypeNode type) {
         return allSubTypes.getOrDefault(type, List.of());
+    }
+
+    /**
+     * The ancestors of the type in the sense of the inheritance family.
+     *
+     * <p>An interface is a promise and not an ancestor: a type that keeps to
+     * it inherits nothing from it. The tree of the classes and the tree of
+     * the contracts are two trees, and this is the one the type belongs to.
+     */
+    public List<TypeNode> hierarchyAncestors(TypeNode type) {
+        return hierarchyAncestors.getOrDefault(type, List.of());
+    }
+
+    /** The direct descendants of the type in the sense of the inheritance family. */
+    public List<TypeNode> hierarchySubTypes(TypeNode type) {
+        return hierarchySubTypes.getOrDefault(type, List.of());
+    }
+
+    /**
+     * The descendants of the type in the sense of the inheritance family.
+     *
+     * <p>They are transitive: a descendant is a descendant whether it stands
+     * near the type or far down the tree.
+     */
+    public List<TypeNode> hierarchyDescendants(TypeNode type) {
+        return hierarchyDescendants.getOrDefault(type, List.of());
+    }
+
+    /**
+     * The supertypes of the type in the sense of the inheritance family.
+     *
+     * <p>They are the supertypes the type inherits from: an interface is
+     * left out, because a type that keeps to a promise inherits nothing
+     * from it.
+     */
+    public List<TypeNode> hierarchySuperTypes(TypeNode type) {
+        List<TypeNode> found = new ArrayList<>();
+        for (TypeNode superType : type.superTypes()) {
+            if (isHierarchyEdge(type, superType)) {
+                found.add(superType);
+            }
+        }
+        return found;
     }
 
     /** Instance methods eligible for cohesion analysis. */
