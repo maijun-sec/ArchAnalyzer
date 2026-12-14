@@ -29,6 +29,8 @@ import com.github.javaparser.Problem;
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.ImportDeclaration;
 import com.github.javaparser.ast.Modifier;
+import com.github.javaparser.ast.Node;
+import com.github.javaparser.ast.NodeList;
 import com.github.javaparser.ast.PackageDeclaration;
 import com.github.javaparser.ast.nodeTypes.NodeWithModifiers;
 import com.github.javaparser.ast.body.AnnotationDeclaration;
@@ -863,6 +865,18 @@ public final class JavaParserFrontend implements SourceFrontend {
                     }
                     StructuralNode target = fieldOf(builder, field);
                     if (target == null) {
+                        if (declaredByEnclosingAnonymousClass(access, field.getName())) {
+                            // The name is declared by an anonymous class that
+                            // encloses the access. The solver cannot name an
+                            // anonymous class and reports the type around it
+                            // instead, so the frontend looked for the name
+                            // among the attributes of that type and did not
+                            // find it. The name is there - the model holds no
+                            // owner for it, so the reference is counted and
+                            // resolved, and no edge is drawn.
+                            model.countReference(ReferenceKind.FIELD, true);
+                            continue;
+                        }
                         model.countUnresolved(ReferenceKind.FIELD,
                                 method.sourceFile(),
                                 lineOf(access, method.startLine()),
@@ -889,6 +903,18 @@ public final class JavaParserFrontend implements SourceFrontend {
                     }
                     StructuralNode target = fieldOf(builder, field);
                     if (target == null) {
+                        if (declaredByEnclosingAnonymousClass(name, field.getName())) {
+                            // The name is declared by an anonymous class that
+                            // encloses the access. The solver cannot name an
+                            // anonymous class and reports the type around it
+                            // instead, so the frontend looked for the name
+                            // among the attributes of that type and did not
+                            // find it. The name is there - the model holds no
+                            // owner for it, so the reference is counted and
+                            // resolved, and no edge is drawn.
+                            model.countReference(ReferenceKind.FIELD, true);
+                            continue;
+                        }
                         model.countUnresolved(ReferenceKind.FIELD,
                                 method.sourceFile(),
                                 lineOf(name, method.startLine()),
@@ -1048,6 +1074,51 @@ public final class JavaParserFrontend implements SourceFrontend {
             }
         }
         return null;
+    }
+
+    /**
+     * Whether the name is declared by an anonymous class that encloses the access.
+     *
+     * <p>An anonymous class has no name of its own, and the symbol solver
+     * cannot give it one: it reports the type that stands around it as the
+     * type that declares the field. The frontend then looks for the name
+     * among the attributes of that type, does not find it there, and reports
+     * a gap of the model - although the name is declared right there, in the
+     * body of the anonymous class the access stands in.
+     *
+     * <p>The names that are looked for are the fields of the anonymous class
+     * bodies that enclose the access, from the innermost one outwards: the
+     * name belongs to the innermost body that declares it, which is what the
+     * language says.
+     *
+     * @param access the access as it was written
+     * @param name   the name of the attribute
+     * @return true when an anonymous class that encloses the access declares it
+     */
+    private boolean declaredByEnclosingAnonymousClass(Node access, String name) {
+        for (Optional<Node> parent = access.getParentNode();
+             parent.isPresent();
+             parent = parent.get().getParentNode()) {
+            Node node = parent.get();
+            if (!(node instanceof ObjectCreationExpr creation)) {
+                continue;
+            }
+            Optional<NodeList<BodyDeclaration<?>>> body = creation.getAnonymousClassBody();
+            if (body.isEmpty()) {
+                continue;
+            }
+            for (BodyDeclaration<?> member : body.get()) {
+                if (!(member instanceof FieldDeclaration field)) {
+                    continue;
+                }
+                for (VariableDeclarator variable : field.getVariables()) {
+                    if (variable.getNameAsString().equals(name)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /**
