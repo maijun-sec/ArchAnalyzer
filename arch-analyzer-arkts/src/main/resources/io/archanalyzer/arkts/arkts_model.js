@@ -308,7 +308,9 @@ function buildModel(root, excludes) {
   buildRelations(ctx);
 
   return {
-    version: 3,
+    // The version of the model contract of the core. The script writes the
+    // facts of version 4 (whether a type is exposed), so it declares it.
+    version: 4,
     name: LANGUAGE + '-analysis',
     language: LANGUAGE,
     commentStyle: 'C_LIKE',

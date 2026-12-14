@@ -514,6 +514,13 @@ public final class MetricContext {
                     for (int j = i + 1; j < parameters.size(); j++) {
                         String first = parameters.get(i);
                         String second = parameters.get(j);
+                        if (first == null || second == null
+                                || first.isBlank() || second.isBlank()) {
+                            // A parameter whose type is not known says nothing
+                            // about the shape of the data: it cannot be part
+                            // of a clump.
+                            continue;
+                        }
                         if (first.equals(second)) {
                             continue;
                         }
@@ -554,6 +561,10 @@ public final class MetricContext {
             return true;
         }
         String value = name.trim();
+        if (value.isEmpty()) {
+            // A type that is not written down says nothing.
+            return true;
+        }
         int dot = value.lastIndexOf('.');
         if (dot >= 0) {
             value = value.substring(dot + 1);

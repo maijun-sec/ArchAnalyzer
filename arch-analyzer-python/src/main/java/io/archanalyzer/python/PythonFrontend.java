@@ -446,11 +446,20 @@ public final class PythonFrontend implements SourceFrontend {
         return out;
     }
 
-    /** The types of the parameters, in the order of the signature. */
+    /**
+     * The types of the parameters, in the order of the signature.
+     *
+     * <p>The list keeps the arity of the signature, so a parameter that
+     * carries no annotation is a null entry: the name of a parameter is not
+     * a type, and a type that is not written down must not be counted as
+     * one. The pairs of the list are what the data clump measure reads, so
+     * a name there would report a clump of data where no type is known at
+     * all.
+     */
     private static List<String> parameterTypesOf(PythonFacts.Callable callable) {
         List<String> out = new ArrayList<>();
         for (PythonFacts.Param parameter : callable.params()) {
-            out.add(parameter.type() != null ? parameter.type() : parameter.name());
+            out.add(parameter.type());
         }
         return out;
     }

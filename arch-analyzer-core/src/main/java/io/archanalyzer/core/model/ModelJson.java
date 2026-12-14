@@ -218,7 +218,12 @@ public final class ModelJson {
                             String returnTypeFqn,
                             String visibility) {
         public MemberDto {
-            parameterTypes = parameterTypes == null ? List.of() : List.copyOf(parameterTypes);
+            // A parameter whose type is not known is a null entry: the list
+            // keeps the arity of the signature, and a null says "unknown"
+            // where an empty string would say "a type with no name".
+            parameterTypes = parameterTypes == null ? List.of()
+                    : java.util.Collections.unmodifiableList(
+                            new java.util.ArrayList<>(parameterTypes));
             dataAccesses = dataAccesses == null ? List.of() : List.copyOf(dataAccesses);
             calledMethods = calledMethods == null ? List.of() : List.copyOf(calledMethods);
             calledTypes = calledTypes == null ? List.of() : List.copyOf(calledTypes);
