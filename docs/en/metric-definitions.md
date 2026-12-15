@@ -2208,3 +2208,127 @@ This layer still covers the **direction of the precision**: a criterion that hol
 fire, and the numbers of its evidence are right. The **recall** is still unknown, and
 that is still F3.
 
+## 23. The ground truth of the rules: Go
+
+The section above pins the truth on the rules of **Kotlin**. This one pins it on the
+rules of **Go**: the same design and the same seven groups of samples, written in a
+language whose packages are the directories of the project, whose types inherit
+nothing at all and whose hierarchy is the embedding of an interface.
+
+### 23.1 Why it has to be done again
+
+The rule set of Go is a file of its own, `go-flaws.yml`, and it differs from the rule
+set of the core in **seven** places - more than any other frontend. A criterion that
+reads another number in another language leaves a report that looks perfectly well
+formed: the findings are one too many or one too few, and nothing else shows it. The
+seven places are written down below.
+
+### 23.2 The size
+
+Seven groups of samples, **52 sample files**, **28 rules** (27 of the rule set of the
+frontend and 1 of the architecture layer) and **95 findings** (92 of the seven groups
+plus the three of the big type that the test writes itself).
+
+| Sample root | Rules | Rules in this group | Findings |
+|---|---|---|---|
+| `simple/` | the simple criteria of the type scope | 10 | 19 |
+| `hierarchy/` | the family of the inheritance | 2 | 3 |
+| `method/` | the method scope | 8 | 12 |
+| `coupling/` | the family of the coupling | 10 | 46 |
+| `packages/` | the package scope | 2 | 5 |
+| `globals/` | the global data of another package | 2 | 2 |
+| `architecture/` | the architecture layer + the package criteria on the same two packages | 3 | 5 |
+| blob (written by the test) | a type of more than a thousand lines | 3 | 3 |
+
+**95 findings** and **28 rules** in all, and every rule fired on a sample of its own.
+The third column counts the rules of the group, so a rule that appears in three groups
+is counted three times; **28 is the deduplicated number**.
+
+### 23.3 The seven places where it differs from the core
+
+These seven are not defects, they are **facts of the language**, and they are written
+down so that a reader of a report knows them:
+
+1. **The criterion of the data class asks for no accessors**: `noa >= 3 and nom_nonacc
+   <= 2 and wmc_sub <= 3` and not `nom_acc >= 4` as well. Go has no convention of
+   getters, so the type that carries nothing but attributes is a data class in Go and
+   is not one in Java.
+2. **The criterion of the deep nesting is one step tighter**: `max_nesting >= 3` and
+   not `max_nesting >= 4`. Go indents with tabs, so three levels of nesting are
+   already hard to read.
+3. **The criterion of the distorted hierarchy asks for a depth of three**: `dit > 2`
+   and not `dit > ${DEPTH_HIERARCHY_MAX}`. Go has no class inheritance, so the
+   hierarchy of Go is the embedding of an interface and three levels of it are already
+   hard to read.
+4. **The criterion of the long method is one step tighter**: `loc > 70` and not
+   `loc > 80`, for Go indents with tabs and a line of it is wide.
+5. **The criterion of the long parameter list is one step tighter**: `nparam > 4` and
+   not `nparam > 5`, so the seventeen members of the god class are reported and are
+   not reported in the other frontends.
+6. **The criterion of the tradition breaker looks at the interfaces**:
+   `is_interface == 1 and noi >= 1 and nnew == 0` and not `noo_superclass >= 1 and
+   nnew == 0`. A concrete type that implements an interface and adds nothing of its
+   own is not a tradition breaker, it is the most ordinary way to write Go.
+7. **The criterion of the utility class asks for no static members**:
+   `nom >= 3 and noa == 0` and not `nom >= 3 and nstatic == nom and noa == 0`. Go has
+   no static members at all, so every type that holds only methods is a utility class.
+
+Two rules of the core are **not carried over**: the rule about the refused bequest
+(Go has no inheritance, so there is no bequest to refuse) and the rule about the
+unnecessary coupling (an import that Go does not use is a mistake of the compiler and
+not a smell of the design). One rule is **brought in** that the core does not carry:
+the rule about the global data, for a global variable of another package is a real
+coupling in Go.
+
+The **severity and the weight** of every rule are the ones of the core - measured, and
+the difference is zero. The **bands** are fewer: only three rules of Go keep a band of
+their own (the god class, the duplicated code and the message chains), the other
+twenty-four carry the severity of the rule itself.
+
+### 23.4 The facts that were pinned down on the way
+
+- **The package of a type is the directory it stands in**, so the samples of the
+  packages and of the architecture are built as directories, and the package that is
+  depended upon is named by the directory it stands in.
+- **The members of a type are its methods and its attributes are its fields**: a
+  struct with three fields and no method holds three attributes and no member.
+- **The constructor that the convention of the language writes (`NewXxx`) is a free
+  function of the package** and not a member of the type, so it is not counted in the
+  members of it and it does not make a type a utility class.
+- **The accessor is decided on the body of the member** and not on its name, for Go
+  has no convention of getters: a member that reads the fields of its own type, that
+  calls nothing, that writes nothing and that decides nothing is an accessor.
+- **The methods of an interface are the members of the interface**, and the interface
+  is a type of its own.
+- **The hierarchy of Go is the embedding of an interface**: a type that embeds an
+  interface is a child of it, so the depth of a type is the number of the interfaces
+  it embeds on the way to the root, and **two types that embed the same interface are
+  its siblings** - the two siblings of the sample are reported as a significant
+  sibling duplication. **The embedding of a struct is an attribute of it and not an
+  edge**, so the depth of such a chain stays one and the rule about the distorted
+  hierarchy stays quiet there.
+- **The receiver of a method is not a parameter of it**, so a method of five
+  parameters is a method of five parameters and is a long parameter list in Go.
+- **The reduced line of a member keeps the length of every identifier**, so two names
+  of the same length are the same after the reduction and two names of another length
+  are not: the two siblings of the sample are named with names of the same length on
+  purpose, so the line that declares the member belongs to the duplicated block and
+  the member holds eleven duplicated lines, while the two members of the copier are
+  named differently, so the line that declares them does not and each of them holds
+  nine - eighteen of the twenty-two lines of the two members.
+- **The chain of calls is built of the calls alone**, for the reading of an attribute
+  is not a call: the chain of the sample is 6.
+- **The coupling counts the type of the return value as well**, so the excessive type
+  is 22 and the schizophrenic type is 12.
+- **The size of a type is the sum of the lines of its members**, so the big type that
+  the test writes holds 1500 lines and a complexity of 500.
+- **A package that holds no type of its own and that another package depends on
+  breaks the stable abstraction principle** as well, so the packages of the samples
+  are reported for it.
+
+### 23.5 The same thing has to be said again
+
+This layer still covers the **direction of the precision**: a criterion that holds does
+fire, and the numbers of its evidence are right. The **recall** is still unknown, and
+that is still F3.
+
