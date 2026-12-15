@@ -20,7 +20,7 @@
 | 坏味道 | **30 种**（29 条规则 + 架构层的循环依赖） | 超过 inFusion 的 24 种 |
 | 语言前端 | Java（java-parser）、C/C++（libclang）、Python（CPython ast）、TypeScript / JavaScript（TS 编译器）、ArkTS（ArkTS 官方编译器）、Kotlin（Kotlin 编译器）、Go（内置 ANTLR 文法，含 Go 1.18 泛型） | 平级、主代码互不引用，只共享 core（仅测试域互相依赖） |
 | 报告 | JSON（机器契约）+ HTML（自包含评审页） | 同一份数据的两种看法 |
-| 测试 | 733 个 | core 151 / java 45 / cxx 72 / python 99 / typescript 134 / arkts 73 / kotlin 78 / go 81（含跨语言一致性核对、模型往返无损核对与 105 个指标 id 的绝对真值核对） |
+| 测试 | 756 个 | core 151 / java 47 / cxx 75 / python 102 / typescript 140 / arkts 76 / kotlin 81 / go 84（含跨语言一致性核对、模型往返无损核对、105 个指标 id 的绝对真值核对与八种语言报告层的 1206 个数） |
 
 > **度量口径**：每个度量的定义、文献出处与有意为之的偏差，写在
 > [`docs/度量口径.md`](docs/度量口径.md)。阈值标定过程也记在同一份文档里。
@@ -468,7 +468,7 @@ Current state: **all eight frontends — Java, C/C++, Python, TypeScript, JavaSc
 | Bad smells | **30 kinds** (29 rules + the architectural cycle dependency) | more than inFusion's 24 kinds |
 | Language frontends | Java (java-parser), C/C++ (libclang), Python (CPython ast), TypeScript / JavaScript (TS compiler), ArkTS (the official ArkTS compiler), Kotlin (Kotlin compiler), Go (a vendored ANTLR grammar, Go 1.18 generics included) | peers, the main code of one never references another, they only share the core (only the test domain depends on each other) |
 | Reports | JSON (machine contract) + HTML (self-contained review page) | two views of the same data |
-| Tests | 733 | core 151 / java 45 / cxx 72 / python 99 / typescript 134 / arkts 73 / kotlin 78 / go 81 (including the cross-language consistency checks, the model round-trip losslessness checks and the absolute ground truth of all 105 metric ids) |
+| Tests | 756 | core 151 / java 47 / cxx 75 / python 102 / typescript 140 / arkts 76 / kotlin 81 / go 84 (including the cross-language consistency checks, the model round-trip losslessness checks, the absolute ground truth of all 105 metric ids and the 1206 numbers of the report of all eight languages) |
 
 > **Metric definitions**: the definition of every metric, its literature source and the deviations made on purpose are written in
 > [`docs/度量口径.md`](docs/度量口径.md). The threshold calibration process is recorded in the same document.
