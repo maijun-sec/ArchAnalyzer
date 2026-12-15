@@ -87514,7 +87514,7 @@ var ts;
             if (shouldTransformPrivateFields) {
                 startPrivateIdentifierEnvironment();
             }
-            //TODO StructDeclaration 类型暂未处理
+            //TODO StructDeclaration is not handled yet
             var result = ts.isClassDeclaration(node)
                 ? visitClassDeclaration(node)
                 : ts.isClassExpression(node)

@@ -90,7 +90,7 @@ class GoAnalysisTest {
         assertEquals(0.047619047619047616, god.evidence().get("tcc"));
         assertEquals(6.142857142857143, god.evidence().get("afd"));
         assertEquals(3, god.trace().size());
-        assertTrue(god.advice().contains("组合"), god.advice());
+        assertTrue(god.advice().contains("composition"), god.advice());
     }
 
     @Test

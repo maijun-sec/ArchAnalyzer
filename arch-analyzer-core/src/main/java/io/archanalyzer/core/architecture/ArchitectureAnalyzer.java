@@ -83,16 +83,16 @@ public final class ArchitectureAnalyzer {
                     "suggestedBreakPoint", breakPoint == null ? "" : breakPoint);
             findings.add(new FlawInstance(
                     "CYCLIC_DEPENDENCIES",
-                    "循环依赖 (Cyclic Dependencies)",
+                    "Cyclic Dependencies",
                     null,
                     String.join(" -> ", cycle),
                     settings.severity(),
                     settings.score() + cycle.size() * 0.1,
                     evidence,
                     List.of(),
-                    "抽取公共抽象或调整依赖方向以打断循环，建议从 " + breakPoint + " 入手",
-                    "inFusion 帮助文档 v1.8.0（Cyclic Dependencies）；Martin《Design Principles and Code Packages》(1979) 的 Acyclic 原则",
-                    "结构判定，无阈值"));
+                    "Extract a common abstraction or turn the dependency around to break the cycle; start from " + breakPoint,
+                    "Cyclic Dependencies of the inFusion help documentation v1.8.0; the Acyclic Dependencies Principle of Martin, Design Principles and Code Packages (1979)",
+                    "A structural criterion, no threshold"));
         }
         return findings;
     }

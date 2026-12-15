@@ -8,12 +8,12 @@
 # not ship the rule set of any language but Java.
 rules:
   - id: GLOBAL_DATA_ACCESS
-    name: 全局数据访问 (Global Data Access)
+    name: Global Data Access
     scope: TYPE
     condition: "cross_package_global_accesses >= 1"
-    source: "inFusion 帮助文档 v1.8.0 GAGD 族（Global Access of Global Data）"
-    thresholdSource: "结构判定，无阈值：一个类型访问了别的包的全局变量就是一条"
+    source: "The GAGD family of the inFusion help documentation v1.8.0 (Global Access of Global Data)"
+    thresholdSource: "A structural criterion, no threshold: a type that accesses a global variable of another package is one finding"
     severity: MEDIUM
     weight: 0.4
     designProperties: [COUPLING]
-    advice: 把全局变量收进它所属的模块，不要从别的包直接读它
+    advice: Put the global variable into the module that owns it; do not read it from another package

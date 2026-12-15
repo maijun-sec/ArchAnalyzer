@@ -189,23 +189,27 @@ public final class AdaptiveBaseline {
                                    double value,
                                    double fallback,
                                    int minSamples) {
-        String kind = resolution.scope() == MetricScope.TYPE ? "个类型" : "个方法";
+        String kind = resolution.scope() == MetricScope.TYPE ? " types" : " methods";
         StringBuilder text = new StringBuilder();
         if (values.size() < minSamples) {
-            text.append("自适应：样本只有 ").append(values.size()).append(kind)
-                .append("（最少 ").append(minSamples).append("），用学术基线 ")
-                .append(Baseline.format(fallback));
+            text.append("Adaptive: only ").append(values.size()).append(kind)
+                .append(" in the sample (at least ").append(minSamples)
+                .append(" needed), so the academic baseline ")
+                .append(Baseline.format(fallback))
+                .append(" is used");
             return text.toString();
         }
-        text.append("自适应：").append(resolution.metric()).append(" 的 P")
+        text.append("Adaptive: the P")
             .append((int) Math.round(resolution.quantile() * 100))
-            .append(" 分位数（样本 ").append(values.size()).append(kind).append("）= ")
+            .append(" quantile of ").append(resolution.metric())
+            .append(" (sample of ").append(values.size()).append(kind).append(") = ")
             .append(Baseline.format(computed));
         if (computed <= 0 && fallback > 0) {
-            text.append(" → 零界会让用它的判据无法成立（那是把规则关掉，不是标定），")
-                .append("改用学术基线 ").append(Baseline.format(value));
+            text.append(" -> a bound of zero makes every criterion that uses it ")
+                .append("unsatisfiable (that switches the rule off instead of tuning it), ")
+                .append("so the academic baseline ").append(Baseline.format(value)).append(" is used");
         } else if (Double.compare(value, fallback) != 0) {
-            text.append("（学术基线 ").append(Baseline.format(fallback)).append("）");
+            text.append(" (academic baseline ").append(Baseline.format(fallback)).append(")");
         }
         return text.toString();
     }

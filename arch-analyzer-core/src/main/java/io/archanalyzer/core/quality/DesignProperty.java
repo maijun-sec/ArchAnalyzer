@@ -30,12 +30,12 @@ package io.archanalyzer.core.quality;
  * both available and lets the mapping decide which are used.
  */
 public enum DesignProperty {
-    SIZE_COMPLEXITY("规模与复杂度"),
-    ENCAPSULATION("封装性"),
-    COUPLING("耦合"),
-    COHESION("内聚性"),
-    HIERARCHIES("继承性"),
-    TESTABILITY("测试性");
+    SIZE_COMPLEXITY("Size and complexity"),
+    ENCAPSULATION("Encapsulation"),
+    COUPLING("Coupling"),
+    COHESION("Cohesion"),
+    HIERARCHIES("Hierarchies"),
+    TESTABILITY("Testability");
 
     private final String label;
 

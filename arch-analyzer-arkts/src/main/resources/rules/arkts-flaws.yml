@@ -55,166 +55,166 @@
 # so that a team can run the same criteria with another set of numbers.
 rules:
   - id: GOD_CLASS
-    name: 上帝类 (God Class)
+    name: God Class
     scope: TYPE
     condition: "wmc >= ${VERY_HIGH} and afd > ${FEW} and tcc < ${TIGHT_COHESION}"
-    source: "Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) God Class 判据；inFusion 帮助文档 v1.8.0 God Class"
-    thresholdSource: "学术基线（baselines/academic-baseline.yml）：VERY_HIGH=47、FEW=5、TIGHT_COHESION=1/3（Lanza & Marinescu 2006）"
+    source: "The God Class criterion of Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006); God Class of the inFusion help documentation v1.8.0"
+    thresholdSource: "Academic baseline (baselines/academic-baseline.yml): VERY_HIGH=47, FEW=5, TIGHT_COHESION=1/3 (Lanza & Marinescu 2006)"
     severity: MEDIUM
     weight: 1.0
     designProperties: [COHESION, COUPLING, SIZE_COMPLEXITY]
-    advice: 用 Mixin 或组合拆分为多个专职类；把只属于一个职责的数据和它放在一起
+    advice: Split it into several classes with one job each, with a mixin or with composition; keep the data of one responsibility together with it
     severityBands:
       - when: "wmc >= 100 and atfd_max > 10 and tcc < 0.2"
         severity: HIGH
         score: 3.0
 
   - id: GOD_CLASS_INFUSION
-    name: 上帝类（inFusion 口径）(God Class, inFusion form)
+    name: God Class (inFusion form)
     scope: TYPE
     condition: "woc > ${WOC_GOD_CLASS} and tcc < ${TIGHT_COHESION} and cpfd >= ${CPFD_MANY}"
-    source: "inFusion 帮助文档 v1.8.0 God Class：CPFD 多 ∧ WOC > 65 ∧ TCC < 1/3"
-    thresholdSource: "学术基线（baselines/academic-baseline.yml）：WOC_GOD_CLASS=65、TIGHT_COHESION=0.333（均出自 inFusion 帮助文档）、CPFD_MANY=3（帮助文档只写「多」，数值是本工具自定）；本工具的 WOC 等于 WMC（未加 DIT 项，见《度量口径》§10 偏差 2）"
+    source: "God Class of the inFusion help documentation v1.8.0: many CPFD AND WOC > 65 AND TCC < 1/3"
+    thresholdSource: "Academic baseline (baselines/academic-baseline.yml): WOC_GOD_CLASS=65, TIGHT_COHESION=0.333 (both from the inFusion help documentation), CPFD_MANY=3 (the documentation only says 'many', the number is the choice of this tool); the WOC of this tool equals the WMC (no DIT term, see the Metric Definitions document, section 10, deviation 2)"
     severity: MEDIUM
     weight: 1.0
     designProperties: [COHESION, COUPLING, SIZE_COMPLEXITY]
-    advice: 按职责拆分这个类型（Extract Class），把不相关的数据访问分开
+    advice: Split this type by responsibility (Extract Class) and separate the unrelated data accesses
 
   - id: BLOB_CLASS
-    name: 臃肿类 (Blob Class)
+    name: Blob Class
     scope: TYPE
     condition: "loc > ${LOC_BLOB_CLASS} and cyclo > 100"
-    source: "inFusion 帮助文档 v1.8.0 Blob Class（体量大 + 圈复杂度高 + 嵌套深）"
-    thresholdSource: "学术基线（baselines/academic-baseline.yml）：LOC_BLOB_CLASS=1000；圈复杂度阈值由本工具标定"
+    source: "Blob Class of the inFusion help documentation v1.8.0 (a large body + a high cyclomatic complexity + deep nesting)"
+    thresholdSource: "Academic baseline (baselines/academic-baseline.yml): LOC_BLOB_CLASS=1000; the threshold of the cyclomatic complexity is calibrated by this tool"
     severity: MEDIUM
     weight: 0.7
     designProperties: [SIZE_COMPLEXITY]
-    advice: 按职责拆分为多个类，长函数提取为模块级函数
+    advice: Split the class by responsibility and extract the long function into a module level function
 
   - id: DATA_CLASS
-    name: 数据类 (Data Class)
+    name: Data Class
     scope: TYPE
     condition: "noa >= 3 and nom_acc >= 3 and nom_nonacc <= 1 and wmc_sub <= 3"
-    source: "inFusion 帮助文档 v1.8.0 Data Class（轻量类 + 大量 getter/setter 或 public 属性 + 低复杂度 + 高频引用）"
-    thresholdSource: "getter 阈值参考 PMD DataClass 的 3；其余项由本工具按语言标定"
+    source: "Data Class of the inFusion help documentation v1.8.0 (a light class + many getters and setters or public attributes + a low complexity + many references)"
+    thresholdSource: "The threshold of 3 for the getters follows the DataClass rule of PMD; the rest is calibrated by this tool per language"
     severity: LOW
     weight: 0.4
     designProperties: [ENCAPSULATION]
-    advice: 用 interface 明确其数据契约，并为它补上真正的行为，或改用更小的类型
+    advice: State its data contract with an interface, give it real behaviour, or use a smaller type
     severityBands:
       - when: "noa >= 10 and nom_acc >= 6 and nom_nonacc <= 1 and wmc_sub <= 2"
         severity: MEDIUM
         score: 2.0
 
   - id: SCHIZOPHRENIC_CLASS
-    name: 精神分裂的类 (Schizophrenic Class)
+    name: Schizophrenic Class
     scope: TYPE
     condition: "tcc < 0.2 and cbo > 10"
-    source: "inFusion 帮助文档 v1.8.0 Schizophrenic Class（低内聚 + 定义大量接口 + 被不同 client 使用）"
-    thresholdSource: "本工具标定（inFusion 未给出数值）"
+    source: "Schizophrenic Class of the inFusion help documentation v1.8.0 (a low cohesion + many interfaces + different clients use it)"
+    thresholdSource: "Calibrated by this tool (inFusion gives no number)"
     severity: MEDIUM
     weight: 0.8
     designProperties: [COHESION, COUPLING]
-    advice: 把不同职责分割到其他类中，让这个类只服务一种数据类型
+    advice: Split the different responsibilities into other classes and let this one serve a single data type
 
   - id: DISTORTED_HIERARCHY
-    name: 扭曲的层次 (Distorted Hierarchy)
+    name: Distorted Hierarchy
     scope: TYPE
     condition: "dit > ${DEPTH_HIERARCHY_MAX}"
-    source: "inFusion 帮助文档 v1.8.0 Distorted Hierarchy（继承过窄或过深）"
-    thresholdSource: "学术基线（baselines/academic-baseline.yml）：DEPTH_HIERARCHY_MAX=6（研究指出人脑难记超过 6 层）"
+    source: "Distorted Hierarchy of the inFusion help documentation v1.8.0 (an inheritance that is too narrow or too deep)"
+    thresholdSource: "Academic baseline (baselines/academic-baseline.yml): DEPTH_HIERARCHY_MAX=6 (research says that a human mind does not hold more than six levels)"
     severity: MEDIUM
     weight: 0.6
     designProperties: [HIERARCHIES]
-    advice: 减少继承深度并增加层次宽度；ArkTS 的结构类型让深层次尤其难读
+    advice: Reduce the depth of the inheritance and widen the hierarchy; the structural types of ArkTS make a deep hierarchy even harder to read
 
   - id: UNDERUTILIZED_INTERFACE
-    name: 未充分利用的接口 (Underutilized Interface)
+    name: Underutilized Interface
     scope: TYPE
     condition: "is_interface == 1 and fanin == 0 and nom >= 1"
-    source: "inFusion 帮助文档 v1.8.0 Underutilized Interface（对外暴露但大量未被其他模块使用）"
-    thresholdSource: "本工具标定（inFusion 未给出数值）"
+    source: "Underutilized Interface of the inFusion help documentation v1.8.0 (it is exposed but hardly any other module uses it)"
+    thresholdSource: "Calibrated by this tool (inFusion gives no number)"
     severity: LOW
     weight: 0.3
     designProperties: [ENCAPSULATION]
-    advice: 没有被使用的接口不应预先提供，删掉它或让实现者真正用起来
+    advice: An interface that is not used should not be provided in advance; delete it or let the implementers really use it
 
   - id: EXCESSIVE_COUPLING
-    name: 过度耦合 (Excessive Coupling)
+    name: Excessive Coupling
     scope: TYPE
     condition: "cbo > 20"
-    source: "inFusion 帮助文档 v1.8.0 Intensive Coupling（调用大量外部方法，且集中于少数几个类）"
-    thresholdSource: "本工具标定（inFusion 未给出数值）"
+    source: "Intensive Coupling of the inFusion help documentation v1.8.0 (it calls many external methods and they are concentrated in a few classes)"
+    thresholdSource: "Calibrated by this tool (inFusion gives no number)"
     severity: MEDIUM
     weight: 0.7
     designProperties: [COUPLING]
-    advice: 引入抽象层，提取并封装被依赖的操作
+    advice: Introduce a layer of abstraction, extract the operation that is depended on and encapsulate it
 
   - id: DATA_CLUMPS
-    name: 数据泥团 (Data Clumps)
+    name: Data Clumps
     scope: TYPE
     condition: "clump_params >= 2"
-    source: "Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) Data Clumps；Fowler《Refactoring》 Data Clumps"
-    thresholdSource: "学术基线：项集大小 2~4、支持度 ≥3；本工具按「同一组参数出现于几个成员」标定"
+    source: "Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), Data Clumps; Fowler, Refactoring: Data Clumps"
+    thresholdSource: "Academic baseline: an item set size of 2 to 4 and a support of at least 3; this tool is calibrated on 'in how many members the same group of parameters appears'"
     severity: MEDIUM
     weight: 0.8
     designProperties: [COUPLING, ENCAPSULATION]
-    advice: 总是结伴出现的参数应提取为一个 interface 或一个 type
+    advice: The parameters that always travel together should be extracted into an interface or a type
 
   - id: REFUSED_BEQUEST
-    name: 被拒绝的继承 (Refused Bequest)
+    name: Refused Bequest
     scope: TYPE
     condition: "ancestors >= 1 and inherited_fields > 0 and inherited_used == 0 and inherited_ops_used == 0"
-    source: "inFusion 帮助文档 v1.8.0 Refused Parent Bequest；Fowler《Refactoring》 Refused Bequest"
-    thresholdSource: "本工具标定（inFusion 未给出数值）"
+    source: "Refused Parent Bequest of the inFusion help documentation v1.8.0; Fowler, Refactoring: Refused Bequest"
+    thresholdSource: "Calibrated by this tool (inFusion gives no number)"
     severity: MEDIUM
     weight: 0.9
     designProperties: [HIERARCHIES, COHESION]
-    advice: 子类并未使用父类的状态，应改用组合或接口
+    advice: The child does not use the state of the parent; use composition or an interface instead
 
   - id: TRADITION_BREAKER
-    name: 传统破坏者 (Tradition Breaker)
+    name: Tradition Breaker
     scope: TYPE
     condition: "noo_superclass >= 1 and nnew == 0"
-    source: "inFusion 帮助文档 v1.8.0 Tradition Breaker；Fowler《Refactoring》"
-    thresholdSource: "本工具标定（inFusion 未给出数值）"
+    source: "Tradition Breaker of the inFusion help documentation v1.8.0; Fowler, Refactoring"
+    thresholdSource: "Calibrated by this tool (inFusion gives no number)"
     severity: LOW
     weight: 0.4
     designProperties: [HIERARCHIES]
-    advice: 子类只重写父类行为却没有贡献任何新东西
+    advice: The child only overrides the behaviour of the parent and contributes nothing of its own
 
   - id: MIDDLE_MAN
-    name: 中间人 (Middle Man)
+    name: Middle Man
     scope: TYPE
     condition: "nom >= 2 and delegations >= nom - 1"
-    source: "Fowler《Refactoring》 Middle Man（几乎全部方法都转交给另一个类）"
-    thresholdSource: "本工具标定（Fowler 未给出数值）"
+    source: "Fowler, Refactoring: Middle Man (almost every method forwards to another class)"
+    thresholdSource: "Calibrated by this tool (Fowler gives no number)"
     severity: LOW
     weight: 0.4
     designProperties: [COHESION]
-    advice: 此类只做转发，应删除它并让调用方直接依赖真正的提供方
+    advice: This class only forwards; delete it and let the callers depend on the real provider
 
   - id: UTILITY_CLASS
-    name: 工具类 (Utility Class)
+    name: Utility Class
     scope: TYPE
     condition: "nom >= 3 and nstatic == nom and noa == 0"
-    source: "Fowler《Refactoring》 Utility Function 的类级形态；PMD 规则 UseUtilityClass"
-    thresholdSource: "本工具标定（Fowler 与 PMD 均未给出数值）"
+    source: "The class level form of Utility Function of Fowler, Refactoring; the PMD rule UseUtilityClass"
+    thresholdSource: "Calibrated by this tool (neither Fowler nor PMD gives a number)"
     severity: LOW
     weight: 0.3
     designProperties: [COHESION]
-    advice: 全部为 static 成员且没有状态的类难以被替换，改为模块级函数
+    advice: A class of nothing but static members and no state is hard to replace; make them module level functions
 
   - id: DUPLICATED_CODE
-    name: 重复代码 (Duplicated Code)
+    name: Duplicated Code
     scope: TYPE
     condition: "dup_lines >= 10"
-    source: "Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) Duplicated Code；inFusion 帮助文档 v1.8.0 内部/外部/兄弟三型重复；Fowler《Refactoring》 Duplicated Code"
-    thresholdSource: "本工具标定：重复块口径为连续 5 行的规范化块"
+    source: "Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), Duplicated Code; the three kinds of duplication (inside, across and between siblings) of the inFusion help documentation v1.8.0; Fowler, Refactoring: Duplicated Code"
+    thresholdSource: "Calibrated by this tool: a duplicated block is a normalised block of five consecutive lines"
     severity: MEDIUM
     weight: 0.9
     designProperties: [SIZE_COMPLEXITY, COHESION]
-    advice: 抽取公共部分；ArkTS 里一个小函数或一个 Mixin 往往就够了
+    advice: Extract the common part; in ArkTS a small function or a mixin is often enough
     severityBands:
       - when: "dup_lines >= 20 and dup_ratio >= 0.3"
         severity: MEDIUM
@@ -224,186 +224,186 @@ rules:
         score: 3.0
 
   - id: SIGNIFICANT_SIBLING_DUPLICATION
-    name: 显著兄弟重复 (Significant Sibling Duplication)
+    name: Significant Sibling Duplication
     scope: TYPE
     condition: "dup_lines_sibling >= 10"
-    source: "inFusion 帮助文档 v1.8.0 三型重复之一（兄弟重复 Significant Sibling Duplication）；Lanza & Marinescu 2006 Duplicated Code（跨类重复）"
-    thresholdSource: "本工具标定：与 DUPLICATED_CODE 同口径（重复块为连续 5 行的规范化块，阈值 10 行）；「兄弟」的读法（共享同一个直接父类型）是本工具自定"
+    source: "One of the three kinds of duplication of the inFusion help documentation v1.8.0 (Significant Sibling Duplication); Duplicated Code of Lanza & Marinescu 2006 (the duplication across classes)"
+    thresholdSource: "Calibrated by this tool: the same definition as DUPLICATED_CODE (a duplicated block is a normalised block of five consecutive lines, the threshold is ten lines); the reading of 'siblings' (sharing one direct supertype) is defined by this tool"
     severity: MEDIUM
     weight: 0.8
     designProperties: [SIZE_COMPLEXITY, COHESION, HIERARCHIES]
-    advice: 把两个兄弟写重的部分上提到共同的基类，或抽成一个共享的辅助类型
+    advice: Lift the part that the two siblings write twice into the common base class, or extract it into a shared helper type
 
   - id: DIVERGENT_CHANGE
-    name: 发散式修改 (Divergent Change)
+    name: Divergent Change
     scope: TYPE
     condition: "nom >= 8 and client_classes >= 5"
-    source: "Fowler《Refactoring》 Divergent Change（一个类因不同的原因而以不同的方式变化）"
-    thresholdSource: "本工具标定（Fowler 未给出数值）"
+    source: "Fowler, Refactoring: Divergent Change (one class changes for different reasons and in different ways)"
+    thresholdSource: "Calibrated by this tool (Fowler gives no number)"
     severity: MEDIUM
     weight: 0.8
     designProperties: [COHESION, SIZE_COMPLEXITY]
-    advice: 按职责拆分类，或把不同客户端的需求交给不同的协作者
+    advice: Split the class by responsibility, or give the needs of the different clients to different collaborators
     severityBands:
       - when: "nom >= 15 and client_classes >= 12"
         severity: HIGH
         score: 3.0
 
   - id: SPECULATIVE_GENERALITY
-    name: 夸夸其谈的通用性 (Speculative Generality)
+    name: Speculative Generality
     scope: TYPE
     condition: "nom >= 8 and unused_members >= 5"
-    source: "Fowler《Refactoring》 Speculative Generality（为永远不会出现的需求预留的抽象）"
-    thresholdSource: "本工具标定（Fowler 未给出数值）"
+    source: "Fowler, Refactoring: Speculative Generality (an abstraction kept for a requirement that will never come)"
+    thresholdSource: "Calibrated by this tool (Fowler gives no number)"
     severity: LOW
     weight: 0.4
     designProperties: [SIZE_COMPLEXITY]
-    advice: 删除没有人使用的成员，只保留真正被调用到的那些
+    advice: Delete the members that nobody calls and keep the ones that are really called
 
   - id: FEATURE_ENVY
-    name: 特性依恋 (Feature Envy)
+    name: Feature Envy
     scope: METHOD
     condition: "fdp <= ${FEW} and atfd > ${FEW} and laa < ${TIGHT_COHESION}"
-    source: "Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) Feature Envy（inFusion 与 iPlasma 采用同一套判据）"
-    thresholdSource: "学术基线（baselines/academic-baseline.yml）：FEW=5、LAA=1/3（Lanza & Marinescu 2006）"
+    source: "Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), Feature Envy (inFusion and iPlasma use the same criterion)"
+    thresholdSource: "Academic baseline (baselines/academic-baseline.yml): FEW=5, LAA=1/3 (Lanza & Marinescu 2006)"
     severity: MEDIUM
     weight: 1.0
     designProperties: [COUPLING, COHESION]
-    advice: 这个方法更关心别人的数据，应把它移动到它最常访问的类中
+    advice: This method cares more about the data of somebody else; move it into the class it accesses the most
     severityBands:
       - when: "atfd > 15 and laa < 0.2"
         severity: HIGH
         score: 3.0
 
   - id: INTENSIVE_COUPLING
-    name: 过度紧密耦合 (Intensive Coupling)
+    name: Intensive Coupling
     scope: METHOD
     condition: "atfd > 10 and fdp <= 3"
-    source: "inFusion 帮助文档 v1.8.0 Intensive Coupling"
-    thresholdSource: "本工具标定（inFusion 未给出数值）"
+    source: "Intensive Coupling of the inFusion help documentation v1.8.0"
+    thresholdSource: "Calibrated by this tool (inFusion gives no number)"
     severity: MEDIUM
     weight: 0.8
     designProperties: [COUPLING]
-    advice: 将外部依赖提取并抽象到提供方
+    advice: Extract the external dependencies and abstract them into the provider
 
   - id: LONG_METHOD
-    name: 过长函数 (Long Function)
+    name: Long Function
     scope: METHOD
     condition: "loc > 120"
-    source: "Fowler《Refactoring》 Long Method"
-    thresholdSource: "本工具按语言行宽标定：本语言阈值 120 行（ArkUI 描述式 UI 天然是组件树）"
+    source: "Fowler, Refactoring: Long Method"
+    thresholdSource: "Calibrated by this tool on the width of a line of the language: 120 lines for this language (the declarative UI of ArkUI is a tree of components to begin with)"
     severity: LOW
     weight: 0.4
     designProperties: [SIZE_COMPLEXITY]
-    advice: 提取方法 (Extract Function)；ArkTS 用大括号写函数，80 行已经很长了
+    advice: Extract the method (Extract Function); ArkTS writes the functions with braces, so 80 lines are already long
 
   - id: COMPLEX_METHOD
-    name: 复杂函数 (Complex Function)
+    name: Complex Function
     scope: METHOD
     condition: "cyclo > 20"
-    source: "Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) 圈复杂度 CYCLO；PMD 规则 CyclomaticComplexity"
-    thresholdSource: "学术基线（baselines/academic-baseline.yml）：CYCLOMATIC_HIGH=10；本工具取更严一档"
+    source: "The cyclomatic complexity CYCLO of Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006); the PMD rule CyclomaticComplexity"
+    thresholdSource: "Academic baseline (baselines/academic-baseline.yml): CYCLOMATIC_HIGH=10; this tool takes the stricter one"
     severity: LOW
     weight: 0.4
     designProperties: [SIZE_COMPLEXITY]
-    advice: 提取方法，或用更简单的控制结构重写；ArkTS 的提前返回可以削平嵌套
+    advice: Extract the method, or rewrite it with a simpler control structure; the early return of ArkTS flattens the nesting
 
   - id: LONG_PARAMETER_LIST
-    name: 过长参数列表 (Long Parameter List)
+    name: Long Parameter List
     scope: METHOD
     condition: "nparam > 5"
-    source: "Fowler《Refactoring》 Long Parameter List；Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006)"
-    thresholdSource: "本工具标定（Fowler 与文献均未给出数值）"
+    source: "Fowler, Refactoring: Long Parameter List; Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006)"
+    thresholdSource: "Calibrated by this tool (neither Fowler nor the literature gives a number)"
     severity: LOW
     weight: 0.4
     designProperties: [COUPLING, ENCAPSULATION]
-    advice: 将参数打包为一个对象；ArkTS 的可选参数不能替代一个真正的对象
+    advice: Pack the parameters into an object; the optional parameters of ArkTS cannot replace a real object
 
   - id: MESSAGE_CHAINS
-    name: 过长的消息链 (Message Chains)
+    name: Message Chains
     scope: METHOD
     condition: "chain_length >= 5"
-    source: "Fowler《Refactoring》 Message Chains；inFusion 帮助文档 v1.8.0 Message Chains"
-    thresholdSource: "学术基线：链长 >3；本工具取 5"
+    source: "Fowler, Refactoring: Message Chains; Message Chains of the inFusion help documentation v1.8.0"
+    thresholdSource: "Academic baseline: a chain length > 3; this tool takes 5"
     severity: MEDIUM
     weight: 0.8
     designProperties: [COUPLING, ENCAPSULATION]
-    advice: 缩短调用链，让中间对象提供真正需要的服务
+    advice: Shorten the chain of calls and let the object in the middle provide the service that is really needed
     severityBands:
       - when: "chain_length >= 7"
         severity: HIGH
         score: 3.0
 
   - id: DEEP_NESTING
-    name: 过深的嵌套 (Deep Nesting)
+    name: Deep Nesting
     scope: METHOD
     condition: "max_nesting >= 4"
-    source: "inFusion 帮助文档 v1.8.0 Blob Class 判据中的「嵌套深」；Fowler《Refactoring》 Long Method"
-    thresholdSource: "本工具按语言标定"
+    source: "The deep nesting of the Blob Class criterion of the inFusion help documentation v1.8.0; Fowler, Refactoring: Long Method"
+    thresholdSource: "Calibrated by this tool per language"
     severity: MEDIUM
     weight: 0.7
     designProperties: [SIZE_COMPLEXITY, COHESION]
-    advice: 用卫语句或提取函数降低嵌套层次；ArkTS 用大括号写嵌套
+    advice: Lower the nesting with guard clauses or by extracting a function; ArkTS writes the nesting with braces
 
   - id: SHOTGUN_SURGERY
-    name: 霰弹式修改 (Shotgun Surgery)
+    name: Shotgun Surgery
     scope: TYPE
     condition: "shared_attributes >= 2 and noa >= 3"
-    source: "Fowler《Refactoring》 Shotgun Surgery；inFusion 帮助文档 v1.8.0 Shotgun Surgery"
-    thresholdSource: "本工具标定（inFusion 未给出数值）"
+    source: "Fowler, Refactoring: Shotgun Surgery; Shotgun Surgery of the inFusion help documentation v1.8.0"
+    thresholdSource: "Calibrated by this tool (inFusion gives no number)"
     severity: MEDIUM
     weight: 0.9
     designProperties: [COUPLING, COHESION]
-    advice: 把需要一起修改的数据收拢到一个地方，或改用回调/事件把改动点集中起来
+    advice: Gather the data that has to change together in one place, or use a callback or an event to gather the points of change
 
   - id: SAP_BREAKER
-    name: 破坏稳定抽象原则 (SAP Breaker)
+    name: SAP Breaker
     scope: PACKAGE
     condition: "ce + ca > 0 and abs(a + if - 1) > 0.3"
-    source: "Martin《Design Principles and Code Packages》(1979) 的稳定抽象原则 SAP；inFusion 帮助文档 v1.8.0 SAP Breaker"
-    thresholdSource: "学术基线：容差 0.3（inFusion 帮助文档 v1.8.0）"
+    source: "The Stable Abstraction Principle (SAP) of Martin, Design Principles and Code Packages (1979); SAP Breaker of the inFusion help documentation v1.8.0"
+    thresholdSource: "Academic baseline: the tolerance 0.3 (inFusion help documentation v1.8.0)"
     severity: MEDIUM
     weight: 1.0
     designProperties: [COUPLING, ENCAPSULATION]
-    advice: 稳定的包应当是抽象的；让具体实现留在自己的目录里
+    advice: A stable package should be abstract; leave the concrete implementations in their own directory
     severityBands:
       - when: "abs(a + if - 1) > 0.5"
         severity: HIGH
         score: 3.0
 
   - id: UNSTABLE_DEPENDENCIES
-    name: 不稳定依赖 (Unstable Dependencies)
+    name: Unstable Dependencies
     scope: PACKAGE
     condition: "ce + ca > 0 and if <= max_dep_if"
-    source: "Martin《Design Principles and Code Packages》(1979) 的稳定依赖原则 SDP；inFusion 帮助文档 v1.8.0 Unstable Dependencies"
-    thresholdSource: "结构判定，无阈值"
+    source: "The Stable Dependencies Principle (SDP) of Martin, Design Principles and Code Packages (1979); Unstable Dependencies of the inFusion help documentation v1.8.0"
+    thresholdSource: "A structural criterion, no threshold"
     severity: MEDIUM
     weight: 0.5
     designProperties: [COUPLING]
-    advice: 检查依赖层次，稳定的目录不应依赖不稳定的目录
+    advice: Check the hierarchy of the dependencies; a stable directory should not depend on an unstable one
     severityBands:
       - when: "if < max_dep_if"
         severity: HIGH
         score: 3.0
   - id: UNNECESSARY_COUPLING
-    name: 多余耦合 (Unnecessary Coupling)
+    name: Unnecessary Coupling
     scope: TYPE
     condition: "unused_imports >= 1"
-    source: "inFusion 帮助文档 v1.8.0 Unnecessary Coupling（ArkTS：文件里没有被用到的 import）"
-    thresholdSource: "结构判定，无阈值：有一个没被用到的 import 就是一条"
+    source: "Unnecessary Coupling of the inFusion help documentation v1.8.0 (ArkTS: an import of the file that nothing uses)"
+    thresholdSource: "A structural criterion, no threshold: one import that nothing uses is one finding"
     severity: LOW
     weight: 0.3
     designProperties: [COUPLING]
-    advice: 删除没有被用到的 import
+    advice: Delete the imports that nothing uses
 
   - id: GLOBAL_DATA_ACCESS
-    name: 全局数据访问 (Global Data Access)
+    name: Global Data Access
     scope: TYPE
     condition: "cross_package_global_accesses >= 1"
-    source: "inFusion 帮助文档 v1.8.0 GAGD 族（Global Access of Global Data）"
-    thresholdSource: "结构判定，无阈值：一个类型访问了别的包的全局变量就是一条"
+    source: "The GAGD family of the inFusion help documentation v1.8.0 (Global Access of Global Data)"
+    thresholdSource: "A structural criterion, no threshold: a type that accesses a global variable of another package is one finding"
     severity: MEDIUM
     weight: 0.4
     designProperties: [COUPLING]
-    advice: 把全局变量收进它所属的模块，不要从别的包直接读它
+    advice: Put the global variable into the module that owns it; do not read it from another package
 

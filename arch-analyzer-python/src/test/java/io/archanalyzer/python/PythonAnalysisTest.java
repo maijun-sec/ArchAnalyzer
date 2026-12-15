@@ -86,7 +86,7 @@ class PythonAnalysisTest {
         assertEquals(0.0, god.evidence().get("tcc"));
         assertEquals(6.875, god.evidence().get("afd"));
         assertEquals(3, god.trace().size());
-        assertTrue(god.advice().contains("Mixin"), god.advice());
+        assertTrue(god.advice().contains("mixin"), god.advice());
     }
 
     @Test

@@ -29,10 +29,10 @@ package io.archanalyzer.core.quality;
  * design, not external or process quality.
  */
 public enum QualityAttribute {
-    UNDERSTANDABILITY("可理解性"),
-    MAINTAINABILITY("可维护性"),
-    REUSABILITY("可重用性"),
-    TESTABILITY("可测试性");
+    UNDERSTANDABILITY("Understandability"),
+    MAINTAINABILITY("Maintainability"),
+    REUSABILITY("Reusability"),
+    TESTABILITY("Testability");
 
     private final String label;
 

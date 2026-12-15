@@ -180,7 +180,7 @@ class BaselineTest {
         // of the feature envy unsatisfiable - that switches the rule off
         // instead of tuning it - so the academic value is kept.
         assertEquals(5.0, adaptive.constant("FEW"));
-        assertTrue(adaptive.sources().get("FEW").contains("零界"),
+        assertTrue(adaptive.sources().get("FEW").contains("a bound of zero"),
                 "the report has to say why the academic value was kept");
     }
 

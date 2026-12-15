@@ -35,7 +35,7 @@
 # FEW, VERY_HIGH, TIGHT_COHESION, WOC_GOD_CLASS, CPFD_MANY, LOC_BLOB_CLASS and
 # DEPTH_HIERARCHY_MAX. The three that are not read by a rule are the academic
 # reference points of the criteria whose operative number this tool
-# calibrated: ATFD_FEATURE_ENVY (5) and LAA_FEATURE_ENY (0.333) are the
+# calibrated: ATFD_FEATURE_ENVY (5) and LAA_FEATURE_ENVY (0.333) are the
 # thresholds of the feature envy of Lanza & Marinescu, the same numbers as
 # FEW and TIGHT_COHESION, and CYCLOMATIC_HIGH (10) is the academic high value
 # of the cyclomatic complexity, while the criterion of the complex method uses
@@ -47,7 +47,7 @@
 # Every constant below has a source in the "sources" block. A threshold that
 # cannot be traced is a guess, and a guess does not belong in this file.
 name: academic
-description: "学术基线：Lanza & Marinescu 2006、inFusion 帮助文档 v1.8.0 与相关文献给出的阈值"
+description: "Academic baseline: the thresholds of Lanza & Marinescu 2006, the inFusion help documentation v1.8.0 and the related literature"
 
 # How many values a distribution needs before the adaptive baseline uses it
 # instead of the numbers below. The mechanism analysis prescribes the rule
@@ -81,13 +81,13 @@ constants:
   CPFD_MANY: 3
 
 sources:
-  FEW: "学术基线：Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) FEW=5"
-  VERY_HIGH: "学术基线：Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) VERY_HIGH=47"
-  TIGHT_COHESION: "学术基线：Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) TIGHT_COHESION=1/3（此处写作 0.333）"
-  WOC_GOD_CLASS: "工具文档：inFusion 帮助文档 v1.8.0 God Class 判据 WOC>65"
-  ATFD_FEATURE_ENVY: "学术基线：Lanza & Marinescu 2006 Feature Envy，ATFD > FEW(=5)"
-  LAA_FEATURE_ENVY: "学术基线：Lanza & Marinescu 2006 Feature Envy，LAA < 1/3"
-  CYCLOMATIC_HIGH: "学术基线：Lanza & Marinescu 2006 圈复杂度 CYCLO 的高值档"
-  LOC_BLOB_CLASS: "工具文档：inFusion 帮助文档 v1.8.0 Blob Class，LOC>1000"
-  DEPTH_HIERARCHY_MAX: "学术基线：继承深度上限 6（Lanza & Marinescu 2006）"
-  CPFD_MANY: "工具文档：inFusion 帮助文档 v1.8.0 God Class 判据写「CPFD 多」，没有给出数字；此处取 3，是本工具自定的"
+  FEW: "Academic baseline: Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), FEW=5"
+  VERY_HIGH: "Academic baseline: Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), VERY_HIGH=47"
+  TIGHT_COHESION: "Academic baseline: Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), TIGHT_COHESION=1/3 (written as 0.333 here)"
+  WOC_GOD_CLASS: "Tool documentation: the God Class criterion of the inFusion help documentation v1.8.0, WOC>65"
+  ATFD_FEATURE_ENVY: "Academic baseline: Feature Envy of Lanza & Marinescu 2006, ATFD > FEW(=5)"
+  LAA_FEATURE_ENVY: "Academic baseline: Feature Envy of Lanza & Marinescu 2006, LAA < 1/3"
+  CYCLOMATIC_HIGH: "Academic baseline: the high band of the cyclomatic complexity CYCLO of Lanza & Marinescu 2006"
+  LOC_BLOB_CLASS: "Tool documentation: Blob Class of the inFusion help documentation v1.8.0, LOC>1000"
+  DEPTH_HIERARCHY_MAX: "Academic baseline: the upper limit of the inheritance depth, 6 (Lanza & Marinescu 2006)"
+  CPFD_MANY: "Tool documentation: the God Class criterion of the inFusion help documentation v1.8.0 says 'many CPFD' and gives no number; 3 is the choice of this tool"

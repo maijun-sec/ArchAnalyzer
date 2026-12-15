@@ -81,10 +81,10 @@ public final class HtmlReportWriter {
     public String toHtml(AnalysisResult result) {
         StringBuilder html = new StringBuilder(1 << 16);
         html.append("<!DOCTYPE html>\n");
-        html.append("<html lang=\"zh-CN\">\n<head>\n");
+        html.append("<html lang=\"en\">\n<head>\n");
         html.append("<meta charset=\"utf-8\">\n");
         html.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
-        html.append("<title>arch-analyzer 报告 / Report · ").append(escape(result.model().name())).append("</title>\n");
+        html.append("<title>arch-analyzer Report · ").append(escape(result.model().name())).append("</title>\n");
         html.append("<style>").append(style()).append("</style>\n</head>\n<body>\n");
 
         header(html, result);
@@ -110,22 +110,22 @@ public final class HtmlReportWriter {
     private void header(StringBuilder html, AnalysisResult result) {
         html.append("<header class=\"head\">\n");
         html.append("<div class=\"head-main\">\n");
-        html.append("<h1>arch-analyzer 架构分析报告 / Architecture Analysis Report</h1>\n");
-        html.append("<p class=\"sub\">系统 / System <code>").append(escape(result.model().name()))
-                .append("</code> · 生成于 / Generated at ").append(LocalDateTime.now().format(STAMP))
+        html.append("<h1>arch-analyzer Architecture Analysis Report</h1>\n");
+        html.append("<p class=\"sub\">System <code>").append(escape(result.model().name()))
+                .append("</code> · Generated at ").append(LocalDateTime.now().format(STAMP))
                 .append("</p>\n");
         html.append("</div>\n");
         html.append("<nav class=\"toc\">");
-        sectionLink(html, "kpi", "总览 / Overview");
-        sectionLink(html, "thresholds", "阈值来源 / Thresholds");
-        sectionLink(html, "quality-model", "质量模型 / Quality Model");
-        sectionLink(html, "snapshot", "与上次对比 / Since last time");
-        sectionLink(html, "pyramid", "指标金字塔 / Metric Pyramid");
-        sectionLink(html, "quality", "质量 / Quality");
-        sectionLink(html, "findings", "缺陷清单 / Findings");
-        sectionLink(html, "hotspots", "热点 / Hotspots");
-        sectionLink(html, "dependencies", "依赖 / Dependencies");
-        sectionLink(html, "metrics", "度量 / Metrics");
+        sectionLink(html, "kpi", "Overview");
+        sectionLink(html, "thresholds", "Thresholds");
+        sectionLink(html, "quality-model", "Quality Model");
+        sectionLink(html, "snapshot", "Since last time");
+        sectionLink(html, "pyramid", "Metric Pyramid");
+        sectionLink(html, "quality", "Quality");
+        sectionLink(html, "findings", "Findings");
+        sectionLink(html, "hotspots", "Hotspots");
+        sectionLink(html, "dependencies", "Dependencies");
+        sectionLink(html, "metrics", "Metrics");
         html.append("</nav>\n</header>\n");
     }
 
@@ -136,34 +136,29 @@ public final class HtmlReportWriter {
     private void kpis(StringBuilder html, AnalysisResult result) {
         var p = result.pyramid();
         SystemModel model = result.model();
-        html.append("<section id=\"kpi\">\n<h2>总览 / Overview</h2>\n<div class=\"cards\">\n");
-        card(html, "包 / Packages", String.valueOf(p.packages()), "包数量 / Package count");
-        card(html, "类型 / Types", String.valueOf(p.classes()), "类型数量 / Type count");
-        card(html, "行为体 / Behavioural entities", String.valueOf(p.methods()),
-                "含自由函数 / Including free functions " + p.freeFunctions());
-        card(html, "代码行 / Lines of code", String.valueOf(p.linesOfCode()),
-                "NLOC 见度量表 / NLOC, see the metrics table");
-        card(html, "圈复杂度 / Cyclomatic complexity", String.valueOf(p.cyclomaticComplexity()),
-                "总量 / Total");
-        card(html, "调用 / Calls", String.valueOf(p.calls()), "去重后 / After deduplication");
-        card(html, "缺陷 / Defects", String.valueOf(result.flaws().size()),
-                "个坏味道实例 / Bad-smell instances");
-        card(html, "QDI", round(result.qdi().normalized(), 2), "每千行 / Per thousand lines");
+        html.append("<section id=\"kpi\">\n<h2>Overview</h2>\n<div class=\"cards\">\n");
+        card(html, "Packages", String.valueOf(p.packages()), "Package count");
+        card(html, "Types", String.valueOf(p.classes()), "Type count");
+        card(html, "Behavioural entities", String.valueOf(p.methods()),
+                "Including free functions " + p.freeFunctions());
+        card(html, "Lines of code", String.valueOf(p.linesOfCode()),
+                "NLOC, see the metrics table");
+        card(html, "Cyclomatic complexity", String.valueOf(p.cyclomaticComplexity()),
+                "Total");
+        card(html, "Calls", String.valueOf(p.calls()), "After deduplication");
+        card(html, "Defects", String.valueOf(result.flaws().size()),
+                "Bad-smell instances");
+        card(html, "QDI", round(result.qdi().normalized(), 2), "Per thousand lines");
         html.append("</div>\n");
 
         double ratio = model.resolutionRatio();
-        html.append("<p class=\"note\">模型完整度：")
-                .append(pct(ratio))
-                .append("（共 ").append(model.totalReferences())
-                .append(" 处类型引用，未解析 ").append(model.unresolvedReferences())
-                .append(" 处）。未解析的引用多，说明结论建立在不完整的模型上。")
-                .append(" / Model completeness: ")
+        html.append("<p class=\"note\">Model completeness: ")
                 .append(pct(ratio))
                 .append(" (").append(model.totalReferences())
                 .append(" type references in total, ").append(model.unresolvedReferences())
                 .append(" unresolved). Many unresolved references mean that the conclusions rest on an incomplete model.")
                 .append("</p>\n");
-        html.append("<p class=\"note\">按引用类别 / By kind of reference: ");
+        html.append("<p class=\"note\">By kind of reference: ");
         for (io.archanalyzer.core.model.ReferenceKind kind
                 : io.archanalyzer.core.model.ReferenceKind.values()) {
             var counts = model.referenceCounts(kind);
@@ -188,21 +183,20 @@ public final class HtmlReportWriter {
      */
     private void thresholds(StringBuilder html, AnalysisResult result) {
         Baseline baseline = result.baseline();
-        html.append("<section id=\"thresholds\">\n<h2>阈值来源 / Threshold Source</h2>\n");
+        html.append("<section id=\"thresholds\">\n<h2>Threshold Source</h2>\n");
         if (baseline.name().isBlank()) {
-            html.append("<p class=\"empty\">本次运行没有记录阈值基线。"
-                    + " / This run did not record a threshold baseline.</p>\n");
+            html.append("<p class=\"empty\">This run did not record a threshold baseline.</p>\n");
             html.append("</section>\n");
             return;
         }
-        html.append("<p class=\"note\">生效基线 / Baseline in effect <code>")
+        html.append("<p class=\"note\">Baseline in effect <code>")
                 .append(escape(baseline.name())).append("</code>");
         if (!baseline.description().isBlank()) {
             html.append(" · ").append(escape(baseline.description()));
         }
         html.append("</p>\n");
-        html.append("<table class=\"grid\"><thead><tr><th>阈值 / Threshold</th>"
-                + "<th>值 / Value</th><th>出处 / Source</th></tr></thead><tbody>\n");
+        html.append("<table class=\"grid\"><thead><tr><th>Threshold</th>"
+                + "<th>Value</th><th>Source</th></tr></thead><tbody>\n");
         for (Map.Entry<String, Double> entry : baseline.constants().entrySet()) {
             html.append("<tr><td><code>").append(escape(entry.getKey())).append("</code></td><td>")
                     .append(escape(Baseline.format(entry.getValue())))
@@ -222,22 +216,21 @@ public final class HtmlReportWriter {
      */
     private void qualityModel(StringBuilder html, AnalysisResult result) {
         QualityModel model = result.qualityModel();
-        html.append("<section id=\"quality-model\">\n<h2>质量模型 / Quality Model</h2>\n");
+        html.append("<section id=\"quality-model\">\n<h2>Quality Model</h2>\n");
         if (model.name().isBlank()) {
-            html.append("<p class=\"empty\">本次运行没有记录质量模型。"
-                    + " / This run did not record a quality model.</p>\n");
+            html.append("<p class=\"empty\">This run did not record a quality model.</p>\n");
             html.append("</section>\n");
             return;
         }
-        html.append("<p class=\"note\">生效模型 / Model in effect <code>")
+        html.append("<p class=\"note\">Model in effect <code>")
                 .append(escape(model.name())).append("</code>");
         if (!model.description().isBlank()) {
             html.append(" · ").append(escape(model.description()));
         }
-        html.append(" · 来源 / Source <code>").append(escape(model.source()))
+        html.append(" · Source <code>").append(escape(model.source()))
                 .append("</code>").append("</p>\n");
-        html.append("<table class=\"grid\"><thead><tr><th>设计属性 / Design property</th>"
-                + "<th>质量属性 / Quality attribute</th></tr></thead><tbody>\n");
+        html.append("<table class=\"grid\"><thead><tr><th>Design property</th>"
+                + "<th>Quality attribute</th></tr></thead><tbody>\n");
         for (Map.Entry<DesignProperty, List<QualityAttribute>> entry
                 : model.propertyMapping().entrySet()) {
             String attributes = entry.getValue().stream()
@@ -249,8 +242,8 @@ public final class HtmlReportWriter {
                     .append("</td></tr>\n");
         }
         html.append("</tbody></table>\n");
-        html.append("<table class=\"grid\"><thead><tr><th>质量属性 / Quality attribute</th>"
-                + "<th>权重 / Weight</th></tr></thead><tbody>\n");
+        html.append("<table class=\"grid\"><thead><tr><th>Quality attribute</th>"
+                + "<th>Weight</th></tr></thead><tbody>\n");
         for (Map.Entry<QualityAttribute, Double> entry : model.attributeWeights().entrySet()) {
             html.append("<tr><td><code>").append(escape(entry.getKey().name())).append("</code> ")
                     .append(escape(entry.getKey().label())).append("</td><td>")
@@ -268,28 +261,26 @@ public final class HtmlReportWriter {
      */
     private void snapshotComparison(StringBuilder html, AnalysisResult result) {
         SnapshotComparison comparison = result.snapshotComparison();
-        html.append("<section id=\"snapshot\">\n<h2>与上次快照对比 / Compared with the last snapshot</h2>\n");
+        html.append("<section id=\"snapshot\">\n<h2>Compared with the last snapshot</h2>\n");
         if (comparison.snapshot().isBlank()) {
-            html.append("<p class=\"empty\">本次运行没有与快照对比。"
-                    + " / This run was not compared with a snapshot.</p>\n");
+            html.append("<p class=\"empty\">This run was not compared with a snapshot.</p>\n");
             html.append("</section>\n");
             return;
         }
-        html.append("<p class=\"note\">对比对象 / Snapshot <code>")
+        html.append("<p class=\"note\">Snapshot <code>")
                 .append(escape(comparison.snapshot()))
-                .append("</code> · 新增 / New <strong>").append(comparison.newFindings().size())
-                .append("</strong> · 已修复 / Fixed <strong>")
+                .append("</code> · New <strong>").append(comparison.newFindings().size())
+                .append("</strong> · Fixed <strong>")
                 .append(comparison.fixedFindings().size())
                 .append("</strong> · QDI ").append(escape(String.format("%+.2f", comparison.qdiDelta())))
-                .append(" 每千行 / per thousand lines</p>\n");
+                .append(" per thousand lines</p>\n");
         if (!comparison.sameThresholds()) {
-            html.append("<p class=\"note\">两次运行的阈值不同，差异不只是代码的变化。"
-                    + " / The thresholds of the two runs are not the same, so the difference "
+            html.append("<p class=\"note\">The thresholds of the two runs are not the same, so the difference "
                     + "is not only the code.</p>\n");
         }
         if (!comparison.newFindings().isEmpty()) {
-            html.append("<table class=\"grid\"><thead><tr><th>新增缺陷 / New flaw</th>"
-                    + "<th>实体 / Entity</th><th>严重度 / Severity</th></tr></thead><tbody>\n");
+            html.append("<table class=\"grid\"><thead><tr><th>New flaw</th>"
+                    + "<th>Entity</th><th>Severity</th></tr></thead><tbody>\n");
             for (FlawInstance flaw : comparison.newFindings()) {
                 html.append("<tr><td><code>").append(escape(flaw.flawId())).append("</code> ")
                         .append(escape(flaw.name())).append("</td><td><code>")
@@ -300,8 +291,8 @@ public final class HtmlReportWriter {
             html.append("</tbody></table>\n");
         }
         if (!comparison.fixedFindings().isEmpty()) {
-            html.append("<table class=\"grid\"><thead><tr><th>已修复 / Fixed</th>"
-                    + "<th>实体 / Entity</th><th>严重度 / Severity</th></tr></thead><tbody>\n");
+            html.append("<table class=\"grid\"><thead><tr><th>Fixed</th>"
+                    + "<th>Entity</th><th>Severity</th></tr></thead><tbody>\n");
             for (Snapshot.Finding finding : comparison.fixedFindings()) {
                 html.append("<tr><td><code>").append(escape(finding.flawId())).append("</code></td><td><code>")
                         .append(escape(finding.entity())).append("</code></td><td>")
@@ -320,24 +311,24 @@ public final class HtmlReportWriter {
 
     private void pyramid(StringBuilder html, AnalysisResult result) {
         var p = result.pyramid();
-        html.append("<section id=\"pyramid\">\n<h2>指标金字塔 / Metric Pyramid</h2>\n");
+        html.append("<section id=\"pyramid\">\n<h2>Metric Pyramid</h2>\n");
         html.append("<div class=\"bars\">\n");
-        bar(html, "类 / 包 · Classes / Packages", p.classesPerPackage(),
-                "每个包平均多少个类型 / Average types per package", 0);
-        bar(html, "方法 / 类 · Methods / Classes", p.methodsPerClass(),
-                "每个类型平均多少个行为体 / Average behavioural entities per type", 0);
-        bar(html, "行 / 方法 · Lines / Method", p.linesPerMethod(),
-                "每个行为体平均多少行 / Average lines per behavioural entity", 0);
-        bar(html, "复杂度密度 / Complexity Density", p.complexityDensity(),
-                "圈复杂度 / 千行代码 / Cyclomatic complexity per KLOC", 0);
-        bar(html, "耦合强度 / Coupling Intensity", p.couplingIntensity(),
-                "每个行为体平均调用多少个类型 / Average types called per behavioural entity", 0);
-        bar(html, "耦合离散度 / Coupling Dispersion", p.couplingDispersion(),
-                "调用目标在类型间的分散程度 / Spread of the call targets across the types", 0);
-        bar(html, "平均继承宽度 / Average Inheritance Width", p.averageInheritanceWidth(),
-                "每个类型的父类数 / Number of supertypes per type", 0);
-        bar(html, "平均继承高度 / Average Inheritance Height", p.averageInheritanceHeight(),
-                "继承链的平均长度 / Average length of the inheritance chain", 0);
+        bar(html, "Classes / Packages", p.classesPerPackage(),
+                "Average types per package", 0);
+        bar(html, "Methods / Classes", p.methodsPerClass(),
+                "Average behavioural entities per type", 0);
+        bar(html, "Lines / Method", p.linesPerMethod(),
+                "Average lines per behavioural entity", 0);
+        bar(html, "Complexity Density", p.complexityDensity(),
+                "Cyclomatic complexity per KLOC", 0);
+        bar(html, "Coupling Intensity", p.couplingIntensity(),
+                "Average types called per behavioural entity", 0);
+        bar(html, "Coupling Dispersion", p.couplingDispersion(),
+                "Spread of the call targets across the types", 0);
+        bar(html, "Average Inheritance Width", p.averageInheritanceWidth(),
+                "Number of supertypes per type", 0);
+        bar(html, "Average Inheritance Height", p.averageInheritanceHeight(),
+                "Average length of the inheritance chain", 0);
         html.append("</div>\n</section>\n");
     }
 
@@ -353,29 +344,29 @@ public final class HtmlReportWriter {
 
     private void quality(StringBuilder html, AnalysisResult result) {
         var qdi = result.qdi();
-        html.append("<section id=\"quality\">\n<h2>质量 / Quality</h2>\n");
+        html.append("<section id=\"quality\">\n<h2>Quality</h2>\n");
         html.append("<div class=\"cards cards-3\">\n");
-        card(html, "QDI 总量 / QDI total", round(qdi.total(), 2),
-                "所有缺陷影响的和 / Sum of the impact of all the defects");
-        card(html, "QDI 每千行 / QDI per thousand lines", round(qdi.normalized(), 2),
-                "不同规模的项目可比 / Comparable across the project sizes");
-        card(html, "缺陷实例 / Defect instances", String.valueOf(result.flaws().size()),
-                "条 / in total");
+        card(html, "QDI total", round(qdi.total(), 2),
+                "Sum of the impact of all the defects");
+        card(html, "QDI per thousand lines", round(qdi.normalized(), 2),
+                "Comparable across the project sizes");
+        card(html, "Defect instances", String.valueOf(result.flaws().size()),
+                "in total");
         html.append("</div>\n");
 
         html.append("<div class=\"split\">\n");
-        html.append("<div><h3>按坏味道 / By bad smell</h3>").append(countTable(qdi.flawCounts())).append("</div>\n");
-        html.append("<div><h3>按设计属性 / By design property</h3>").append(doubleTable(qdi.byDesignProperty())).append("</div>\n");
-        html.append("<div><h3>按质量属性 / By quality attribute</h3>").append(doubleTable(qdi.byQualityAttribute())).append("</div>\n");
+        html.append("<div><h3>By bad smell</h3>").append(countTable(qdi.flawCounts())).append("</div>\n");
+        html.append("<div><h3>By design property</h3>").append(doubleTable(qdi.byDesignProperty())).append("</div>\n");
+        html.append("<div><h3>By quality attribute</h3>").append(doubleTable(qdi.byQualityAttribute())).append("</div>\n");
         html.append("</div>\n</section>\n");
     }
 
     private String countTable(Map<String, Integer> counts) {
         if (counts.isEmpty()) {
-            return "<p class=\"empty\">没有检测到缺陷。/ No defects detected.</p>";
+            return "<p class=\"empty\">No defects detected.</p>";
         }
-        StringBuilder out = new StringBuilder("<table class=\"mini\"><thead><tr><th>坏味道 / Bad smell</th>"
-                + "<th>数量 / Count</th></tr></thead><tbody>");
+        StringBuilder out = new StringBuilder("<table class=\"mini\"><thead><tr><th>Bad smell</th>"
+                + "<th>Count</th></tr></thead><tbody>");
         counts.entrySet().stream()
                 .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
                 .forEach(entry -> out.append("<tr><td>").append(escape(entry.getKey()))
@@ -385,10 +376,10 @@ public final class HtmlReportWriter {
 
     private String doubleTable(Map<String, Double> values) {
         if (values.isEmpty()) {
-            return "<p class=\"empty\">没有检测到缺陷。/ No defects detected.</p>";
+            return "<p class=\"empty\">No defects detected.</p>";
         }
-        StringBuilder out = new StringBuilder("<table class=\"mini\"><thead><tr><th>类别 / Category</th>"
-                + "<th>贡献 / Contribution</th></tr></thead><tbody>");
+        StringBuilder out = new StringBuilder("<table class=\"mini\"><thead><tr><th>Category</th>"
+                + "<th>Contribution</th></tr></thead><tbody>");
         values.entrySet().stream()
                 .sorted(Map.Entry.<String, Double>comparingByValue().reversed())
                 .forEach(entry -> out.append("<tr><td>").append(escape(entry.getKey()))
@@ -397,15 +388,15 @@ public final class HtmlReportWriter {
     }
 
     private void findings(StringBuilder html, AnalysisResult result) {
-        html.append("<section id=\"findings\">\n<h2>缺陷清单 / Findings</h2>\n");
+        html.append("<section id=\"findings\">\n<h2>Findings</h2>\n");
         List<FlawInstance> flaws = result.flaws();
         if (flaws.isEmpty()) {
-            html.append("<p class=\"empty\">没有检测到缺陷。/ No defects detected.</p>\n</section>\n");
+            html.append("<p class=\"empty\">No defects detected.</p>\n</section>\n");
             return;
         }
         html.append("<div class=\"toolbar\">")
                 .append("<input id=\"search\" type=\"search\" "
-                        + "placeholder=\"搜索缺陷、实体或位置… / Search defects, entities or locations…\">")
+                        + "placeholder=\"Search defects, entities or locations…\">")
                 .append("<span class=\"chips\" id=\"sev-chips\">");
         for (Severity severity : Severity.values()) {
             long count = flaws.stream().filter(f -> f.severity() == severity).count();
@@ -415,13 +406,13 @@ public final class HtmlReportWriter {
             html.append("<button class=\"chip\" data-sev=\"").append(severity.name())
                     .append("\">").append(severity.name()).append(" · ").append(count).append("</button>");
         }
-        html.append("<button class=\"chip chip-all\" data-sev=\"ALL\">全部 / All · ").append(flaws.size())
+        html.append("<button class=\"chip chip-all\" data-sev=\"ALL\">All · ").append(flaws.size())
                 .append("</button></span></div>\n");
 
         html.append("<table class=\"grid\" id=\"findings-table\"><thead><tr>")
-                .append("<th>坏味道 / Bad smell</th><th>严重度 / Severity</th><th>实体 / Entity</th>")
-                .append("<th>位置 / Location</th><th>分值 / Score</th><th>出处 / Source</th>")
-                .append("<th>依据 / Evidence</th>")
+                .append("<th>Bad smell</th><th>Severity</th><th>Entity</th>")
+                .append("<th>Location</th><th>Score</th><th>Source</th>")
+                .append("<th>Evidence</th>")
                 .append("</tr></thead><tbody>\n");
         for (FlawInstance flaw : flaws) {
             html.append("<tr class=\"finding\" data-sev=\"").append(flaw.severity().name()).append("\">");
@@ -452,7 +443,7 @@ public final class HtmlReportWriter {
             out.append("<div class=\"src-flaw\">").append(escape(flaw.source())).append("</div>");
         }
         if (!flaw.thresholdSource().isBlank()) {
-            out.append("<div class=\"src-threshold\">阈值 / Threshold: ")
+            out.append("<div class=\"src-threshold\">Threshold: ")
                     .append(escape(flaw.thresholdSource())).append("</div>");
         }
         return out.length() == 0 ? "<span class=\"no-source\">—</span>" : out.toString();
@@ -464,9 +455,9 @@ public final class HtmlReportWriter {
      */
     private String traceOf(FlawInstance flaw) {
         StringBuilder out = new StringBuilder(
-                "<details><summary>下钻 / Drill-down</summary><table class=\"trace-table\"><thead>")
-                .append("<tr><th>条件 / Condition</th><th>实际值 / Actual value</th>"
-                        + "<th>阈值 / Threshold</th></tr></thead><tbody>");
+                "<details><summary>Drill-down</summary><table class=\"trace-table\"><thead>")
+                .append("<tr><th>Condition</th><th>Actual value</th>"
+                        + "<th>Threshold</th></tr></thead><tbody>");
         for (RuleDecision decision : flaw.trace()) {
             out.append("<tr><td>").append(escape(decision.condition()))
                     .append(decision.passed() ? " <span class=\"pass\">✓</span>"
@@ -476,7 +467,7 @@ public final class HtmlReportWriter {
                     .append("</td></tr>");
         }
         if (!flaw.advice().isBlank()) {
-            out.append("</tbody></table><p class=\"advice\">建议 / Advice: ")
+            out.append("</tbody></table><p class=\"advice\">Advice: ")
                     .append(escape(flaw.advice())).append("</p>");
         } else {
             out.append("</tbody></table>");
@@ -485,26 +476,26 @@ public final class HtmlReportWriter {
     }
 
     private void hotspots(StringBuilder html, AnalysisResult result) {
-        html.append("<section id=\"hotspots\">\n<h2>热点 / Hotspots</h2>\n");
+        html.append("<section id=\"hotspots\">\n<h2>Hotspots</h2>\n");
         Map<String, Map<String, Double>> metrics = result.metrics();
         html.append("<div class=\"split\">\n");
 
-        html.append("<div><h3>最复杂的类型 / Most complex types</h3>")
+        html.append("<div><h3>Most complex types</h3>")
                 .append(ranking(metrics, typeFqns(result), "CYCLO"))
                 .append("</div>\n");
-        html.append("<div><h3>最复杂的行为体 / Most complex behavioural entities</h3>")
+        html.append("<div><h3>Most complex behavioural entities</h3>")
                 .append(ranking(metrics, memberFqns(result), "CYCLO"))
                 .append("</div>\n");
-        html.append("<div><h3>耦合最重的类型 / Most coupled types</h3>")
+        html.append("<div><h3>Most coupled types</h3>")
                 .append(ranking(metrics, typeFqns(result), "CBO"))
                 .append("</div>\n");
-        html.append("<div><h3>重复代码最多的类型 / Types with the most duplicated code</h3>")
+        html.append("<div><h3>Types with the most duplicated code</h3>")
                 .append(ranking(metrics, typeFqns(result), "DUP_LINES"))
                 .append("</div>\n");
-        html.append("<div><h3>外部数据访问最多的行为体 / Behavioural entities with the most external data access</h3>")
+        html.append("<div><h3>Behavioural entities with the most external data access</h3>")
                 .append(ranking(metrics, memberFqns(result), "ATFD"))
                 .append("</div>\n");
-        html.append("<div><h3>参数最多的行为体 / Behavioural entities with the most parameters</h3>")
+        html.append("<div><h3>Behavioural entities with the most parameters</h3>")
                 .append(ranking(metrics, memberFqns(result), "NPARAM"))
                 .append("</div>\n");
 
@@ -555,10 +546,10 @@ public final class HtmlReportWriter {
             rows.add(Map.entry(fqn, value));
         }
         if (rows.isEmpty()) {
-            return "<p class=\"empty\">没有数据。/ No data.</p>";
+            return "<p class=\"empty\">No data.</p>";
         }
         rows.sort(Map.Entry.<String, Double>comparingByValue().reversed());
-        StringBuilder out = new StringBuilder("<table class=\"mini\"><thead><tr><th>实体 / Entity</th><th>")
+        StringBuilder out = new StringBuilder("<table class=\"mini\"><thead><tr><th>Entity</th><th>")
                 .append(escape(metricId)).append("</th></tr></thead><tbody>");
         for (int i = 0; i < Math.min(rows.size(), 10); i++) {
             out.append("<tr><td><code>").append(escape(rows.get(i).getKey()))
@@ -569,10 +560,10 @@ public final class HtmlReportWriter {
     }
 
     private void dependencies(StringBuilder html, AnalysisResult result) {
-        html.append("<section id=\"dependencies\">\n<h2>依赖 / Dependencies</h2>\n");
+        html.append("<section id=\"dependencies\">\n<h2>Dependencies</h2>\n");
         List<Relation> relations = result.model().relations();
         if (relations.isEmpty()) {
-            html.append("<p class=\"empty\">模型中没有依赖边。/ The model has no dependency edges.</p>\n</section>\n");
+            html.append("<p class=\"empty\">The model has no dependency edges.</p>\n</section>\n");
             return;
         }
         html.append("<div class=\"chips\">");
@@ -584,8 +575,8 @@ public final class HtmlReportWriter {
             html.append("<span class=\"chip static\">").append(escape(kind.name()))
                     .append(" · ").append(count).append("</span>");
         }
-        html.append("</div>\n<table class=\"grid\"><thead><tr><th>类型 / Type</th><th>起点 / Source</th>"
-                + "<th>终点 / Target</th></tr></thead><tbody>\n");
+        html.append("</div>\n<table class=\"grid\"><thead><tr><th>Type</th><th>Source</th>"
+                + "<th>Target</th></tr></thead><tbody>\n");
         for (Relation relation : relations) {
             html.append("<tr><td><span class=\"kind kind-").append(relation.kind().name().toLowerCase(Locale.ROOT))
                     .append("\">").append(relation.kind().name()).append("</span></td>")
@@ -596,14 +587,14 @@ public final class HtmlReportWriter {
     }
 
     private void metricSummary(StringBuilder html, AnalysisResult result) {
-        html.append("<section id=\"metrics\">\n<h2>度量 / Metrics</h2>\n");
+        html.append("<section id=\"metrics\">\n<h2>Metrics</h2>\n");
         Map<String, List<Double>> byMetric = new LinkedHashMap<>();
         for (Map<String, Double> values : result.metrics().values()) {
             values.forEach((id, value) ->
                     byMetric.computeIfAbsent(id, k -> new ArrayList<>()).add(value));
         }
-        html.append("<table class=\"grid\"><thead><tr><th>度量 / Metric</th><th>实体数 / Entities</th>"
-                + "<th>最小 / Min</th><th>最大 / Max</th><th>平均 / Average</th></tr></thead><tbody>\n");
+        html.append("<table class=\"grid\"><thead><tr><th>Metric</th><th>Entities</th>"
+                + "<th>Min</th><th>Max</th><th>Average</th></tr></thead><tbody>\n");
         byMetric.entrySet().stream()
                 .sorted(Comparator.comparing(entry -> entry.getKey()))
                 .forEach(entry -> {
@@ -621,11 +612,11 @@ public final class HtmlReportWriter {
     }
 
     private void entityTable(StringBuilder html, AnalysisResult result) {
-        html.append("<section id=\"entities\">\n<h2>实体度量 / Entity Metrics</h2>\n");
+        html.append("<section id=\"entities\">\n<h2>Entity Metrics</h2>\n");
         html.append("<div class=\"toolbar\"><input id=\"entity-search\" type=\"search\" ")
-                .append("placeholder=\"搜索实体… / Search entities…\"></div>\n");
-        html.append("<table class=\"grid\" id=\"entity-table\"><thead><tr><th>实体 / Entity</th>"
-                + "<th>度量 / Metric</th></tr></thead><tbody>\n");
+                .append("placeholder=\"Search entities…\"></div>\n");
+        html.append("<table class=\"grid\" id=\"entity-table\"><thead><tr><th>Entity</th>"
+                + "<th>Metric</th></tr></thead><tbody>\n");
         result.metrics().entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
                 .forEach(entry -> {
@@ -642,9 +633,7 @@ public final class HtmlReportWriter {
     }
 
     private void footer(StringBuilder html, AnalysisResult result) {
-        html.append("<footer><p>由 arch-analyzer 生成。JSON 报告是同一份数据的机器可读契约，")
-                .append("HTML 页面只是它的一种看法。")
-                .append(" / Generated by arch-analyzer. The JSON report is the machine-readable contract of ")
+        html.append("<footer><p>Generated by arch-analyzer. The JSON report is the machine-readable contract of ")
                 .append("the same data; the HTML page is only one view of it.</p></footer>\n");
         html.append("<script>").append(script()).append("</script>\n");
     }
@@ -693,7 +682,7 @@ public final class HtmlReportWriter {
                 * { box-sizing: border-box; }
                 body {
                   margin: 0; background: var(--bg); color: var(--fg);
-                  font: 14px/1.6 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+                  font: 14px/1.6 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
                 }
                 .head { padding: 28px 32px 16px; border-bottom: 1px solid var(--line);
                         background: linear-gradient(180deg, #151a26, #0f1117); }

@@ -47,7 +47,7 @@ import java.util.Map;
  * <pre>
  * rules:
  *   - id: GOD_CLASS
- *     name: 上帝类
+ *     name: God Class
  *     scope: TYPE
  *     condition: "wmc >= ${VERY_HIGH} and afd > ${FEW} and tcc < ${TIGHT_COHESION}"
  *     severity: MEDIUM

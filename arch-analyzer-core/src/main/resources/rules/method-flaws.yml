@@ -38,41 +38,41 @@
 # so that a team can run the same criteria with another set of numbers.
 rules:
   - id: FEATURE_ENVY
-    name: 特性依恋 (Feature Envy)
+    name: Feature Envy
     scope: METHOD
     condition: "fdp <= ${FEW} and atfd > ${FEW} and laa < ${TIGHT_COHESION}"
-    source: "Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) Feature Envy（inFusion 与 iPlasma 采用同一套判据）"
-    thresholdSource: "学术基线（baselines/academic-baseline.yml）：FEW=5、LAA=1/3（Lanza & Marinescu 2006）"
+    source: "Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), Feature Envy (inFusion and iPlasma use the same criterion)"
+    thresholdSource: "Academic baseline (baselines/academic-baseline.yml): FEW=5, LAA=1/3 (Lanza & Marinescu 2006)"
     severity: MEDIUM
     weight: 1.0
     designProperties: [COUPLING, COHESION]
-    advice: 将方法移动到它最常访问的类中 (Move Method / Move Field)
+    advice: Move the method into the class it accesses the most (Move Method / Move Field)
     severityBands:
       - when: "atfd > 15 and laa < 0.2"
         severity: HIGH
         score: 3.0
 
   - id: INTENSIVE_COUPLING
-    name: 过度紧密耦合 (Intensive Coupling)
+    name: Intensive Coupling
     scope: METHOD
     condition: "atfd > 10 and fdp <= 3"
-    source: "inFusion 帮助文档 v1.8.0 Intensive Coupling"
-    thresholdSource: "本工具标定（inFusion 未给出数值）"
+    source: "Intensive Coupling of the inFusion help documentation v1.8.0"
+    thresholdSource: "Calibrated by this tool (inFusion gives no number)"
     severity: MEDIUM
     weight: 0.8
     designProperties: [COUPLING]
-    advice: 将外部依赖提取并抽象到提供方类中
+    advice: Extract the external dependencies and abstract them into the providing class
 
   - id: LONG_METHOD
-    name: 过长方法 (Long Method)
+    name: Long Method
     scope: METHOD
     condition: "loc > 80"
-    source: "Fowler《Refactoring》 Long Method"
-    thresholdSource: "本工具按语言行宽标定"
+    source: "Fowler, Refactoring: Long Method"
+    thresholdSource: "Calibrated by this tool on the width of a line of the language"
     severity: LOW
     weight: 0.4
     designProperties: [SIZE_COMPLEXITY]
-    advice: 提取方法 (Extract Method)
+    advice: Extract the method (Extract Method)
     severityBands:
       - when: "loc > 150"
         severity: MEDIUM
@@ -82,15 +82,15 @@ rules:
         score: 3.0
 
   - id: COMPLEX_METHOD
-    name: 复杂方法 (Complex Method)
+    name: Complex Method
     scope: METHOD
     condition: "cyclo > 20"
-    source: "Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) 圈复杂度 CYCLO；PMD 规则 CyclomaticComplexity"
-    thresholdSource: "学术基线（baselines/academic-baseline.yml）：CYCLOMATIC_HIGH=10；本工具取更严一档"
+    source: "The cyclomatic complexity CYCLO of Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006); the PMD rule CyclomaticComplexity"
+    thresholdSource: "Academic baseline (baselines/academic-baseline.yml): CYCLOMATIC_HIGH=10; this tool takes the stricter one"
     severity: LOW
     weight: 0.4
     designProperties: [SIZE_COMPLEXITY]
-    advice: 提取方法 (Extract Method)，或用更简单的控制结构重写
+    advice: Extract the method (Extract Method), or rewrite it with a simpler control structure
     severityBands:
       - when: "cyclo > 40"
         severity: MEDIUM
@@ -100,43 +100,43 @@ rules:
         score: 3.0
 
   - id: LONG_PARAMETER_LIST
-    name: 过长参数列表 (Long Parameter List)
+    name: Long Parameter List
     scope: METHOD
     condition: "nparam > 5"
-    source: "Fowler《Refactoring》 Long Parameter List；Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006)"
-    thresholdSource: "本工具标定（Fowler 与文献均未给出数值）"
+    source: "Fowler, Refactoring: Long Parameter List; Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006)"
+    thresholdSource: "Calibrated by this tool (neither Fowler nor the literature gives a number)"
     severity: LOW
     weight: 0.4
     designProperties: [COUPLING, ENCAPSULATION]
-    advice: 将参数打包为对象 (Introduce Parameter Object)
+    advice: Pack the parameters into an object (Introduce Parameter Object)
     severityBands:
       - when: "nparam > 8"
         severity: MEDIUM
         score: 2.0
 
   - id: MESSAGE_CHAINS
-    name: 过长的消息链 (Message Chains)
+    name: Message Chains
     scope: METHOD
     condition: "chain_length >= 5"
-    source: "Fowler《Refactoring》 Message Chains；inFusion 帮助文档 v1.8.0 Message Chains"
-    thresholdSource: "学术基线：链长 >3；本工具取 5"
+    source: "Fowler, Refactoring: Message Chains; Message Chains of the inFusion help documentation v1.8.0"
+    thresholdSource: "Academic baseline: a chain length > 3; this tool takes 5"
     severity: MEDIUM
     weight: 0.8
     designProperties: [COUPLING, ENCAPSULATION]
-    advice: 缩短调用链，让中间对象提供真正需要的服务
+    advice: Shorten the chain of calls and let the object in the middle provide the service that is really needed
     severityBands:
       - when: "chain_length >= 7"
         severity: HIGH
         score: 3.0
 
   - id: DEEP_NESTING
-    name: 过深的嵌套 (Deep Nesting)
+    name: Deep Nesting
     scope: METHOD
     condition: "max_nesting >= 4"
-    source: "inFusion 帮助文档 v1.8.0 Blob Class 判据中的「嵌套深」；Fowler《Refactoring》 Long Method"
-    thresholdSource: "本工具按语言标定"
+    source: "The deep nesting of the Blob Class criterion of the inFusion help documentation v1.8.0; Fowler, Refactoring: Long Method"
+    thresholdSource: "Calibrated by this tool per language"
     severity: MEDIUM
     weight: 0.7
     designProperties: [SIZE_COMPLEXITY, COHESION]
-    advice: 用卫语句或提取方法降低嵌套层次 (Replace Nested Conditional with Guard Clause)
+    advice: Lower the nesting with guard clauses or by extracting a method (Replace Nested Conditional with Guard Clause)
 
