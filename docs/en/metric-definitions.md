@@ -54,8 +54,12 @@ The frontend records five kinds of relation while it parses the sources; the met
 
 Each frontend counts the decision points with the syntax of its own language: `if`, `while`, `for`, `case`, `catch`, `&&`, `||` and the ternary expression.
 **A `try` block is not a decision point of its own**: the catch clauses beside it are the alternatives to the block, so it is the catch that is counted and not the try.
-All eight frontends agree on this.
+**A `switch` statement is not a decision point of its own** either: its cases are the decision points, and the statement itself only opens a level of nesting.
+All eight frontends agree on this, and every one of them holds a test of its own that says so: `JavaDecisionTest`, `CxxDecisionTest`, `TypeScriptDecisionTest`, `JavaScriptDecisionTest`, `ArkTSDecisionTest`, `PythonDecisionTest`, `KotlinDecisionTest` and `GoDecisionTest`, 27 cases in all, written over the same code in the eight languages.
+The agreement was not always there: the TypeScript family counted the try block and the switch statement of its own, and Kotlin counted the try block, so the same code came out with a different complexity in three of the eight languages. It is written down in the gap list, D70.
 In Python `elif` counts as one decision and does not deepen the nesting; `with` does not deepen it either; an `and/or` chain counts `len(values)-1` short-circuit operands.
+Three constructs count on their own: the safe call operator of Kotlin is a branch on the receiver, the elvis operator is the conditional expression of the language, and the nullish coalescing operator of TypeScript is a short circuit.
+ArkTS allows only one catch clause beside a try, so its sample of the catch clauses holds one catch and a complexity of three.
 
 ### 0.4 Free functions and global variables
 

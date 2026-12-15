@@ -52,8 +52,18 @@
 
 各前端用各自语言的语法数判定点：`if`、`while`、`for`、`case`、`catch`、`&&`、`||`、三元表达式。
 **`try` 块本身不是判定点**：与它并列的 `catch` 子句才是这个块的替代路径，数的是 `catch` 而不是 `try`。
-八种前端在这一点上是一致的。
+**`switch` 语句本身也不是判定点**：它的各个分支才是判定点，语句本身只开一层嵌套。
+八种前端在这一点上是一致的，而且每一种都自带一个测试说明这一点：
+`JavaDecisionTest`、`CxxDecisionTest`、`TypeScriptDecisionTest`、`JavaScriptDecisionTest`、
+`ArkTSDecisionTest`、`PythonDecisionTest`、`KotlinDecisionTest`、`GoDecisionTest`，
+合计 **27 例**，写的是八种语言里同一份代码。
+这份一致不是一直都在：TypeScript 家族把 `try` 块与 `switch` 语句本身也算成了判定点，
+Kotlin 把 `try` 块算成了判定点，于是同一份代码在八种语言里有三种算出不同的复杂度。
+这件事写在欠缺清单的 D70 条。
 Python 的 `elif` 只记一次判定、不加深嵌套；`with` 不加深；`and/or` 链按 `len(values)-1` 记短路操作数。
+有三个构造单独计数：Kotlin 的安全调用运算符是对接收者的一次分支，
+Elvis 运算符是这门语言的条件表达式，TypeScript 的空值合并运算符算一次短路。
+ArkTS 的一个 `try` 旁边只允许一个 `catch` 子句，所以它的 catch 样例只有一个 catch，复杂度是 3。
 
 ### 0.4 自由函数与全局变量
 
