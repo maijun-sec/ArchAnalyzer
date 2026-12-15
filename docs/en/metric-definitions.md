@@ -1935,10 +1935,13 @@ itself).
 The column counts the rules of the group, so a rule that appears in three groups is
 counted three times; **29 is the deduplicated number**.
 
-### 20.3 The five places where it differs from the other frontends
+### 20.3 The five places where it differs from the other rule sets
 
 These five are not defects, they are **facts of the language**, and they are written down
-so that a reader of a report knows them:
+so that a reader of a report knows them. They are not measured against one rule set:
+the first and the fifth are the differences from the rule set of the **core**, and the
+second, the third and the fourth are the differences from **Python** - the core and C
+and C++ share the criterion of those three.
 
 1. **The rule about the unnecessary coupling is not carried over**: the rule set of
    Python and of the three dialects of the web carries `UNNECESSARY_COUPLING`, and the
@@ -1947,13 +1950,16 @@ so that a reader of a report knows them:
    design. What it has instead is `GLOBAL_DATA_ACCESS`, and the rule set of C and C++
    carries that one where the core carries `UNNECESSARY_COUPLING`.
 2. **The criterion of the long method is one step looser**: `loc > 80` and not
-   `loc > 70`. The line of C and C++ is wide and its braces take a line of their own,
+   `loc > 70`, which is the criterion of Python - the core asks for the same as C and
+   C++ here. The line of C and C++ is wide and its braces take a line of their own,
    so eighty lines are already long.
 3. **The criterion of the deep nesting is one step looser**: `max_nesting >= 4` and
-   not `max_nesting >= 3`. The braces of C and C++ are written on lines of their own,
+   not `max_nesting >= 3`, which is the criterion of Python - the core asks for the
+   same as C and C++ here. The braces of C and C++ are written on lines of their own,
    so three levels of nesting do not yet crowd the page.
 4. **The criterion of the long parameter list is one step looser**: `nparam > 5` and
-   not `nparam > 4`. The seventeen members of the god class and the client of it take
+   not `nparam > 4`, which is the criterion of Python - the core asks for the same as
+   C and C++ here. The seventeen members of the god class and the client of it take
    five parameters each, so they are **not** reported here, while they are reported in
    Python.
 5. **The criterion of the data class raises the level without the accessors**: the
@@ -2100,3 +2106,105 @@ and the schizophrenic class is 12).
 This layer still covers the **direction of the precision**: a criterion that holds does
 fire, and the numbers of its evidence are right. The **recall** is still unknown, and
 that is still F3.
+
+## 22. The ground truth of the rules: Kotlin
+
+The section above pins the truth on the rules of **ArkTS**. This one pins it on
+the rules of **Kotlin**: the same design and the same seven groups of samples,
+written in a language whose frontend reads the files with the compiler of
+Kotlin, whose packages are the directories of the project and whose types carry
+the constructor that the compiler writes for them.
+
+### 22.1 Why it has to be done again
+
+The rule set of Kotlin is a file of its own, `kotlin-flaws.yml`, and it differs
+from the rule set of the core in **four** places. A criterion that reads another
+number in another language leaves a report that looks perfectly well formed: the
+findings are one too many or one too few, and nothing else shows it. The four
+places are written down below.
+
+### 22.2 The size
+
+Seven groups of samples, **59 sample files**, **30 rules** (20 of the type scope,
+7 of the method scope, 2 of the package scope and 1 of the architecture layer)
+and **98 findings** (96 plus the two of the big class that the test writes
+itself).
+
+| Sample root | Rules | Rules in this group | Findings |
+|---|---|---|---|
+| `simple/` | the simple criteria of the type scope | 11 | 23 |
+| `hierarchy/` | the family of the inheritance | 3 | 4 |
+| `method/` | the method scope | 7 | 12 |
+| `coupling/` | the family of the coupling | 7 | 42 |
+| `packages/` | the package scope | 3 | 8 |
+| `globals/` | the global data of another package | 2 | 2 |
+| `architecture/` | the architecture layer + the package criteria on the same two packages | 3 | 5 |
+| blob (written by the test) | a class of more than a thousand lines | 2 | 2 |
+
+**98 findings** and **30 rules** in all, and every rule fired on a sample of its own.
+The column counts the rules of the group, so a rule that appears in three groups is
+counted three times; **30 is the deduplicated number**.
+
+### 22.3 The four places where it differs from the core
+
+These four are not defects, they are **facts of the language**, and they are written
+down so that a reader of a report knows them:
+
+1. **The criterion of the long parameter list is one step tighter**: `nparam > 4`
+   and not `nparam > 5`. Five parameters are already a long list in Kotlin, so
+   the seventeen members of the god class and the client of it are reported and
+   are not reported in the other frontends.
+2. **The criterion of the god class asks for three attributes of foreign data**:
+   `afd > 2` and not `afd > 5`. A Kotlin class reads the state of another
+   class more easily than a Java one, for its properties are public and it calls
+   them directly.
+3. **The criterion of the data class asks for three accessors**: `nom_acc >= 3`
+   and not `nom_acc >= 4`. The compiler writes the accessor of a property, so
+   three attributes are three accessors, and the class that holds nothing but
+   attributes is a data class in Kotlin and is not one in Java.
+4. **The band of the data class asks for eight attributes and six accessors**:
+   `noa >= 8 and nom_acc >= 6` and not `noa >= 10 and nom_acc >= 8`, so the
+   level of the data class is raised a step earlier in Kotlin than in the core.
+
+The chain of calls and the coupling are read the way the core reads them, and the
+two facts that TypeScript shows as well are the same here: the coupling counts the
+type of the return value as well (the excessive class is 22 and the schizophrenic
+class is 12), and a package that holds no type of its own and that another package
+depends on breaks the stable abstraction principle as well.
+
+### 22.4 The facts that were pinned down on the way
+
+- **The packages of Kotlin are the directories**, and the root of the analysis is
+  called `_root`. The package of a file is the directory it stands in and not
+  the `package` line it carries, so the two have to agree.
+- **The compiler writes a constructor for every class**, and the constructor is a
+  member of it: a class with one forwarding method has two members, and the
+  middle man rule holds for it.
+- **The compiler writes the accessor of a property**, and the accessor is a member
+  of the class: three attributes are three accessors, so the class that carries
+  nothing but attributes is a data class.
+- **The members of a companion object belong to the companion object** and not to
+  the class that holds it, so the utility class of the samples is reported on the
+  companion and the class that holds it holds a constructor and nothing else.
+- **The constructor that the language writes is a call like any other**, so a
+  member that builds a type of another package and calls a method of it calls two
+  methods and is no pure delegation: the unstable package of the samples is not a
+  middle man in Kotlin, while the three clients of the stable one are.
+- **The chain of calls is built of the calls alone**, for the reading of a property
+  is not a call: the chain of the sample is 6, where the same code is a chain of 7
+  in TypeScript, and the level stays MEDIUM where the one of TypeScript goes to
+  HIGH.
+- **The complexity of a type counts the constructor**: the big class that the test
+  writes holds a complexity of 401 and not 400, for the constructor of the
+  language decides once. The size of a type is the sum of the lines of its
+  members, and the constructor holds no lines of its own, so the same class holds
+  1300 lines.
+- **An interface and an object have no constructor**, so the interface of the
+  samples has one member and not two.
+
+### 22.5 The same thing has to be said again
+
+This layer still covers the **direction of the precision**: a criterion that holds does
+fire, and the numbers of its evidence are right. The **recall** is still unknown, and
+that is still F3.
+
