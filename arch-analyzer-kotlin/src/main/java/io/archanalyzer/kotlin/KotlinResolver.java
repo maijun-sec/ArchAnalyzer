@@ -22,7 +22,9 @@
 
 package io.archanalyzer.kotlin;
 
+import io.archanalyzer.core.model.BehaviouralNode;
 import io.archanalyzer.core.model.PackageNode;
+import io.archanalyzer.core.model.StructuralNode;
 import io.archanalyzer.core.model.TypeNode;
 import org.jetbrains.kotlin.com.intellij.psi.PsiElement;
 import org.jetbrains.kotlin.descriptors.ClassDescriptor;
@@ -364,13 +366,14 @@ final class KotlinResolver {
             return null;
         }
         TypeNode declaring = declaringTypeOf(function);
-        String declaringFqn = declaring == null
+        String memberName = memberNameOf(function, declaring);
+        int arity = function.getValueParameters().size();
+        TypeNode holder = holderOfMember(declaring, memberName, arity);
+        String declaringFqn = holder == null
                 ? packageFqnOf(function)
-                : declaring.fqn();
+                : holder.fqn();
         TypeNode receiver = receiverTypeOf(call);
-        return new CallInfo(memberNameOf(function, declaring),
-                function.getValueParameters().size(),
-                declaring, declaringFqn, receiver);
+        return new CallInfo(memberName, arity, holder, declaringFqn, receiver);
     }
 
     /**
@@ -451,7 +454,9 @@ final class KotlinResolver {
             if (owner == null) {
                 return null;
             }
-            return new PropertyAccess(owner, variable.getName().toString());
+            String name = variable.getName().toString();
+            TypeNode holder = holderOfField(owner, name);
+            return new PropertyAccess(holder, name);
         }
         return resolvePropertyInLambda(reference);
     }
@@ -662,6 +667,93 @@ final class KotlinResolver {
             return byCompilerName.get(DescriptorUtilsKt.getFqNameSafe(classDescriptor).toString());
         }
         return null;
+    }
+
+    /**
+     * The type that declares a member.
+     *
+     * <p>The compiler hands the fake override of an inherited member when the
+     * member is reached from a class that derives from it: the member
+     * belongs to the base class, and the class that derives from it carries
+     * the name only. The chain of the base classes is walked, and the type
+     * that holds the member is the one that declares it.
+     *
+     * @param declaring the type the compiler named
+     * @param name      the name of the member
+     * @param arity     the number of parameters of the member
+     * @return the type that declares the member, or the type the compiler
+     *         named when no type of the chain declares it
+     */
+    private TypeNode holderOfMember(TypeNode declaring, String name, int arity) {
+        if (declaring == null) {
+            return null;
+        }
+        for (TypeNode current : hierarchyOf(declaring)) {
+            for (BehaviouralNode member : current.members()) {
+                if (member.simpleName().equals(name)
+                        && member.parameterTypes().size() == arity) {
+                    return current;
+                }
+            }
+        }
+        return declaring;
+    }
+
+    /**
+     * The type that declares an attribute.
+     *
+     * <p>The attribute is held by the class that declares it, and a class
+     * that derives from it reaches it the same way it reaches a member.
+     *
+     * @param declaring the type the compiler named
+     * @param name      the name of the attribute
+     * @return the type that declares the attribute, or the type the compiler
+     *         named when no type of the chain holds it
+     */
+    private TypeNode holderOfField(TypeNode declaring, String name) {
+        if (declaring == null) {
+            return null;
+        }
+        for (TypeNode current : hierarchyOf(declaring)) {
+            for (StructuralNode field : current.fields()) {
+                if (field.simpleName().equals(name)) {
+                    return current;
+                }
+            }
+        }
+        return declaring;
+    }
+
+    /**
+     * A type and the types it inherits from, the type itself first.
+     *
+     * <p>The chain is walked the way the model holds it, and a type that is
+     * met twice is met once.
+     *
+     * @param type the type to start from
+     * @return the chain of the types
+     */
+    private List<TypeNode> hierarchyOf(TypeNode type) {
+        List<TypeNode> chain = new ArrayList<>();
+        collectHierarchy(type, chain, new LinkedHashSet<>());
+        return chain;
+    }
+
+    /**
+     * Collects a type and the types it inherits from.
+     *
+     * @param type  the type to collect
+     * @param chain the chain the types are collected into
+     * @param seen  the types that were met already
+     */
+    private void collectHierarchy(TypeNode type, List<TypeNode> chain, Set<String> seen) {
+        if (type == null || !seen.add(type.fqn())) {
+            return;
+        }
+        chain.add(type);
+        for (TypeNode superType : type.superTypes()) {
+            collectHierarchy(superType, chain, seen);
+        }
     }
 
     /**

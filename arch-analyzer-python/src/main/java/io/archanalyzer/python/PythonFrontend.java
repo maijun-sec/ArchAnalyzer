@@ -812,12 +812,18 @@ public final class PythonFrontend implements SourceFrontend {
                     }
                     TypeNode superType = resolver.resolveTypeName(base, pkg);
                     if (superType == null) {
+                        if (PythonResolver.isImportedBase(base, file.file())) {
+                            // The name comes from another module. A module
+                            // outside the project is not part of the model,
+                            // and the absence of the base class is not a gap
+                            // in it.
+                            continue;
+                        }
                         // The name of a base class that the model does not
-                        // hold belongs to the standard library or to a third
-                        // party package as often as it belongs to a class
-                        // that the model is missing. The sample says where
-                        // the name stands; it does not say that anything is
-                        // wrong.
+                        // hold and that the module does not import belongs
+                        // to a class that the model is missing. The sample
+                        // says where the name stands; it does not say that
+                        // anything is wrong.
                         builder.countUnresolved(ReferenceKind.INHERIT,
                                 file.file().path(),
                                 definition.line(),

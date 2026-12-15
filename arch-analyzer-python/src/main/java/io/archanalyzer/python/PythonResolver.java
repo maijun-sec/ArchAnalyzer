@@ -393,6 +393,31 @@ final class PythonResolver {
     }
 
     /**
+     * Whether a base class comes from another module.
+     *
+     * <p>Python has no resolver that names the types of the libraries, so
+     * the import statement is the evidence that a name comes from another
+     * module. A module outside the project is not part of the model, and the
+     * absence of the base class is not a gap in it.
+     *
+     * @param name the name of the base class as it was written
+     * @param file the module that writes the base class
+     * @return whether the module imports the name
+     */
+    static boolean isImportedBase(String name, PythonFacts.SourceFile file) {
+        if (name == null || file == null) {
+            return false;
+        }
+        String trimmed = name.trim();
+        for (PythonFacts.Import imported : file.imports()) {
+            if (imported.names().contains(trimmed)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * The builtin type an annotation names, when it names one.
      *
      * <p>The annotation is stripped of the wrappers Python puts around a

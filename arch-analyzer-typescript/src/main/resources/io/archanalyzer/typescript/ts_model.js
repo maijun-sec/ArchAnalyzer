@@ -1632,6 +1632,12 @@ function resolveTypeNames(ctx) {
     type.supertypes = [];
     for (const supertype of type.supertypeNames) {
       const resolved = resolveCandidate(ctx, checker, supertype);
+      if (!resolved && isForeignName(ctx, checker, supertype.node)) {
+        // The compiler knows the name, and the type it names belongs to a
+        // library: a type of a library is not part of the model, and its
+        // absence from the model is not a gap in it.
+        continue;
+      }
       referenceType(ctx, REFERENCE_INHERIT, type.file, supertype.name, resolved,
           lineOfNode(type.file, supertype.node));
       if (resolved && resolved !== type.fqn) {
@@ -2082,17 +2088,45 @@ function handleCall(ctx, checker, member, call) {
  * holds. When several members share a name, the one with the same number of
  * parameters is the one that is meant.
  */
+/**
+ * The member a name reaches in a type, or in one of the types it inherits from.
+ *
+ * A member may be inherited: the name of a member of a base class reaches it
+ * from the class that derives from it. The chain of the base classes is
+ * walked the way the model holds it, and a type that is met twice is met
+ * once.
+ */
+function findMemberInHierarchy(ctx, typeFqn, name, arity) {
+  const seen = new Set();
+  const stack = [typeFqn];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (!current || seen.has(current)) {
+      continue;
+    }
+    seen.add(current);
+    const type = ctx.types.get(current);
+    if (!type) {
+      continue;
+    }
+    const candidates = type.members.filter(function (candidate) {
+      return candidate.simpleName === name && !candidate.isConstructor;
+    });
+    const found = pickByArity(candidates, arity);
+    if (found) {
+      return found;
+    }
+    for (const supertype of type.supertypes) {
+      stack.push(supertype);
+    }
+  }
+  return null;
+}
 function findCallTarget(ctx, member, owner, name, arity) {
   if (owner) {
-    const type = ctx.types.get(owner);
-    if (type) {
-      const candidates = type.members.filter(function (candidate) {
-        return candidate.simpleName === name && !candidate.isConstructor;
-      });
-      const found = pickByArity(candidates, arity);
-      if (found) {
-        return found;
-      }
+    const found = findMemberInHierarchy(ctx, owner, name, arity);
+    if (found) {
+      return found;
     }
   }
   const inPackage = ctx.packages.get(member.packageFqn);
@@ -2278,6 +2312,31 @@ function isProjectName(ctx, checker, node) {
   return inProject;
 }
 
+/**
+ * Whether a name stands for something that is not part of the project.
+ *
+ * The compiler knows the name and binds it to a declaration, and the
+ * declaration is not in a file of the project: the name stands for a type of
+ * a library. A name that the compiler does not know is not one of them, and
+ * a name that the project declares is not one of them either.
+ */
+function isForeignName(ctx, checker, node) {
+  const symbol = symbolOf(checker, node);
+  if (!symbol) {
+    return false;
+  }
+  const declarations = symbol.declarations || [];
+  if (declarations.length === 0) {
+    return false;
+  }
+  for (const declaration of declarations) {
+    const source = declaration.getSourceFile ? declaration.getSourceFile() : null;
+    if (source && ctx.byPath.has(normalizePath(source.fileName))) {
+      return false;
+    }
+  }
+  return true;
+}
 /**
  * The symbol a name stands for.
  *
