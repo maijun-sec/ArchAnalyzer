@@ -15,7 +15,7 @@ Current state: **all eight frontends — Java, C/C++, Python, TypeScript, JavaSc
 | Bad smells | **30 kinds** (29 rules + the architectural cycle dependency) | more than inFusion's 24 kinds |
 | Language frontends | Java (java-parser), C/C++ (libclang), Python (CPython ast), TypeScript / JavaScript (TS compiler), ArkTS (the official ArkTS compiler), Kotlin (Kotlin compiler), Go (a vendored ANTLR grammar, Go 1.18 generics included) | peers, the main code of one never references another, they only share the core (only the test domain depends on each other) |
 | Reports | JSON (machine contract) + HTML (self-contained review page) | two views of the same data |
-| Tests | 851 | core 151 / java 59 / cxx 83 / python 114 / typescript 164 / arkts 88 / kotlin 93 / go 95 / audit 4 (including the cross-language consistency checks, the model round-trip losslessness checks, the absolute ground truth of all 105 metric ids, the table of all 105 metric ids in all eight languages - 202 cells and 1616 numbers, the 1206 numbers of the report of all eight languages, the 630 findings of the rules in Java, TypeScript, JavaScript, Python, C/C++, ArkTS, Kotlin and Go and the 27 cases that pin the decision points of the complexity in all eight languages) |
+| Tests | 863 | core 151 / java 59 / cxx 83 / python 114 / typescript 164 / arkts 88 / kotlin 93 / go 95 / audit 16 (including the cross-language consistency checks, the model round-trip losslessness checks, the absolute ground truth of all 105 metric ids, the tables of all 105 metric ids in all eight languages over two programs - 202 cells and 1616 numbers for the first one, 777 cells and 6216 numbers for the second one - the hand-counted truth of the second program, the 1206 numbers of the report of all eight languages, the 630 findings of the rules in Java, TypeScript, JavaScript, Python, C/C++, ArkTS, Kotlin and Go and the 27 cases that pin the decision points of the complexity in all eight languages) |
 
 > **Metric definitions**: the definition of every metric, its literature source and the deviations made on purpose are written in
 > [`docs/en/metric-definitions.md`](docs/en/metric-definitions.md). The threshold calibration process is recorded in the same document.
@@ -54,7 +54,7 @@ ArchAnalyzer/
 │   └── src/main/resources/rules/  #   ★ the Kotlin rule set (29 rules)
 ├── arch-analyzer-go/              # the Go frontend (a vendored ANTLR grammar, shape A, Go 1.18 generics included)
 │   └── src/main/resources/rules/  #   ★ the Go rule set (27 rules)
-├── arch-analyzer-audit/           # the audit of the measures (no product: the same program in all eight languages and the table of every measure in all eight of them)
+├── arch-analyzer-audit/           # the audit of the measures (no product: two programs in all eight languages and the table of every measure of every entity of them in all eight of them)
 ├── tools/libclang/                #   libclang 18.1.1 (win_amd64), not in the repository; the system libclang is used when the directory is empty
 ├── tools/arkts-compiler/          #   the bundled ArkTS compiler (@ohos/typescript 4.2.3-r2)
 ├── docs/

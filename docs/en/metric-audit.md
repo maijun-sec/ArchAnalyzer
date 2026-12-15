@@ -22,6 +22,10 @@
 | Entities compared | the system, the package, the two types and three of their methods (7 entities) |
 | Cells | **202** (every measure that applies to one of the seven entities) |
 | Numbers | **1616** (202 cells x 8 languages) |
+| Second program | the **shapes** program: a hierarchy of three types, a contract and the type that keeps it, an enumeration, the counter of the module, a recursion, two members with the same body and a call across the packages - written in all eight languages as well |
+| Entities of the second program | the system, the package of the core, ten types and six of their members (17 entities) |
+| Cells of the second program | **777** |
+| Numbers of the second program | **6216** (777 cells x 8 languages, of which 67 are empty because JavaScript has no enumeration in the program) |
 
 The program is small on purpose. It holds two types, a collaborator, a decision inside a
 decision, a read of the state of the collaborator and a write to the state of its own type:
@@ -84,7 +88,7 @@ The counts of the cells that differ from the column of Java:
 | Kotlin | **46** | the compiler writes an accessor for every property, and the accessor is a member |
 | JavaScript | **54** | the compiler cannot tell which type the receiver of a call belongs to, so the whole family of the coupling stays at zero |
 
-## 3. The two findings of the audit
+## 3. The findings of the audit
 
 ### 3.1 The accessors of Kotlin did not reach the property they serve - fixed
 
@@ -146,6 +150,58 @@ A project that writes its types in JSDoc is measured like a TypeScript one; a pr
 writes them nowhere is measured like a project whose coupling cannot be seen. The gap list
 records it as **D72**.
 
+### 3.3 Four frontends could not resolve a call to an inherited member - fixed
+
+The TypeScript family and Kotlin looked for the member of a call in the type that writes the
+call and in the package of the file, and nowhere else. A member that a base class declares is
+therefore not found when a class that derives from it calls it:
+
+```typescript
+class Middle extends Base {
+    twice(): number {
+        return this.value() * 2;   // `value` is declared in Base
+    }
+}
+```
+
+Measured on the shapes program: the model of TypeScript, JavaScript and ArkTS held two calls
+that were not resolved (`value` and `twice`), the model of Kotlin held one (`value`), and
+every one of them was counted as a gap in the model. The consequence reaches the whole family
+of the coupling - `FANOUT`, `CBO`, `RFC`, `CLIENT_CLASSES` and `AFFECTED_CALLERS` were low -
+and the completeness of the model fell.
+
+The frontends now walk the chain of the base classes when they look for the member of a call,
+the same way they already walked it for an attribute and for an accessor. The eight models
+hold the same five calls for the shapes program now, and the number of the gaps of every one
+of them is zero.
+
+The Kotlin case had a second cause, and it is a fact of the compiler: the compiler hands the
+**fake override** of an inherited member, and the type that holds it is the class that derives
+from it and not the class that declares it. The call `value()` inside `Middle` was recorded as
+a call to `Middle.value` - a member the model does not hold. The resolver walks the chain of
+the base classes as well and keeps the class that declares the member.
+
+The sample of Kotlin needed a word more: a class of Kotlin is closed, so a class that is
+inherited has to be written `open`. The sample of the audit says so, and the compiler reports
+no error on it.
+
+### 3.4 Python counted the enumeration of the standard library as a gap in the model - fixed
+
+Python has no enumeration type: an enumeration is a class that derives from `enum.Enum`. The
+frontend looked for the base class in the model, did not find it there, and counted the name as
+a reference that the model does not resolve. The Java frontend does not do that: a type that
+the solver names and that the model does not hold belongs to a library, and its absence from
+the model is not a gap in it.
+
+The Python frontend now holds the same rule: a base class that the module imports comes from
+another module, and a module outside the project is not part of the model. The TypeScript
+family got the same rule: a supertype that the compiler knows and that is declared outside of
+the project is a type of a library, and not a gap. The program of the audit has no supertype
+of a library in TypeScript, so the number of that program does not change there - the rule is
+written down because the next program that has one will not count it as a gap.
+
+Measured: the number of the gaps of the shapes program went from one (Python) and two
+(TypeScript, JavaScript and ArkTS, the two calls of 3.3) to **zero in all eight languages**.
 ## 4. The facts of the languages that the table records
 
 | Fact | Languages | What it changes |
@@ -162,11 +218,42 @@ records it as **D72**.
 | A body has no braces | Python | `LOC`, `NLOC` |
 | The type of the receiver cannot be inferred | JavaScript | the whole family of the coupling |
 
+The second program adds these facts:
+
+| Fact | Languages | What it changes |
+|---|---|---|
+| The enumeration is a type of the language | Java, TypeScript, ArkTS, Kotlin, C/C++ | `IS_ENUM` |
+| The enumeration is a class that derives from the one of the standard library | Python | `IS_ENUM` is zero and the class has no member |
+| The enumeration is a type of an integer | Go | `IS_ENUM` is zero and the three colours are constants |
+| The enumeration is an object of constants and not a type | JavaScript | the program holds nine types and not ten, and the whole column of the colour is empty |
+| The state of the module is a static attribute of the type that owns it | Java | the system holds no global and the counter holds an attribute |
+| The state of the module is a variable of the module | Python, C/C++, TypeScript, JavaScript, ArkTS, Kotlin | the system holds one global |
+| The constants of the module are globals as well | Go | the system holds four globals and not one |
+| The contract is an interface | Java, TypeScript, ArkTS, Kotlin | `IS_INTERFACE` |
+| The contract is a class | Python, C/C++, Go, JavaScript | `IS_INTERFACE` is zero |
+| The destructor is written down and is a member | C/C++ | two members more than the others |
+| The class that is inherited is written `open` | Kotlin | a fact of the sample, not of the measure |
+
 ## 5. The table
 
 The cells are the measures of the seven entities of the program. The column of Java is the truth
 counted by hand; the other columns are the behaviour of the other languages, and every
 difference from the column of Java is one of the facts of the table above.
+
+The second program has a table of its own, and it is the bigger one: **777 cells and 6216
+numbers**, over seventeen entities. It lives in the same module, in
+`ShapesMetricAuditTest`, and it is read the same way. The counts of the cells that differ from
+the column of Java:
+
+| Language | Cells that differ from Java | Why |
+|---|---|---|
+| TypeScript | **20** | the enumeration is exported and the counter is a variable of the module |
+| ArkTS | **20** | as TypeScript |
+| Go | **47** | the enumeration is a type of an integer, the constants are globals, the contract is a class and the members are exported |
+| C/C++ | **65** | the namespace stands above the file, the destructor is a member and the enumeration is a type of the language |
+| JavaScript | **65** | the enumeration is not a type at all, the parameters carry no type and the members are exported |
+| Python | **79** | the constructor is written down, the enumeration is a class of the standard library, the contract is a class and the attributes of an instance are public |
+| Kotlin | **92** | the compiler writes an accessor for every property and a constructor for every type, and the accessors are members |
 
 | Entity | Measure | java | python | cxx | typescript | javascript | arkts | kotlin | go |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -376,7 +463,8 @@ difference from the column of Java is one of the facts of the table above.
 ## 6. How the table is kept honest
 
 The module `arch-analyzer-audit` holds the program in all eight languages and the test that
-compares the table with what the eight frontends produce. The test has four cases:
+compares the table with what the eight frontends produce. The test has four cases, and the
+second program has the same four in `ShapesMetricAuditTest`:
 
 1. **every measure of the program has the value of the table in every language** - the 1616
    numbers are compared one by one;
@@ -394,7 +482,8 @@ The chain of the verification is therefore:
 |---|---|
 | The core | a hand-built model with an expectation counted by hand for **every one of the 105 ids** (`MetricGroundTruthTest`) |
 | Every frontend | a sample small enough to be counted with a pencil, with an absolute expectation for the measures of the size, the shape, the cohesion, the coupling and the inheritance (`MetricGroundTruthTest` of the module) |
-| All eight frontends together | the table of this document: **every measure of the registry, in every language** (`arch-analyzer-audit`) |
+| All eight frontends together | the tables of this document: **every measure of the registry, in every language**, over two programs (`arch-analyzer-audit`) |
+| The second program | the truth of the shapes program in Java, counted by hand (`ShapesGroundTruthTest`): ten types, ten members, forty two lines, five calls, one decision, a hierarchy of three levels, a contract, an enumeration, a copy of seven lines and a call across the packages |
 
 ## 7. What is left
 
@@ -405,4 +494,5 @@ The chain of the verification is therefore:
 | A measure whose value is checked against a hand-counted number | all 105, on the model of the core, and 52 to 54 of them again on a real sample of each of the eight frontends |
 | The coupling of a JavaScript project whose types are not written down | not visible; it is a fact of the language (D72) |
 | The corpus that says how many findings a rule set misses | still missing (F3) |
-| The measures that the sample does not exercise - the inheritance family, the enumerations, the globals, the duplicated code | they are zero in every language, so the comparison says nothing about them. They are checked on the hand-built model of the core and on the samples of the frontend modules, but a **second** program - one with a hierarchy, an enumeration, a global and a duplicated block - would have to be written in all eight languages to compare them across the languages |
+| The measures that the sample does not exercise - the inheritance family, the enumerations, the globals, the duplicated code | **closed.** The second program of the audit - the shapes - holds a hierarchy of three levels, a contract, an enumeration, the counter of the module, a recursion and a copy of seven lines, and it is written in all eight languages: **777 cells and 6216 numbers** are compared across the languages, and the truth of the Java program is counted by hand in `ShapesGroundTruthTest` |
+| The Rust frontend | **missing.** The route is measured (the ANTLR grammar of Rust parses a real crate with an error rate that is written down) and the model of Rust is decided, but there is no Rust frontend yet |
