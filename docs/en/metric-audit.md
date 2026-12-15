@@ -17,15 +17,15 @@
 |---|---|
 | Measures in the registry | **109 calculators, 105 distinct ids** |
 | Scope of the measures | METHOD 13 / PACKAGE 14 / SYSTEM 15 / TYPE 67 |
-| Frontends | Java, C/C++, Python, TypeScript, JavaScript, ArkTS, Kotlin, Go |
-| Program | the cross-language sample of the repository, written in all eight languages |
+| Frontends | Java, C/C++, Python, TypeScript, JavaScript, ArkTS, Kotlin, Go, Rust |
+| Program | the cross-language sample of the repository, written in all nine languages |
 | Entities compared | the system, the package, the two types and three of their methods (7 entities) |
 | Cells | **202** (every measure that applies to one of the seven entities) |
 | Numbers | **1616** (202 cells x 8 languages) |
-| Second program | the **shapes** program: a hierarchy of three types, a contract and the type that keeps it, an enumeration, the counter of the module, a recursion, two members with the same body and a call across the packages - written in all eight languages as well |
+| Second program | the **shapes** program: a hierarchy of three types, a contract and the type that keeps it, an enumeration, the counter of the module, a recursion, two members with the same body and a call across the packages - written in all nine languages as well |
 | Entities of the second program | the system, the package of the core, ten types and six of their members (17 entities) |
 | Cells of the second program | **777** |
-| Numbers of the second program | **6216** (777 cells x 8 languages, of which 67 are empty because JavaScript has no enumeration in the program) |
+| Numbers of the second program | **6993** (777 cells x 9 languages, of which 67 are empty because JavaScript has no enumeration in the program) |
 
 The program is small on purpose. It holds two types, a collaborator, a decision inside a
 decision, a read of the state of the collaborator and a write to the state of its own type:
@@ -233,6 +233,14 @@ The second program adds these facts:
 | The contract is a class | Python, C/C++, Go, JavaScript | `IS_INTERFACE` is zero |
 | The destructor is written down and is a member | C/C++ | two members more than the others |
 | The class that is inherited is written `open` | Kotlin | a fact of the sample, not of the measure |
+| The type is a structure | Rust | `IS_STRUCT` |
+| There is no class inheritance at all | Rust | `DIT` is one, `ANCESTORS`, `NDD` and `HIT` are zero |
+| The contract is a trait, and a trait is a promise | Rust | `IS_INTERFACE`, and the tree of the classes stays empty |
+| The state of the module is a `static` of the module | Rust | the system holds one global, and the member that writes it draws a global access |
+| The variants of an enumeration are not attributes | Rust | the enumeration holds no attribute |
+| The accessor is decided on the body of the member | Rust | `NOM_ACC` is one where Java has none |
+| The member of a trait implementation is private unless it is written `pub` | Rust | `NOPUBM` |
+| The body of the counter writes the global in an `unsafe` block | Rust | `LOC`, `NLOC` |
 
 ## 5. The table
 
@@ -240,7 +248,7 @@ The cells are the measures of the seven entities of the program. The column of J
 counted by hand; the other columns are the behaviour of the other languages, and every
 difference from the column of Java is one of the facts of the table above.
 
-The second program has a table of its own, and it is the bigger one: **777 cells and 6216
+The second program has a table of its own, and it is the bigger one: **777 cells and 6993
 numbers**, over seventeen entities. It lives in the same module, in
 `ShapesMetricAuditTest`, and it is read the same way. The counts of the cells that differ from
 the column of Java:
@@ -254,6 +262,7 @@ the column of Java:
 | JavaScript | **65** | the enumeration is not a type at all, the parameters carry no type and the members are exported |
 | Python | **79** | the constructor is written down, the enumeration is a class of the standard library, the contract is a class and the attributes of an instance are public |
 | Kotlin | **92** | the compiler writes an accessor for every property and a constructor for every type, and the accessors are members |
+| Rust | **59** | Rust has no class inheritance, its types are structures, the state of the module is a `static`, the accessor is decided on the body and the member of a trait implementation is private |
 
 | Entity | Measure | java | python | cxx | typescript | javascript | arkts | kotlin | go |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -462,8 +471,8 @@ the column of Java:
 
 ## 6. How the table is kept honest
 
-The module `arch-analyzer-audit` holds the program in all eight languages and the test that
-compares the table with what the eight frontends produce. The test has four cases, and the
+The module `arch-analyzer-audit` holds the program in all nine languages and the test that
+compares the table with what the nine frontends produce. The test has four cases, and the
 second program has the same four in `ShapesMetricAuditTest`:
 
 1. **every measure of the program has the value of the table in every language** - the 1616
@@ -482,7 +491,7 @@ The chain of the verification is therefore:
 |---|---|
 | The core | a hand-built model with an expectation counted by hand for **every one of the 105 ids** (`MetricGroundTruthTest`) |
 | Every frontend | a sample small enough to be counted with a pencil, with an absolute expectation for the measures of the size, the shape, the cohesion, the coupling and the inheritance (`MetricGroundTruthTest` of the module) |
-| All eight frontends together | the tables of this document: **every measure of the registry, in every language**, over two programs (`arch-analyzer-audit`) |
+| All nine frontends together | the tables of this document: **every measure of the registry, in every language**, over two programs (`arch-analyzer-audit`) |
 | The second program | the truth of the shapes program in Java, counted by hand (`ShapesGroundTruthTest`): ten types, ten members, forty two lines, five calls, one decision, a hierarchy of three levels, a contract, an enumeration, a copy of seven lines and a call across the packages |
 
 ## 7. What is left
@@ -494,5 +503,5 @@ The chain of the verification is therefore:
 | A measure whose value is checked against a hand-counted number | all 105, on the model of the core, and 52 to 54 of them again on a real sample of each of the eight frontends |
 | The coupling of a JavaScript project whose types are not written down | not visible; it is a fact of the language (D72) |
 | The corpus that says how many findings a rule set misses | still missing (F3) |
-| The measures that the sample does not exercise - the inheritance family, the enumerations, the globals, the duplicated code | **closed.** The second program of the audit - the shapes - holds a hierarchy of three levels, a contract, an enumeration, the counter of the module, a recursion and a copy of seven lines, and it is written in all eight languages: **777 cells and 6216 numbers** are compared across the languages, and the truth of the Java program is counted by hand in `ShapesGroundTruthTest` |
-| The Rust frontend | **missing.** The route is measured (the ANTLR grammar of Rust parses a real crate with an error rate that is written down) and the model of Rust is decided, but there is no Rust frontend yet |
+| The measures that the sample does not exercise - the inheritance family, the enumerations, the globals, the duplicated code | **closed.** The second program of the audit - the shapes - holds a hierarchy of three levels, a contract, an enumeration, the counter of the module, a recursion and a copy of seven lines, and it is written in all nine languages: **777 cells and 6993 numbers** are compared across the languages, and the truth of the Java program is counted by hand in `ShapesGroundTruthTest` |
+| The Rust frontend | **closed.** The route was measured (the ANTLR grammar of Rust reads 92.5 % of the files of 28 real crates, with the five patches that are written down), the two decisions that Rust forces on the model are written down in the metric definitions (chapter 24), the frontend exists, and Rust is the ninth column of the table of the second program |

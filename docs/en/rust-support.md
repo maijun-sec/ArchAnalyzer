@@ -1,6 +1,6 @@
 > **English** | [../zh/rust-support.md](../zh/rust-support.md)
 
-# Rust Support - An Evaluation
+# Rust Support - The Evaluation and the State of the Work
 
 > **Question**: after the audit of the measures, what would it take to add Rust as a ninth language?
 >
@@ -12,6 +12,16 @@
 > `grammars-v4` is pure Java and MIT - but that grammar is stale (it says so itself: it was
 > last updated for Rust v1.60), and **the first step has to be a probe that measures how well it
 > parses a real project**.
+>
+> **State of the work**: the probe was made, the two decisions were written down, and the
+> frontend exists. The module `arch-analyzer-rust` is the ninth frontend of the tool, the audit
+> table holds the column of Rust next to the eight others, and the measures of Rust are the
+> subject of a chapter of their own in the metric definitions (section 24). The rules of Rust
+> have a truth of their own as well, and every one of the twenty-seven rules of the rule set
+> fires on a sample of its own. The limits of the
+> grammar are written down in section 6 of this document, and they are the limits of the
+> parser, not of the model: the model of a Rust project that the grammar reads is the same
+> model as the model of a Java project.
 
 ## 1. What Rust would bring and what it would cost
 
@@ -150,7 +160,7 @@ definitions, section 0.1). Rust has only the second kind:
 | `class B implements I` | `impl I for B` | the same edge, and the model already has it |
 | `interface I { fn f(); }` plus `impl I for B` | `trait I { fn f(); }` plus `impl I for B` | a trait is an interface |
 | a default method of an interface | a method of a trait with a body | the same: behaviour that is inherited |
-| `trait I: SuperTrait` | a supertrait | the same edge, and the model has it |
+| `trait I: SuperTrait` | a supertrait | **the same edge, and the model has it**: it is an edge of the tree of the promises, and the core keeps the promises out of the tree of the classes |
 
 **The consequence for the measures**: the inheritance family of Rust has to be defined on
 the traits alone.
@@ -174,9 +184,9 @@ definitions are the contract that the frontends are written against.
 
 | Fact of Rust | What it changes | The decision |
 |---|---|---|
-| No accessor convention: the fields of a struct are read directly | `NOM_ACC` is 0 unless a member reads one field of its own type and does nothing else - the rule of C/C++ (gap list D1) applies as it is | **keep the rule of C/C++**: a member that only reads or writes one field of its own type is an accessor, whether it is called `total` or `get_total` |
+| No accessor convention: the fields of a struct are read directly | `NOM_ACC` is 0 unless a member reads the data of its own type and does nothing else - the rule of C/C++ (gap list D1) applies as it is | **keep the rule of C/C++ and of Go**: a member that reads the data of its own type, that calls nothing, that reads no data of another type and that takes no branch is an accessor, whether it is called `total` or `get_total` |
 | The visibility is `pub`, `pub(crate)`, `pub(super)` or private | `NPA`, `NOPUBM` and the exposed-state criterion | `pub` -> public, `pub(crate)` -> package, everything else -> private |
-| `struct` is the counterpart of a data class, `enum` of a Java enum, `trait` of an interface | the kind of the type | `struct` -> `STRUCT`, `enum` -> `ENUM`, `trait` -> `INTERFACE`, a tuple struct -> `CLASS` (it can have methods and it is built like a class) |
+| `struct` is the counterpart of a data class, `enum` of a Java enum, `trait` of an interface | the kind of the type | `struct` -> `STRUCT`, `enum` -> `ENUM`, `trait` -> `INTERFACE`, a tuple struct -> `STRUCT` as well (it is built like a structure and it holds the same kind of members) |
 | A macro expands into code that is not in the source | the NLOC, the complexity and the duplicated code of a file that uses macros | the measures count the source; the report has to say that the expansion is not counted (the same is true of the `#[derive]` methods) |
 | A generic function is one declaration, and its instantiations are many | the members of a type, the size of a type | the measures count the declaration, once |
 | A closure is an expression and not a member | the members of a type | a closure is not a member; the accesses it makes belong to the member that holds it |
@@ -201,38 +211,64 @@ definitions are the contract that the frontends are written against.
 | MESSAGE_CHAINS, DEEP_NESTING, LONG_METHOD, COMPLEX_METHOD, LONG_PARAMETER_LIST, DUPLICATED_CODE, SIGNIFICANT_SIBLING_DUPLICATION | apply; the thresholds have to be calibrated on Rust code, because `rustfmt` writes its own shape (4 spaces, a line of 100 columns) |
 | UNUSED_IMPORTS, the unused members | apply |
 
-## 5. The work plan
+## 5. What was built
 
-The five deliverables of the roadmap, section 4, and the order they have to come in:
+The plan of the section above was six steps, and the five of them are done:
 
-| # | Deliverable | What it is |
+| # | Deliverable | State |
 |---|---|---|
-| 0 | **The grammar probe** | generate the ANTLR grammar, parse a real project, count the syntax errors. It decides the parser, and it is a day of work |
-| 1 | **The frontend** | the projection of the source onto the model: the types, the members, the five kinds of edge, and the resolver that names the types of the project and tells the types of the libraries apart |
-| 2 | **The metric definitions of Rust** | the two decisions of sections 4.1 and 4.2 written into the metric definitions, so that the frontend is written against a contract |
-| 3 | **The rule set** | `rust-flaws.yml`: the 29 rules of the core as the baseline, with the thresholds that the language changes, and the rules of 4.4 rewritten |
-| 4 | **The cross-language test** | Rust joins the table of the metric audit: the same program in nine languages, every measure of it, cell by cell |
-| 5 | **The sample project** | one set of true positives and one set of true negatives, the way the other seven languages have them |
-| 6 | **The rule evaluability test** | the condition and the band of every rule has to be evaluable |
+| 0 | **The grammar probe** | **done**: 28 crates, 586 files, 185,272 lines, and the five patches of section 3 |
+| 1 | **The frontend** | **done**: the module `arch-analyzer-rust`, the model builder, the type reader, the resolver, the complexity counter and the rule set |
+| 2 | **The metric definitions of Rust** | **done**: the chapter 24 of the metric definitions |
+| 3 | **The rule set** | **done**: `rust-flaws.yml`, the 27 rules of the core with the thresholds and the conditions that Rust changes |
+| 4 | **The cross-language test** | **done**: Rust is the ninth column of the table of the audit, 777 cells, and 59 of them differ from the column of Java, each one explained |
+| 5 | **The sample project** | **done**: the samples of the rules and the truth of every rule that fires on them |
 
-## 6. The recommendation
+The frontend reads the source with the patched grammar of `grammars-v4`, and it writes the
+same model as the eight other frontends: the types, the members, the fields, the globals of
+the modules, and the five kinds of edge of the model (`CALL`, `REFER`, `INHERIT`, `ACCESS`
+and `GLOBAL_ACCESS`). The two decisions of the sections 4.1 and 4.2 are the two places where
+it differs from the other frontends, and they are the two places where Rust differs from
+every other language:
 
-**Start with the grammar probe, not with the frontend.** Everything else in this document
-rests on one measured number: how well the ANTLR grammar of `grammars-v4` parses a real Rust
-project. The grammar is MIT, pure Java and already in the repository of the grammars, so the
-probe needs nothing but the ANTLR plugin that the Go frontend already uses. If the grammar
-parses the project, the frontend is the same work as the Go frontend and the two decisions of
-sections 4.1 and 4.2 are a day of writing. If it does not, the fallback (tree-sitter in a Node
-process, the way the TypeScript frontend works) is known and the probe has cost one day.
+- an `impl` block is not a type: its members belong to the type it is of, and the trait
+  implementation draws the edge between the type and the trait;
+- a trait is a promise: it is a type of the model with the kind `INTERFACE`, the core keeps
+  the promises out of the tree of the classes, and the inheritance family of Rust therefore
+  counts the traits alone.
 
-**Do not write the frontend before the two decisions are written down.** The `impl` block and
-the trait are the two places where Rust breaks the model that the eight frontends share. A
-frontend written before they are decided would produce numbers that cannot be compared with
-the numbers of the other languages, and the metric audit of this round would have to be
-redone.
+The Rust abilities that the other languages do not have are covered by a test of their own
+(`RustFeatureGroundTruthTest`): the promise and the type that keeps it, the value of a
+promise (`&dyn Trait`), the generic type and its type parameter, the lifetime and the type
+that borrows for a time, the macro of a module and the call of it, the variable of a module
+and the arms of a match.
 
-**The metric audit is the acceptance test of the Rust frontend.** The table of the audit
-(`arch-analyzer-audit`) holds the value of every measure of a program, in eight languages, cell
-by cell. The Rust frontend has to join that table with its own column, and every difference
-has to be a fact of Rust that is written down - the way the constructor of Python is, the
-accessor that Kotlin's compiler writes is, and the receiver that JavaScript cannot bind is.
+The rules of Rust have a truth of their own as well (`RustRuleGroundTruthTest`, 8 cases): the
+same seven groups of samples written in Rust - **42 sample files**, **27 rules** and **95
+findings** - and every expectation of it is counted by hand from the sample and the criterion.
+**Every rule of the rule set of Rust fires on a sample of its own.** Two of them read the
+tree of the promises, and the samples of the hierarchies show it: the chain of four promises
+gives the depths 1,  2, 3 and 4, so the distorted hierarchy reports the third promise and the
+fourth one, and the child promise that takes the promise of its parent over and writes
+nothing of its own is reported by the tradition breaker. The chains of calls are read as well:
+the sample of the chains walks six calls, the chain is six long, and the rule of the message
+chains reports it.
+
+## 6. The limits, and what they are limits of
+
+| Limit | What it is | What it is not |
+|---|---|---|
+| The grammar reads 92.5 % of the files of 28 real crates | a parser limit: the residual failures are eight constructs of Rust 1.79 and later, and they are counted and reported as gaps of the model | a limit of the model: a file that does not parse is reported, and the tool does not hide it |
+| The body of a macro is not read | the grammar cannot read the repetition operator of the macros, so the body is blanked out before the lexer sees it | a limit of the measures: the macro is a member of its module, it is called like one, and its size keeps the number of its lines |
+| The syntax of Rust 2024 is not read | the `gen` blocks, the let chains of 1.88 and the async closures are not in the grammar | a decision: the route of tree-sitter stays open for the day a project needs it |
+
+**The accuracy of the numbers that are computed is a question of its own**, and it is the
+question F3 of the gap list: there is no corpus with a known answer yet, so the recall of
+the tool is unknown. What is known is the direction of the precision: the truth of the
+model, the truth of the measures and the truth of the rules are all checked by hand, and
+the audit compares the nine languages cell by cell.
+
+The recommendation of the evaluation above was to start with the probe and not with the
+frontend, and not to write the frontend before the two decisions are written down. Both
+were followed, and the frontend exists, reads a real project and is measured next to the
+eight other frontends.

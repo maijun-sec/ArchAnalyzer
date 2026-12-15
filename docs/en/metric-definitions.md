@@ -2337,3 +2337,207 @@ This layer still covers the **direction of the precision**: a criterion that hol
 fire, and the numbers of its evidence are right. The **recall** is still unknown, and
 that is still F3.
 
+
+## 24. Rust: the facts of the language
+
+The Rust frontend is the ninth one. It parses Rust with a pure Java grammar - the one
+of the `antlr/grammars-v4` project, with five local patches - and it projects the
+result onto the same model as the eight other frontends. Everything that follows is
+a **fact of the language** and not a decision of the frontend: the frontend reads
+what the source says and it does not guess.
+
+### 24.1 The impl block is not a type
+
+Rust writes the members of a type in an `impl` block, and the block itself is not a
+type: it is the way a type is written. The model of the frontend therefore holds the
+members of an `impl` block in the type the block is of:
+
+- `impl Point { fn norm(&self) -> f64 }` puts `norm` in `Point`;
+- `impl Startable for Point { fn start(&self) }` puts `start` in `Point` as well, and
+  it draws the edge between `Point` and `Startable`;
+- `trait Startable { fn start(&self); }` puts `start` in `Startable`, because a trait
+  holds the members it promises.
+
+The consequence is visible in the measures: a type of Rust has no nested type, and the
+members of a type are the members of its `impl` blocks. A type that has two `impl`
+blocks - one for the members that take a value and one for the associated functions -
+holds all of them, and the arity of a member does not count the receiver:
+`fn value(&self)` is a member of zero parameters and `fn fact(n: i32)` is a member of
+one parameter.
+
+### 24.2 A trait is a promise and not a superclass
+
+A trait states what a type has to do and not what it has. The model holds it as a type
+of the kind `INTERFACE`, and the core keeps the promises out of the tree of the
+classes: `MetricContext.isHierarchyEdge` counts the edge between two types only when
+the two of them are of the same family - two classes or two contracts.
+
+The numbers of the inheritance family on Rust are therefore fixed by the language:
+
+| Measure | Value on a Rust type | Why |
+|---|---|---|
+| `DIT` | 1 | Rust has no class inheritance at all, so no type has an ancestor |
+| `ANCESTORS` | 0 | the same |
+| `NDD` | 0 | the same |
+| `HIT` | 0 | the same |
+| `NOO_SUPERCLASS` | 0 | a trait is not a superclass |
+| `NOI` | the number of the members the traits promise | the promise is kept, and the members of the promise are counted |
+| `NOO` | the number of the members of the type that keep a promise | the members of the trait implementation replace the members of the trait |
+| `NNEW` | the number of the members of the type that are in no trait | the members the type writes of its own |
+
+The three rules of the inheritance family - the distorted hierarchy, the refused
+bequest and the tradition breaker - **cannot fire on Rust**: the first two need a
+hierarchy and the third one looks at the classes that inherit without adding
+anything. The rule set of Rust says so in the `thresholdSource` of each of them, and
+the truth of the rules asserts that they stay quiet on a sample that would fire them
+in another language.
+
+### 24.3 The generics are ordinary types and the lifetimes are not types
+
+A generic type is a type of the model and its name is the name it is written with:
+`struct Stack<T>` is the type `Stack`, and the model holds no type called `T` and no
+type called `Stack<T>`. The names of the type parameters are remembered as the known
+names of the package, so a reference to one of them is never a type the model is
+missing.
+
+A lifetime is not a type at all: `struct Holder<'a>` names the time of a borrow and
+not a type, and the model holds no type for it. The lifetime disappears from the
+signature of the member, and the parameter types of a member hold the types of the
+values and not the times of the borrows.
+
+### 24.4 The macros are members of their module
+
+A `macro_rules!` definition is a member of the module that holds it, and it is called
+like one. The **body of a macro is not read**: the repetition operator of the macros
+is not a token of the language, and the lexer stops on it. The frontend blanks the body
+out before the lexer sees it, keeps the number of the lines and puts the smallest rule
+the grammar can read in its place. The member is therefore there, with its name and
+its size, and the body of the macro is not a part of the model.
+
+### 24.5 The variables of a module are the globals
+
+A `static` or a `const` that stands at the scope of a module belongs to no type and is
+a global variable of the model, the same way a variable of the scope of a package is
+one in Go. A member that reads or writes it draws a `GLOBAL_ACCESS` edge, and the
+family of the global data counts it.
+
+### 24.6 The decision points of Rust
+
+The complexity is one plus the number of the decision points, with the same rule as
+the eight other frontends:
+
+| Construct | Decision points |
+|---|---|
+| `if` | 1 |
+| `else if` | 1 (the condition of an `else if` is a condition of its own) |
+| `else` | 0 (it is the branch that is left when the others are not taken) |
+| `if let` | 1 |
+| `match` | the number of the arms (the match itself decides nothing, the arms do) |
+| `while`, `while let`, `for`, `loop` | 1 each |
+| `&&`, `\|\|` | 1 each (they are short circuits) |
+| `?` | 0 (it propagates an error, it does not branch) |
+
+### 24.7 The accessors are decided on the body
+
+Rust has no convention of getters, so the frontend does not guess from the name: a
+member that reads the data of its own type, that calls nothing, that reads no data of
+another type and that takes no branch is an accessor, the same way it is in C, in C++
+and in Go. A member that is written `fn value(&self) -> i32 { self.seed }` is an
+accessor in Rust, and it is not one in Java, where `getSeed()` is one by its name.
+
+### 24.8 The visibility
+
+Rust has three levels and the model has three:
+
+| Written in Rust | Visibility in the model |
+|---|---|
+| `pub` | `PUBLIC` |
+| `pub(crate)`, `pub(super)`, `pub(in path)` | `PACKAGE` |
+| nothing | `PRIVATE` |
+
+A member of a trait implementation that is written without `pub` is private, and the
+members of a trait that are written without `pub` are private to the trait: a promise
+does not open its operations to the world.
+
+### 24.9 The ninth column of the audit of the shapes
+
+The shapes program - a hierarchy of three types, a contract and the type that keeps
+it, an enumeration, the counter of the module, a recursion, two members with the same
+body and a call across the modules - is written in Rust as well, and the table of the
+audit holds **777 cells** for the nine languages. **59** of them differ from the
+column of Java, and every one of them is a fact of Rust:
+
+| The measure | Java | Rust | The fact of the language |
+|---|---|---|---|
+| `SYS_PACKAGES` | 2 | 4 | Rust has a crate root and a module above the two modules of the program |
+| `SYS_GLOBALS` | 0 | 1 | the counter of the module is a `static` in Rust and a static attribute of a type in Java |
+| `SYS_LOC`, `SYS_NLOC` | 42 | 44 | the body of the counter of Rust writes the global in an `unsafe` block |
+| `SYS_ABSTRACTNESS` | 0.2 | 0.1 | Java has an abstract class and Rust has not |
+| `pkg:core` `A` | 0.222 | 0.111 | the same: the trait is the only abstract type of the program |
+| `pkg:core` `D`, `DESCENDANT_RATIO`, `AVG_NDD`, `AVG_HIT` | differ | differ | the tree of the types of Rust is empty, for Rust has no inheritance |
+| `type:Base` `IS_ABSTRACT` | 1 | 0 | Rust has no abstract class |
+| `type:*` `IS_STRUCT` | 0 | 1 | the types of Rust are structures |
+| `type:Middle`, `type:Leaf` `DIT`, `ANCESTORS`, `NDD`, `HIT`, `NOI` | 2, 1, 1, 1, 1 | 1, 0, 0, 0, 0 | Rust has no class inheritance: the middle holds the base and the leaf holds the middle |
+| `type:Middle`, `type:Leaf` `NOA`, `ATTR` | 0 | 1 | the field that holds the other type is an attribute of the type |
+| `type:Color` `NOA`, `NSTATIC_FIELDS`, `NPA` | 3 | 0 | the variants of a Rust enumeration are not attributes of the model, while the constants of a Java enumeration are implicit static fields |
+| `type:Counter` `NOA`, `NSTATIC_FIELDS`, `ATTR` | 1 | 0 | the counter of the module is a global and not an attribute of the type |
+| `type:Counter` `GAGD` | 0 | 1 | the same: the member that writes the global breaks the rule of the global data |
+| `type:Base` `NOM_ACC`, `NOM_NONACC`, `WMC_SUB` | 0, 1, 1 | 1, 0, 0 | the accessor of Rust is decided on the body and not on the name |
+| `type:ContractImpl` `NOPUBM` | 1 | 0 | the member of a trait implementation is private unless it is written `pub` |
+| `method:Counter.bump` `LOC`, `NLOC` | 4 | 6 | the `unsafe` block of Rust |
+| `method:Counter.bump` `GLOBAL_ACCESSES` | 0 | 1 | the member writes the global of the module |
+
+The number of the gaps of the program is **zero** in Rust as well: the promise of the
+contract is reached through the value of the promise, the member of the base is
+reached through the field that holds it, and the counter of the module is reached
+through its name.
+
+### 24.10 The same thing has to be said again
+
+This layer still covers the **direction of the precision**: a criterion that holds does
+fire, and the numbers of its evidence are right. The **recall** is still unknown, and
+that is still F3.
+
+
+### 24.11 The truth of the rules of Rust
+
+The measures have their truth, the report has its own, and the **rules** need a third one:
+a criterion that fires when it should and stays quiet when it should. A rule that never
+fires shortens the list of the findings, and the report looks perfectly well formed
+either way.
+
+`RustRuleGroundTruthTest` writes that truth for Rust: the same **seven groups of
+samples** the other frontends use - the simple kinds, the hierarchies, the methods, the
+coupling, the packages, the global data and the architecture - written in Rust as well.
+The test compares the **set** of the findings and not only the list of the rules, so a
+finding too many or too few turns the test red, and it compares the level, the score and
+every number of the evidence of every finding.
+
+| | |
+|---|---|
+| The sample files | **42** Rust files under `arch-analyzer-rust/src/test/resources/rrules/` |
+| The rules of the rule set | **27** |
+| The findings | **95** |
+| The test cases | **8** (one per group) |
+
+**Every rule of the rule set of Rust fires on a sample of its own.** Two of them read
+the tree of the promises, and the samples of the hierarchies show it: the chain of four
+promises gives the depths 1, 2, 3 and 4, so the distorted hierarchy reports the third
+promise and the fourth one, and the child promise that takes the promise of its parent
+over and writes nothing of its own is reported by the tradition breaker. The chains of
+calls are read as well: the sample of the chains walks six calls, the chain is six long,
+and the rule of the message chains reports it.
+
+Writing this truth also pinned down **eleven facts of the language** that the report
+rests on: a module is a package of the model; a trait is a promise and not an ancestor,
+so the tree of the classes of Rust is empty and the tree of the promises is the tree of
+the traits; the members of an implementation belong to the type it is of, and the members
+of a trait definition are the members of the trait; a type that holds another type holds
+it as a field, so that is a composition and not an inheritance; the receiver of a member
+is not a parameter; the name of a member is bound to a call by its name and its number of
+parameters; the generics are ordinary types and a lifetime is not a type at all; the
+decision points are the branches, and the question mark of Rust propagates an error
+without branching; the visibility of a declaration is what it says; the chain of calls is
+built of the calls alone, so the reading of a field is not a link of it; and the macros
+are members of their module, while the body of a macro is blanked out before the parser
+sees it.

@@ -7,15 +7,15 @@
 面向多语言的**架构与设计质量分析器**。核心思路来自 inFusion：
 把「好的设计原则」形式化为**基于度量的布尔判定规则**，让设计缺陷可以被自动、量化、可下钻地检出。
 
-当前状态：**Java、C/C++、Python、TypeScript、JavaScript、ArkTS、Kotlin 与 Go 八个前端都已跑通**，共用同一套度量、判定与质量模型。
+当前状态：**九种前端都已跑通 —— Java、C/C++、Python、TypeScript、JavaScript、ArkTS、Kotlin、Go 与 Rust**，共用同一套度量、判定与质量模型。
 
 | | 数量 | 说明 |
 |---|---|---|
 | 度量 | **109 个度量计算器**（105 个不重复的度量 id） | SIZE / COHESION / COUPLING / INHERITANCE / 形态 / 关系 / 跨过程 / 包形态 / 系统级 / 可见性 |
 | 坏味道 | **30 种**（29 条规则 + 架构层的循环依赖） | 超过 inFusion 的 24 种 |
-| 语言前端 | Java（java-parser）、C/C++（libclang）、Python（CPython ast）、TypeScript / JavaScript（TS 编译器）、ArkTS（ArkTS 官方编译器）、Kotlin（Kotlin 编译器）、Go（内置 ANTLR 文法，含 Go 1.18 泛型） | 平级、主代码互不引用，只共享 core（仅测试域互相依赖） |
+| 语言前端 | Java（java-parser）、C/C++（libclang）、Python（CPython ast）、TypeScript / JavaScript（TS 编译器）、ArkTS（ArkTS 官方编译器）、Kotlin（Kotlin 编译器）、Go（内置 ANTLR 文法，含 Go 1.18 泛型）、Rust（内置 ANTLR 文法，含 trait、宏与泛型） | 平级、主代码互不引用，只共享 core（仅测试域互相依赖） |
 | 报告 | JSON（机器契约）+ HTML（自包含评审页） | 同一份数据的两种看法 |
-| 测试 | 851 个 | core 151 / java 59 / cxx 83 / python 114 / typescript 164 / arkts 88 / kotlin 93 / go 95 / audit 4（含跨语言一致性核对、模型往返无损核对、105 个指标 id 的绝对真值核对、105 个度量 id 在八种语言下的逐格取值表（202 格、1616 个数）、八种语言报告层的 1206 个数、Java / TypeScript / JavaScript / Python / C/C++ / ArkTS / Kotlin / Go 八门语言规则在 630 条发现上的逐条核对，以及八种语言里钉住复杂度判定点的 27 例） |
+| 测试 | 916 个 | core 151 / java 59 / cxx 83 / python 114 / typescript 164 / arkts 88 / kotlin 93 / go 95 / rust 53 / audit 16（含跨语言一致性核对、模型往返无损核对、105 个指标 id 的绝对真值核对、第一个程序的 105 个度量 id 在八种语言下的逐格取值表（202 格、1616 个数）与第二个程序在九种语言下的同一张表（777 格、6993 个数）、第二个程序的手算真值、八种语言报告层的 1206 个数、Java / TypeScript / JavaScript / Python / C/C++ / ArkTS / Kotlin / Go 八门语言规则在 630 条发现上的逐条核对、Rust 的 27 条规则在 95 条发现上的逐条核对，以及八种语言里钉住复杂度判定点的 27 例） |
 
 > **度量口径**：每个度量的定义、文献出处与有意为之的偏差，写在
 > [`metric-definitions.md`](metric-definitions.md)。阈值标定过程也记在同一份文档里。
@@ -55,7 +55,9 @@ ArchAnalyzer/
 │   └── src/main/resources/rules/  #   ★ Kotlin 专属规则集（29 条）
 ├── arch-analyzer-go/              # Go 前端（内置 ANTLR 文法，形态 A，含 Go 1.18 泛型）
 │   └── src/main/resources/rules/  #   ★ Go 专属规则集（27 条）
-├── arch-analyzer-audit/           # 度量审计模块（没有产品：八种语言写的同一个程序，和它在八种语言下的每个度量的取值表）
+├── arch-analyzer-rust/            # Rust 前端（内置 ANTLR 文法，形态 B：含 trait、宏、泛型与生命周期）
+│   └── src/main/resources/rules/  #   ★ Rust 专属规则集（27 条）
+├── arch-analyzer-audit/           # 度量审计模块（没有产品：九种语言写的两个程序，和它们在九种语言下的每个度量的取值表）
 ├── tools/libclang/                #   libclang 18.1.1（win_amd64），不入库；目录为空时回落到系统 libclang
 ├── tools/arkts-compiler/          #   内置的 ArkTS 编译器（@ohos/typescript 4.2.3-r2）
 ├── docs/
@@ -64,11 +66,12 @@ ArchAnalyzer/
 │   │   ├── metric-provenance.md    #   ★ 出处台账：每个度量与每条坏味道的出处（三档）
 │   │   ├── gap-list.md             #   ★ 欠缺清单：还差什么、卡在哪、代价多少
 │   │   ├── language-frontend-roadmap.md  #   ★ 下一轮语言支持清单与前端形态契约
-│   │   ├── frontend-capability-audit.md  #   ★ 八种语言前端能力审计
-│   │   ├── cpp-frontend-guide.md   #   C++ 前端的实现记录与实测 ABI 结论
+│   │   ├── frontend-capability-audit.md  #   ★ 九种语言前端能力审计
+│   │   ├── cpp-frontend-guide.md   #   C/C++ 前端的实现记录与实测 ABI 结论
+│   │   ├── rust-support.md          #   ★ Rust 支持：评估、实作、真值与极限
 │   │   ├── infusion-mechanics-and-plan.md  #   inFusion 机制剖析与实现方案
 │   │   └── design/                 #   ★ 四份设计报告
-│   │       ├── 01-language-frontend-design.md  #   按语言：八种语言各一节 + 横向对照
+│   │       ├── 01-language-frontend-design.md  #   按语言：九种语言各一节 + 横向对照
 │   │       ├── 02-metric-design.md  #   按指标：109 个计算器、105 个 id、四种作用域
 │   │       ├── 03-smell-design.md  #   按坏味道：29 条规则 + 架构层 1 条 + 跨语言差异
 │   │       └── 04-usage-design.md  #   按使用方式：CLI / 库 / CI / 契约 / 环境要求
@@ -80,6 +83,7 @@ ArchAnalyzer/
 │       ├── language-frontend-roadmap.md
 │       ├── frontend-capability-audit.md
 │       ├── cpp-frontend-guide.md
+│       ├── rust-support.md
 │       ├── infusion-mechanics-and-plan.md
 │       └── design/                 #   四份设计报告（中文）
 │           ├── 01-language-frontend-design.md
@@ -423,7 +427,7 @@ TCC 的 P10；样本不足时回退到学术基线）。报告头部会写明本
   官方编译器把它们解析得干干净净（实测 0 个语法诊断），但 UI 节点没有度量；
 - JavaScript 的类型靠推断：没有 JSDoc 的字段、回调参数都是 `any`，不计引用；
 - **JavaScript 的 `UNDERUTILIZED_INTERFACE` 换了标记**：JS 没有接口语法，判据落在**导出的类型**上（`is_exported == 1 and fanin == 0 and nom >= 1`），而「没有模块依赖它」说的是分析范围内没有依赖；
-  规则保留在规则集里以便八种语言逐条对齐，原因写在规则文件与测试里；
+  规则保留在规则集里以便九种语言逐条对齐，原因写在规则文件与测试里；
 - **`ATFD_W` 跨语言不可比**：只有 Java 与 Kotlin 能识别「经访问器读」，
   其余五种语言恒判为直访（`ATFD_W = 2 × ATFD`）。没有任何规则使用这个度量，缺陷判定不受影响；
 - **Python 的「推不出类型的 owner」不算模型缺口**：owner 已知是工程内类型时，
@@ -449,14 +453,14 @@ TCC 的 P10；样本不足时回退到学术基线）。报告头部会写明本
 | [`metric-definitions.md`](metric-definitions.md) | 每个度量的口径、文献出处、有意为之的偏差，以及阈值标定记录 |
 | [`metric-provenance.md`](metric-provenance.md) | 出处台账：105 个度量 id 与 29 条坏味道规则逐条指到文献、工具帮助文档或坏味道目录，并区分「文献 / 派生 / 本工具自定义」三档 |
 | [`gap-list.md`](gap-list.md) | 欠缺清单：还差什么、卡在哪、代价多少，按模型 / 规则 / 度量 / 前端 / 引擎 / 测试 / 文档七类列出 |
-| [`design/01-language-frontend-design.md`](design/01-language-frontend-design.md) | 按语言：八种语言各一节（形态、解析器、类型策略、样例数字、已知限制）+ 横向对照 + 新增一种语言的代价 |
+| [`design/01-language-frontend-design.md`](design/01-language-frontend-design.md) | 按语言：九种语言各一节（形态、解析器、类型策略、样例数字、已知限制）+ 横向对照 + 新增一种语言的代价 |
 | [`design/02-metric-design.md`](design/02-metric-design.md) | 按指标：109 个计算器 / 105 个 id / 四种作用域、完整指标表、同一 id 的多作用域、恒为 0 的指标 |
 | [`design/03-smell-design.md`](design/03-smell-design.md) | 按坏味道：30 种的逐条判据与严重度带、12 条有跨语言差异的规则、表达式语言、QDI 算法 |
 | [`design/04-usage-design.md`](design/04-usage-design.md) | 按使用方式：命令行、库嵌入、CI 门禁、模型契约、环境要求、扩展步骤、故障排查 |
 | [`cpp-frontend-guide.md`](cpp-frontend-guide.md) | C++ 前端的实现记录与实测 ABI 结论 |
-| [`frontend-capability-audit.md`](frontend-capability-audit.md) | 八种语言前端能力审计：每种语言能测什么、测不了什么、为什么 |
-| [`metric-audit.md`](metric-audit.md) | 度量审计：105 个度量 id 在八种语言下的逐格取值（202 格、1616 个数），以及审计查出的两件事 |
-| [`rust-support.md`](rust-support.md) | Rust 支持评估：三个文法选项、Rust 逼出来的两个模型决定、要重写的规则，以及工作计划 |
+| [`frontend-capability-audit.md`](frontend-capability-audit.md) | 九种语言前端能力审计：每种语言能测什么、测不了什么、为什么 |
+| [`metric-audit.md`](metric-audit.md) | 度量审计：105 个度量 id 逐格取值（第一个程序 202 格、1616 个数，第二个程序写成九种语言，777 格、6993 个数），以及审计查出的事 |
+| [`rust-support.md`](rust-support.md) | Rust 支持：三个文法选项的评估、文法在 28 个真实 crate 上的实测、Rust 逼出来的两个模型决定、做出来的东西、规则的真值与极限 |
 | [`language-frontend-roadmap.md`](language-frontend-roadmap.md) | 下一轮语言支持清单（JS / TS / ArkTS / Kotlin / Go）、前端形态与模型契约、顺序与风险 |
 | [`infusion-mechanics-and-plan.md`](infusion-mechanics-and-plan.md) | inFusion 三段式推理引擎的完整机制剖析、24 类缺陷的判据与阈值来源、Java 语境下的实现映射表 |
 
@@ -466,6 +470,7 @@ TCC 的 P10；样本不足时回退到学术基线）。报告头部会写明本
 
 本仓库的代码以 **MIT** 协议发布，每个源文件的头部都带着同一段协议声明，
 正文见 [`LICENSE`](../../LICENSE)。Go 前端内置的 ANTLR 文法（`arch-analyzer-go/src/main/antlr4/`）
-来自 antlr/grammars-v4 的 `golang/`，遵循它自己的 BSD-3 协议，声明保留在文法文件头部。
+来自 antlr/grammars-v4 的 `golang/`，遵循它自己的 BSD-3 协议，声明保留在文法文件头部。Rust 前端内置的 ANTLR 文法（`arch-analyzer-rust/src/main/antlr4/`）
+来自同一个收集的 `rust/` 文法，遵循它自己的 MIT 协议，声明保留在文法文件头部；五处本地补丁写在文件自己里。
 
 ---

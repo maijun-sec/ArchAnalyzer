@@ -41,11 +41,11 @@ Every frontend ships an externalised YAML file (`resources/rules/<lang>-flaws.ym
 | The compiler handles it but the language has no types | turn on `allowJs` + `checkJs` and take the inferred types | JavaScript |
 | Only a syntax parser is available | infer syntactically; what cannot be inferred is **skipped, never guessed** | Go |
 
-## 2. The eight languages
+## 2. The nine languages
 
 > The known limitations at the end of each section are a **summary**. The **gap table** that lays out the
 > syntax of every language and compares it with the implementation, one row at a time, is in the
-> frontend capability audit (`../frontend-capability-audit.md`) section 3: the gaps of the eight languages sorted by
+> frontend capability audit (`../frontend-capability-audit.md`) section 3: the gaps of the nine languages sorted by
 > severity, the gaps that are common to several of them in section 4, the order in which they are closed
 > in section 5, and what has **already been closed and verified** in section 6.
 
@@ -167,6 +167,20 @@ Every frontend ships an externalised YAML file (`resources/rules/<lang>-flaws.ym
 
 **Known limits**: Go **has no implementation inheritance**; an INHERIT edge only means an embedded interface, so the metrics of the inheritance family measure the depth and the width of interface embedding; `REFUSED_BEQUEST` does not exist at all and was removed; the implementation relation of an interface is structurally implicit and is not turned into an INHERIT edge. The type of the result of a call **does** propagate (the frontend records the declared result of the callee), so `a.M().Field` no longer breaks at the call; apart from that there is still no general inference across expressions.
 
+### 2.9 Rust
+
+| Item | Content |
+|---|---|
+| Shape | B (the ANTLR Rust grammar vendored in this repository, pure Java, with the traits, the macros, the generics and the lifetimes, MIT) |
+| Parser | the vendored grammar with `antlr4-runtime` 4.13.2 (generated at build time by `antlr4-maven-plugin`) - **no Rust toolchain needed**, and this machine has none |
+| Types | **every type the sources write down is resolved** (the fields, the parameters, the results, the type arguments, the trait bounds); **there is no type checker, so no general inference across expressions**, but the **result of a call** does propagate: the frontend records the declared result of the callee, so the receiver of the next call of a chain has a type and the chains of the calls are recorded |
+| Packages | the `mod` declarations; a file is not a module (`foo.rs` and `foo/mod.rs` are the same module), and the `use` declarations are the dependencies between the packages |
+| Membership | a method of an `impl` block hangs on the type the block is of, a method of a `trait` hangs on the trait, a function of a module hangs on the package, and a macro hangs on the package as well |
+| Rules | `rust-flaws.yml`, **27** (see below) |
+| Sample | the cross-language program of the audit: 4 packages / 10 types / 10 members / 44 lines / 14 references (0 unresolved) / 1 flaw; the Rust module has no sample project with true positives of its own, for its samples are the truth of the abilities and the truth of the rules |
+
+**Known limits**: Rust **has no class inheritance**: the tree of the classes is empty and the tree of the promises (the traits) is the one that has a depth; `REFUSED_BEQUEST` does not exist at all, for a trait brings no state and there is no parent state to refuse. The grammar of `grammars-v4` is the one of Rust v1.60 and of the edition of 2018, and it reads 92.5 % of the files of 28 real crates with the five patches that are written down in the grammar files themselves. The body of a macro is not read, because the `~` of the macro language is not a token of the grammar. A type parameter is a known name of the package and a lifetime is not a type at all. The type of a value that the sources do not write down is unknown, and the frontend does not guess it.
+
 ## 3. Side by side
 
 | Language | Shape | Parser | Source of types | Rules | Sample: pkg/type/member/line | References (unresolved) | Flaws |
@@ -179,8 +193,9 @@ Every frontend ships an externalised YAML file (`resources/rules/<lang>-flaws.ym
 | ArkTS | B | the ArkTS compiler `@ohos/typescript` 4.2.3-r2 | **TypeChecker** | 28 | 5 / 7 / 20 / 81 | 41 (0) | 3 |
 | Kotlin | A | kotlin-compiler-embeddable 2.5.0 | **analysis API** | 28 | 8 / 43 / 170 / 625 | 430 (0) | 41 |
 | Go | A | the vendored ANTLR grammar (generics included) | the types the sources write | **26** | 5 / 32 / 40 / 263 | 199 (0) | 26 |
+| Rust | B | the vendored ANTLR grammar (the traits, the macros, the generics) | the types the sources write | **27** | 4 / 10 / 10 / 44 | 14 (0) | 1 |
 
-The eight languages look for the same references now (type reference, attribute access, method call and inheritance are all counted), and **the completeness of the sample of every one of the eight languages is 100%**: the Kotlin sample had 5 unresolved references, the default constructor that the compiler generates implicitly, and it enters the model now (see §11.14 of `../metric-definitions.md`).
+The nine languages look for the same references now (type reference, attribute access, method call and inheritance are all counted), and **the completeness of the sample of every one of the nine languages is 100%**: the Kotlin sample had 5 unresolved references, the default constructor that the compiler generates implicitly, and it enters the model now (see §11.14 of `../metric-definitions.md`).
 A type of an external library never counts as a reference, and only a name the project should hold and does not is a gap.
 
 ## 4. What a new language costs

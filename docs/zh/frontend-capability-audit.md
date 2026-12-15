@@ -31,14 +31,14 @@
 | 中 | 度量偏小或偏大，或某个规则对该语言失效（结论可用但要打折） |
 | 低 | 表达力不够（模型里少一层信息），不影响已有度量 |
 
-审计的产出：七种语言 + 两种方言的缺口表（§3），跨语言的共性缺口（§4），
+审计的产出：九个前端的缺口表（§3），跨语言的共性缺口（§4），
 按严重度分阶段的补齐顺序（§5），以及本轮已经补齐并验证的部分（§6）。
 
 ---
 
 ## 1. 模型契约：上限在哪里
 
-八个前端把各自的语言投影到同一份 core 契约上。契约能装什么，前端就最多能做什么；
+九个前端把各自的语言投影到同一份 core 契约上。契约能装什么，前端就最多能做什么；
 装不下的东西，再好的前端也表达不了。审计里先看这一层。
 
 | 契约位置 | 能装什么 | 来源 |
@@ -101,7 +101,7 @@
 
 ## 3. 各语言缺口表
 
-下面七张表是审计的产出。每张表的最后一行是「低严重度缺口」的汇总，
+下面八张表是审计的产出。每张表的最后一行是「低严重度缺口」的汇总，
 低严重度不影响已有度量的数值，只影响表达力，因此不逐条列出行号。
 
 ### 3.1 Java（`arch-analyzer-java`，26 条）
@@ -287,9 +287,26 @@ ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/
 
 ---
 
+### 3.8 Rust（`arch-analyzer-rust`，13 条）
+
+| 语法特征 | 需要的 AST 结构 | 当前实现 | 影响 | 严重度 | 一句话修法 |
+|---|---|---|---|---|---|
+| trait 是承诺而不是祖先 | 文法的 `trait_` 规则与实现的 `traitImpl` | trait 是模型里 `INTERFACE` 类的类型（`RustFrontend.registerTrait`），trait 实现画出一条 INHERIT 边（`RustFrontend.recordTraitImplementation`）；核心把承诺挡在类之树之外（`MetricContext.isHierarchyEdge`），于是 Rust 的类之树是空的 | Rust 每个类型的 `DIT`、`ANCESTORS`、`NDD`、`HIT`、`NOI`、`NOO`、`NOO_SUPERCLASS` 与 `NNEW`，以及规则 `TRADITION_BREAKER` 与 `DISTORTED_HIERARCHY` | 高 | **已修**：两个决定写在《度量口径》§24.2，它们的真值在 `RustFeatureGroundTruthTest` 里 |
+| 兑现了另一个承诺的承诺 | 文法的 `trait_` 规则里的 `typeParamBounds` | trait 的上界原来**没有**被读：兑现了另一个承诺的那个承诺对模型来说是未知的，于是 trait 继承不到任何操作（`NOI` 是 0），trait 的每个成员都算新成员（`NNEW`） | trait 的 `NOI`、`NOO` 与 `NNEW`，规则 `TRADITION_BREAKER` 与 `DISTORTED_HIERARCHY` | 高 | **已修**：上界被读出来，并画成两个承诺之间的那条边（`RustFrontend.recordSupertraits`）；这条边是承诺之树的边，不是类之树的边 |
+| 泛型类型 | 类型与函数的 `genericParams` | 类型实参不进入类型名（`Stack<i32>` 就是类型 `Stack`），类型参数是包里已知的名字，所以它从不产生未解析的引用 | 泛型类型的成员、`LOC`、`NLOC` 与 `WMC` | 中 | **已修**：前端为每个类型与每个函数声明类型参数 |
+| 生命周期 | 参数与类型的 `lifetime` | 生命周期根本不是类型：它名的是借用的时间，被读成不是类型，所以它从不产生未解析的引用 | 没有 | 低 | **按决定已修**：《度量口径》§24.3 |
+| 宏 | 文法的 `macroRulesDefinition` 规则 | 宏体在词法分析之前就被抹掉（`RustFrontend.blankMacroBodies`），因为宏语言的 `~` 不是文法里的记号；宏本身是它模块的成员，也像成员一样被调用 | 宏体的复杂度、`NLOC` 与重复代码 | 中 | **就文法能做的都做了**：宏是成员、对它的调用是调用；宏体不被读，工具把这一点写明了（Rust 支持文档 §6） |
+| `use` 声明 | 文法的 `useDeclaration` 规则 | use 的路径被读出来（`RustFrontend.recordUse`），它给出包之间的依赖，因为一个模块可能用另一个模块却不指名它的任何类型 | 包图、`SAP_BREAKER` 与 `UNSTABLE_DEPENDENCIES` | 高 | **已修**：指名本工程模块的 use 就是一条依赖，`crate`、`self` 与 `super` 这三个前缀也被读出来 |
+| 调用的结果 | 函数的 `functionReturnType` 与 `methodCallExpression` 的接收者 | 被调用者写下的返回类型被记下来（`RustFrontend.registerFunction`），于是链下一个调用的接收者有了类型，而调用链也像 Java 与 Go 前端那样被保存下来 | 链上的 CALL 边、`CHAIN_LENGTH`、规则 `MESSAGE_CHAINS` | 高 | **已修**：`RustChainGroundTruthTest`（4 例） |
+| 空白实现（`impl<T> Trait for T`） | `traitImpl` 规则的 `type_` | 这是语言的事实而不是某一个类型的事实：它被记成一个 trait，而没有任何类型被给了那条边 | trait 的 fan in、`UNDERUTILIZED_INTERFACE` | 中 | 按决定：《度量口径》§24.2 |
+| 没有写下类型的值（`let x = f();`） | `let` 语句的类型 | 局部变量的类型未知，前端不猜，与 Go 前端一样 | 值是一个调用的地方，`ATFD`、`FDP`、`LAA`、`CBO` 与 `FANOUT` 偏小 | 中 | 与 Go 同样的限制：源码里没写类型 |
+| 语言的文法 | 内置 ANTLR 文法的规则 | `grammars-v4` 的文法是 Rust v1.60、2018 版的；打上 Rust 支持文档里的五处补丁之后，它读得懂 **92.5 %** 的文件（28 个真实 crate） | 每个解析不了的文件的每一个度量 | 高 | tree-sitter 这条路留着；解析不了的文件被报成模型的缺口，工具不把它藏起来 |
+| Rust 2024 的语法 | 文法的规则 | `gen` 块、1.88 的 let 链与 async 闭包不在文法里 | 每个解析不了的文件的每一个度量 | 高 | 与上一行同样 |
+| 低严重度（2 条） | 闭包、trait 的运算符 | | | 低 | 逐条列在 §3.8 的附录里 |
+
 ## 4. 跨语言共性缺口
 
-把七张表叠在一起看，有几类缺口在多数语言上同时出现。它们比单个语言的缺口更值得优先修，
+把八张表叠在一起看，有几类缺口在多数语言上同时出现。它们比单个语言的缺口更值得优先修，
 因为一次改动能同时改善多种语言的结论。
 
 | 共性缺口 | 出现于 | 根因 | 一句话修法 |
@@ -301,7 +318,7 @@ ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/
 | **重载被压平** | Java、TypeScript、ArkTS、Kotlin | 成员身份是「名字 + 元数」 | 要么给成员名加类型指纹，要么在契约里承认「一个成员多份声明」 |
 | **接口/抽象的成员算作行为** | Go（loc 0、nloc 0）、Kotlin（隐式访问器）、TypeScript（接口签名） | 编译器生成的成员与声明不是实现，前端分不清 | 成员加一个「声明/实现」标记，WMC 与实例方法集排除声明 |
 | **枚举成员的地位不一致** | Java（当属性，正确）、C++（丢弃）、Kotlin（被注册三次）、TypeScript/ArkTS（当属性但无值） | 各语言枚举的 AST 形态不同 | 统一：枚举常量 = 所属枚举的 public 属性；不再另立类型 |
-| **泛型与类型实参无处安放** | 八种语言都有 | 模型没有类型实参的位置 | 契约缺口：先扩契约，否则只能按名字归并 |
+| **泛型与类型实参无处安放** | 九种语言都有 | 模型没有类型实参的位置 | 契约缺口：先扩契约，否则只能按名字归并 |
 | **成员角色不建模** | ArkTS（`build()`）、Kotlin（`init`）、Java（`main`）、Python（`__init__` 之外的模块级函数） | 模型只有「方法」 | 契约缺口：加成员角色 |
 | **注解/装饰器不建模** | Java、ArkTS、TypeScript | DTO 里没有位置 | 契约缺口：加一个注解列表字段 |
 
@@ -442,8 +459,8 @@ ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/
 | Kotlin | sealed 类是抽象，且没有隐式构造器 | `KotlinSealedClassTest`（3 例） | 无修复时 3 例中 2 例失败；修复后全绿 |
 | Kotlin | 带 `init` 块的类，构造器的 LOC 不再是整个类 | `KotlinConstructorLocTest`（2 例） | 无修复时 2 failures；修复后全绿 |
 | Kotlin | 类体属性的隐式访问器被合成（与主构造器组件一致） | `KotlinPropertyAccessorTest`（2 例） | 无修复时 2 failures；修复后全绿 |
-| core（影响全部八种语言） | 新增 `NOO_SUPERCLASS` 指标；`TRADITION_BREAKER` 只算**父类**的覆盖，接口实现不再算「继承行为」 | `JavaTraditionBreakerTest`（3 例） | 回退判据后 1 failure（`Polite` 被误报）；恢复后 28 例全绿 |
-| core（影响全部八种语言） | 缺口的**说法**统一到 core 的一处：理由由引用的**种类**决定（`GapReason`：类型 / 属性 / 成员 / 父类型各一句），前端只报「种类、位置、名字」，同一处缺口在八种语言里读起来是同一句话 | `GapReasonTest`（3 例） | 回退后 3 例中 2 例失败；恢复后全绿 |
+| core（影响全部九种语言） | 新增 `NOO_SUPERCLASS` 指标；`TRADITION_BREAKER` 只算**父类**的覆盖，接口实现不再算「继承行为」 | `JavaTraditionBreakerTest`（3 例） | 回退判据后 1 failure（`Polite` 被误报）；恢复后 28 例全绿 |
+| core（影响全部九种语言） | 缺口的**说法**统一到 core 的一处：理由由引用的**种类**决定（`GapReason`：类型 / 属性 / 成员 / 父类型各一句），前端只报「种类、位置、名字」，同一处缺口在九种语言里读起来是同一句话 | `GapReasonTest`（3 例） | 回退后 3 例中 2 例失败；恢复后全绿 |
 
 Java 样本的引用数因此从 TYPE 106 / FIELD 68 / CALL 79 变成 **TYPE 111 / FIELD 72 / CALL 83**，
 逐条可解释：构造器体多出 4 条属性访问（`GodClass` 3 条、`Money` 1 条），

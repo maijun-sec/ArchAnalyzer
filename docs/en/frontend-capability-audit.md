@@ -1,6 +1,6 @@
 > **English** | [../zh/frontend-capability-audit.md](../zh/frontend-capability-audit.md)
 
-Frontend Capability Audit (Eight Languages)
+Frontend Capability Audit (Nine Languages)
 
 > This document is an **audit table**. It lays out the syntax features of every
 > supported language, states what has to be parsed in order to measure them, and
@@ -45,7 +45,7 @@ the difficulty of the change:
 | Medium | a measure is systematically too small or too large, or a rule does not work for that language - the conclusion holds but has to be discounted |
 | Low | not enough expressive power - one layer of information is missing, the existing measures are unaffected |
 
-The output of the audit: the gap tables of seven languages and two dialects
+The output of the audit: the gap tables of the nine frontends
 (section 3), the gaps that are common to several languages (section 4), the
 order in which they are closed (section 5), and what has already been closed
 and verified in this round (section 6).
@@ -54,7 +54,7 @@ and verified in this round (section 6).
 
 ## 1. The model contract: where the ceiling is
 
-The eight frontends project their language onto one shared core contract. What
+The nine frontends project their language onto one shared core contract. What
 the contract can hold is what the frontends can express; what it cannot hold
 no frontend can express, however good it is. That layer comes first.
 
@@ -130,7 +130,7 @@ one row of a gap table.
 
 ## 3. The gap tables of the languages
 
-Below are the seven tables the audit produced. The last row of each table
+Below are the eight tables the audit produced. The last row of each table
 summarises the low severity gaps: they do not change the value of an existing
 measure, only what the model can express, so they are not listed row by row.
 
@@ -336,22 +336,39 @@ The ArkTS compiler is an ArkTS branch of TypeScript 4.2.3
 
 ---
 
+### 3.8 Rust (`arch-analyzer-rust`, 13 gaps)
+
+| Syntax feature | Needed AST construct | Current implementation | Affected | Severity | Fix |
+|---|---|---|---|---|---|
+| The traits are promises and not ancestors | the `trait_` rule of the grammar and the `traitImpl` of an implementation | A trait is a type of the model with the kind `INTERFACE` (`RustFrontend.registerTrait`) and the implementation of a trait draws an INHERIT edge (`RustFrontend.recordTraitImplementation`); the core keeps the promises out of the tree of the classes (`MetricContext.isHierarchyEdge`), so the tree of the classes of Rust is empty | `DIT`, `ANCESTORS`, `NDD`, `HIT`, `NOI`, `NOO`, `NOO_SUPERCLASS` and `NNEW` of every type of Rust, and the rules `TRADITION_BREAKER` and `DISTORTED_HIERARCHY` | High | **done**: the two decisions are written down in the metric definitions, section 24.2, and the truth of them is in `RustFeatureGroundTruthTest` |
+| A promise that extends a promise | the `typeParamBounds` of the `trait_` rule | The bound of the trait was **not** read: the promise a promise extends was unknown to the model, so a trait inherited no operation of it (`NOI` was 0) and every member of a trait counted as a new member (`NNEW`) | `NOI`, `NOO` and `NNEW` of a trait, the rules `TRADITION_BREAKER` and `DISTORTED_HIERARCHY` | High | **done**: the bound is read and drawn as the edge between the two promises (`RustFrontend.recordSupertraits`); the edge is an edge of the tree of the promises and not of the tree of the classes |
+| The generic types | the `genericParams` of a type and of a function | The type arguments never become part of the name of the type (`Stack<i32>` is the type `Stack`) and a type parameter is a known name of the package, so it never produces an unresolved reference | the members of a generic type, `LOC`, `NLOC` and `WMC` | Medium | **done**: the frontend declares the type parameters of every type and of every function |
+| The lifetimes | the `lifetime` of a parameter and of a type | A lifetime is not a type at all: it names the time of a borrow, and it is read as no type, so it never produces an unresolved reference | nothing | Low | **done by the decision**: the metric definitions, section 24.3 |
+| The macros | the `macroRulesDefinition` rule of the grammar | The body of a macro is blanked out before the lexer sees it (`RustFrontend.blankMacroBodies`), because the `~` of the macro language is not a token of the grammar; the macro itself is a member of its module and it is called like one | the complexity, the NLOC and the duplicated code of the body of a macro | Medium | **done as far as the grammar allows**: the macro is a member and its call is a call; the body is not read and the tool says so (the rust support document, section 6) |
+| The `use` declarations | the `useDeclaration` rule of the grammar | The path of a use is read (`RustFrontend.recordUse`) and it gives the dependency between the packages, because a module may well use another one and name none of its types | the package graph, `SAP_BREAKER` and `UNSTABLE_DEPENDENCIES` | High | **done**: a use that names a module of the project is a dependency, and the `crate`, `self` and `super` prefixes are read |
+| The result of a call | the `functionReturnType` of a function and the receiver of a `methodCallExpression` | The declared result of the callee is recorded (`RustFrontend.registerFunction`), so the receiver of the next call of a chain has a type, and the chains of calls are recorded the way the Java and the Go frontends record them | the CALL edges of a chain, `CHAIN_LENGTH`, the rule `MESSAGE_CHAINS` | High | **done**: `RustChainGroundTruthTest` (4 cases) |
+| A blanket implementation (`impl<T> Trait for T`) | the `type_` of the `traitImpl` rule | It is a fact about the language and not about one type: it is recorded as a trait and no type is given the edge | the fan in of the trait, `UNDERUTILIZED_INTERFACE` | Medium | by the decision: the metric definitions, section 24.2 |
+| A value whose type is not written down (`let x = f();`) | the type of the `let` statement | The type of the local is unknown and the frontend does not guess it, exactly as the Go frontend does | `ATFD`, `FDP`, `LAA`, `CBO` and `FANOUT` are too low where the value is a call | Medium | the same limitation as Go: the source does not write the type down |
+| The grammar of the language | the rules of the vendored ANTLR grammar | The grammar of `grammars-v4` is the one of Rust v1.60 and of the edition of 2018; with the five patches of the rust support document it reads **92.5 %** of the files of 28 real crates | every measure of a file that does not parse | High | the tree-sitter route stays open; a file that does not parse is reported as a gap of the model and is not hidden |
+| The syntax of Rust 2024 | the rules of the grammar | The `gen` blocks, the let chains of 1.88 and the async closures are not in the grammar | every measure of a file that does not parse | High | the same as the row above |
+| Low severity (2 gaps) | a closure, the operators of the traits | | | Low | listed row by row in the appendix of section 3.8 |
+
 ## 4. The gaps that are common to several languages
 
-Putting the seven tables side by side, a few kinds of gap show up in most of the
+Putting the eight tables side by side, a few kinds of gap show up in most of the
 languages. They deserve priority over a single language gap, because one change
 improves the conclusion of several languages at once.
 
 | Common gap | Present in | Root cause | Fix in one line |
 |---|---|---|---|
-| **A closure is not a member** | Python, C++, TypeScript, ArkTS, Kotlin, Go | the identity of a member is type plus name plus arity, and there is no place for an anonymous member; the frontends fold the body of the closure into the host member | decide the contract first - how an anonymous member is named and owned - and then lift the closure into a member, language by language |
+| **A closure is not a member** | Python, C++, TypeScript, ArkTS, Kotlin, Go, Rust | the identity of a member is type plus name plus arity, and there is no place for an anonymous member; the frontends fold the body of the closure into the host member | decide the contract first - how an anonymous member is named and owned - and then lift the closure into a member, language by language |
 | **The shapes of a call site are not all recognised** | Java (`new X()`, `::method`), Python (subscript), Kotlin (operators, `::`), TypeScript and ArkTS (JSX, CommonJS), Go (`&T{}`) | a call is not one expression node per language, and every frontend only recognises the few it knows best | write down a table of call shapes per language and implement every row |
 | **Global and package level state is found by a text scan** | Python, Go, TypeScript | the text scan was chosen early for cross language consistency, and it counts a name that appears in a comment | take the identifier tokens from the AST and keep the same shadowing rule, so that the cross language behaviour stays the same |
 | **Imports and inclusions are not always facts** | Python, Go, TypeScript and ArkTS (in part) | the package dependencies come from the calls in one language and from the imports in another | settle on imports as facts and calls as facts, and let both feed the package graph |
 | **Overloads are flattened** | Java, TypeScript, ArkTS, Kotlin | the identity of a member is the name plus the arity | either give the member name a fingerprint of the parameter types, or let the contract admit that one member has several declarations |
 | **The members of an interface or an abstract type count as behaviour** | Go (loc 0, nloc 0), Kotlin (the implicit accessors), TypeScript (the interface signatures) | the frontend cannot tell a declaration from an implementation | add a declaration or implementation marker to a member, and keep the declarations out of WMC and out of the instance method set |
 | **The status of an enum member is not the same everywhere** | Java (an attribute, correct), C++ (dropped), Kotlin (registered three times), TypeScript and ArkTS (an attribute but without a value) | the AST shape of an enum differs per language | settle it: an enum constant is a public attribute of its enum, and it is never a type of its own |
-| **Generic arguments have nowhere to go** | all eight languages | the model has no place for a type argument | a contract gap: extend the contract first, otherwise merge by name |
+| **Generic arguments have nowhere to go** | all nine languages | the model has no place for a type argument | a contract gap: extend the contract first, otherwise merge by name |
 | **The role of a member is not modelled** | ArkTS (`build()`), Kotlin (`init`), Java (`main`), the module level functions of Python | the model only has methods | a contract gap: add a role to a member |
 | **Annotations and decorators are not modelled** | Java, ArkTS, TypeScript | the DTO has no place for them | a contract gap: add a list of annotations to the DTO |
 
@@ -492,7 +509,7 @@ of them only leave a trace in one rule and do not change the overall conclusion.
 | Go | the methods of an embedded struct are promoted, and the call lands on the type that **declares** the method | `GoEmbeddingTest` (5 cases) | without the fix: 2 of the 5 cases fail; with the fix: green |
 | Go | the implicit satisfaction of an interface is recorded as an INHERIT relation (the same one as the `implements` of Java) | `GoInterfaceSatisfactionTest` (4 cases) | without the fix: 4 failures; with the fix: green |
 | Go | the global accesses are read from the parse tree, so a name that only appears in a comment or in a string is no longer a read | `GoGlobalMentionTest` (3 cases) | without the fix: 2 of the 3 cases fail; with the fix: green |
-| all languages | the **wording** of a gap is one place in the core: the reason follows from the *kind* of the reference (`GapReason`: one sentence each for a type, an attribute, a member and a supertype), the frontends report the kind, the place and the name, and the same gap reads the same in all eight languages | `GapReasonTest` (3 cases) | with the fix reverted: 2 of the 3 cases fail; with the fix: green |
+| all languages | the **wording** of a gap is one place in the core: the reason follows from the *kind* of the reference (`GapReason`: one sentence each for a type, an attribute, a member and a supertype), the frontends report the kind, the place and the name, and the same gap reads the same in all nine languages | `GapReasonTest` (3 cases) | with the fix reverted: 2 of the 3 cases fail; with the fix: green |
 | Go | an import is a package dependency edge (the basis of SAP_BREAKER and UNSTABLE_DEPENDENCIES) | `GoImportTest` (2 cases) | without the fix: 2 failures; with the fix: green |
 | Go | `TRADITION_BREAKER` is narrowed to the interfaces: a concrete type that implements an interface and has no method of its own is not a tradition breaker | `GoRulesTest` (the pinned criterion) | the criterion went from `noi >= 1 and nnew == 0` to `is_interface == 1 and noi >= 1 and nnew == 0` |
 | Go | the type of the result of a call propagates: `a.M().Field` and `r := f(); r.Field` both reach the fields of the result, and a method that an embedding promotes is followed to the type that declares it | `GoChainTypeTest` (3 cases) | without the fix: 2 of the 70 cases fail; with the fix: 70 cases green |
@@ -503,7 +520,7 @@ of them only leave a trace in one rule and do not change the overall conclusion.
 | Kotlin | a sealed class is abstract and has no implicit constructor | `KotlinSealedClassTest` (3 cases) | without the fix: 2 of the 3 cases fail; with the fix: green |
 | Kotlin | the LOC of the constructor of a class with `init` blocks is no longer the LOC of the class | `KotlinConstructorLocTest` (2 cases) | without the fix: 2 failures; with the fix: green |
 | Kotlin | the implicit accessors of the properties in a class body are synthesised (as the ones of the components of a primary constructor) | `KotlinPropertyAccessorTest` (2 cases) | without the fix: 2 failures; with the fix: green |
-| core (it reaches all eight languages) | a new metric `NOO_SUPERCLASS`; `TRADITION_BREAKER` counts only the overrides of a **superclass**, so an implemented interface is no longer read as inherited behaviour | `JavaTraditionBreakerTest` (3 cases) | with the criterion reverted: 1 failure (`Polite` is reported); with the fix: 28 cases green |
+| core (it reaches all nine languages) | a new metric `NOO_SUPERCLASS`; `TRADITION_BREAKER` counts only the overrides of a **superclass**, so an implemented interface is no longer read as inherited behaviour | `JavaTraditionBreakerTest` (3 cases) | with the criterion reverted: 1 failure (`Polite` is reported); with the fix: 28 cases green |
 
 The reference counts of the Java sample therefore go from TYPE 106, FIELD 68 and
 CALL 79 to **TYPE 111, FIELD 72 and CALL 83**, and every step is explained: the

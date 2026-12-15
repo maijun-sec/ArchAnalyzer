@@ -7,15 +7,15 @@ ArchAnalyzer: An Architecture and Design Quality Analyzer
 A **architecture and design quality analyzer** for multiple languages. The core idea comes from inFusion:
 turn "good design principles" into **metric-based boolean decision rules**, so that design flaws can be found automatically, quantitatively and with drill-down.
 
-Current state: **all eight frontends — Java, C/C++, Python, TypeScript, JavaScript, ArkTS, Kotlin and Go — are working**, sharing one single set of metrics, decisions and quality model.
+Current state: **all nine frontends — Java, C/C++, Python, TypeScript, JavaScript, ArkTS, Kotlin, Go and Rust — are working**, sharing one single set of metrics, decisions and quality model.
 
 | | Count | Description |
 |---|---|---|
 | Metrics | **109 metric calculators** (105 distinct metric ids) | SIZE / COHESION / COUPLING / INHERITANCE / shape / relations / cross-procedural / package shape / system level / visibility |
 | Bad smells | **30 kinds** (29 rules + the architectural cycle dependency) | more than inFusion's 24 kinds |
-| Language frontends | Java (java-parser), C/C++ (libclang), Python (CPython ast), TypeScript / JavaScript (TS compiler), ArkTS (the official ArkTS compiler), Kotlin (Kotlin compiler), Go (a vendored ANTLR grammar, Go 1.18 generics included) | peers, the main code of one never references another, they only share the core (only the test domain depends on each other) |
+| Language frontends | Java (java-parser), C/C++ (libclang), Python (CPython ast), TypeScript / JavaScript (TS compiler), ArkTS (the official ArkTS compiler), Kotlin (Kotlin compiler), Go (a vendored ANTLR grammar, Go 1.18 generics included), Rust (a vendored ANTLR grammar, the traits, the macros and the generics included) | peers, the main code of one never references another, they only share the core (only the test domain depends on each other) |
 | Reports | JSON (machine contract) + HTML (self-contained review page) | two views of the same data |
-| Tests | 863 | core 151 / java 59 / cxx 83 / python 114 / typescript 164 / arkts 88 / kotlin 93 / go 95 / audit 16 (including the cross-language consistency checks, the model round-trip losslessness checks, the absolute ground truth of all 105 metric ids, the tables of all 105 metric ids in all eight languages over two programs - 202 cells and 1616 numbers for the first one, 777 cells and 6216 numbers for the second one - the hand-counted truth of the second program, the 1206 numbers of the report of all eight languages, the 630 findings of the rules in Java, TypeScript, JavaScript, Python, C/C++, ArkTS, Kotlin and Go and the 27 cases that pin the decision points of the complexity in all eight languages) |
+| Tests | 916 | core 151 / java 59 / cxx 83 / python 114 / typescript 164 / arkts 88 / kotlin 93 / go 95 / rust 53 / audit 16 (including the cross-language consistency checks, the model round-trip losslessness checks, the absolute ground truth of all 105 metric ids, the table of all 105 metric ids in all eight languages over the first program - 202 cells and 1616 numbers - and in all nine languages over the second one - 777 cells and 6993 numbers - the hand-counted truth of the second program, the 1206 numbers of the report of all eight languages, the 630 findings of the rules in Java, TypeScript, JavaScript, Python, C/C++, ArkTS, Kotlin and Go, the 95 findings of the 27 rules of Rust and the 27 cases that pin the decision points of the complexity in all eight languages) |
 
 > **Metric definitions**: the definition of every metric, its literature source and the deviations made on purpose are written in
 > [`docs/en/metric-definitions.md`](docs/en/metric-definitions.md). The threshold calibration process is recorded in the same document.
@@ -54,7 +54,9 @@ ArchAnalyzer/
 │   └── src/main/resources/rules/  #   ★ the Kotlin rule set (29 rules)
 ├── arch-analyzer-go/              # the Go frontend (a vendored ANTLR grammar, shape A, Go 1.18 generics included)
 │   └── src/main/resources/rules/  #   ★ the Go rule set (27 rules)
-├── arch-analyzer-audit/           # the audit of the measures (no product: two programs in all eight languages and the table of every measure of every entity of them in all eight of them)
+├── arch-analyzer-rust/            # the Rust frontend (a vendored ANTLR grammar, shape B: the traits, the macros, the generics and the lifetimes included)
+│   └── src/main/resources/rules/  #   ★ the Rust rule set (27 rules)
+├── arch-analyzer-audit/           # the audit of the measures (no product: two programs in all nine languages and the table of every measure of every entity of them in all nine of them)
 ├── tools/libclang/                #   libclang 18.1.1 (win_amd64), not in the repository; the system libclang is used when the directory is empty
 ├── tools/arkts-compiler/          #   the bundled ArkTS compiler (@ohos/typescript 4.2.3-r2)
 ├── docs/
@@ -63,8 +65,9 @@ ArchAnalyzer/
 │   │   ├── metric-provenance.md    #   ★ the provenance ledger: the source of every measure and of every bad smell
 │   │   ├── gap-list.md             #   ★ the gap list: what is still missing, what blocks it and what it costs
 │   │   ├── language-frontend-roadmap.md  #   ★ the languages of the next round and the contract of the frontend shapes
-│   │   ├── frontend-capability-audit.md  #   ★ the audit of the frontend capability of the eight languages
+│   │   ├── frontend-capability-audit.md  #   ★ the audit of the frontend capability of the nine languages
 │   │   ├── cpp-frontend-guide.md   #   the implementation notes of the C++ frontend and its measured ABI results
+│   │   ├── rust-support.md          #   ★ the Rust support: the evaluation, the work, the truth and the limits
 │   │   ├── infusion-mechanics-and-plan.md  #   the mechanism analysis of inFusion and the implementation plan
 │   │   └── design/                 #   ★ the four design reports
 │   │       ├── 01-language-frontend-design.md  #   by language: one section per language + the comparison
@@ -426,7 +429,7 @@ The condition expression language (**no script engine**, it only does numeric co
   the official compiler parses them cleanly (measured: 0 syntactic diagnostics), but the UI nodes have no metrics;
 - The types of JavaScript rely on inference: the fields without JSDoc and the callback parameters are all `any` and are not counted as references;
 - **the `UNDERUTILIZED_INTERFACE` of JavaScript has another marker**: JS has no interface syntax, so the criterion falls on the **exported types** (`is_exported == 1 and fanin == 0 and nom >= 1`), and "no module depends on it" means that nothing inside the analysed scope does;
-  the rule is kept in the rule set so that the eight languages can be aligned rule by rule, the reason is written in the rule file and in the tests;
+  the rule is kept in the rule set so that the nine languages can be aligned rule by rule, the reason is written in the rule file and in the tests;
 - **`ATFD_W` is not comparable across languages**: only Java and Kotlin can recognise "read through an accessor",
   the other five languages always judge it as a direct access (`ATFD_W = 2 × ATFD`). No rule uses this metric, the flaw decisions are not affected;
 - **A Python "owner whose type cannot be inferred" is not a gap of the model**: when the owner is known to be a type of the project,
@@ -457,15 +460,15 @@ switch at its head. English is the default (this README is the English one, the 
 | [`docs/en/metric-definitions.md`](docs/en/metric-definitions.md) | the definition of every metric, its literature source, the deviations made on purpose, and the threshold calibration record |
 | [`docs/en/metric-provenance.md`](docs/en/metric-provenance.md) | the provenance ledger: every one of the 105 measure ids and of the 29 bad smell rules points at a paper, at the help documentation of a tool or at a catalogue of smells, sorted into the three grades literature / derived / defined by this tool |
 | [`docs/en/gap-list.md`](docs/en/gap-list.md) | the gap list: what is still missing, what blocks it and what it costs, in the seven areas model / rules / metrics / frontends / engine / tests / documentation |
-| [`docs/en/design/01-language-frontend-design.md`](docs/en/design/01-language-frontend-design.md) | by language: one section for each of the eight languages (shape, parser, type strategy, sample numbers, known limits) + the side-by-side comparison + the cost of adding a language |
+| [`docs/en/design/01-language-frontend-design.md`](docs/en/design/01-language-frontend-design.md) | by language: one section for each of the nine languages (shape, parser, type strategy, sample numbers, known limits) + the side-by-side comparison + the cost of adding a language |
 | [`docs/en/design/02-metric-design.md`](docs/en/design/02-metric-design.md) | by metric: 109 calculators / 105 ids / four scopes, the complete metric table, one id in several scopes, the metrics that are always 0 |
 | [`docs/en/design/03-smell-design.md`](docs/en/design/03-smell-design.md) | by bad smell: the criterion and the severity band of each of the 30 kinds, the twelve cross-language differences, the dead rules, the expression language, the QDI algorithm |
 | [`docs/en/design/04-usage-design.md`](docs/en/design/04-usage-design.md) | by usage: command line, library embedding, CI gating, model contract, environment requirements, extension steps, troubleshooting |
 | [`docs/en/cpp-frontend-guide.md`](docs/en/cpp-frontend-guide.md) | the implementation record of the C++ frontend and the measured ABI conclusions |
-| [`docs/en/frontend-capability-audit.md`](docs/en/frontend-capability-audit.md) | the audit of the frontend capability of the eight languages: what every language can measure, what it cannot, and why |
-| [`docs/en/metric-audit.md`](docs/en/metric-audit.md) | the audit of the measures: every one of the 105 measure ids in every one of the eight languages, cell by cell - 202 cells and 1616 numbers - and the two findings it produced |
-| [`docs/en/rust-support.md`](docs/en/rust-support.md) | the evaluation of the Rust support: the three parser options, the two decisions Rust forces on the model, the rules that have to be rewritten, and the work plan |
-| [`docs/en/language-frontend-roadmap.md`](docs/en/language-frontend-roadmap.md) | the list of languages of the next round (JS / TS / ArkTS / Kotlin / Go), the frontend shapes and the model contract, the order and the risks |
+| [`docs/en/frontend-capability-audit.md`](docs/en/frontend-capability-audit.md) | the audit of the frontend capability of the nine languages: what every language can measure, what it cannot, and why |
+| [`docs/en/metric-audit.md`](docs/en/metric-audit.md) | the audit of the measures: every one of the 105 measure ids in every language, cell by cell - 202 cells and 1616 numbers for the first program, 777 cells and 6993 numbers for the second one, which is written in all nine languages - and the findings it produced |
+| [`docs/en/rust-support.md`](docs/en/rust-support.md) | the Rust support: the evaluation of the three parser options, the measurement of the grammar over 28 real crates, the two decisions Rust forces on the model, what was built, the truth of its rules and the limits of the parser |
+| [`docs/en/language-frontend-roadmap.md`](docs/en/language-frontend-roadmap.md) | the list of the languages of the rounds (JS / TS / ArkTS / Kotlin / Go / Rust), the frontend shapes and the model contract, the order and the risks |
 | [`docs/en/infusion-mechanics-and-plan.md`](docs/en/infusion-mechanics-and-plan.md) | the complete mechanism analysis of the three-stage reasoning engine of inFusion, the criteria and the threshold sources of the 24 kinds of defect, the implementation mapping table in the Java context |
 
 ---
@@ -476,4 +479,7 @@ The code of this repository is published under the **MIT** licence; every source
 carries the same notice at its head, the text itself is in [`LICENSE`](LICENSE).
 The ANTLR grammar vendored by the Go frontend (`arch-analyzer-go/src/main/antlr4/`)
 comes from the `golang/` grammar of antlr/grammars-v4 and keeps its own BSD-3 notice
-at the head of the grammar files.
+at the head of the grammar files. The ANTLR grammar vendored by the Rust frontend
+(`arch-analyzer-rust/src/main/antlr4/`) comes from the `rust/` grammar of the same
+collection and keeps its own MIT notice at the head of the grammar files; the five local
+patches are written down in the files themselves.
