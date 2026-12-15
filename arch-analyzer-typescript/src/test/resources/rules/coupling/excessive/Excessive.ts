@@ -212,9 +212,10 @@ export class TargetTwentyOne {
 /**
  * The excessively coupled class.
  *
- * It talks to twenty-one different types: cbo = 21. The criterion of the
- * rule is cbo > 20. The class is a schizophrenic class as well, because
- * it owns no attribute and couples to more than ten types.
+ * It talks to twenty-one different types, and the coupling counts the type
+ * of the return value as well, so cbo = 22. The criterion of the rule is
+ * cbo > 20. The class is a schizophrenic class as well, because it owns no
+ * attribute and couples to more than ten types.
  */
 export class Excessive {
 

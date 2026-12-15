@@ -5,8 +5,9 @@ import { HelperOne, HelperTwo, HelperThree, HelperFour, HelperFive,
 /**
  * The schizophrenic class.
  *
- * It talks to eleven different types and owns no attribute of its own:
- * cbo = 11 and tcc = 0. The criterion of the rule is tcc < 0.2 and cbo > 10.
+ * It talks to eleven different types, and the coupling counts the type of
+ * the return value as well, so cbo = 12, and it owns no attribute of its
+ * own: tcc = 0. The criterion of the rule is tcc < 0.2 and cbo > 10.
  */
 export class Schizophrenic {
 

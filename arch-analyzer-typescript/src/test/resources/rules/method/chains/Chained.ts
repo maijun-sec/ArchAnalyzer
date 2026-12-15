@@ -15,7 +15,8 @@ export class Leaf {
 /**
  * A method that walks a chain of six calls.
  *
- * chain_length = 6, and the criterion of the rule is chain_length >= 5.
+ * The reading of the field counts as a link of the chain as well, so
+ * chain_length = 7, and the criterion of the rule is chain_length >= 5.
  */
 export class Chained {
 
