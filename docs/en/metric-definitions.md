@@ -2408,11 +2408,12 @@ values and not the times of the borrows.
 ### 24.4 The macros are members of their module
 
 A `macro_rules!` definition is a member of the module that holds it, and it is called
-like one. The **body of a macro is not read**: the repetition operator of the macros
-is not a token of the language, and the lexer stops on it. The frontend blanks the body
-out before the lexer sees it, keeps the number of the lines and puts the smallest rule
-the grammar can read in its place. The member is therefore there, with its name and
-its size, and the body of the macro is not a part of the model.
+like one. The **body of a macro is read** as it is written: the patches of the grammar gave
+it the repetition operator of the macros and the tilde of their patterns, so the lexer
+stops on neither of them. The **members that stand inside the body are not measured**:
+the grammar reads the body as a tree of tokens and not as a list of members, so the
+functions of a macro are not in the model. The macro itself is there, with its name and
+with its size, and the size keeps the number of its lines.
 
 ### 24.5 The variables of a module are the globals
 

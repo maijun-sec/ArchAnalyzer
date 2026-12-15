@@ -300,7 +300,7 @@ ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/
 | 调用的结果 | 函数的 `functionReturnType` 与 `methodCallExpression` 的接收者 | 被调用者写下的返回类型被记下来（`RustFrontend.registerFunction`），于是链下一个调用的接收者有了类型，而调用链也像 Java 与 Go 前端那样被保存下来 | 链上的 CALL 边、`CHAIN_LENGTH`、规则 `MESSAGE_CHAINS` | 高 | **已修**：`RustChainGroundTruthTest`（4 例） |
 | 空白实现（`impl<T> Trait for T`） | `traitImpl` 规则的 `type_` | 这是语言的事实而不是某一个类型的事实：它被记成一个 trait，而没有任何类型被给了那条边 | trait 的 fan in、`UNDERUTILIZED_INTERFACE` | 中 | 按决定：《度量口径》§24.2 |
 | 没有写下类型的值（`let x = f();`） | `let` 语句的类型 | 局部变量的类型未知，前端不猜，与 Go 前端一样 | 值是一个调用的地方，`ATFD`、`FDP`、`LAA`、`CBO` 与 `FANOUT` 偏小 | 中 | 与 Go 同样的限制：源码里没写类型 |
-| 语言的文法 | 内置 ANTLR 文法的规则 | `grammars-v4` 的文法是 Rust v1.60、2018 版的；打上 Rust 支持文档里的五处补丁之后，它读得懂 **92.5 %** 的文件（28 个真实 crate） | 每个解析不了的文件的每一个度量 | 高 | tree-sitter 这条路留着；解析不了的文件被报成模型的缺口，工具不把它藏起来 |
+| 语言的文法 | 内置 ANTLR 文法的规则 | `grammars-v4` 的文法是 Rust v1.60、2018 版的；打上 Rust 支持文档里的六处补丁之后，它读得懂 **92.7 %** 的文件（28 个真实 crate） | 每个解析不了的文件的每一个度量 | 高 | tree-sitter 这条路留着；解析不了的文件被报成模型的缺口，工具不把它藏起来 |
 | Rust 2024 的语法 | 文法的规则 | `gen` 块、1.88 的 let 链与 async 闭包不在文法里 | 每个解析不了的文件的每一个度量 | 高 | 与上一行同样 |
 | 低严重度（2 条） | 闭包、trait 的运算符 | | | 低 | 逐条列在 §3.8 的附录里 |
 

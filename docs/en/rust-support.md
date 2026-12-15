@@ -99,15 +99,53 @@ has to be done:
    modern Rust gives **36 clean as it is and 38 patched**: what is missing are the async
    closures, the `gen` blocks of 2024, the let chains of 1.88 and the `unsafe extern`.
 
+### 3.1 What the frontend reads, measured on the same 28 crates
+
+The probe measured the grammar. The tool measures the frontend, and the first measurement of the
+frontend was **worse** than the measurement of the grammar: the frontend blanked the body of every
+macro definition before the lexer saw it, a preprocessor that was written for the grammar before
+the five patches and that the patched grammar does not need. The blanking replaced a body the
+grammar reads with the smallest rule, and the result did not fit the grammar in 86 more files:
+the grammar alone read **542** files (92.5 %) with no error at all, the frontend with the blanking
+read **456** (77.8 %), and the errors went from **203** to **616**.
+
+The preprocessor is gone. The frontend reads the body of a macro as it is written, the sixth patch
+of the grammar makes the semicolon behind a macro definition optional, and the frontend reads the
+same 28 crates like this:
+
+| What the frontend reads | Number |
+|---|---|
+| Files that parse without one syntax error | **543** (92.7 %) |
+| Files that carry at least one syntax error | 43 (7.3 %) |
+| Syntax errors in all | **196** |
+| Files that give the model a type or a member | **543** (92.7 %) |
+| Lines that reach the model | **182,161** (98.32 %) |
+| Files that give the model nothing | 43 (3,111 lines, 1.68 %) |
+| Types in the model | 1,075 |
+| Members in the model | 8,102 (5,334 in a type, 2,768 free) |
+| Lines of code in the model | 87,783 |
+
+**No file is lost to a parse failure.** The 43 files that give the model nothing hold nothing but
+module declarations and re-exports - a `lib.rs` that names the modules of the crate and the `use`
+of the other crates - and not one of them carries a syntax error. The recovery of the parser keeps
+the rest: a file with a syntax error still gives its types, its functions and its lines, and the
+error is reported where it happened. The 43 files that carry an error are the residual constructs
+of Rust 1.79 and later that the grammar does not know.
+
+**The number of the lines is bigger than it was.** The bodies of the macros are counted now, and
+the model of the corpus holds **87,783** lines of code instead of the 75,450 it held before: the
+macro is a member of its module and keeps the number of its lines.
 **The decision.** The grammar of `grammars-v4`, patched with the five mechanical edits, is
 good enough to build the frontend on: it reads the editions of 2015, 2018 and 2021 at
 **95 %, 91 % and 97 %** of the files, and the architecture of a file - its types, its
 functions, its modules - is readable even where a few lines fail to parse. It is **not** good
 enough for a project that leans on the syntax of 2024, and the tool says so instead of hiding
 it: a file that does not parse is reported as a gap in the model, the way a reference that
-cannot be resolved is. The route of tree-sitter stays open for the day a project needs it.
+cannot be resolved is. The frontend reads the body of a macro as it is written, and the number it
+reads on the 28 crates of the probe is in section 3.1. The route of tree-sitter stays open for
+the day a project needs it.
 
-The five patches are in the vendored grammar of the module, and each one is written down in
+The six patches are in the vendored grammar of the module, and each one is written down in
 the file itself:
 
 | Patch | What it fixes |
@@ -116,6 +154,7 @@ the file itself:
 | The catch-all of a string is `~["\\]` and the byte string takes an escaped newline | the literal that ends in an escaped quote |
 | A new token `TILDE : '~';` and `\| TILDE` in the punctuation of a macro | the `~` of a macro matcher |
 | The `let` statement takes an `else` block | the `let ... else` of Rust 1.65 |
+| A macro definition may carry a semicolon behind it | the macro that is written with one |
 
 ## 4. The language facts that change the measures
 
@@ -217,7 +256,7 @@ The plan of the section above was six steps, and the five of them are done:
 
 | # | Deliverable | State |
 |---|---|---|
-| 0 | **The grammar probe** | **done**: 28 crates, 586 files, 185,272 lines, and the five patches of section 3 |
+| 0 | **The grammar probe** | **done**: 28 crates, 586 files, 185,272 lines, and the six patches of section 3 |
 | 1 | **The frontend** | **done**: the module `arch-analyzer-rust`, the model builder, the type reader, the resolver, the complexity counter and the rule set |
 | 2 | **The metric definitions of Rust** | **done**: the chapter 24 of the metric definitions |
 | 3 | **The rule set** | **done**: `rust-flaws.yml`, the 27 rules of the core with the thresholds and the conditions that Rust changes |
@@ -258,8 +297,8 @@ chains reports it.
 
 | Limit | What it is | What it is not |
 |---|---|---|
-| The grammar reads 92.5 % of the files of 28 real crates | a parser limit: the residual failures are eight constructs of Rust 1.79 and later, and they are counted and reported as gaps of the model | a limit of the model: a file that does not parse is reported, and the tool does not hide it |
-| The body of a macro is not read | the grammar cannot read the repetition operator of the macros, so the body is blanked out before the lexer sees it | a limit of the measures: the macro is a member of its module, it is called like one, and its size keeps the number of its lines |
+| The grammar reads 92.7 % of the files of 28 real crates, and no file is lost to a parse failure | a parser limit: the residual failures are the constructs of Rust 1.79 and later that the grammar does not know, and they are counted and reported as gaps of the model | a limit of the model: a file that does not parse is reported, and the tool does not hide it |
+| The members inside the body of a macro are not measured | the grammar reads the body of a macro as a tree of tokens and not as a list of members, so the functions that stand in it are not measured | a limit of the measures: the macro is a member of its module, it is called like one, and its size keeps the number of its lines |
 | The syntax of Rust 2024 is not read | the `gen` blocks, the let chains of 1.88 and the async closures are not in the grammar | a decision: the route of tree-sitter stays open for the day a project needs it |
 
 **The accuracy of the numbers that are computed is a question of its own**, and it is the
