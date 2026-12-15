@@ -1346,6 +1346,28 @@ the attribute accesses is how far it can be trusted.
 None of them carries an invented percentage: **the audit changes no threshold and produces no
 defect**.
 
+### 13.5 "Not counted" is not "resolved"
+
+One thing has to be kept apart: **a frontend that never counted a kind of reference and a
+kind of reference that was resolved entirely are two different things.**
+
+Suppose a measure rests on the accesses of the attributes, and the frontend counts the
+references of the types only and never the accesses of the attributes. The number of the
+measure can still be computed - the facts are in the model - but nobody can say how well
+the accesses behind it were resolved: the rate is empty, not 100%.
+
+The audit names that case apart:
+
+| Where | What |
+|---|---|
+| the `unmeasuredDependencies` of every measure | the kinds of reference the measure rests on that the frontend never counted |
+| the `unmeasured` section at the top of the report | the kinds that were not counted and how many measures they touch |
+| the verdict | as long as a kind a measure rests on was not counted, the verdict is not `COMPLETE` but `INCOMPLETE`, and it names the kinds |
+
+The gain is that such a case **cannot hide**: a frontend that counts one kind of
+reference less is found by the audit at once, instead of letting the report quietly hand
+out a beautiful looking 100%.
+
 ## 14. The absolute ground truth: the measures checked on small samples
 
 The section above asks whether the model is complete. This one asks the question that comes
@@ -1439,13 +1461,13 @@ report - of the type, of the member, of the package and of the system - are comp
 truth that was counted by hand. That is a test as well, and it turns red like the others
 (`JavaReportGroundTruthTest`).
 
-### 15. The absolute ground truth of the report: eight languages, eight places
+## 15. The absolute ground truth of the report: eight languages, eight places
 
 The section above pins the truth on the **measures**: every fact of the model has an
 expectation that was computed by hand. This one pins the truth on the **report**: every
 number of the table a reader actually sees is right.
 
-#### 15.1 The report is the third place that can be wrong
+### 15.1 The report is the third place that can be wrong
 
 An analysis goes through three projections: **source -> model -> measures -> report**.
 The section above covers the first two (the frontend that reads the sources, the engine
@@ -1455,7 +1477,7 @@ entity written wrong leaves the table consistent** - the model is right and the 
 not - and that error is **invisible** in the report: the reader sees a column of
 reasonable figures.
 
-#### 15.2 The eight places that are checked
+### 15.2 The eight places that are checked
 
 A report holds more than the table of the measures. The command line runs over the small
 sample of every one of the eight frontends, and eight places of the report are compared
@@ -1472,7 +1494,7 @@ with the truth that was counted by hand:
 | the quality index | the total, the one per thousand lines, the share per smell and per property | the weighting and the normalisation |
 | the findings | the id of the smell, the entity, the level, the score, the evidence, the trace of the criterion | the criterion fires for the wrong reason |
 
-#### 15.3 The eight languages side by side
+### 15.3 The eight languages side by side
 
 | Language | Sample | Entities | Packages | References | Findings | Numbers compared |
 |---|---|---|---|---|---|---|
@@ -1488,7 +1510,7 @@ with the truth that was counted by hand:
 **1206 numbers** and **84 entity keys** in all, and the name of every measure of an
 entity is compared as well.
 
-#### 15.4 The facts that were pinned down on the way
+### 15.4 The facts that were pinned down on the way
 
 - **A reference is counted per occurrence, a relation per deduplicated pair** of source
   and target: in the Java sample `closed = closed + 1` reads it and writes it, so that
@@ -1507,7 +1529,7 @@ entity is compared as well.
 - **JavaScript states no access level**: both attributes are public and the NPA is 2 and
   not 1.
 
-#### 15.5 The disagreement of this round
+### 15.5 The disagreement of this round
 
 Only **one** disagreement showed up while this truth was written: the NPA of the shop of
 the JavaScript sample was computed as 1, and the implementation gives 2. It is **a
@@ -1520,14 +1542,14 @@ This layer brings the table the reader sees into the range of what can be proved
 **right measures do not make a right report, and a wrong report cannot be seen in the
 report** - this layer has an anchor now as well, and it turns red like the others.
 
-### 16. The absolute ground truth of the rules: every rule fires on a sample of its own
+## 16. The absolute ground truth of the rules: every rule fires on a sample of its own
 
 The section above pins the truth on the **measures**, the one before it on the
 **report**. This one pins it on the **rules**: every rule fires once on a sample
 of its own, and the set of the findings is **exactly equal** to the truth that was
 counted by hand.
 
-#### 16.1 The rules are the fourth place that can be wrong
+### 16.1 The rules are the fourth place that can be wrong
 
 The fourth projection of an analysis is **rules -> findings**: a criterion reads
 the model, and every criterion that holds writes a finding down. Nobody covered
@@ -1545,7 +1567,7 @@ entity, leaves a report that looks perfectly well formed. And a rule is
 **silent**: a rule that never fires shortens the list of the findings and leaves
 no trace that it was supposed to fire.
 
-#### 16.2 The seven groups of samples
+### 16.2 The seven groups of samples
 
 Every sample holds one kind of code, and the comment of every file writes down
 the numbers the criterion is read from. The command line runs over each of the
@@ -1568,7 +1590,7 @@ fired on a sample of its own. The samples are **39 files** (plus two broken file
 for the parse problems). The column counts the rules of the group, so a rule that
 appears in three groups is counted three times; **29 is the deduplicated number**.
 
-#### 16.3 The set is compared, not "contains at least"
+### 16.3 The set is compared, not "contains at least"
 
 The truth asserts **equality**: one finding too many or too few turns the test
 red. The level, the score and every number of the evidence are compared as well.
@@ -1578,7 +1600,7 @@ The score follows **score = weight × the coefficient of the level**
 the one exception: **score = the score of the configuration + the size of the
 cycle x 0.1** (a cycle of two packages is 3.2).
 
-#### 16.4 The criteria overlap, and that is a fact and not a bug
+### 16.4 The criteria overlap, and that is a fact and not a bug
 
 - The members of a god class are **also** a feature envy: they read ten foreign
   attributes and nothing of their own class, so `atfd = 10 > 5` and
@@ -1590,7 +1612,7 @@ cycle x 0.1** (a cycle of two packages is 3.2).
 - The comment of every sample therefore writes down why one class fires more
   than one rule.
 
-#### 16.5 The facts that were pinned down on the way
+### 16.5 The facts that were pinned down on the way
 
 - **`DELEGATIONS`**: the members that call **exactly one** external method and
   **touch no data** at all. A parameter is not data, a field is - so a member
@@ -1609,7 +1631,7 @@ cycle x 0.1** (a cycle of two packages is 3.2).
   forwarding method that reads a field of its own is not a delegation, and the
   number of the delegations is 0.
 
-#### 16.6 A defect of the frontend that this truth found
+### 16.6 A defect of the frontend that this truth found
 
 While this truth was written, it showed that **the frontend of Java reported the
 problems of the parser only when the file could not be read at all**; a file that
@@ -1628,13 +1650,13 @@ are right. The **recall** (the findings a real project should have and does not
 have) is still unknown, and that is still F3: what is missing is a corpus with
 the known right answers.
 
-### 17. The ground truth of the rules: TypeScript
+## 17. The ground truth of the rules: TypeScript
 
 The section above pins the truth on the rules of **Java**. This one pins it on
 the rules of **TypeScript**: the same design, the same seven groups of
 samples, another language.
 
-#### 17.1 Why it has to be done again
+### 17.1 Why it has to be done again
 
 The criteria are written in the YAML files and the eight frontends share the
 same ones, but **every frontend reads the facts in its own way**. The same
@@ -1644,14 +1666,14 @@ criterion that reads wrong leaves a report that looks perfectly well formed -
 the findings are one too many or one too few, and nothing else shows it. So
 this layer has to be done **once per language**.
 
-#### 17.2 The size
+### 17.2 The size
 
 Seven groups of samples, **59 sample files**, **29 rules** (19 of the type
 scope, 7 of the method scope, 2 of the package scope and 1 of the architecture
 layer) and **68 findings** (66 plus the two of the big class that the test
 writes itself) - one for one the same as in Java.
 
-#### 17.3 The three places where it differs from Java
+### 17.3 The three places where it differs from Java
 
 These three are not defects, they are **facts of the language**, and they are
 written down so that a reader of a report knows them:
@@ -1672,7 +1694,7 @@ written down so that a reader of a report knows them:
    has `A = 0` and `IF = 0`, so `|A + IF - 1| = 1 > 0.3`. The package that
    holds the global variable of the samples is such a package.
 
-#### 17.4 The facts that were pinned down on the way
+### 17.4 The facts that were pinned down on the way
 
 - **The packages of TypeScript are the directories**: the root of the analysis
   is called `_root` and its subdirectories are called `dup`, `stable` and so
@@ -1691,8 +1713,81 @@ written down so that a reader of a report knows them:
   so the same two pieces of code give the same `dup_lines` in both languages
   (10 and 11).
 
-#### 17.5 The same thing has to be said again
+### 17.5 The same thing has to be said again
 
 This layer still covers the **direction of the precision**: a criterion that
 holds does fire, and the numbers of its evidence are right. The **recall** is
 still unknown, and that is still F3.
+
+## 18. The ground truth of the rules: JavaScript
+
+The section above pins the truth on the rules of **TypeScript**. This one pins it on the
+rules of **JavaScript**: the same design, the same seven groups of samples, the third
+language of the family that the compiler of TypeScript reads.
+
+### 18.1 Why it has to be done again
+
+The two dialects share the compiler, but not the rule set: the file
+`javascript-flaws.yml` has its own criteria, and **a criterion that reads another number
+in another language leaves a report that looks perfectly well formed** - the findings are
+one too many or one too few, and nothing else shows it. The rules of the two dialects
+differ in **two** places only, and both of them are written down below.
+
+### 18.2 The size
+
+Seven groups of samples, **59 sample files**, **29 rules** (19 of the type scope, 7 of the
+method scope, 2 of the package scope and 1 of the architecture layer) and **70 findings**
+(68 of the seven groups and the two of the big class that the test writes itself) - two
+more than in TypeScript, and the two are written down below.
+
+### 18.3 The four places where it differs from TypeScript
+
+These four are not defects, they are **facts of the language**, and they are written down
+so that a reader of a report knows them:
+
+1. **The criterion of the underutilized type is the export and not the interface**:
+   JavaScript has no interface at all, so the criterion of TypeScript
+   (`is_interface == 1`) would never fire. The criterion of JavaScript is
+   `is_exported == 1 and fanin == 0 and nom >= 1`: **every type that a file hands out
+   and that nobody uses is reported**. The type of the sample of the unused import is
+   one of them - it is exported, because the import of the other file names it, and
+   nothing depends on it.
+2. **The criterion of the data class asks for two accessors and not for four**: a type
+   with two or three accessors is reported in JavaScript and not in TypeScript. The
+   sample holds four of them, and both dialects report it.
+3. **The package of the capsules breaks the stable abstraction principle**: the language
+   has **no abstract class**, so the five capsules of the god class are concrete there,
+   and a package that is depended upon and holds nothing abstract is the violation of
+   the principle. In TypeScript the same package holds five abstract classes and is not
+   reported.
+4. **The types are inferred, not written down**: a parameter without a type is an `any`
+   and counts as **no reference at all**. Every parameter of the samples that has to be
+   known therefore carries its type in the documentation of the compiler
+   (`@param {Name} name`), and a type of the project that is used without an import is
+   still found - the compiler gives the declaration of the symbol, and the model links
+   it by that declaration.
+
+### 18.4 The facts that were pinned down on the way
+
+- **The packages of JavaScript are the directories**, like in TypeScript: the root of
+  the analysis is called `_root` and its subdirectories are called `dup`, `stable`
+  and so on - **not** `_root.dup`.
+- **A member of a class is public**: JavaScript states no access level, so every
+  member of a class is visible to everyone, and only a declaration that stands at the
+  file scope is visible to the package alone.
+- **A static member** counts in `nom` and in `nstatic`, like in TypeScript.
+- **An attribute** counts in `noa`, and only a public one counts in `npa`.
+- **An unused import** belongs to the type that declares the file; a file that declares
+  no type has nowhere to keep the fact, so it reports nothing.
+- **A global variable** (a module level `export const`) belongs to the **package**; a
+  type that reads the global of another package has `cross_package_global_accesses` of
+  one.
+- **Duplicated code**: the signature of a line of JavaScript is normalised like the one
+  of TypeScript, so the same two pieces of code give the same `dup_lines` in both
+  languages (10 and 11).
+
+### 18.5 The same thing has to be said again
+
+This layer still covers the **direction of the precision**: a criterion that holds does
+fire, and the numbers of its evidence are right. The **recall** is still unknown, and
+that is still F3.
