@@ -87,9 +87,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *       three measures of the global data are therefore without an object to count;</li>
  *   <li>the language that has no class inheritance holds no class hierarchy edge, and the
  *       seven measures of the depth of the hierarchy read one and zero;</li>
- *   <li>the language that cannot resolve the type of a receiver resolves fewer calls than
- *       the others do on the same program, and the thirty-four measures of the coupling
- *       read zero;</li>
+ *   <li>the language that writes no type down takes the types of its parameters from
+ *       the call sites that fill them, so the coupling of its program is the coupling of
+ *       the same program in a language that writes its types down;</li>
  *   <li>the language whose types are not marked as exported holds no exported type, and
  *       the measure of the export is zero on every type;</li>
  *   <li>the language whose structs are registered as classes holds no structure, and the
@@ -100,7 +100,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <p>The test reads the matrix of the documentation of the audit and compares it with the
  * matrix of this class, so that the two cannot drift apart, and it counts the measures
- * that the two programs of the audit never exercise - the blind spots of the audit itself.
+ * that the four programs of the audit never exercise - the blind spots of the audit itself.
  */
 class MetricCapabilityAuditTest {
 
@@ -155,6 +155,11 @@ class MetricCapabilityAuditTest {
         map.put("GAGD", List.of("java"));
         map.put("GLOBAL_ACCESSES", List.of("java"));
         map.put("CROSS_PACKAGE_GLOBAL_ACCESSES", List.of("java"));
+        // The number of the global variables of the system is the fourth measure of the
+        // same family: Java has no global variable, so the measure has no object to
+        // count. It stood at zero in every program of the audit, and the audit compared
+        // it with the other languages at zero.
+        map.put("SYS_GLOBALS", List.of("java"));
         // A language without a class inheritance: Go embeds and Rust holds. What Go and
         // Rust have is a contract, and the contract family is measured - the family of
         // the class hierarchy is not.
@@ -187,29 +192,13 @@ class MetricCapabilityAuditTest {
      */
     private static Map<String, List<String>> degraded() {
         Map<String, List<String>> map = new LinkedHashMap<>();
-        List<String> javascript = List.of("javascript");
-        // JavaScript without a type: the receiver of a call and of a field is not known, so
-        // the call is not resolved and the data is not attributed to a type. The whole
-        // family of the coupling reads zero.
-        for (String id : List.of("CBO", "FANOUT", "FANIN", "RFC", "CALLERS", "CLIENT_CLASSES",
-                "INDIRECT_DEPS", "AFFECTED_CALLERS", "UNUSED_MEMBERS", "RECURSIVE", "DELEGATIONS",
-                "SYS_CALLS", "SYS_AVG_FANOUT")) {
-            map.put(id, javascript);
-        }
-        // The foreign data of the same reason: the provider of the data is not known.
-        for (String id : List.of("ATFD", "FDP", "LAA", "AFD", "ATFD_MAX", "FDP_MAX", "LAA_MIN",
-                "ATFD_W", "ATTR", "ACCESSED_TYPES", "CPFD", "SHARED_ATTRIBUTES")) {
-            map.put(id, javascript);
-        }
-        // The edges of the packages and of the types are drawn from the calls and from the
-        // references, so the coupling of the packages is blind as well.
-        for (String id : List.of("IF", "CE", "CA", "MAX_DEP_IF", "MIF", "D",
-                "SYS_TYPE_DEPS", "SYS_PACKAGE_DEPS")) {
-            map.put(id, javascript);
-        }
-        // The types of the parameters: without an annotation a parameter carries no type, so
-        // the groups of parameters that travel together cannot be seen.
-        map.put("CLUMP_PARAMS", javascript);
+        // No measure is degraded in any language of the audit. The JavaScript
+        // family of the coupling used to be the only one: a JavaScript source
+        // writes no type for a parameter, so the receiver of a call was not
+        // known and the whole family read zero. The frontend asks the call
+        // sites now what they fill the parameter with, so the coupling of a
+        // JavaScript program is the coupling of the same program in Java. The
+        // facets program of the audit is the evidence of it.
         return map;
     }
 
@@ -251,6 +240,16 @@ class MetricCapabilityAuditTest {
      * the audit never reach, so it is the third program of the audit.
      */
     private static final Map<String, SystemModel> REACH = buildModels("reach");
+
+    /**
+     * The models of the facets program, one per language.
+     *
+     * <p>The program holds the facets that the three other programs of the
+     * audit never reach - an accessor, an overridden member, an unused
+     * import, an abstract class, a type alias and a collaborator that is read
+     * through a parameter - so it is the fourth program of the audit.
+     */
+    private static final Map<String, SystemModel> FACETS = buildModels("facets");
 
     private static Map<String, SystemModel> buildModels(String corpus) {
         Map<String, SystemModel> models = new LinkedHashMap<>();
@@ -298,6 +297,20 @@ class MetricCapabilityAuditTest {
             }
         }
         return calls;
+    }
+
+    /** The sum of the value of a measure over the types of a model. */
+    private static int sumOf(SystemModel model, String id) {
+        int total = 0;
+        MetricContext context = new MetricContext(model);
+        for (TypeNode type : model.types()) {
+            MetricCalculator<?, ?> calculator = REGISTRY.find(id, type);
+            if (calculator == null) {
+                continue;
+            }
+            total += (int) context.computeUnchecked(calculator, type);
+        }
+        return total;
     }
 
     /** The number of the global variables of the packages of a model. */
@@ -380,11 +393,11 @@ class MetricCapabilityAuditTest {
     @DisplayName("the numbers of the verdicts are the ones the audit writes down")
     void theNumbersOfTheVerdictsAreTheOnesTheAuditWritesDown() {
         Map<String, int[]> expected = new LinkedHashMap<>();
-        expected.put("java", new int[] {99, 0, 6, 0});
+        expected.put("java", new int[] {98, 0, 7, 0});
         expected.put("python", new int[] {101, 0, 4, 0});
         expected.put("cxx", new int[] {102, 0, 3, 0});
         expected.put("typescript", new int[] {105, 0, 0, 0});
-        expected.put("javascript", new int[] {65, 34, 6, 0});
+        expected.put("javascript", new int[] {99, 0, 6, 0});
         expected.put("arkts", new int[] {105, 0, 0, 0});
         expected.put("kotlin", new int[] {103, 0, 2, 0});
         expected.put("go", new int[] {91, 0, 14, 0});
@@ -439,16 +452,12 @@ class MetricCapabilityAuditTest {
     }
 
     @Test
-    @DisplayName("the language that cannot resolve the receiver resolves fewer calls than the others")
-    void theLanguageThatCannotResolveTheReceiverResolvesFewerCalls() {
-        int java = callsOf(SHAPES.get("java"));
-        for (String language : LANGUAGES) {
-            if (language.equals("javascript")) {
-                continue;
-            }
-            assertEquals(java, callsOf(SHAPES.get(language)), "the calls of " + language);
+    @DisplayName("the coupling of the JavaScript program that writes no type down is the coupling of the Java program")
+    void theCouplingOfTheJavaScriptProgramIsTheCouplingOfTheJavaProgram() {
+        for (String id : List.of("CPFD", "SHARED_ATTRIBUTES", "CLUMP_PARAMS")) {
+            assertEquals(sumOf(FACETS.get("java"), id), sumOf(FACETS.get("javascript"), id),
+                    "the measure " + id + " of the facets program");
         }
-        assertTrue(callsOf(SHAPES.get("javascript")) < java, "the calls of JavaScript");
     }
 
     @Test
@@ -510,6 +519,9 @@ class MetricCapabilityAuditTest {
         if (REACH.containsKey(language)) {
             models.add(REACH.get(language));
         }
+        if (FACETS.containsKey(language)) {
+            models.add(FACETS.get(language));
+        }
         for (SystemModel model : models) {
             MetricContext context = new MetricContext(model);
             List<ModelEntity> entities = new ArrayList<>();
@@ -546,15 +558,15 @@ class MetricCapabilityAuditTest {
     @DisplayName("the measures that the programs of the audit never exercise are the ones it writes down")
     void theMeasuresThatTheProgramsOfTheAuditNeverExerciseAreTheOnesItWritesDown() {
         Map<String, Integer> expected = new LinkedHashMap<>();
-        expected.put("java", 10);
-        expected.put("python", 9);
-        expected.put("cxx", 5);
-        expected.put("typescript", 4);
-        expected.put("javascript", 16);
-        expected.put("arkts", 3);
-        expected.put("kotlin", 4);
+        expected.put("java", 7);
+        expected.put("python", 4);
+        expected.put("cxx", 4);
+        expected.put("typescript", 0);
+        expected.put("javascript", 6);
+        expected.put("arkts", 0);
+        expected.put("kotlin", 2);
         expected.put("go", 13);
-        expected.put("rust", 13);
+        expected.put("rust", 11);
         Set<String> inEveryLanguage = null;
         for (String language : LANGUAGES) {
             Set<String> never = neverFiring(language);

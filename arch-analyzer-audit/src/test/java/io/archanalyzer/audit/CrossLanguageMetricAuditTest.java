@@ -129,7 +129,7 @@ class CrossLanguageMetricAuditTest {
      * Java, per language. A language that starts or stops differing has to be
      * written down in the documentation of the audit.
      */
-    private static final Map<String, Integer> DIFFERING = Map.of("java", 0, "python", 37, "cxx", 2, "typescript", 33, "javascript", 54, "arkts", 36, "kotlin", 46, "go", 6, "rust", 9);
+    private static final Map<String, Integer> DIFFERING = Map.of("java", 0, "python", 37, "cxx", 2, "typescript", 33, "javascript", 54, "arkts", 36, "kotlin", 46, "go", 6, "rust", 5);
 
     /** The measures of the model. */
     private static final MetricRegistry REGISTRY = Analyzer.defaultMetrics();
@@ -226,8 +226,8 @@ class CrossLanguageMetricAuditTest {
         table.put("type:Sample|NOA", new double[] {2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0});
         table.put("type:Sample|NOI", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Sample|NOM", new double[] {2.0,3.0,2.0,3.0,3.0,3.0,7.0,2.0,2.0});
-        table.put("type:Sample|NOM_ACC", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,4.0,0.0,1.0});
-        table.put("type:Sample|NOM_NONACC", new double[] {2.0,3.0,2.0,3.0,3.0,3.0,3.0,2.0,1.0});
+        table.put("type:Sample|NOM_ACC", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,4.0,0.0,0.0});
+        table.put("type:Sample|NOM_NONACC", new double[] {2.0,3.0,2.0,3.0,3.0,3.0,3.0,2.0,2.0});
         table.put("type:Sample|NOO", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Sample|NOO_SUPERCLASS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Sample|NOPUBM", new double[] {2.0,3.0,2.0,3.0,3.0,3.0,7.0,0.0,2.0});
@@ -238,9 +238,9 @@ class CrossLanguageMetricAuditTest {
         table.put("type:Sample|SHARED_ATTRIBUTES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Sample|TCC", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,0.4666666666666667,1.0,1.0});
         table.put("type:Sample|UNUSED_IMPORTS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:Sample|UNUSED_MEMBERS", new double[] {2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0,1.0});
+        table.put("type:Sample|UNUSED_MEMBERS", new double[] {2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0});
         table.put("type:Sample|WMC", new double[] {4.0,5.0,4.0,5.0,5.0,5.0,9.0,4.0,4.0});
-        table.put("type:Sample|WMC_SUB", new double[] {4.0,5.0,4.0,5.0,5.0,5.0,5.0,4.0,3.0});
+        table.put("type:Sample|WMC_SUB", new double[] {4.0,5.0,4.0,5.0,5.0,5.0,5.0,4.0,4.0});
         table.put("type:Sample|WOC", new double[] {4.0,5.0,4.0,5.0,5.0,5.0,9.0,4.0,4.0});
         table.put("type:Helper|ACCESSED_TYPES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Helper|AFD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});

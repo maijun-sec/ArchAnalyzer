@@ -242,6 +242,10 @@ public final class RustFrontend implements SourceFrontend {
             }
         }
 
+        // The last member of the sources has no follower, so the decision
+        // on it is made here.
+        resolver.finishAll();
+
         model.derivePackageDependencies();
         return model;
     }
@@ -1160,10 +1164,45 @@ public final class RustFrontend implements SourceFrontend {
             recordLet(statement, context, scope, builder, resolver);
         } else if (node instanceof RustParser.StructExpression_Context expression) {
             recordStructExpression(expression, context, builder);
+        } else if (node instanceof RustParser.AssignmentExpressionContext assignment) {
+            recordOwnWrite(assignment.expression(0), context, scope, builder, resolver);
+        } else if (node instanceof RustParser.CompoundAssignmentExpressionContext assignment) {
+            recordOwnWrite(assignment.expression(0), context, scope, builder, resolver);
         }
         for (int i = 0; i < node.getChildCount(); i++) {
             visit(node.getChild(i), context, scope, builder, resolver);
         }
+    }
+
+    /**
+     * Records that a member writes the data of its own type.
+     *
+     * <p>The accessor of Rust is decided on the body of the member, and a
+     * body that writes the state of its own type is not the body of a
+     * reader. The write is noted here, so that the resolver can tell a
+     * reader from a writer.
+     */
+    private void recordOwnWrite(RustParser.ExpressionContext target,
+                                MemberContext context,
+                                Scope scope,
+                                RustModelBuilder builder,
+                                RustResolver resolver) {
+        if (!(target instanceof RustParser.FieldExpressionContext access)) {
+            return;
+        }
+        String name = nameOf(access.identifier());
+        if (name == null) {
+            return;
+        }
+        TypeNode receiver = typeOf(access.expression(), context, scope, builder, resolver);
+        if (receiver == null || context.owner() == null) {
+            return;
+        }
+        StructuralNode field = builder.fieldOf(receiver, name);
+        if (field == null || field.owner() != context.owner()) {
+            return;
+        }
+        resolver.markOwnWrite(context.member());
     }
 
     /** Records that a member reads a field. */

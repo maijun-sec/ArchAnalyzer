@@ -33,8 +33,10 @@ import org.antlr.v4.runtime.tree.ParseTree;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Reads what a Rust body does with the types it can prove.
@@ -88,6 +90,15 @@ public final class RustResolver {
      * of a body belongs to the member that holds it.
      */
     private final Map<String, Map<String, String>> scopes = new LinkedHashMap<>();
+
+    /**
+     * The members that write the data of their own type, by name.
+     *
+     * <p>A member that writes the state of its own type is not a reader of
+     * it. The frontend notes the write while it reads the body, and the
+     * decision on the accessor is made when the body is known.
+     */
+    private final Set<String> ownWrites = new LinkedHashSet<>();
 
     /**
      * Every member of the model, in the order the sources are read.
@@ -368,6 +379,23 @@ public final class RustResolver {
         }
     }
 
+    /**
+     * Finishes the members that stand at the end of the sources.
+     *
+     * <p>A member is finished when the resolver reads the member that follows
+     * it, because the body of a member has to be known when the decision on
+     * it is made. The last member of the sources has no follower, so it is
+     * finished here: without it, the reader of the data of its own type that
+     * stands last is never told apart from a member that does real work.
+     */
+    public void finishAll() {
+        List<BehaviouralNode> members = orderedMembers();
+        while (read < members.size()) {
+            finish(members.get(read));
+            read++;
+        }
+    }
+
     /** Every member of the model, in the order the sources are read. */
     private List<BehaviouralNode> orderedMembers() {
         if (ordered != null) {
@@ -396,11 +424,8 @@ public final class RustResolver {
      * <p>Rust has no convention of getters, so the decision is made on the
      * body and not on the name, the way it is made in Go: a member that
      * reads the data of its own type, calls nothing, reads no data of
-     * another type and takes no branch is a reader.
-     *
-     * <p>The frontend does not report the writes of a body, so a member
-     * that writes the data of its own type is not told apart from a member
-     * that only reads it.
+     * another type, takes no branch and writes nothing of its own type is a
+     * reader.
      */
     private void finish(BehaviouralNode member) {
         if (member == null) {
@@ -409,8 +434,24 @@ public final class RustResolver {
         if (!member.accessesOwnData().isEmpty()
                 && member.accessesForeignData().isEmpty()
                 && member.calledMethods().isEmpty()
-                && member.cyclomaticComplexity() <= 1) {
+                && member.cyclomaticComplexity() <= 1
+                && !ownWrites.contains(member.fqn())) {
             member.markAccessor();
+        }
+    }
+
+    /**
+     * Notes that a member writes the data of its own type.
+     *
+     * <p>The frontend notes the write while it reads the body of the
+     * member, and the decision on the accessor is made when the body is
+     * known.
+     *
+     * @param member the member that writes the data of its own type
+     */
+    public void markOwnWrite(BehaviouralNode member) {
+        if (member != null) {
+            ownWrites.add(member.fqn());
         }
     }
 

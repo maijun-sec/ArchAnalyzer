@@ -354,11 +354,14 @@ class RustResolverGroundTruthTest {
     void theAccessorIsAMemberThatOnlyReadsItsOwnData() {
         SystemModel model = model();
         // Rust has no convention of getters, so the decision is made on the
-        // body: a member that reads the data of its own type, calls nothing
-        // and takes no branch is a reader.
+        // body: a member that reads the data of its own type, calls nothing,
+        // takes no branch and writes nothing is a reader.
         assertTrue(member(model, "resolver.Counter.plus(1)").isAccessor());
         assertTrue(member(model, "resolver.Counter.value(0)").isAccessor());
         assertTrue(member(model, "resolver.shapes.Base.value(0)").isAccessor());
+
+        // A member that writes the data of its own type is no reader.
+        assertFalse(member(model, "resolver.Counter.add(1)").isAccessor());
 
         // A member that calls something is no reader.
         assertFalse(member(model, "resolver.Counter.increase(1)").isAccessor());

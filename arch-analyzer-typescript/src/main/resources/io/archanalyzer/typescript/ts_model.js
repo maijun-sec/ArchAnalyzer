@@ -312,6 +312,7 @@ function buildModel(root, excludes, mode) {
     members: new Map(),
     globals: new Map(),
     globalNames: new Set(),
+    callSiteTypes: new Map(),
     relations: [],
     references: {
       total: 0,
@@ -1655,9 +1656,11 @@ function resolveTypeNames(ctx) {
       attribute.typeFqn = attributeType(ctx, checker, attribute);
     }
   }
+  collectCallSiteTypes(ctx);
   for (const member of ctx.members.values()) {
-    for (const parameter of member.parameters) {
-      const resolved = parameterTypeNames(ctx, checker, member, parameter);
+    for (let index = 0; index < member.parameters.length; index++) {
+      const parameter = member.parameters[index];
+      const resolved = parameterTypeNames(ctx, checker, member, parameter, index);
       member.parameterTypes.push(resolved.length > 0
           ? resolved[0]
           : rawTypeName(member.file, parameter.type));
@@ -1707,14 +1710,151 @@ function attributeType(ctx, checker, attribute) {
  * A JavaScript source states no annotation, so the compiler is asked about
  * the declaration itself, and it answers with one type.
  */
-function parameterTypeNames(ctx, checker, member, parameter) {
+function parameterTypeNames(ctx, checker, member, parameter, index) {
   if (ctx.dialect.asksTheCompiler) {
     const declared = declaredType(ctx, checker, typeAt(checker, parameter));
+    if (declared.fqn) {
+      referenceType(ctx, REFERENCE_TYPE, member.file, declared.name, declared.fqn,
+          lineOfNode(member.file, parameter.type || parameter));
+      return [declared.fqn];
+    }
+    // A JavaScript source writes no annotation, so the compiler answers
+    // with "any" for a parameter that nobody described. The call sites
+    // that fill the parameter know what they fill it with.
+    const inferred = inferredParameterType(ctx, member, index);
+    if (inferred) {
+      referenceType(ctx, REFERENCE_TYPE, member.file, inferred, inferred,
+          lineOfNode(member.file, parameter.type || parameter));
+      return [inferred];
+    }
     referenceType(ctx, REFERENCE_TYPE, member.file, declared.name, declared.fqn,
         lineOfNode(member.file, parameter.type || parameter));
-    return declared.fqn ? [declared.fqn] : [];
+    return [];
   }
   return resolvedTypeNames(ctx, checker, member.file, parameter.type);
+}
+
+/**
+ * The type of a parameter, as the call sites that fill it say it.
+ *
+ * A JavaScript parameter carries no annotation, so the compiler knows
+ * nothing about it. The call sites know: the caller writes down what it
+ * hands over. The type is taken when every call site that fills the
+ * parameter agrees on it - a parameter that is filled with two different
+ * types keeps no type, because nothing says which one it holds.
+ */
+function inferredParameterType(ctx, member, index) {
+  if (index === undefined || index === null || index < 0) {
+    return null;
+  }
+  const found = ctx.callSiteTypes.get(member.fqn + '#' + index);
+  if (!found || found.size !== 1) {
+    return null;
+  }
+  const names = Array.from(found);
+  return names.length === 1 ? names[0] : null;
+}
+
+/**
+ * The types the call sites of the project hand to the parameters.
+ *
+ * The pass walks the bodies of the members and looks at every call whose
+ * receiver is a type of the project. The type of the argument is the type
+ * of the value the caller hands over, and it is remembered for the
+ * parameter it fills.
+ */
+function collectCallSiteTypes(ctx) {
+  const checker = ctx.checker;
+  for (const member of ctx.members.values()) {
+    if (!member.node.body) {
+      continue;
+    }
+    const visit = function (node) {
+      if (ts.isCallExpression(node)) {
+        recordCallSiteTypes(ctx, checker, member, node);
+      }
+      ts.forEachChild(node, visit);
+    };
+    ts.forEachChild(member.node.body, visit);
+  }
+}
+
+/**
+ * The types one call hands to the parameters of the member it calls.
+ *
+ * The call has to point at a member of the model, so that the type is
+ * remembered for a parameter that exists. A call whose receiver is not
+ * known says nothing about the parameters it fills.
+ */
+function recordCallSiteTypes(ctx, checker, member, call) {
+  const callee = call.expression;
+  let name = null;
+  let owner = null;
+  if (ts.isIdentifier(callee)) {
+    name = callee.text;
+  } else if (ts.isPropertyAccessExpression(callee)) {
+    name = callee.name.text;
+    owner = providerOfExpression(ctx, checker, member, callee.expression).fqn;
+  } else {
+    return;
+  }
+  if (!owner) {
+    return;
+  }
+  const arity = call.arguments ? call.arguments.length : 0;
+  const target = findCallTarget(ctx, member, owner, name, arity);
+  if (!target) {
+    return;
+  }
+  const args = call.arguments || [];
+  for (let index = 0; index < args.length && index < target.arity; index++) {
+    const fqn = argumentTypeFqn(ctx, checker, args[index]);
+    if (!fqn) {
+      continue;
+    }
+    const key = target.fqn + '#' + index;
+    let found = ctx.callSiteTypes.get(key);
+    if (!found) {
+      found = new Set();
+      ctx.callSiteTypes.set(key, found);
+    }
+    found.add(fqn);
+  }
+}
+
+/** The qualified name of the type of a value the caller hands over. */
+function argumentTypeFqn(ctx, checker, argument) {
+  const type = typeAt(checker, argument);
+  if (!type) {
+    return null;
+  }
+  return fqnOfType(ctx, checker, type);
+}
+
+/**
+ * The type of a name that stands for a parameter of the member, when the
+ * call sites told what the parameter holds.
+ *
+ * The compiler does not know the type of a parameter that nobody
+ * described, so the receiver of a call on it stays unknown. The type the
+ * call sites gave is used instead, and the name is bound to it.
+ */
+function inferredTypeOfExpression(ctx, member, expression) {
+  if (!member || !expression || !ts.isIdentifier(expression)) {
+    return null;
+  }
+  const name = expression.text;
+  for (let index = 0; index < member.parameters.length; index++) {
+    const parameter = member.parameters[index];
+    if (parameter.name && parameter.name.text === name) {
+      const found = member.parameterTypes[index];
+      if (!found || !ctx.types.has(found)) {
+        return null;
+      }
+      return found;
+    }
+  }
+  return null;
 }
 
 /** The types that a member gives back. */
@@ -2271,8 +2411,18 @@ function providerOfExpression(ctx, checker, member, expression) {
   if (fqn) {
     return { fqn: fqn, viaElement: false };
   }
-  // An array is not a type of the project, but the elements of it may be.
-  return { fqn: elementTypeOfChecker(ctx, checker, type), viaElement: true };
+  const element = elementTypeOfChecker(ctx, checker, type);
+  if (element) {
+    // An array is not a type of the project, but the elements of it may be.
+    return { fqn: element, viaElement: true };
+  }
+  // The compiler knows nothing about a parameter that nobody described.
+  // The call sites that fill the parameter know what it holds.
+  const inferred = inferredTypeOfExpression(ctx, member, expression);
+  if (inferred) {
+    return { fqn: inferred, viaElement: false };
+  }
+  return { fqn: null, viaElement: true };
 }
 
 /**
