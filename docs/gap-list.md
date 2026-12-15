@@ -23,9 +23,9 @@
 | C. Metrics and their provenance | 0 | 3 (C1, C2, C3) |
 | D. Frontends, per language | 5 | 64 (D1, D2, D3, D5, D7, D8, D12, D13, D14, D15, D16, D17 to D69) |
 | E. Engine, CLI and product surface | 2 | 5 (E1, E2, E3, E4, E5) |
-| F. Tests and verification | 1 | 7 (F1, F2, F4, F5, F6, F7, F8) |
+| F. Tests and verification | 1 | 8 (F1, F2, F4, F5, F6, F7, F8, F9) |
 | G. Documentation consistency | 0 | 18 |
-| **Total** | **9 open** | **103 fixed** |
+| **Total** | **9 open** | **104 fixed** |
 
 Section H lists what is deliberately **not** going to be done, with the reason. An item
 that was fixed this round keeps its number, so that a reference to it still points at the
@@ -194,6 +194,7 @@ Recorded in: the mechanism analysis sections 12.11 and 12.12, and the usage desi
 | **F6** | **The round-trip check was gone.** The script that compares the analysis of a project with the analysis of its own model had been lost with the other temporary files, so the last verification ran without it and the step failed with a missing file. | **Fixed this round.** `build/verify-roundtrip.py` is written again: it reads the two reports of every language and compares them section by section - the packages, the metrics, the completeness, the pyramid, the quality index and the findings - and it names the first differences. Measured: all eight languages are **identical**, the findings as well as the figures (`ROUNDTRIP: PASS`). A frontend that records something the contract does not carry shows up here as a difference. |
 | **F7** | **The measures were checked against each other and not against the truth.** | **Fixed this round.** Of the 105 metric ids, **73 carried no absolute assertion at all**, and the cross-language test asserts that two languages agree - so a set of frontends that is *consistently* wrong passes it as well. The core metric engine now rests on a hand-built model whose every fact the test writes down itself, with a **hand-computed** value for **every one of the 105 ids**; a meta test (`everyMeasureHasAValueCountedByHand`) compares the registry with the checked set, so **a metric that is added without a truth value fails the build**. Each of the eight frontends reads a small sample whose every number can be counted with a pencil, and asserts the facts it reads - the complexity, the nesting depth, LOC and NLOC, the visibility, the decision about an accessor, the coupling - as absolute values: 10 to 11 cases per frontend, **87 in all**. Nine disagreements showed up while they were written, and **every one of them was a mistake of the hand computation and not of the implementation**, so the implementation agrees with the definitions. **The report is checked as well**: the command line runs over the small sample and the 51 numbers of the report are compared with the same truth, because a report that puts a number under the wrong key leaves the model right and the report wrong - and that error is invisible in the report itself. The numbers and the language facts are in the Metric Definitions, section 14. |
 | **F8** | **The report was only checked for one language.** The command line ran over the small sample of Java and the 51 numbers of its report were compared with the truth, but the report of the other seven frontends was never compared with anything - and the report is where the numbers reach the reader. A key written under the wrong entity leaves the model right and the report wrong, and that error is invisible in the report itself. | **Fixed this round.** The command line now runs over the small sample of **every one of the eight frontends**, and **eight places** of the report are compared with the truth that was counted by hand: the set of the entities, the table of the measures, the pyramid, the relations, the packages, the completeness of the model, the quality index and the findings. Measured: **1206 numbers** and **84 entity keys** in all, and the name of every measure of an entity as well. The findings are compared too, with their evidence and the trace of the criterion, so that a criterion that fires for the wrong reason shows up here as well. One disagreement showed up while the truth was written, and it was **a mistake of the hand computation and not of the implementation**: the NPA of the shop of the JavaScript sample was given as 1, and the implementation gives 2 - JavaScript states no access level, so both attributes are public. The numbers and the facts of the languages are in the Metric Definitions, section 15. |
+| **F9** | **The rules had no ground truth of their own.** The measures were compared with the truth (section 14) and the report of all eight languages was compared with the truth (section 15), but the criteria themselves never were: nothing said that a rule fires when it should and stays quiet when it should. A rule that never fires, or that fires on the wrong entity, leaves a report that looks perfectly well formed - the list of the findings is one entry short and nothing says so. | **Fixed this round.** Every rule of the rule set of Java fires once on a sample of its own: **29 rules** (19 of the type scope, 7 of the method scope, 2 of the package scope and 1 of the architecture layer) in **39 sample files**, and the command line is run over **seven sample roots**. The set of the findings is compared and not only the list of the rules - **one finding too many or too few turns the test red** - and the level, the score and every number of the evidence are compared as well. Measured: **66 findings**, and every one of them matched at the first try. The truth also showed that the frontend of Java reported the problems of the parser only when a file could not be read at all: a file that was understood in part was passed by in silence, so the model held half of its types and the report said nothing. The problems are reported in every case now (`JavaParseProblemTest`, one case; taking the fix back turns the test red, putting it back turns it green). **What this layer does not cover**: the recall - the findings a real project should have and does not have - is still unknown, and that is still F3. The numbers and the facts are in the Metric Definitions, section 16. |
 Recorded in: the metric definitions document, section 12; the roadmap section 7.1, item 6.
 
 ---
@@ -386,5 +387,30 @@ Ordered by what is cheap and what unblocks the most, not by what is most interes
     with a pencil: **87 cases in all**. Nine disagreements showed up while they were written, and
     all nine were mistakes of the hand computation - the implementation agreed with the
     definitions. The numbers are in the Metric Definitions, section 14.
+
+20. **This round**: the absolute truth of the report. The measures could be right and the report
+    still wrong: the report is a second writer, and a key written under the wrong entity leaves
+    the model right and the report wrong - an error that is invisible in the report itself. The
+    command line now runs over the small sample of **every one of the eight frontends**, and
+    **eight places** of the report are compared with the truth that was counted by hand: the set
+    of the entities, the table of the measures, the pyramid, the relations, the packages, the
+    completeness of the model, the quality index and the findings (with their evidence and the
+    trace of the criterion). Measured: **1206 numbers** and **84 entity keys**. One disagreement
+    showed up while the truth was written, and it was **a mistake of the hand computation and not
+    of the implementation** (the NPA of the shop of the JavaScript sample). The numbers and the
+    facts of the languages are in the Metric Definitions, section 15.
+
+21. **This round**: the absolute truth of the rules. The fourth projection was uncovered: a rule
+    that never fires, or that fires on the wrong entity, leaves a report that looks perfectly well
+    formed. Every rule of the rule set of Java now fires once on a sample of its own - **29
+    rules** in **39 sample files**, over seven sample roots - and the set of the findings is
+    compared and not only the list of the rules: one finding too many or too few turns the test
+    red. Measured: **66 findings**, and every one of them matched at the first try. Writing the
+    truth also showed that the frontend of Java reported the problems of the parser only when a
+    file could not be read at all; a file that was understood in part was passed by in silence, so
+    the model held half of its types and the report said nothing. The problems are reported in
+    every case now. What this layer does not cover is the recall - the findings a real project
+    should have and does not have are still unknown, and that is F3. The numbers and the facts are
+    in the Metric Definitions, section 16.
 
 
