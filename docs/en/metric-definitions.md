@@ -2442,9 +2442,17 @@ the eight other frontends:
 
 Rust has no convention of getters, so the frontend does not guess from the name: a
 member that reads the data of its own type, that calls nothing, that reads no data of
-another type and that takes no branch is an accessor, the same way it is in C, in C++
-and in Go. A member that is written `fn value(&self) -> i32 { self.seed }` is an
-accessor in Rust, and it is not one in Java, where `getSeed()` is one by its name.
+another type, that takes no branch and that writes nothing of its own type is an
+accessor, the same way it is in C, in C++ and in Go. A member that is written
+`fn value(&self) -> i32 { self.seed }` is an accessor in Rust, and it is not one in
+Java, where `getSeed()` is one by its name.
+
+**The writes are recorded.** The frontend reads the assignments of a body and notes the
+ones that write the state of the type that holds the member, so a member that writes
+what it reads - `fn add(&mut self, amount: i32) { self.total = self.total + amount; }` -
+is not a reader of that state. Without that, every member that touches the state of its
+own type would be counted as an accessor of it, and the count of the accessors of a Rust
+project would say nothing.
 
 ### 24.8 The visibility
 

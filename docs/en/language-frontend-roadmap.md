@@ -10,7 +10,7 @@ Language Frontend Roadmap
 | C/C++ | Java | libclang.dll (FFM binding) | `cxx-flaws.yml` 28 rules | ✅ |
 | Python | Java + Python script | the `ast` module built into CPython | `python-flaws.yml` 29 rules | ✅ |
 | TypeScript | Java launcher + JavaScript projection script | TypeScript compiler (webjar, bundled into the jar) | `typescript-flaws.yml` 29 rules | ✅ |
-| JavaScript | same as above (same script, different mode) | same as above, the inferred types of `allowJs` + `checkJs` | `javascript-flaws.yml` 29 rules | ✅ |
+| JavaScript | same as above (same script, different mode) | same as above, the inferred types of `allowJs` + `checkJs`, and the type of a parameter that nobody described from the call sites that fill it | `javascript-flaws.yml` 29 rules | ✅ |
 | ArkTS | same as above | same as above, the types taken after the `struct` rewrite | `arkts-flaws.yml` 29 rules | ✅ |
 | Kotlin | Java (shape A) | embedded `kotlin-compiler-embeddable` 2.5.0 | `kotlin-flaws.yml` 29 rules | ✅ |
 | Go | Java (shape A) | the ANTLR Go grammar vendored in this repository (pure Java, with the Go 1.18 type parameters, BSD-3) | `go-flaws.yml` 27 rules | ✅ |

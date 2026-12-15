@@ -13,7 +13,7 @@
 | C/C++ | Java | libclang.dll（FFM 绑定） | `cxx-flaws.yml` 28 条 | ✅ |
 | Python | Java + Python 脚本 | CPython 自带的 `ast` | `python-flaws.yml` 29 条 | ✅ |
 | TypeScript | Java 启动器 + JavaScript 投影脚本 | TypeScript 编译器（webjar，随 jar 打包） | `typescript-flaws.yml` 29 条 | ✅ |
-| JavaScript | 同上（同一份脚本，模式不同） | 同上，`allowJs` + `checkJs` 的推断类型 | `javascript-flaws.yml` 29 条 | ✅ |
+| JavaScript | 同上（同一份脚本，模式不同） | 同上，`allowJs` + `checkJs` 的推断类型，以及没人描述过的参数由填它的调用点给出类型 | `javascript-flaws.yml` 29 条 | ✅ |
 | ArkTS | 同上 | 同上，`struct` 改写后取类型 | `arkts-flaws.yml` 29 条 | ✅ |
 | Kotlin | Java（形态 A） | 嵌入 `kotlin-compiler-embeddable` 2.5.0 | `kotlin-flaws.yml` 29 条 | ✅ |
 | Go | Java（形态 A） | 仓库内置的 ANTLR Go 文法（纯 Java，含 Go 1.18 类型参数，BSD-3） | `go-flaws.yml` 27 条 | ✅ |

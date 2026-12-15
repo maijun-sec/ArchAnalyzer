@@ -26,6 +26,12 @@
 | Entities of the second program | the system, the package of the core, ten types and six of their members (17 entities) |
 | Cells of the second program | **777** |
 | Numbers of the second program | **6993** (777 cells x 9 languages, of which 67 are empty because JavaScript has no enumeration in the program) |
+| Third program | the **reach** program: a call made on the result of another call, a group of parameter types that travel together, a type that takes its data from a type of another package, a type that reads a global variable of another package, two types that write the same lines, a member that reads a field of an ancestor, a static member and a function at the scope of the module - written in all nine languages as well |
+| Cells of the third program | **12** (the twelve measures that the two other programs never reach) |
+| Numbers of the third program | **108** (12 cells x 9 languages) |
+| Fourth program | the **facets** program: a type with an accessor, a base type and the type that overrides its member, a type whose data the other package reads, the second type of a pair of parameters that travel together, a type that is abstract in the language that has abstract classes, a type that is an alias in the language that has type aliases, three readers that take the same pair and the caller that fills their parameters - written in all nine languages as well |
+| Cells of the fourth program | **11** (the measures of the facets that the three other programs never reach) |
+| Numbers of the fourth program | **99** (11 cells x 9 languages) |
 
 The program is small on purpose. It holds two types, a collaborator, a decision inside a
 decision, a read of the state of the collaborator and a write to the state of its own type:
@@ -73,9 +79,9 @@ class Helper {
 |---|---|
 | Is there a measure that one of the nine frontends does not compute? | **No.** Every one of the 105 ids computes in every one of the nine languages, on every entity of the right scope. |
 | Is there a measure that throws, or that returns a value that is not a number? | **No.** Not one of the 1818 numbers is `NaN`, infinite or missing. |
-| Do the nine languages agree? | **122 of the 202 cells are the same in all nine languages.** The other 80 differ, and every one of them is a fact of the language. |
+| Do the nine languages agree? | **123 of the 202 cells are the same in all nine languages.** The other 79 differ, and every one of them is a fact of the language. |
 | Is a measure that is never compared with another language able to drift? | **No.** The table lives in the test of the module `arch-analyzer-audit`, and a measure that is added to the core later fails the build until it is in the table. |
-| Does every measure mean the same thing in every language? | **No, and it is written down.** The capability audit gives a verdict for each of the 945 cells - 864 full, 34 degraded, 47 not applicable and none unreliable - and the verdict is compared with the documentation by the test (`metric-capability-audit.md`). |
+| Does every measure mean the same thing in every language? | **No, and it is written down.** The capability audit gives a verdict for each of the 945 cells - 897 full, no degraded cell at all, 48 not applicable and none unreliable - and the verdict is compared with the documentation by the test (`metric-capability-audit.md`). |
 | Can a measure compute a number that does not mean what it says? | **No cell can.** The first run of the audit found three that could - the three measures of the global data of Python, which were computed from a text scan of the body of the member and took an attribute of the own type for a read of the global variable of the same name (D86). The global data of Python is read from the parse tree now, and the second run of the audit found no other. |
 
 The counts of the cells that differ from the column of Java:
@@ -88,8 +94,8 @@ The counts of the cells that differ from the column of Java:
 | ArkTS | **36** | as TypeScript, and the type of ArkTS is a structure |
 | Python | **37** | the constructor is written down and is a member; the attributes of an instance are public; a body has no braces |
 | Kotlin | **46** | the compiler writes an accessor for every property, and the accessor is a member |
-| JavaScript | **54** | the compiler cannot tell which type the receiver of a call belongs to, so the whole family of the coupling stays at zero |
-| Rust | **9** | the file is a module above the package, so the system holds two packages; a type of Rust is a structure that is exported, where Java has a class that is not; and a member of Rust is written out by hand, where the compiler writes the accessor of Java |
+| JavaScript | **54** | the program holds no call that fills the parameter, so the type of the receiver is unknown and the whole family of the coupling stays at zero |
+| Rust | **5** | the file is a module above the package, so the system holds two packages; and a type of Rust is a structure that is exported, where Java has a class that is not |
 
 ## 3. The findings of the audit
 
@@ -126,7 +132,7 @@ Measured on the ground-truth sample of the Kotlin module, where the numbers are 
 The rule layer of Kotlin is not changed by the fix: the same 95 findings come out of the samples
 of the module. The fix removes an understatement, not a finding.
 
-### 3.2 JavaScript hides the whole family of the coupling - a fact of the language
+### 3.2 JavaScript hid the whole family of the coupling - fixed
 
 The TypeScript family reads the receiver of a call and of a field through the type checker of the
 compiler. In TypeScript and ArkTS the parameter carries the type in an annotation, so the
@@ -141,17 +147,30 @@ run(helper, first, second, third) {
 ```
 
 Measured: with the type of the parameter written in a JSDoc comment, the call is resolved and
-the model holds the edge `CALL Sample.run(4) -> Helper.add(1)`. Without it, the model holds no
+the model holds the edge `CALL Sample.run(4) -> Helper.add(1)`. Without it, the model held no
 call, no access and no reference to the collaborator, and the whole family of the coupling
 (`CBO`, `FANOUT`, `FANIN`, `RFC`, `ATFD`, `FDP`, `AFD`, `LAA`, `ACCESSED_TYPES`,
-`AFFECTED_CALLERS`, `CLIENT_CLASSES`, `INDIRECT_DEPS`, `CALLERS`, `UNUSED_MEMBERS`) reads zero.
+`AFFECTED_CALLERS`, `CLIENT_CLASSES`, `INDIRECT_DEPS`, `CALLERS`, `UNUSED_MEMBERS`) read zero.
+The gap list records it as **D72**.
 
-This is **not** a defect of the frontend, and the frontend does not guess: a guess would invent
-couplings that the code does not have. It is a fact of the language, and it is written down as
-such: the coupling of a JavaScript project is only as good as the types the compiler can infer.
-A project that writes its types in JSDoc is measured like a TypeScript one; a project that
-writes them nowhere is measured like a project whose coupling cannot be seen. The gap list
-records it as **D72**.
+The frontend now asks the **call sites** what they fill the parameter with. A caller hands
+over a value, the compiler knows the type of that value, and the parameter takes it:
+
+```javascript
+const helper = new Helper();
+app.run(helper);          // the parameter of run holds a Helper
+```
+
+A parameter that two call sites fill with two different types keeps no type, because nothing
+says which one it holds: the frontend does not guess, and a guess would invent couplings that
+the code does not have.
+
+Measured: the facets program of the audit writes no type down at all in its JavaScript
+version, and its coupling is the coupling of the same program in Java - the measure of the
+foreign data is three and the measure of the providers is one in both, and the measure of the
+clump of parameters and the measure of the shared attributes are the same as well. The
+JavaScript column of the table of the facets program is the column that differs from Java in
+nothing at all. The regression test is `JavaScriptCallSiteInferenceTest` (4 cases).
 
 ### 3.3 Four frontends could not resolve a call to an inherited member - fixed
 
@@ -219,7 +238,7 @@ Measured: the number of the gaps of the shapes program went from one (Python) an
 | The state of a structure is public | C/C++ | `NPA` |
 | A member that is not exported is written with a small letter | Go | `NOPUBM` |
 | A body has no braces | Python | `LOC`, `NLOC` |
-| The type of the receiver cannot be inferred | JavaScript | the whole family of the coupling |
+| The type of the receiver is taken from the call sites that fill the parameter | JavaScript | the family of the coupling is the coupling of the same program in a language that writes its types down, as soon as a call fills the parameter |
 
 The second program adds these facts:
 
@@ -245,6 +264,17 @@ The second program adds these facts:
 | The member of a trait implementation is private unless it is written `pub` | Rust | `NOPUBM` |
 | The body of the counter writes the global in an `unsafe` block | Rust | `LOC`, `NLOC` |
 
+The fourth program adds these facts:
+
+| Fact | Languages | What it changes |
+|---|---|---|
+| A program has no import that nothing uses | C/C++, Go | `UNUSED_IMPORTS` is zero |
+| A type has no class inheritance at all | Go, Rust | `NOO_SUPERCLASS` does not apply |
+| A class is abstract | Python | `IS_ABSTRACT` is one |
+| A type is an alias and not a class | TypeScript, ArkTS | `IS_STRUCT` is one |
+| A type is a structure | Go, Rust | `IS_STRUCT` is one |
+| Two types keep the same promise and write the same lines | Rust | `DUP_LINES_SIBLING` is six |
+
 ## 5. The table
 
 The cells are the measures of the seven entities of the program. The column of Java is the truth
@@ -266,6 +296,25 @@ program that differ from the column of Java:
 | Python | **81** | the constructor is written down, the enumeration is a class of the standard library, the contract is a class, the attributes of an instance are public, and the global variable of the module is read |
 | Kotlin | **92** | the compiler writes an accessor for every property and a constructor for every type, and the accessors are members |
 | Rust | **69** | Rust has no class inheritance, its types are structures that are exported, the state of the module is a `static`, the accessor is decided on the body and the member of a trait implementation is private |
+
+The third program - the reach program - has a table of its own: **12 cells and 108 numbers**,
+over the twelve measures that the two other programs never reach. It lives in
+`ReachMetricAuditTest`, and every one of its cells is the same in all nine languages.
+
+The fourth program - the facets program - has a table of its own as well: **11 cells and 99
+numbers**, over the facets that the three other programs never reach. It lives in
+`FacetsMetricAuditTest`, and the counts of the cells of that program that differ from the
+column of Java are:
+
+| Language | Cells that differ from Java | Why |
+|---|---|---|
+| Go | **3** | Go has no import that nothing uses, Go has no class inheritance and a type of Go is a structure |
+| Rust | **3** | Rust has no class inheritance, a type of Rust is a structure and two types that keep the same promise write the same lines |
+| Python | **1** | a class is abstract in Python |
+| C/C++ | **1** | C and C++ have no import |
+| TypeScript | **1** | a type is an alias and not a class |
+| ArkTS | **1** | a type is an alias and not a class |
+| Java, JavaScript, Kotlin | **0** | - |
 
 The table of the first program, cell by cell:
 
@@ -351,8 +400,8 @@ The table of the first program, cell by cell:
 | type:Sample | NOA | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
 | type:Sample | NOI | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | NOM | 2 | 3 | 2 | 3 | 3 | 3 | 7 | 2 | 2 |
-| type:Sample | NOM_ACC | 0 | 0 | 0 | 0 | 0 | 0 | 4 | 0 | 1 |
-| type:Sample | NOM_NONACC | 2 | 3 | 2 | 3 | 3 | 3 | 3 | 2 | 1 |
+| type:Sample | NOM_ACC | 0 | 0 | 0 | 0 | 0 | 0 | 4 | 0 | 0 |
+| type:Sample | NOM_NONACC | 2 | 3 | 2 | 3 | 3 | 3 | 3 | 2 | 2 |
 | type:Sample | NOO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | NOO_SUPERCLASS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | NOPUBM | 2 | 3 | 2 | 3 | 3 | 3 | 7 | 0 | 2 |
@@ -363,9 +412,9 @@ The table of the first program, cell by cell:
 | type:Sample | SHARED_ATTRIBUTES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | TCC | 1 | 1 | 1 | 1 | 1 | 1 | 0.4667 | 1 | 1 |
 | type:Sample | UNUSED_IMPORTS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| type:Sample | UNUSED_MEMBERS | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 1 |
+| type:Sample | UNUSED_MEMBERS | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
 | type:Sample | WMC | 4 | 5 | 4 | 5 | 5 | 5 | 9 | 4 | 4 |
-| type:Sample | WMC_SUB | 4 | 5 | 4 | 5 | 5 | 5 | 5 | 4 | 3 |
+| type:Sample | WMC_SUB | 4 | 5 | 4 | 5 | 5 | 5 | 5 | 4 | 4 |
 | type:Sample | WOC | 4 | 5 | 4 | 5 | 5 | 5 | 9 | 4 | 4 |
 | type:Helper | ACCESSED_TYPES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | AFD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -480,7 +529,8 @@ The module `arch-analyzer-audit` holds the program in all nine languages and the
 compares the table with what the nine frontends produce. The test has four cases, the second
 program has the same four in `ShapesMetricAuditTest`, and the third program - the reach
 program, which holds the twelve measures that the two other programs never reach - has its own
-four in `ReachMetricAuditTest`:
+four in `ReachMetricAuditTest`, and the fourth program - the facets program, which holds the
+facets that the three other programs never reach - has its own four in `FacetsMetricAuditTest`:
 
 1. **every measure of the program has the value of the table in every language** - the 1818
    numbers are compared one by one;
@@ -509,8 +559,8 @@ The chain of the verification is therefore:
 | A measure that is never computed in a language | none |
 | A measure whose value is checked against another language | none: all 105 |
 | A measure whose value is checked against a hand-counted number | all 105, on the model of the core, and 52 to 54 of them again on a real sample of each of the eight frontends |
-| The coupling of a JavaScript project whose types are not written down | not visible; it is a fact of the language (D72) |
+| The coupling of a JavaScript project whose types are not written down | **closed.** The type of the parameter is taken from the call sites that fill it, and the coupling of the facets program of JavaScript is the coupling of the same program in Java (D72) |
 | The corpus that says how many findings a rule set misses | still missing (F3) |
-| The measures that the sample does not exercise - the inheritance family, the enumerations, the globals, the duplicated code | **closed.** The second program of the audit - the shapes - holds a hierarchy of three levels, a contract, an enumeration, the counter of the module, a recursion and a copy of seven lines, and it is written in all nine languages: **777 cells and 6993 numbers** are compared across the languages, and the truth of the Java program is counted by hand in `ShapesGroundTruthTest` |
+| The measures that the sample does not exercise - the inheritance family, the enumerations, the globals, the duplicated code | **closed.** The second program of the audit - the shapes - holds a hierarchy of three levels, a contract, an enumeration, the counter of the module, a recursion and a copy of seven lines, and it is written in all nine languages: **777 cells and 6993 numbers** are compared across the languages, and the truth of the Java program is counted by hand in `ShapesGroundTruthTest`. The third program holds the twelve measures that the two other programs never reach, and the fourth one the facets that the three other programs never reach |
 | The Rust frontend | **closed.** The route was measured (the ANTLR grammar of Rust reads 92.7 % of the files of 28 real crates, with the six patches that are written down), the two decisions that Rust forces on the model are written down in the metric definitions (chapter 24), the frontend exists, and Rust is the ninth column of the table of the second program |
-| The capability of the measures in the nine languages | **closed.** A third audit asks what every one of the 105 measures can mean in each of the nine languages and gives a verdict for each of the **945 cells**: 864 are full, 34 are degraded, 47 do not apply and none is unreliable. The matrix lives in the test of the module and is compared with the documentation, so the two cannot drift apart. The gaps it found are **D81 to D86**, and the second run of it found **D87 to D89**; all nine of them are fixed (`metric-capability-audit.md`) |
+| The capability of the measures in the nine languages | **closed.** A third audit asks what every one of the 105 measures can mean in each of the nine languages and gives a verdict for each of the **945 cells**: 897 are full, none is degraded, 48 do not apply and none is unreliable. The matrix lives in the test of the module and is compared with the documentation, so the two cannot drift apart. The gaps it found are **D81 to D86**, the second run of it found **D87 to D89** and the third run found **D90 to D92**; all twelve of them are fixed (`metric-capability-audit.md`) |
