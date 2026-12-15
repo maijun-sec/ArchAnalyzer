@@ -313,16 +313,27 @@ and the system-level metrics gain `SYS_FREE_FUNCTIONS` and `SYS_GLOBALS`.
 
 ## 7. How the C++ rule set differs from Java's
 
-`rules/cxx-flaws.yml` has **26 rules** in total (they correspond one to one to Java's 26 rules, with the criteria adjusted per language):
+`rules/cxx-flaws.yml` has **28 rules** in total (19 of the type scope, 7 of the method scope and
+2 of the package scope), and the core has **28** as well. They do **not** correspond one to
+one:
 
-| Rule | Java criterion | C++ criterion | Reason |
+| Rule | The criterion of the core | The criterion of C/C++ | Reason |
 |---|---|---|---|
 | `DATA_CLASS` | `noa>=3 && nom_acc>=4 && nom_nonacc<=2` | `noa>=3 && nom_nonacc<=2 && wmc_sub<=3` | a C++ attribute is usually public, so the criterion takes the "many public attributes" branch of the inFusion wording; the accessors are recognised now (a member that only reads or writes one field of its own type and does nothing else) |
 | `UNDERUTILIZED_INTERFACE` | `is_interface==1 && fanin==0` | `is_abstract==1 && fanin==0 && nom>=1` | C++ has no interface, so look at the abstract classes |
-| the remaining 23 rules | same name, same criterion | same | Lanza's criteria are language independent |
+| `UNNECESSARY_COUPLING` | the rule is there | the rule is **not** there | a C or C++ program has no import that could be unused; a header that nothing uses is a smell of the build and not of the design |
+| `GLOBAL_DATA_ACCESS` | the rule is **not** there | the rule is there | a type that reads a global variable of another package is a coupling of the design, and it is the kind of smell the inFusion family calls *global access of global data* |
+
+The remaining 24 rules have the same name and the same criterion, for Lanza's criteria are
+language independent. The **levels** are the levels of the core as well, but the **bands** that
+raise them are not carried over: the core raises the blob class, the complex function, the data
+clump, the distorted hierarchy, the feature envy, the long function and the long parameter list,
+and it adds a `CRITICAL` band to the god class; the rule set of C and C++ has none of them, and
+the band of the data class asks for no accessors. Those bands are calibrated on the numbers of
+Java, and the numbers of C and C++ are not the numbers of Java.
 
 The architecture layer additionally produces `CYCLIC_DEPENDENCIES` (a structural decision, it does not go through the rule set),
-so the tool can detect **26 kinds of defect in total**, more than the 24 of inFusion.
+so the tool can detect **29 kinds of defect in total**, more than the 24 of inFusion.
 
 ---
 
@@ -415,6 +426,10 @@ The semantics that this round corrected and that a regression test now holds (an
 15. **The C idiom `typedef struct {…} Foo;`**: a record whose name is empty is skipped, and every measure of that type is
     missing.
 16. **C++17 is the default**: concepts, modules and coroutines need `-std=c++20`, or a compile database that says so.
+17. **The package of a type is the directory of the file that names it first**: the types are registered in the order of the
+    files, and the first file that names a type owns it - and a **forward declaration names it as well**, so a header that only
+    says `class Right;` claims the type for its own directory. A type that two directories name therefore belongs to the
+    directory the frontend reads first, and the CE, the CA and the IF of the packages are off for it.
 
 ---
 

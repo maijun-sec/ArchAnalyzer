@@ -1897,3 +1897,119 @@ so that a reader of a report knows them:
 This layer still covers the **direction of the precision**: a criterion that holds does
 fire, and the numbers of its evidence are right. The **recall** is still unknown, and
 that is still F3.
+
+## 20. The ground truth of the rules: C and C++
+
+The section above pins the truth on the rules of **Python**. This one pins it on the
+rules of **C and C++**: the same design and the same seven groups of samples, written
+in a language whose frontend reads the files with a parser of its own, whose packages
+are the directories of the project and whose types carry no namespace of their own.
+
+### 20.1 Why it has to be done again
+
+The rule set of C and C++ is a file of its own, `cxx-flaws.yml`, and it differs from
+the rule set of the other frontends in **five** places. A criterion that reads another
+number in another language leaves a report that looks perfectly well formed: the
+findings are one too many or one too few, and nothing else shows it. The five places
+are written down below.
+
+### 20.2 The size
+
+Seven groups of samples, **37 sample files**, **29 rules** (19 of the type scope, 7 of
+the method scope, 2 of the package scope and 1 of the architecture layer) and **73
+findings** (71 of the seven groups and the two of the big class that the test writes
+itself).
+
+| Sample root | Rules | Rules in this group | Findings |
+|---|---|---|---|
+| `simple/` | the simple criteria of the type scope | 10 | 18 |
+| `hierarchy/` | the family of the inheritance | 3 | 4 |
+| `method/` | the method scope | 8 | 12 |
+| `coupling/` | the family of the coupling | 7 | 25 |
+| `packages/` | the package scope | 3 | 5 |
+| `globals/` | the global data of another package | 2 | 2 |
+| `architecture/` | the architecture layer + the package criteria on the same two packages | 3 | 5 |
+| blob (written by the test) | a class of more than a thousand lines | 2 | 2 |
+
+**73 findings** and **29 rules** in all, and every rule fired on a sample of its own.
+The column counts the rules of the group, so a rule that appears in three groups is
+counted three times; **29 is the deduplicated number**.
+
+### 20.3 The five places where it differs from the other frontends
+
+These five are not defects, they are **facts of the language**, and they are written down
+so that a reader of a report knows them:
+
+1. **The rule about the unnecessary coupling is not carried over**: the rule set of
+   Python and of the three dialects of the web carries `UNNECESSARY_COUPLING`, and the
+   rule set of C and C++ does not. A C or C++ program has no import that could be
+   unused, for a header that nothing uses is a smell of the build and not of the
+   design. What it has instead is `GLOBAL_DATA_ACCESS`, and the rule set of C and C++
+   carries that one where the core carries `UNNECESSARY_COUPLING`.
+2. **The criterion of the long method is one step looser**: `loc > 80` and not
+   `loc > 70`. The line of C and C++ is wide and its braces take a line of their own,
+   so eighty lines are already long.
+3. **The criterion of the deep nesting is one step looser**: `max_nesting >= 4` and
+   not `max_nesting >= 3`. The braces of C and C++ are written on lines of their own,
+   so three levels of nesting do not yet crowd the page.
+4. **The criterion of the long parameter list is one step looser**: `nparam > 5` and
+   not `nparam > 4`. The seventeen members of the god class and the client of it take
+   five parameters each, so they are **not** reported here, while they are reported in
+   Python.
+5. **The criterion of the data class raises the level without the accessors**: the
+   band of the core asks for `nom_acc >= 8` as well, and the band of C and C++ does
+   not. A C or C++ attribute is usually public, so the criterion of the data class
+   takes the "many public attributes" branch of the inFusion wording rather than the
+   "many getters" one.
+
+Two more places are shared by all the frontends that are not the core, and they are
+written down here as well: the criterion of the data class has **no clause about the
+accessors** (`noa >= 3 and nom_nonacc <= 2 and wmc_sub <= 3`), and the criterion of
+the underutilized abstraction looks at the **abstract classes** (`is_abstract == 1`)
+because C and C++ have no interface of their own that would hold the promise.
+
+### 20.4 The facts that were pinned down on the way
+
+- **The name of a type is its plain name**: `GodClass` and not `god.GodClass`, for C
+  and C++ have no package of their own. The name of a member holds the number of its
+  parameters: `Chained::length(0)`.
+- **The package of a type is the directory of the first file that names it**, and the
+  files are read in the order of their paths. The samples of the packages and of the
+  architecture are built around that fact: the package that is depended upon is
+  named first (`core`, `mid`, `top`, `user1`), and the two halves of a cycle are
+  wired together in a third directory (`wiring`), for the half that is read first
+  must not name the other one. A forward declaration names a type as well, so a
+  header that only says `class Right;` already claims the type for its own
+  directory.
+- **The size of a type is the sum of the lines of its members** and not the span of
+  its declaration: the class of a hundred members of sixteen lines holds **1600**
+  lines. The size of a member is the span of its declaration, the closing brace
+  included.
+- **A chain of calls is broken after its second link when it is written on one
+  line**, for the parser gives every call of a line its own identity. The chain of
+  the sample is therefore written on seven lines, and it is a chain of seven.
+- **The duplicated block of a member holds the line that declares it and the lines
+  of its body**; the closing brace is counted in the size of the member but not in
+  the block. The block of ten lines of the sample is therefore **eleven** lines long,
+  and the share of the duplication of the sibling is 11/12 and not 1.0.
+- **The constructor that the language writes for a type is a call like any other**,
+  so a member that builds a type of another package calls two methods and is no pure
+  delegation: the middle package of the sample of the packages has two delegations
+  and not three.
+- **A const reference cannot call a method that is not const**, and a temporary
+  cannot be bound to a reference that is not const: the samples that call a method of
+  another type therefore hand the object over as a plain reference, and the samples
+  that only read a field keep the const one.
+- **A package that holds no type of its own and that another package depends on
+  breaks the stable abstraction principle**: the package of the global variable and
+  the package of the capsules are both reported, for they are concrete and they are
+  stable.
+- **The type of a parameter is a reference even when the parameter is a value**, so
+  the coupling of the god class counts the five capsules of the other package, and
+  the package of the capsules is the one that is depended upon.
+
+### 20.5 The same thing has to be said again
+
+This layer still covers the **direction of the precision**: a criterion that holds does
+fire, and the numbers of its evidence are right. The **recall** is still unknown, and
+that is still F3.
