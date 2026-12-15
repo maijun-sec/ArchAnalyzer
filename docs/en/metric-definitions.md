@@ -1668,7 +1668,7 @@ this layer has to be done **once per language**.
 
 ### 17.2 The size
 
-Seven groups of samples, **59 sample files**, **29 rules** (19 of the type
+Seven groups of samples, **59 sample files**, **30 rules** (20 of the type
 scope, 7 of the method scope, 2 of the package scope and 1 of the architecture
 layer) and **68 findings** (66 plus the two of the big class that the test
 writes itself) - one for one the same as in Java.
@@ -1735,7 +1735,7 @@ differ in **two** places only, and both of them are written down below.
 
 ### 18.2 The size
 
-Seven groups of samples, **59 sample files**, **29 rules** (19 of the type scope, 7 of the
+Seven groups of samples, **59 sample files**, **30 rules** (20 of the type scope, 7 of the
 method scope, 2 of the package scope and 1 of the architecture layer) and **70 findings**
 (68 of the seven groups and the two of the big class that the test writes itself) - two
 more than in TypeScript, and the two are written down below.
@@ -1787,6 +1787,112 @@ so that a reader of a report knows them:
   languages (10 and 11).
 
 ### 18.5 The same thing has to be said again
+
+This layer still covers the **direction of the precision**: a criterion that holds does
+fire, and the numbers of its evidence are right. The **recall** is still unknown, and
+that is still F3.
+
+## 19. The ground truth of the rules: Python
+
+The section above pins the truth on the rules of **JavaScript**. This one pins it on the
+rules of **Python**: the same design, the same seven groups of samples, and the first
+language of the family whose parser is the parser of the language itself.
+
+### 19.1 Why it has to be done again
+
+The rule set of Python is a file of its own, `python-flaws.yml`, and it differs from the
+rule set of the core in **five** places. A criterion that reads another number in another
+language leaves a report that looks perfectly well formed: the findings are one too many
+or one too few, and nothing else shows it. The five places are written down below.
+
+### 19.2 The size
+
+Seven groups of samples, **59 sample files**, **30 rules** (20 of the type scope, 7 of
+the method scope, 2 of the package scope and 1 of the architecture layer) and **92
+findings** (90 of the seven groups and the two of the big class that the test writes
+itself).
+
+| Sample root | Rules | Rules in this group | Findings |
+|---|---|---|---|
+| `simple/` | the simple criteria of the type scope | 11 | 18 |
+| `hierarchy/` | the family of the inheritance | 3 | 4 |
+| `method/` | the method scope | 7 | 12 |
+| `coupling/` | the family of the coupling | 8 | 43 |
+| `packages/` | the package scope | 3 | 6 |
+| `globals/` | the global data of another package | 2 | 2 |
+| `architecture/` | the architecture layer + the package criteria on the same two packages | 3 | 5 |
+| blob (written by the test) | a class of more than a thousand lines | 2 | 2 |
+
+**92 findings** and **30 rules** in all, and every rule fired on a sample of its own. The
+column counts the rules of the group, so a rule that appears in three groups is counted
+three times; **30 is the deduplicated number**.
+
+### 19.3 The five places where it differs from the core
+
+These five are not defects, they are **facts of the language**, and they are written down
+so that a reader of a report knows them:
+
+1. **The criterion of the long parameter list is one step tighter**: `nparam > 4` and not
+   `nparam > 5`. Python has keyword arguments and default values, and a signature that
+   needs them is a smell in itself, so five parameters are already a long list. The
+   seventeen members of the god class and the client of it take five parameters each, so
+   **eighteen findings** appear here that do not appear in TypeScript.
+2. **The criterion of the long method is one step tighter**: `loc > 70` and not
+   `loc > 80`. Python writes one statement per line, so seventy lines are already long.
+3. **The criterion of the deep nesting is one step tighter**: `max_nesting >= 3` and not
+   `max_nesting >= 4`. The indentation of Python makes three levels of nesting already
+   hard to read.
+4. **The criterion of the underutilized abstraction looks at the abstract classes**:
+   Python has no interface at all, so the criterion of the core (`is_interface == 1`)
+   would never fire. The criterion of Python is `is_abstract == 1`, and a class is
+   abstract when one of its methods carries the decorator `abstractmethod`.
+5. **The criterion of the data class looks at the state and at the behaviour**: Python
+   has no convention of getters and setters, so a class that carries attributes and a
+   constructor is a data class. The bag of the envy sample and the three types of the
+   intensive sample are therefore reported in Python and not in TypeScript - **four
+   findings** more.
+
+### 19.4 The facts that were pinned down on the way
+
+- **The packages of Python are the directories**, like in TypeScript and in JavaScript:
+  the root of the analysis is called `_root` and its subdirectories are called `dup`,
+  `stable` and so on - **not** `_root.dup`.
+- **The constructor is a member**: `__init__` counts in `nom` and in `wmc`, and the
+  cohesion leaves it out - it looks at the members that are neither static nor
+  constructors.
+- **`self` is not a parameter**: the number of the parameters of a member does not count
+  it, so `def total(self, bag)` has one parameter and not two.
+- **A property is an accessor** (`@property`), and a **static member** (`@staticmethod`)
+  counts in `nstatic`.
+- **An attribute written in the class body counts in `noa`**, and so does one that is
+  written on `self`; the visibility follows the name: `_name` is protected and `__name`
+  is private.
+- **The decorator is not part of the body of the member**, so it is not part of its
+  length either.
+- **A global variable** (a module level assignment) belongs to the **package**; a type
+  that reads the global of another package has `cross_package_global_accesses` of one.
+- **The types are inferred**: a parameter without an annotation is an unknown object and
+  counts as **no reference at all**. Every parameter of the samples that has to be known
+  therefore carries its annotation.
+- **Duplicated code**: the documentation of a member is a line of code in Python, so the
+  block that the two siblings write is **twelve** lines long and not eleven, and the share
+  of the duplication of the sibling is 1.0.
+- **Python has no abstract class**: a class is abstract when one of its methods carries the
+  decorator `abstractmethod`, and the five capsules of the god class carry none of it. The
+  package of the capsules is therefore **concrete**, and a package that is depended upon
+  and holds nothing abstract breaks the stable abstraction principle - one finding that
+  TypeScript does not have, because its capsules are abstract classes there.
+- **The chain of calls counts the method calls only**, like in Java: the reading of a
+  field is not a link of the chain. The sample of Python therefore holds six calls of
+  `next` and one of `value` to reach a chain of seven, while the same six calls are a
+  chain of six in Java and a chain of seven in TypeScript - the reading of the field is a
+  link there.
+- **The parameters of the god class are five**, and the type of the parameter is the
+  type of the sample of the capsules: the criterion of the data clump needs a group of
+  two, and the five parameters of the seventeen members are one group, so the god class
+  is not reported as a data clump.
+
+### 19.5 The same thing has to be said again
 
 This layer still covers the **direction of the precision**: a criterion that holds does
 fire, and the numbers of its evidence are right. The **recall** is still unknown, and

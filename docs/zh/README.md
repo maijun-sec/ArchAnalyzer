@@ -15,7 +15,7 @@
 | 坏味道 | **30 种**（29 条规则 + 架构层的循环依赖） | 超过 inFusion 的 24 种 |
 | 语言前端 | Java（java-parser）、C/C++（libclang）、Python（CPython ast）、TypeScript / JavaScript（TS 编译器）、ArkTS（ArkTS 官方编译器）、Kotlin（Kotlin 编译器）、Go（内置 ANTLR 文法，含 Go 1.18 泛型） | 平级、主代码互不引用，只共享 core（仅测试域互相依赖） |
 | 报告 | JSON（机器契约）+ HTML（自包含评审页） | 同一份数据的两种看法 |
-| 测试 | 780 个 | core 151 / java 55 / cxx 75 / python 102 / typescript 156 / arkts 76 / kotlin 81 / go 84（含跨语言一致性核对、模型往返无损核对、105 个指标 id 的绝对真值核对、八种语言报告层的 1206 个数与 Java / TypeScript / JavaScript 三门语言 29 条规则在 204 条发现上的逐条核对） |
+| 测试 | 788 个 | core 151 / java 55 / cxx 75 / python 110 / typescript 156 / arkts 76 / kotlin 81 / go 84（含跨语言一致性核对、模型往返无损核对、105 个指标 id 的绝对真值核对、八种语言报告层的 1206 个数与 Java / TypeScript / JavaScript / Python 四门语言规则在 296 条发现上的逐条核对） |
 
 > **度量口径**：每个度量的定义、文献出处与有意为之的偏差，写在
 > [`metric-definitions.md`](metric-definitions.md)。阈值标定过程也记在同一份文档里。

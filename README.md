@@ -15,7 +15,7 @@ Current state: **all eight frontends — Java, C/C++, Python, TypeScript, JavaSc
 | Bad smells | **30 kinds** (29 rules + the architectural cycle dependency) | more than inFusion's 24 kinds |
 | Language frontends | Java (java-parser), C/C++ (libclang), Python (CPython ast), TypeScript / JavaScript (TS compiler), ArkTS (the official ArkTS compiler), Kotlin (Kotlin compiler), Go (a vendored ANTLR grammar, Go 1.18 generics included) | peers, the main code of one never references another, they only share the core (only the test domain depends on each other) |
 | Reports | JSON (machine contract) + HTML (self-contained review page) | two views of the same data |
-| Tests | 780 | core 151 / java 55 / cxx 75 / python 102 / typescript 156 / arkts 76 / kotlin 81 / go 84 (including the cross-language consistency checks, the model round-trip losslessness checks, the absolute ground truth of all 105 metric ids, the 1206 numbers of the report of all eight languages and the 204 findings of the 29 rules in Java, TypeScript and JavaScript) |
+| Tests | 788 | core 151 / java 55 / cxx 75 / python 110 / typescript 156 / arkts 76 / kotlin 81 / go 84 (including the cross-language consistency checks, the model round-trip losslessness checks, the absolute ground truth of all 105 metric ids, the 1206 numbers of the report of all eight languages and the 296 findings of the rules in Java, TypeScript, JavaScript and Python) |
 
 > **Metric definitions**: the definition of every metric, its literature source and the deviations made on purpose are written in
 > [`docs/en/metric-definitions.md`](docs/en/metric-definitions.md). The threshold calibration process is recorded in the same document.
