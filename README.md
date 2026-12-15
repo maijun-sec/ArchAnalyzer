@@ -20,7 +20,7 @@
 | 坏味道 | **30 种**（29 条规则 + 架构层的循环依赖） | 超过 inFusion 的 24 种 |
 | 语言前端 | Java（java-parser）、C/C++（libclang）、Python（CPython ast）、TypeScript / JavaScript（TS 编译器）、ArkTS（ArkTS 官方编译器）、Kotlin（Kotlin 编译器）、Go（内置 ANTLR 文法，含 Go 1.18 泛型） | 平级、主代码互不引用，只共享 core（仅测试域互相依赖） |
 | 报告 | JSON（机器契约）+ HTML（自包含评审页） | 同一份数据的两种看法 |
-| 测试 | 636 个 | core 142 / java 33 / cxx 61 / python 88 / typescript 112 / arkts 62 / kotlin 68 / go 70（含跨语言一致性核对与模型往返无损核对） |
+| 测试 | 732 个 | core 151 / java 44 / cxx 72 / python 99 / typescript 134 / arkts 73 / kotlin 78 / go 81（含跨语言一致性核对、模型往返无损核对与 105 个指标 id 的绝对真值核对） |
 
 > **度量口径**：每个度量的定义、文献出处与有意为之的偏差，写在
 > [`docs/度量口径.md`](docs/度量口径.md)。阈值标定过程也记在同一份文档里。
@@ -283,6 +283,10 @@ TCC 的 P10；样本不足时回退到学术基线）。报告头部会写明本
    这个测试在开发中抓出过 Java 前端「从未登记参数类型」的真实缺陷。
    **耦合族也已纳入跨语言对照**（调用关系条数、FANOUT / FANIN / CBO / AFD / ATFD / FDP / LAA）：
    每对样例都带一个协作者，样例调用它并读它的状态，耦合因此是模型里的事实而不是一个只能相信的数。
+   **每个度量还有自己的绝对真值**：核心引擎的手工模型给 105 个指标 id 各配一个手算的期望值，
+   元测试 `everyMeasureHasAValueCountedByHand` 让「新增指标而不配真值」变成构建失败；
+   八个前端各读一个小到能用铅笔核对的样例，把复杂度、嵌套深度、LOC/NLOC、可见性、
+   访问器判定与耦合族断言成绝对值（`MetricGroundTruthTest` 系列，共 96 例）。
 8. **libclang 绑定用 FFM 而不是 JNA**，并对 CXDiagnostic 的 ABI 差异做运行期探测，
    详见 [`docs/C++前端接入指南.md`](docs/C++前端接入指南.md)。
 9. **成员的名字带参数个数**（`Shape::area(0)`、`Customer.getName(0)`）。
@@ -464,7 +468,7 @@ Current state: **all eight frontends — Java, C/C++, Python, TypeScript, JavaSc
 | Bad smells | **30 kinds** (29 rules + the architectural cycle dependency) | more than inFusion's 24 kinds |
 | Language frontends | Java (java-parser), C/C++ (libclang), Python (CPython ast), TypeScript / JavaScript (TS compiler), ArkTS (the official ArkTS compiler), Kotlin (Kotlin compiler), Go (a vendored ANTLR grammar, Go 1.18 generics included) | peers, the main code of one never references another, they only share the core (only the test domain depends on each other) |
 | Reports | JSON (machine contract) + HTML (self-contained review page) | two views of the same data |
-| Tests | 636 | core 142 / java 33 / cxx 61 / python 88 / typescript 112 / arkts 62 / kotlin 68 / go 70 (including the cross-language consistency checks and the model round-trip losslessness checks) |
+| Tests | 732 | core 151 / java 44 / cxx 72 / python 99 / typescript 134 / arkts 73 / kotlin 78 / go 81 (including the cross-language consistency checks, the model round-trip losslessness checks and the absolute ground truth of all 105 metric ids) |
 
 > **Metric definitions**: the definition of every metric, its literature source and the deviations made on purpose are written in
 > [`docs/度量口径.md`](docs/度量口径.md). The threshold calibration process is recorded in the same document.
@@ -733,6 +737,12 @@ The condition expression language (**no script engine**, it only does numeric co
    This test caught a real defect of the Java frontend during development, namely that it "never registered parameter types".
    **The coupling family is compared across the languages as well** (the number of call relations, FANOUT / FANIN / CBO / AFD / ATFD / FDP / LAA):
    each pair of samples carries a collaborator that the sample calls into and whose state it reads, so the coupling is a fact of the model rather than a number that has to be taken on trust.
+   **Every measure has an absolute truth of its own**: the hand-built model of the core engine carries a
+   hand-computed expectation for each of the 105 metric ids, and the meta test
+   `everyMeasureHasAValueCountedByHand` turns "a metric that is added without one" into a failing build;
+   each of the eight frontends reads a sample small enough to be counted with a pencil and asserts the
+   complexity, the nesting depth, LOC/NLOC, the visibility, the decision about an accessor and the
+   coupling family as absolute values (the `MetricGroundTruthTest` family, 96 cases in all).
 8. **The libclang binding uses FFM instead of JNA** and probes the ABI differences of CXDiagnostic at run time,
    see [`docs/C++前端接入指南.md`](docs/C++前端接入指南.md).
 9. **The name of a member carries its parameter count** (`Shape::area(0)`, `Customer.getName(0)`).
