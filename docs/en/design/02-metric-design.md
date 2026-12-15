@@ -201,12 +201,13 @@ carries the literature source and the deliberate deviations.
 | JavaScript | `IS_INTERFACE`, `IS_ABSTRACT`, `IS_ENUM`, `IS_STRUCT` | JS has no interface, abstract, enum or struct syntax |
 | ArkTS | (none) | ArkTS recognises interface, abstract, enum and struct |
 | Kotlin | `IS_STRUCT`, `IS_EXPORTED` | Kotlin has no struct; Kotlin has no `export` statement |
-| Go | `IS_ENUM`, `IS_STRUCT`, `IS_EXPORTED` | Go has no enum and no struct keyword; an unused import in Go is a compile error; Go writes an exported name with a capital letter - the concept exists, but this tool does not fold it into this marker |
+| Go | `IS_ENUM` | Go has no enum; an unused import in Go is a compile error |
 
-> **Note**: the capital letter of Go means that "exported" is a concept that **does** exist in Go,
-> so the `IS_EXPORTED` of the Go row is a **gap of the criterion**, not a concept that does not
-> exist. The marker only serves the criterion `UNDERUTILIZED_INTERFACE` of JavaScript, see section
-> 0.6 and section 11, item 17 of the Metric Definitions.
+> **Note**: Go and Rust read the export mark of a type as well - the capital letter of Go and
+> the `pub` of Rust - so the marker is filled in in five of the nine languages, and it is
+> structurally zero in the four that have no such concept (Java, Python, C/C++ and Kotlin). The
+> marker serves the criterion `UNDERUTILIZED_INTERFACE` of JavaScript, see section 0.6 and
+> section 11, item 17 of the Metric Definitions.
 
 **Consequence for the rules**: a rule is dead only when **all** of its criteria sit on metrics that
 are structurally zero. In this repository there is **no** such rule any more: the JavaScript
@@ -219,8 +220,9 @@ For every metric id, the number of entities on which it was computed with a non-
 from the measured reports of the eight sample projects. `0` means the metric was zero everywhere in
 that language's sample, which mostly means the sample holds no such construct. Only the ids that
 live in a single scope are listed; the ids with several scopes are in section 3.
-**The table was recomputed from the reports**: 100 ids x 8 languages, cell by cell (the system
-scope holds one entity, so it reads 1/1).
+**The table was recomputed from the reports**: 101 ids x 8 languages, cell by cell (the system
+scope holds one entity, so it reads 1/1). It was recomputed again this round, because the
+sample projects were changed in the rounds after the first recomputation.
 
 | id | java | cxx | python | typescript | javascript | arkts | kotlin | go |
 |---|---|---|---|---|---|---|---|---|
@@ -232,7 +234,7 @@ scope holds one entity, so it reads 1/1).
 | `ATFD` | 12/75 | 0 | 10/23 | 18/39 | 10/32 | 3/20 | 31/170 | 14/40 |
 | `ATFD_MAX` | 2/8 | 0 | 3/6 | 5/8 | 3/8 | 2/7 | 9/43 | 5/32 |
 | `ATFD_W` | 12/75 | 0 | 10/23 | 18/39 | 10/32 | 3/20 | 31/170 | 14/40 |
-| `ATTR` | 6/8 | 1/2 | 6/6 | 8/8 | 8/8 | 7/7 | 17/43 | 9/32 |
+| `ATTR` | 6/8 | 1/2 | 6/6 | 8/8 | 8/8 | 7/7 | 28/43 | 9/32 |
 | `AVG_CYCLO` | 8/8 | 1/2 | 6/6 | 8/8 | 8/8 | 7/7 | 42/43 | 18/32 |
 | `AVG_HIT` | 0 | 0 | 0 | 0 | 1/3 | 1/5 | 2/8 | 1/5 |
 | `AVG_LOC` | 8/8 | 1/2 | 6/6 | 8/8 | 8/8 | 7/7 | 34/43 | 9/32 |
@@ -244,8 +246,8 @@ scope holds one entity, so it reads 1/1).
 | `CHAIN_LENGTH` | 10/75 | 0 | 0 | 6/39 | 3/32 | 2/20 | 1/170 | 0 |
 | `CLIENT_CLASSES` | 4/8 | 0 | 1/6 | 2/8 | 1/8 | 2/7 | 10/43 | 7/32 |
 | `CLUMP_PARAMS` | 3/8 | 0 | 4/6 | 6/8 | 0 | 0 | 7/43 | 0 |
-| `CM` | 5/8 | 1/2 | 0 | 2/8 | 2/8 | 3/7 | 5/43 | 3/32 |
-| `CM_PAIRS` | 5/8 | 1/2 | 0 | 2/8 | 2/8 | 3/7 | 5/43 | 3/32 |
+| `CM` | 5/8 | 1/2 | 0 | 2/8 | 2/8 | 3/7 | 14/43 | 3/32 |
+| `CM_PAIRS` | 5/8 | 1/2 | 0 | 2/8 | 2/8 | 3/7 | 14/43 | 3/32 |
 | `CPFD` | 2/8 | 0 | 0 | 1/8 | 0 | 1/7 | 4/43 | 0 |
 | `CROSS_PACKAGE_GLOBAL_ACCESSES` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `D` | 3/3 | 2/2 | 1/3 | 2/4 | 3/3 | 3/5 | 7/8 | 5/5 |
@@ -271,18 +273,18 @@ scope holds one entity, so it reads 1/1).
 | `IS_ABSTRACT` | 1/8 | 0 | 0 | 0 | 0 | 0 | 3/43 | 12/32 |
 | `IS_ENUM` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `IS_INTERFACE` | 1/8 | 0 | 0 | 0 | 0 | 0 | 2/43 | 12/32 |
-| `IS_STRUCT` | 0 | 1/2 | 0 | 0 | 0 | 3/7 | 0 | 0 |
-| `IS_EXPORTED` | 0 | 0 | 0 | 8/8 | 6/8 | 4/7 | 0 | 0 |
+| `IS_STRUCT` | 0 | 1/2 | 0 | 0 | 0 | 3/7 | 0 | 20/32 |
+| `IS_EXPORTED` | 0 | 0 | 0 | 8/8 | 6/8 | 4/7 | 0 | 32/32 |
 | `LAA` | 71/75 | 6/6 | 23/23 | 37/39 | 30/32 | 18/20 | 151/170 | 30/40 |
 | `LAA_MIN` | 6/8 | 2/2 | 6/6 | 6/8 | 7/8 | 6/7 | 36/43 | 28/32 |
-| `LCC` | 6/8 | 2/2 | 3/6 | 4/8 | 4/8 | 4/7 | 21/43 | 28/32 |
-| `LCOM` | 6/8 | 1/2 | 3/6 | 6/8 | 5/8 | 5/7 | 28/43 | 6/32 |
-| `LCOM_H` | 4/8 | 1/2 | 6/6 | 8/8 | 7/8 | 6/7 | 33/43 | 16/32 |
+| `LCC` | 6/8 | 2/2 | 3/6 | 4/8 | 4/8 | 4/7 | 30/43 | 28/32 |
+| `LCOM` | 6/8 | 1/2 | 3/6 | 6/8 | 5/8 | 5/7 | 22/43 | 6/32 |
+| `LCOM_H` | 4/8 | 1/2 | 6/6 | 8/8 | 7/8 | 6/7 | 24/43 | 16/32 |
 | `MAX_CYCLO` | 8/8 | 1/2 | 6/6 | 8/8 | 8/8 | 7/7 | 42/43 | 18/32 |
 | `MAX_DEP_IF` | 2/3 | 0 | 0 | 0 | 0 | 0 | 3/8 | 0 |
 | `MAX_LOC` | 8/8 | 1/2 | 6/6 | 8/8 | 8/8 | 7/7 | 34/43 | 9/32 |
 | `MIF` | 2/3 | 0 | 3/3 | 3/4 | 0 | 3/5 | 7/8 | 0 |
-| `NCM` | 4/8 | 1/2 | 6/6 | 8/8 | 7/8 | 6/7 | 33/43 | 16/32 |
+| `NCM` | 4/8 | 1/2 | 6/6 | 8/8 | 7/8 | 6/7 | 24/43 | 16/32 |
 | `NDD` | 0 | 0 | 0 | 0 | 1/8 | 1/7 | 9/43 | 3/32 |
 | `NNEW` | 8/8 | 1/2 | 6/6 | 8/8 | 8/8 | 7/7 | 33/43 | 17/32 |
 | `NOA` | 6/8 | 2/2 | 6/6 | 8/8 | 8/8 | 7/7 | 25/43 | 19/32 |
@@ -319,7 +321,7 @@ scope holds one entity, so it reads 1/1).
 | `SYS_PACKAGE_DEPS` | 1/1 | 0 | 1/1 | 1/1 | 0 | 1/1 | 1/1 | 0 |
 | `SYS_TYPES` | 1/1 | 1/1 | 1/1 | 1/1 | 1/1 | 1/1 | 1/1 | 1/1 |
 | `SYS_TYPE_DEPS` | 1/1 | 0 | 1/1 | 1/1 | 1/1 | 1/1 | 1/1 | 1/1 |
-| `TCC` | 6/8 | 2/2 | 3/6 | 4/8 | 4/8 | 4/7 | 20/43 | 27/32 |
+| `TCC` | 6/8 | 2/2 | 3/6 | 4/8 | 4/8 | 4/7 | 29/43 | 27/32 |
 | `UNUSED_IMPORTS` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `UNUSED_MEMBERS` | 6/8 | 1/2 | 5/6 | 6/8 | 4/8 | 7/7 | 18/43 | 11/32 |
 | `WMC` | 8/8 | 1/2 | 6/6 | 8/8 | 8/8 | 7/7 | 42/43 | 18/32 |

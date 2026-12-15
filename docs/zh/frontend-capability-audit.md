@@ -142,13 +142,13 @@
 | 动态属性 `setattr(o, "x", v)` | `ast.Call(func=ast.Name("setattr"/"getattr"/"delattr"))` + 字面量属性名 | `walk` 里没有这样的分支 → 属性不进模型、访问不建边 | NOA、ATFD、FDP、LAA、FEATURE_ENVY、INTENSIVE_COUPLING —— **方向性错误**（报告得比实际少） | 高 | 识别这三个内置函数：名字是字面量时，写在接收者上的记成该类的实例属性，读写记成数据访问；✅ 已修（`PythonDynamicAttributeTest`，4 例）。字典式属性 `obj.__dict__["x"]` 同样进模型：✅ 已修（`PythonDictStyleAttributeTest`，4 例） |
 | 模块级状态的其它写法 | `ast.AugAssign`、元组目标、`ast.For.target`、`ast.withitem.optional_vars`、`ast.ExceptHandler.name`、`ast.NamedExpr.target` | 只有 `ast.Assign`/`ast.AnnAssign` 的单个 `ast.Name` 目标成为全局（`ast_dump.py:107-126`） | GLOBAL_DATA_ACCESS、CROSS_PACKAGE_GLOBAL_ACCESSES、GAGD、GLOBAL_ACCESSES | 高 | 收集模块作用域里每一个 `ast.Name(Store)` |
 | dataclass / NamedTuple / TypedDict | `ast.ClassDef.decorator_list`、`bases`、`ast.AnnAssign` | 字段被记成**静态类属性**（`ast_dump.py:138,152`）；没有合成的 `__init__`；`TypeKind` 仍是 `CLASS`（`PythonFrontend.java:173`） | DATA_CLASS、NOA、NSTATIC_FIELDS、NOM、WMC、IS_STRUCT/IS_ENUM 恒为 0 | 高 | 把 dataclass 等的字段记成实例属性，并合成 `__init__` |
-| `super()` 调用 | `ast.Call(func=ast.Attribute(value=ast.Call(func=Name('super'))))` | `owner_of` 对 `Call` 类型的 owner 返回 None（`ast_dump.py:557-561`） | INHERITED_OPS_USED、REFUSED_BEAST、TRADITION_BREAKER、NOC、INHERITED_USED | 中 | 识别 `super()`，把调用绑到外层类的第一个基类 |
+| `super()` 调用 | `ast.Call(func=ast.Attribute(value=ast.Call(func=Name('super'))))` | 抽取器把经过 `super` 调用的访问标出来，前端在类型的祖先里找这个名字 | INHERITED_OPS_USED、REFUSED_BEAST、TRADITION_BREAKER、NOC、INHERITED_USED | - | **已修**：经过 `super()` 读祖先的字段被记成这个成员对自己数据的读（D87）；回归测试是 `ReachMetricAuditTest`（4 例） |
 | Enum / Protocol / ABC 等框架基类 | `ast.ClassDef.bases` 里的框架基类 | `isBuiltinBase`（`PythonResolver.java:236-238`）不认识它们 → 被当成工程类型去找，报成**未解析的 INHERIT 引用**（`PythonFrontend.java:888-893`） | INHERIT 完备度、DIT、ANCESTORS、UNDERUTILIZED_INTERFACE、DISTORTED_HIERARCHY | 中 | 把 `Enum`、`ABC`、`Protocol`、`NamedTuple`、`TypedDict`、`Generic` 加进内建基类集合 |
 | 元类 `metaclass=ABCMeta` | `ast.ClassDef.keywords` | 从不读（`ast_dump.py:169-176`）；`isAbstract` 只看装饰器名里有没有 "abstract"（`PythonFrontend.java:302-311`） | IS_ABSTRACT、UNDERUTILIZED_INTERFACE、SYS_ABSTRACTNESS | 中 | 读 `ClassDef.keywords`，把 `ABCMeta` 当作抽象 |
 | `with` / `async with` | `ast.With`、`ast.AsyncWith` | `walk` 里没有分支 → 不开块（`:508`） | MAX_NESTING、DEEP_NESTING、BLOB_CLASS、GOD_CLASS | 中 | 加 `with` 块（Python 里它确实是嵌套层） |
 | lambda | `ast.Lambda` | 不是成员；体被**内联进外层方法**（`:508`） | CYCLO、WMC、NOM、MESSAGE_CHAINS、COMPLEX_METHOD | 中 | 把 lambda 当成外层作用域的匿名成员，或至少把它的体从外层复杂度里剔除 |
 | `async` / `await` | `ast.AsyncFunctionDef`、`ast.Await` | `async` 标志在事实里（`ast_dump.py:233`）但 **Java 侧从不读**；`await` 不是决策点 | CYCLO、COMPLEX_METHOD、WMC | 中 | 用上 `async` 标志，并把 `await` 当决策点 |
-| 全局读是文本扫描出来的 | `ast.Name(Load)` 解析到模块全局 | `PythonFrontend.java:789-817` + `GlobalAccessScanner` 扫**原始源码行** → 注释或文档字符串里的名字会造出假的 GLOBAL_ACCESS 边 | GLOBAL_DATA_ACCESS、CROSS_PACKAGE_GLOBAL_ACCESSES、GAGD | 中 | 从 AST 解析全局读，文本扫描只保留作遮蔽判断 |
+| 全局读是文本扫描出来的 | `ast.Name(Load)` 解析到模块全局 | 全局读改由语法树读出：成员的作用域用 CPython 的 `ast` 模块收集，`global` 声明说明这个名字**就是**那个全局变量，自己类型的属性永远不是全局变量——文本扫描没有了 | GLOBAL_DATA_ACCESS、CROSS_PACKAGE_GLOBAL_ACCESSES、GAGD | - | **已修**（D86）；回归测试是 `PythonGlobalScopeTest`（4 例） |
 | 类型注解 | `ast.Constant` 注解、`ast.Subscript` 注解、`ast.ClassDef.type_params` | `cleanAnnotation`（`PythonResolver.java:289-323`）只取下标的**第一个**实参（`dict[str, Order]` ⇒ `str`），不解引号注解，不认 `TypeVar`/`Self` | CBO、DATA_CLUMPS、REFER 完备度、COUPLED_TYPES | 中 | 解引号注解，保留**全部**下标实参，把 `TypeVar` 解析成它的上界 |
 | 调用元数 | `ast.Call.args`/`keywords` | `PythonFacts.Call` 没有元数（`PythonFacts.java:173-178`）；`findMethod` 拒绝歧义名 → 同名方法的调用被丢掉 | CBO、CALLERS、UNUSED_MEMBERS、SPECULATIVE_GENERALITY、SHARED_ATTRIBUTES | 中 | ✅ 已修：`Call` 事实里记下实参个数（`ast_dump.py` 的 `argument_count`），成员按名字**和**元数一起找；覆盖（子类重写父类方法）时调用落到重写的方法上，元数仍歧义时仍然不链接。回归测试 `PythonOverloadArityTest`（2 例） |
 | 同名同元数的模块级函数 | — | 第二个被**丢掉并打警告**（`PythonFrontend.java:338-348`） | NOM、WMC、CYCLO、调用边、FREE_FUNCTION 计数 | 中 | 用模块路径限定自由函数的 FQN，而不是裸名字 |
@@ -313,7 +313,7 @@ ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/
 |---|---|---|---|
 | **闭包/函数值不是成员** | Python、C++、TypeScript、ArkTS、Kotlin、Go | 模型的成员身份是「类型 + 名字 + 元数」，没有匿名成员的位置；前端普遍把闭包体并进宿主成员 | 先定契约（匿名成员如何命名与归属），再逐语言把闭包提成成员 |
 | **调用点的形态认不全** | Java（`new X()`、`::method`）、Python（下标）、Kotlin（运算符、`::`）、TypeScript/ArkTS（JSX、CommonJS）、Go（`&T{}`） | 每种语言的「调用」不只是一种表达式节点，各前端只认自己最熟悉的那几种 | 每种语言列一张「调用形态 → 调用节点」的表，前端逐条实现 |
-| **全局/包级状态靠文本扫描** | Python、Go、TypeScript（注释里的名字被算成读） | 早期为了跨语言一致性选了文本扫描，代价是注释与字符串里的名字也算 | 改成从 AST 取标识符记号，保留同一套遮蔽规则以维持跨语言一致性 |
+| **全局/包级状态靠文本扫描** | Go、TypeScript（Python 已修，它的全局读自 D86 起从语法树读出） | 早期为了跨语言一致性选了文本扫描，代价是注释与字符串里的名字也算 | 改成从 AST 取标识符记号，保留同一套遮蔽规则以维持跨语言一致性 |
 | **import/包含不总是事实** | Python、Go、TypeScript/ArkTS（部分） | 包依赖有的语言从调用推导、有的从 import 推导 | 统一成「import 是事实、调用是事实」，两者都进包图 |
 | **重载被压平** | Java、TypeScript、ArkTS、Kotlin | 成员身份是「名字 + 元数」 | 要么给成员名加类型指纹，要么在契约里承认「一个成员多份声明」 |
 | **接口/抽象的成员算作行为** | Go（loc 0、nloc 0）、Kotlin（隐式访问器）、TypeScript（接口签名） | 编译器生成的成员与声明不是实现，前端分不清 | 成员加一个「声明/实现」标记，WMC 与实例方法集排除声明 |
@@ -378,6 +378,13 @@ ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/
 | `&T{}` / `new(T)` 的局部变量没有类型 | Go | ✅ 已修（`GoLocalTypeTest` 4 例） |
 | 全局访问靠文本扫描 | Go | ✅ 已修（`GoGlobalMentionTest` 3 例） |
 | 调用结果类型不传播，`a.M().Field` 在调用处断开 | Go | ✅ 已修（`GoChainTypeTest` 3 例） |
+| 全局读改成从语法树读出：成员的作用域用 CPython 的 `ast` 模块收集，`global` 声明说明这个名字**就是**那个全局变量，自己类型的属性永远不是全局变量——文本扫描没有了 | Python | ✅ 已修（D86；`PythonGlobalScopeTest` 4 例） |
+| 经过 `super()` 读祖先的字段是一次访问：抽取器把它标出来，前端在类型的祖先里找这个名字 | Python | ✅ 已修（D87；`ReachMetricAuditTest` 4 例） |
+| 调用链在语法树里找：调用的结果是另一个调用的接收者时，它是一条长度为二的链，猜链的文本扫描没有了 | Python | ✅ 已修（D88；`ReachMetricAuditTest` 4 例） |
+| 类的属性被读成属性：归属者的名字不是局部变量时，它被当作包里一个类型的名字去找 | Python | ✅ 已修（D89；`ReachMetricAuditTest` 4 例） |
+| 游标身份带上列而不只是行，于是一行里的嵌套表达式不再拿到包着它的表达式的身份，往下找调用的那一步会穿过 `UnexposedExpr` | C/C++ | ✅ 已修（D88；`ReachMetricAuditTest` 4 例） |
+| 类型的导出标记被读出：大写字母开头就是导出的，`struct` 注册成结构体而不是类 | Go | ✅ 已修（D81、D82；`GoExportTest` 2 例） |
+| 类型的导出标记被读出：不带括号的 `pub` 就是导出的，没人使用的 `use` 声明被记下来 | Rust | ✅ 已修（D81、D83；`RustExportTest` 3 例） |
 
 ### 第 2 阶段：契约缺口（要先改 core 的契约）
 

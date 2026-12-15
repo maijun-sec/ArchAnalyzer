@@ -8,14 +8,14 @@
 
 > **Method**: the registry of the core was read and every one of its 109 calculators was
 > read with it, so that the model fact each measure rests on is known. The nine frontends
-> were then run over the program of the audit and over five little programs that hold one
-> fact each, and the facts of their models were measured. Every one of the 105 ids was
-> then given a verdict in each of the nine languages.
+> were then run over the three programs of the audit and over five little programs that
+> hold one fact each, and the facts of their models were measured. Every one of the 105 ids
+> was then given a verdict in each of the nine languages.
 
-> **The result**: **945 cells** - 105 measures x 9 languages. **857 are full**, **38 are
-> degraded**, **47 do not apply** and **3 are unreliable**. The measures that do not apply are facts of the
-> languages and nothing is wrong with them. The measures that are degraded are gaps of the
-> tool, and they are the answer to the question of this document.
+> **The result**: **945 cells** - 105 measures x 9 languages. **864 are full**, **34 are
+> degraded**, **47 do not apply** and **none is unreliable**. The measures that do not apply
+> are facts of the languages and nothing is wrong with them. The measures that are degraded
+> are gaps of the tool, and they are the answer to the question of this document.
 
 ## 1. What was audited
 
@@ -24,11 +24,11 @@
 | Measures in the registry | **109 calculators, 105 distinct ids** |
 | Languages | Java, Python, C/C++, TypeScript, JavaScript, ArkTS, Kotlin, Go, Rust |
 | Cells | **945** (105 measures x 9 languages) |
-| Full | **857** |
-| Degraded | **38** |
+| Full | **864** |
+| Degraded | **34** |
 | Not applicable | **47** |
-| Unreliable | **3** |
-| Programs | the cross program and the shapes program of the audit, and five little programs that hold one fact each |
+| Unreliable | **0** |
+| Programs | the cross program, the shapes program and the reach program of the audit - the third one holds the twelve measures that the two other programs never reach - and five little programs that hold one fact each |
 | The matrix lives in | `MetricCapabilityAuditTest` of the module `arch-analyzer-audit` |
 
 The three verdicts mean this:
@@ -43,33 +43,36 @@ The three verdicts mean this:
 The difference between the last three is the important one. A measure that does not apply is
 a fact of the language and nothing is wrong: Java has no global variable, so the three
 measures of the global data have no object to count, and that is the end of it. A measure
-that is degraded is a gap of the tool: Go writes an exported type with a capital letter and
-the tool does not read the mark, so the measure of the export is zero on every type of Go -
-and a zero that is the sign of a broken measure looks like a clean bill of health.
+that is degraded is a gap of the tool: JavaScript does not state the type of a receiver, so
+the measure of the coupling is zero on every type of JavaScript - and a zero that is the
+sign of a broken measure looks like a clean bill of health.
 
 ## 2. The summary, per language
 
 | Language | Full | Degraded | Not applicable | Unreliable | What the degraded ones are |
 |---|---|---|---|---|---|
 | Java | 99 | 0 | 6 | 0 | - |
-| Python | 98 | 0 | 4 | **3** | - |
+| Python | 101 | 0 | 4 | 0 | - |
 | C/C++ | 102 | 0 | 3 | 0 | - |
 | TypeScript | **105** | 0 | 0 | 0 | - |
 | JavaScript | 65 | **34** | 6 | 0 | the family of the coupling, of the foreign data and of the packages of the project, because the type of a receiver cannot be inferred |
 | ArkTS | **105** | 0 | 0 | 0 | - |
 | Kotlin | 103 | 0 | 2 | 0 | - |
-| Go | 89 | **2** | 14 | 0 | the structure and the export mark of a type |
-| Rust | 91 | **2** | 12 | 0 | the export mark of a type and the imports that nothing uses |
+| Go | 91 | 0 | 14 | 0 | - |
+| Rust | 93 | 0 | 12 | 0 | - |
 
-**Python is the one language whose global data is measured wrongly**: the three measures of
-the global data of Python read a text scan of the body of the member, and the scan takes an
-attribute of the own type for a read of the global variable of the same name (D86).
+**Python holds every measure that its language has a use for**: the global data of Python is
+read with the parse tree and not with a text scan (D86), the read of a field of an ancestor
+goes through the call of super (D87) and the chains of the calls are found in the syntax
+tree (D88). The four measures that Python has no use for are the interface, the enumeration,
+the structure and the export mark.
 
 **TypeScript and ArkTS are the two languages in which every one of the 105 measures means
 what it says.** They have an interface, an enumeration, a structure (a type alias), an
 export mark, a static member, a global variable, an import and a type for every parameter,
 and the frontend of the TypeScript compiler reads all of them. The seven other languages
-lose something, and what they lose is written down below.
+have the measures that their language has no use for, and JavaScript has thirty-four that
+are degraded; what every language loses is written down below.
 
 ## 3. The matrix
 
@@ -115,12 +118,12 @@ lose something, and what they lose is written down below.
 | `IS_INTERFACE` | full | not applicable | not applicable | full | not applicable | full | full | full | full |
 | `IS_ABSTRACT` | full | full | full | full | not applicable | full | full | full | full |
 | `IS_ENUM` | full | not applicable | full | full | not applicable | full | full | not applicable | full |
-| `IS_STRUCT` | not applicable | not applicable | full | full | not applicable | full | not applicable | degraded | full |
-| `IS_EXPORTED` | not applicable | not applicable | not applicable | full | full | full | not applicable | degraded | degraded |
-| `UNUSED_IMPORTS` | full | full | not applicable | full | full | full | full | not applicable | degraded |
-| `GAGD` | not applicable | unreliable | full | full | full | full | full | full | full |
-| `GLOBAL_ACCESSES` | not applicable | unreliable | full | full | full | full | full | full | full |
-| `CROSS_PACKAGE_GLOBAL_ACCESSES` | not applicable | unreliable | full | full | full | full | full | full | full |
+| `IS_STRUCT` | not applicable | not applicable | full | full | not applicable | full | not applicable | full | full |
+| `IS_EXPORTED` | not applicable | not applicable | not applicable | full | full | full | not applicable | full | full |
+| `UNUSED_IMPORTS` | full | full | not applicable | full | full | full | full | not applicable | full |
+| `GAGD` | not applicable | full | full | full | full | full | full | full | full |
+| `GLOBAL_ACCESSES` | not applicable | full | full | full | full | full | full | full | full |
+| `CROSS_PACKAGE_GLOBAL_ACCESSES` | not applicable | full | full | full | full | full | full | full | full |
 | `NPARAM` | full | full | full | full | full | full | full | full | full |
 | `NLOC` | full | full | full | full | full | full | full | full | full |
 | `MAX_LOC` | full | full | full | full | full | full | full | full | full |
@@ -206,8 +209,8 @@ class.
 
 ## 5. The measures that are degraded
 
-These 38 cells are the gaps of the tool. The language has the thing, and the tool does not
-see all of it.
+These 34 cells are the gaps of the tool. The language has the thing, and the tool does not
+see all of it. Every one of them is in JavaScript.
 
 | Measures | Language | What the tool cannot see | The measurement |
 |---|---|---|---|
@@ -215,95 +218,97 @@ see all of it.
 | `ATFD`, `FDP`, `LAA`, `AFD`, `ATFD_MAX`, `FDP_MAX`, `LAA_MIN`, `ATFD_W`, `ATTR`, `ACCESSED_TYPES`, `CPFD`, `SHARED_ATTRIBUTES` | JavaScript | the provider of the data is not known, so the data is not attributed to a type | the coupling of the type `App` of the shapes program is **0** in JavaScript and **2** in the other eight |
 | `IF`, `CE`, `CA`, `MAX_DEP_IF`, `MIF`, `D`, `SYS_TYPE_DEPS`, `SYS_PACKAGE_DEPS` | JavaScript | the edges of the packages are drawn from the calls and from the references, and both are missing | the package of the core has **0** outgoing edge in JavaScript and **1** in the other eight |
 | `CLUMP_PARAMS` | JavaScript | a parameter carries no type without an annotation, so the groups of parameters that travel together cannot be seen | the types of the parameters are read in the eight other languages and are not read in JavaScript |
-| `IS_STRUCT` | Go | the structure is registered as a class of the model | the kind of the type `Holder` of Go is `CLASS` and not `STRUCT` |
-| `IS_EXPORTED` | Go, Rust | the export mark of a type is not read: Go writes it with a capital letter and Rust writes it with `pub` | the type `Holder` is exported in Go and in Rust, and the mark of the model is **false** in both |
-| `UNUSED_IMPORTS` | Rust | the `use` declarations are not recorded | a sample with two `use` declarations that nothing uses records **none** of them, while the same sample in Java records the import that nothing uses |
 
 The JavaScript row is the one that is already on record (**D72**): a JavaScript project
-whose types are not written down is measured with a coupling that says nothing. The other
-three are new, and they are written down in the gap list as **D81**, **D82** and **D83**.
+whose types are not written down is measured with a coupling that says nothing. It is also
+the only language that is degraded today.
 
-**What the three new ones have in common**: they are measures that no rule of the
-language uses today, so nothing breaks while they are wrong - `IS_STRUCT` is read by no
-rule at all, `IS_EXPORTED` is read by the rule of JavaScript alone, and the rule of the
-unnecessary coupling is not in the rule set of Rust. A measure that is dead is a measure
-that nobody notices is dead, and that is exactly why the audit has to be written down.
+**The three rows that the first run of this audit found are gone.** They were the structure
+and the export mark of Go, the export mark of Rust and the `use` declarations of Rust, and
+they are written down in the gap list as **D81**, **D82** and **D83**. What they had in
+common is worth keeping: they were measures that no rule of the language used, so nothing
+broke while they were wrong. A measure that is dead is a measure that nobody notices is
+dead, and that is exactly why the audit has to be written down.
 
-### 5.1 The three measures that are unreliable
+### 5.1 The measures that are unreliable
 
-| Measure | Language | What the frontend gets wrong | The measurement |
-|---|---|---|---|
-| `GAGD`, `GLOBAL_ACCESSES`, `CROSS_PACKAGE_GLOBAL_ACCESSES` | Python | the global accesses are found by a text scan of the body of the member: an attribute of the own type is taken for a read of the global variable of the same name, and the read that a `global` declaration writes down is missed | a file of nine lines that holds a module level `total = 0` and a class `Helper` with an attribute `total` holds **both** `ACCESS Helper.add -> Helper.total` and `GLOBAL_ACCESS Helper.add -> total` - the second one is wrong. The member of the shapes program that declares `global total` and writes it is not recorded as a global access at all. |
+**There is none.** The first run of the audit found one: the global accesses of Python were
+read by a text scan of the body of the member, and the scan took an attribute of the own type
+for a read of the global variable of the same name, while the read that a `global` declaration
+writes down was missed. It was written down as **D86**.
 
-**This is the one defect that the audit found in a frontend that was considered complete.** The
-scan is the same one that the frontend of Go had until D40 replaced it with a walk of the parse
-tree; the one of Python is still there. It is written down as **D86**.
+**This was the one defect that the audit found in a frontend that was considered complete.**
+The scan is the same one that the frontend of Go had until D40 replaced it with a walk of the
+parse tree. The one of Python is now a walk of the parse tree as well: the scope of the member
+is collected with the `ast` module of CPython, the `global` declaration says that the name
+**is** the global, and an attribute of the own type is never a global. The regression test is
+`PythonGlobalScopeTest`.
 
 ## 6. The blind spots of the audit itself
 
-The audit compares the 105 measures across the nine languages on two programs. Such a
+The audit compares the 105 measures across the nine languages on three programs. Such a
 comparison is only as good as the programs: **a measure that never leaves zero is compared
 at zero**, and a change in it would not turn the build red.
 
-| Language | Measures that the two programs never reach | Of them: the language has no use for the measure |
+| Language | Measures that the three programs never reach | Of them: the language has no use for the measure |
 |---|---|---|
-| Java | 20 | 6 |
-| Python | 23 | 4 |
-| C/C++ | 18 | 3 |
-| TypeScript | 17 | 0 |
-| JavaScript | 32 | 6 |
-| ArkTS | 16 | 0 |
-| Kotlin | 16 | 2 |
-| Go | 25 | 13 |
-| Rust | 33 | 11 |
+| Java | 10 | 6 |
+| Python | 9 | 4 |
+| C/C++ | 5 | 3 |
+| TypeScript | 4 | 0 |
+| JavaScript | 16 | 6 |
+| ArkTS | 3 | 0 |
+| Kotlin | 4 | 2 |
+| Go | 13 | 13 |
+| Rust | 13 | 12 |
 
-**Twelve of the measures are never reached by any language of the audit**:
+**The third program of the audit - the reach program - was written for the twelve measures
+that no language of the audit reached.** It holds a call made on the result of another call,
+three members that take the same group of parameter types, a type that takes its data from a
+type of another package, a type that reads a global variable of another package, two types
+that write the same lines, two types that share a supertype and write the same lines, a
+member that reads a field of an ancestor, a static member, an attribute that three types read
+and a function at the scope of the module - and it is written in all nine languages. Its
+table has twelve rows and nine languages, and the test that holds it is
+`ReachMetricAuditTest`.
 
-| Measure | What it needs |
-|---|---|
-| `CHAIN_LENGTH` | a call made on the result of another call |
-| `CLUMP_PARAMS` | three members that take the same group of parameter types |
-| `CPFD` | a type that takes its data from a type of another package |
-| `CROSS_PACKAGE_GLOBAL_ACCESSES` | a type that reads a global variable of another package |
-| `DUP_LINES` | two types that write the same lines |
-| `DUP_LINES_SIBLING` | two types that share a supertype and write the same lines |
-| `DUP_RATIO` | the same, as a share of the type |
-| `INHERITED_USED` | a member that reads a field of an ancestor |
-| `NSTATIC` | a static member |
-| `SHARED_ATTRIBUTES` | an attribute that three types read |
-| `SYS_DUPLICATION` | the same, as a share of the system |
-| `SYS_FREE_FUNCTIONS` | a function at the scope of the module |
-| `UNUSED_IMPORTS` | an import that nothing uses |
-
-**These twelve are not broken measures.** The facts they need are in the models of the nine
-languages: the line signatures of the members (10 of 10 in Java, 12 of 12 in C/C++, 10 of 10
-in Rust), the types of the parameters (two members of ten carry them in every language),
-the globals of the packages (one in each of the eight languages that has them) and the
-chain of calls (the extractor of the chain is in the frontend of every one of the nine, and
-it was read one by one for this audit). What the twelve are is **measures that the audit
-does not check**, and a measure that the audit does not check is a measure that may drift.
-It is written down as **D85**.
+**No measure is left unreached by every language of the audit.** What is left is per
+language, and the test of the audit writes it down measure by measure. Much of it is a
+fact of the language rather than a hole: thirteen of the fourteen measures that Go has no
+use for are never reached in Go, and twelve of the thirteen that Rust has no use for are
+never reached in Rust. The rest are blind spots of the programs rather than of the
+languages: TypeScript and ArkTS never reach a structure, an accessor, an override of a
+superclass and an import that nothing uses, because no program of the audit holds them,
+and JavaScript never reaches the nine measures of the coupling, because the type of a
+receiver is not known there.
 
 ## 7. What is missing
 
 | | Gap | Where it is written down |
 |---|---|---|
-| 1 | **The export mark of a type is read by the TypeScript family alone.** Go writes an exported type with a capital letter and Rust writes it with `pub`; neither frontend reads the mark of a type, so `IS_EXPORTED` is zero on every type of the two languages, while the members of the two languages do carry their visibility. | **D81** |
-| 2 | **The structure of Go is registered as a class.** C/C++, TypeScript, ArkTS and Rust tell a structure from a class; the frontend of Go does not, so `IS_STRUCT` never fires in Go although Go has the keyword. | **D82** |
-| 3 | **The `use` declarations of Rust are not recorded.** Rust has the import of a module, the compiler warns about the ones that are not used, and the frontend of Rust records none of them - so `UNUSED_IMPORTS` is zero on every type of Rust and the rule of the unnecessary coupling cannot exist there. | **D83** |
-| 4 | **Twelve measures are compared across the nine languages only at the value zero.** They are not broken, but the audit does not check them, so they may drift without the build noticing. | **D85** |
-| 5 | **Rust has no sample of the cross program.** The family of the coupling of Rust - the foreign data, the parameter types, the return types - is therefore compared with no other language; the shapes program does not hold a foreign data access at all. | **D85** |
-| 6 | **The coupling of a JavaScript project whose types are not written down says nothing.** The whole family of the coupling reads zero, and the zero looks like a clean bill of health. | **D72** (on record) |
-| 7 | **The global data of Python is measured wrongly.** The three measures of the global data read a text scan of the body of the member, and the scan takes an attribute of the own type for a read of the global variable of the same name. | **D86** |
+| 1 | **The coupling of a JavaScript project whose types are not written down says nothing.** The whole family of the coupling reads zero, and the zero looks like a clean bill of health. | **D72** (on record) |
 
-**The order of the work.** The three first are cheap and they are defects of a frontend:
-the export mark is a word that is already read for the members of the type, the structure of
-Go is the keyword that is already read for the name of the type, and the `use` declaration
-of Rust is a list that the parser already hands over. The fourth is the one that keeps the
-audit honest in the long run: a third program that holds the twelve features would close
-it. The fifth is a sample of one program in one language. The seventh is the defect that the
-audit found: the global data of Python is read from the text of the body, and the fix is the
-walk of the parse tree that the frontend of Go has had since D40.
+**Nothing else is open.** The first run of this audit found six gaps and the second run
+found three more, and all nine of them are fixed:
+
+| Gap | What it was | Where it is written down |
+|---|---|---|
+| The export mark of a type is read by the TypeScript family alone | Go writes an exported type with a capital letter and Rust writes it with `pub`; neither frontend read the mark of a type, so `IS_EXPORTED` was zero on every type of the two languages | **D81** |
+| The structure of Go is registered as a class | the frontend of Go registered every type that is not an interface as a class, so `IS_STRUCT` never fired in Go although Go has the keyword | **D82** |
+| The `use` declarations of Rust are not recorded | the frontend of Rust recorded none of them, so `UNUSED_IMPORTS` was zero on every type of Rust and the rule of the unnecessary coupling could not exist there | **D83** |
+| Rust has no sample of the cross program | the family of the coupling of Rust - the foreign data, the parameter types, the return types - was compared with no other language at all | **D84** |
+| Twelve measures are compared across the nine languages only at the value zero | they were not broken, but the audit did not check them, so they could drift without the build noticing | **D85** |
+| The global data of Python is measured wrongly | the three measures of the global data read a text scan of the body of the member, and the scan took an attribute of the own type for a read of the global variable of the same name | **D86** |
+| The read of a field of an ancestor through `super` is missed in Python | `super().field` was not an access at all, so `INHERITED_USED` was zero on every member of every Python program | **D87** |
+| The chains of the calls are found by a guess in Python and in C/C++ | the chain of Python was guessed from the text of the body and the chain of C/C++ was built from an identity of the cursor that is not unique, so both could be wrong or missing | **D88** |
+| An attribute of a class of Python is not read as an attribute | the owner of an attribute was only a local variable, so `Tally.calls` was read as nothing at all | **D89** |
+
+**What the nine have in common**: every one of them is a fact that the frontend of a
+language could read and did not read. The export mark is a word that is already read for the
+members of the type, the structure of Go is the keyword that is already read for the name of
+the type, and the `use` declaration of Rust is a list that the parser already hands over. The
+three of the second run are the same kind of thing: the call of super, the receiver of a call
+and the owner of an attribute are all written down in the program.
 
 ## 8. How the matrix is kept honest
 
@@ -314,15 +319,15 @@ matrix of the test, so that the two cannot drift apart.
 | Check | What it holds |
 |---|---|
 | every measure of the registry has a verdict in every language | a measure that is added to the core later and that is not classified fails the build |
-| the numbers of the verdicts are the ones this document writes down | 99/0/6, 101/0/4, 102/0/3, 105/0/0, 65/34/6, 105/0/0, 103/0/2, 89/2/14, 91/2/12 |
+| the numbers of the verdicts are the ones this document writes down | 99/0/6, 101/0/4, 102/0/3, 105/0/0, 65/34/6, 105/0/0, 103/0/2, 91/0/14, 93/0/12 |
 | the language that has no global variable holds none | Java holds no package level variable, the other eight hold at least one |
 | the languages that have no class inheritance hold no edge of the hierarchy of the classes | Go and Rust hold none, the other seven hold at least one |
 | the language that cannot resolve the receiver resolves fewer calls | JavaScript resolves 3 calls of the shapes program, the seven other languages resolve 5 |
-| the structure of Go is registered as a class of the model | the kind of the type `Holder` of Go is `CLASS` |
-| the export mark of a type is read by the TypeScript family alone | `Holder` is exported in TypeScript and in none of Java, Go and Rust |
+| the structure of Go is registered as a structure of the model | the kind of the type `Holder` of Go is `STRUCT` |
+| the export mark of a type is read by every language that has one | `Holder` is exported in TypeScript, in Go and in Rust, and it is not exported in Java |
 | the enumeration of Python is a class of the model | the kind of the type `Color` of Python is `CLASS` |
-| the imports of Java are recorded and the `use` declarations of Rust are not | the Java sample records the import that nothing uses, the Rust sample records neither of its two `use` declarations |
-| the measures that the programs of the audit never exercise are the ones it writes down | 20, 23, 18, 17, 32, 16, 16, 25 and 33 measures, and the twelve that no language reaches |
+| the imports of Java and the `use` declarations of Rust are recorded | the Java sample records the import that nothing uses, and so does the Rust sample with its two `use` declarations |
+| the measures that the programs of the audit never exercise are the ones it writes down | 10, 9, 5, 4, 16, 3, 4, 13 and 13 measures, and no measure that no language reaches |
 | the documentation of the audit holds the matrix of the test | the 945 cells of this document are compared with the 945 cells of the test |
 
 **What this audit does not say**: it says nothing about whether a number is *right*. The
