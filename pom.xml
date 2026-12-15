@@ -26,8 +26,9 @@
     <module>arch-analyzer-arkts</module>
     <module>arch-analyzer-kotlin</module>
     <module>arch-analyzer-go</module>
+    <module>arch-analyzer-rust</module>
     <!-- The audit of the measures: no product, only the test that compares
-         every measure of the registry in all eight languages. -->
+         every measure of the registry in all nine languages. -->
     <module>arch-analyzer-audit</module>
   </modules>
 
@@ -89,6 +90,11 @@
       <dependency>
         <groupId>io.archanalyzer</groupId>
         <artifactId>arch-analyzer-go</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.archanalyzer</groupId>
+        <artifactId>arch-analyzer-rust</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>

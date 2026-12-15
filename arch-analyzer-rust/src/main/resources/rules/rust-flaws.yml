@@ -1,0 +1,399 @@
+# Copyright (c) 2026 maijun
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without restriction the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
+# Detection strategies for Rust.
+#
+# The criteria are the same as the Java ones and the C/C++ ones, because the
+# metrics they are written over are the same. The language makes a difference
+# in six places, and the rules below follow the language there:
+#
+#   * Rust has no class inheritance: a type never extends the
+#     implementation of another type. A trait is a promise and not an
+#     ancestor, and the core keeps the promises out of the tree of the
+#     classes. The measures of the family of the hierarchies are therefore
+#     read as follows for Rust: DIT = 1 (there is no parent to inherit
+#     from), NDD = 0 and HIT = 0 (there is no tree of the classes at all),
+#     ANCESTORS = 0, NOO_SUPERCLASS = 0 (Rust has no superclass), NOI = the
+#     number of the method signatures a trait promises, NOO = the number of
+#     the promised methods a type implements, and NNEW = the number of the
+#     methods the type adds of its own.
+#
+#   * A trait brings no state, so there is no parent state to refuse: the
+#     criterion for the refused bequest does not exist at all in Rust, and
+#     the criterion of the distorted hierarchy never fires, because there is
+#     no hierarchy to distort.
+#
+#   * Rust has no convention of getters: a function that starts with
+#     get_ or set_, or that returns a field of its own type, is an ordinary
+#     function, like in C and in C++. A type that carries only behaviour and
+#     no state is the counterpart of the utility class, and the criterion
+#     for it looks at the state alone.
+#
+#   * Rust reads the standard library through the use declarations and
+#     through the prelude. A type of the standard library is not a type of
+#     the project, and the model of the project does not miss it.
+#
+#   * A static or a const that stands at the scope of a module is a global
+#     variable of that module, and a member that reads one is an access of
+#     global data.
+#
+#   * Rust writes its types down: the model holds the type a field, a
+#     parameter or a result is written with, and a type that the project
+#     names but the model does not hold is a gap of the model.
+#
+# The thresholds that come from the literature live in the baseline file, see
+# baselines/academic-baseline.yml. The ones this tool calibrates for itself are
+# plain numbers in this file, so that a team can tune them in a pull request
+# without touching code.
+# Every rule carries where it comes from:
+#
+#   source          where the flaw itself comes from - the help document of a tool, a paper, or a catalog of smells. It is what makes a rule reviewable: a reader has to be able to look the flaw up and see that it is a real one.
+#   thresholdSource where the numbers of the condition come from - an academic baseline, the documentation of a tool, or the calibration of this project. A threshold without a source is a guess, and the two are told apart on purpose.
+#
+# The report shows both, so that every finding says where it stands.
+
+# The numbers of the conditions come from the baseline, not from this file:
+# see baselines/academic-baseline.yml in the core. A condition refers to a
+# threshold by name, so that every number can be traced to its source and
+# so that a team can run the same criteria with another set of numbers.
+rules:
+  - id: GOD_CLASS
+    name: God Class
+    scope: TYPE
+    condition: "wmc >= ${VERY_HIGH} and afd > ${FEW} and tcc < ${TIGHT_COHESION}"
+    source: "The God Class criterion of Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006); God Class of the inFusion help documentation v1.8.0"
+    thresholdSource: "Academic baseline (baselines/academic-baseline.yml): VERY_HIGH=47, FEW=5, TIGHT_COHESION=1/3 (Lanza & Marinescu 2006)"
+    severity: MEDIUM
+    weight: 1.0
+    designProperties: [COHESION, COUPLING, SIZE_COMPLEXITY]
+    advice: Split it into several types with one job each, with composition; keep the data of one responsibility together with it
+    severityBands:
+      - when: "wmc >= 100 and atfd_max > 10 and tcc < 0.2"
+        severity: HIGH
+        score: 3.0
+
+  - id: GOD_CLASS_INFUSION
+    name: God Class (inFusion form)
+    scope: TYPE
+    condition: "woc > ${WOC_GOD_CLASS} and tcc < ${TIGHT_COHESION} and cpfd >= ${CPFD_MANY}"
+    source: "God Class of the inFusion help documentation v1.8.0: many CPFD AND WOC > 65 AND TCC < 1/3"
+    thresholdSource: "Academic baseline (baselines/academic-baseline.yml): WOC_GOD_CLASS=65, TIGHT_COHESION=0.333 (both from the inFusion help documentation), CPFD_MANY=3 (the documentation only says 'many', the number is the choice of this tool); the WOC of this tool equals the WMC (no DIT term, see the Metric Definitions document, section 10, deviation 2)"
+    severity: MEDIUM
+    weight: 1.0
+    designProperties: [COHESION, COUPLING, SIZE_COMPLEXITY]
+    advice: Split this type by responsibility (Extract Class) and separate the unrelated data accesses
+
+  - id: BLOB_CLASS
+    name: Blob Class
+    scope: TYPE
+    condition: "loc > ${LOC_BLOB_CLASS} and cyclo > 100"
+    source: "Blob Class of the inFusion help documentation v1.8.0 (a large body + a high cyclomatic complexity + deep nesting)"
+    thresholdSource: "Academic baseline (baselines/academic-baseline.yml): LOC_BLOB_CLASS=1000; the threshold of the cyclomatic complexity is calibrated by this tool"
+    severity: MEDIUM
+    weight: 0.7
+    designProperties: [SIZE_COMPLEXITY]
+    advice: Split the type by responsibility and extract the long function into a module level function
+
+  - id: DATA_CLASS
+    name: Data Class
+    scope: TYPE
+    condition: "noa >= 3 and nom_nonacc <= 2 and wmc_sub <= 3"
+    source: "Data Class of the inFusion help documentation v1.8.0 (a light class + many getters and setters or public attributes + a low complexity + many references)"
+    thresholdSource: "The threshold of 3 for the getters follows the DataClass rule of PMD; the rest is calibrated by this tool per language; Rust has no convention of accessors, so the frontend judges an accessor by the body of the member and not by its name: a member that reads the data of its own type and does nothing else is an accessor (the rule of Go)"
+    severity: LOW
+    weight: 0.4
+    designProperties: [ENCAPSULATION]
+    advice: State its data contract, give it real behaviour, or use a smaller type
+
+  - id: SCHIZOPHRENIC_CLASS
+    name: Schizophrenic Class
+    scope: TYPE
+    condition: "tcc < 0.2 and cbo > 10"
+    source: "Schizophrenic Class of the inFusion help documentation v1.8.0 (a low cohesion + many interfaces + different clients use it)"
+    thresholdSource: "Calibrated by this tool (inFusion gives no number)"
+    severity: MEDIUM
+    weight: 0.8
+    designProperties: [COHESION, COUPLING]
+    advice: Split the different responsibilities into other types and let this one serve a single data type
+
+  - id: DISTORTED_HIERARCHY
+    name: Distorted Hierarchy
+    scope: TYPE
+    condition: "dit > 2"
+    source: "Distorted Hierarchy of the inFusion help documentation v1.8.0 (an inheritance that is too narrow or too deep)"
+    thresholdSource: "Academic baseline (baselines/academic-baseline.yml): DEPTH_HIERARCHY_MAX=6; Rust has no class inheritance at all, so the tree of the classes is empty and the depth of a type is one; the tree of the promises is the tree of the traits, so the criterion fires on a promise tree of three levels and on nothing else"
+    severity: MEDIUM
+    weight: 0.6
+    designProperties: [HIERARCHIES]
+    advice: Reduce the depth of the hierarchies and widen them; in Rust there is no hierarchy of the classes to narrow, and the traits are the promises a type keeps
+
+  - id: UNDERUTILIZED_INTERFACE
+    name: Underutilized Abstraction
+    scope: TYPE
+    condition: "is_interface == 1 and fanin == 0 and nom >= 1"
+    source: "Underutilized Interface of the inFusion help documentation v1.8.0 (it is exposed but hardly any other module uses it)"
+    thresholdSource: "Calibrated by this tool (inFusion gives no number)"
+    severity: LOW
+    weight: 0.3
+    designProperties: [ENCAPSULATION]
+    advice: A trait that no type implements should not be provided in advance; delete it or let the users really use it
+
+  - id: EXCESSIVE_COUPLING
+    name: Excessive Coupling
+    scope: TYPE
+    condition: "cbo > 20"
+    source: "Intensive Coupling of the inFusion help documentation v1.8.0 (it calls many external methods and they are concentrated in a few classes)"
+    thresholdSource: "Calibrated by this tool (inFusion gives no number)"
+    severity: MEDIUM
+    weight: 0.7
+    designProperties: [COUPLING]
+    advice: Introduce a layer of abstraction, extract the operation that is depended on and encapsulate it
+
+  - id: DATA_CLUMPS
+    name: Data Clumps
+    scope: TYPE
+    condition: "clump_params >= 2"
+    source: "Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), Data Clumps; Fowler, Refactoring: Data Clumps"
+    thresholdSource: "Academic baseline: an item set size of 2 to 4 and a support of at least 3; this tool is calibrated on 'in how many members the same group of parameters appears'"
+    severity: MEDIUM
+    weight: 0.8
+    designProperties: [COUPLING, ENCAPSULATION]
+    advice: The parameters that always travel together should be extracted into a struct
+
+  - id: TRADITION_BREAKER
+    name: Tradition Breaker
+    scope: TYPE
+    condition: "is_interface == 1 and noi >= 1 and nnew == 0"
+    source: "Tradition Breaker of the inFusion help documentation v1.8.0; Fowler, Refactoring"
+    thresholdSource: "Calibrated by this tool (inFusion gives no number); the criterion of Rust looks at the promises alone: a type that implements a trait but has no method of its own is not a tradition breaker, it is the most ordinary way of writing Rust, because a trait is a promise the type keeps and not an ancestor it inherits from; a promise that extends a promise and writes nothing of its own is the Rust version of the tradition breaker"
+    severity: LOW
+    weight: 0.4
+    designProperties: [HIERARCHIES]
+    advice: This trait only forwards another one; a trait that promises nothing of its own should be deleted or should state a contract of its own
+
+  - id: MIDDLE_MAN
+    name: Middle Man
+    scope: TYPE
+    condition: "nom >= 2 and delegations >= nom - 1"
+    source: "Fowler, Refactoring: Middle Man (almost every method forwards to another class)"
+    thresholdSource: "Calibrated by this tool (Fowler gives no number)"
+    severity: LOW
+    weight: 0.4
+    designProperties: [COHESION]
+    advice: This type only forwards; delete it and let the callers depend on the real provider
+
+  - id: UTILITY_CLASS
+    name: Utility Class
+    scope: TYPE
+    condition: "nom >= 3 and noa == 0"
+    source: "The class level form of Utility Function of Fowler, Refactoring; the PMD rule UseUtilityClass"
+    thresholdSource: "Calibrated by this tool (neither Fowler nor PMD gives a number)"
+    severity: LOW
+    weight: 0.3
+    designProperties: [COHESION]
+    advice: A type of nothing but behaviour and no state is hard to replace; in Rust it becomes a set of free functions of the module
+
+  - id: DUPLICATED_CODE
+    name: Duplicated Code
+    scope: TYPE
+    condition: "dup_lines >= 10"
+    source: "Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), Duplicated Code; the three kinds of duplication (inside, across and between siblings) of the inFusion help documentation v1.8.0; Fowler, Refactoring: Duplicated Code"
+    thresholdSource: "Calibrated by this tool: a duplicated block is a normalised block of five consecutive lines"
+    severity: MEDIUM
+    weight: 0.9
+    designProperties: [SIZE_COMPLEXITY, COHESION]
+    advice: Extract the common part; in Rust a small function is often enough
+    severityBands:
+      - when: "dup_lines >= 20 and dup_ratio >= 0.3"
+        severity: MEDIUM
+        score: 2.0
+      - when: "dup_lines >= 40 and dup_ratio >= 0.4"
+        severity: HIGH
+        score: 3.0
+
+  - id: SIGNIFICANT_SIBLING_DUPLICATION
+    name: Significant Sibling Duplication
+    scope: TYPE
+    condition: "dup_lines_sibling >= 10"
+    source: "One of the three kinds of duplication of the inFusion help documentation v1.8.0 (Significant Sibling Duplication); Duplicated Code of Lanza & Marinescu 2006 (the duplication across classes)"
+    thresholdSource: "Calibrated by this tool: the same definition as DUPLICATED_CODE (a duplicated block is a normalised block of five consecutive lines, the threshold is ten lines); the reading of 'siblings' (sharing one direct supertype) is defined by this tool; in Rust the siblings are the types that implement the same trait, because a trait implementation is the one relation the model keeps"
+    severity: MEDIUM
+    weight: 0.8
+    designProperties: [SIZE_COMPLEXITY, COHESION, HIERARCHIES]
+    advice: Rust has no class inheritance; a sibling is a type that implements the same trait; extract the part that is written twice into a free function of the module or a shared helper type
+
+  - id: FEATURE_ENVY
+    name: Feature Envy
+    scope: METHOD
+    condition: "fdp <= ${FEW} and atfd > ${FEW} and laa < ${TIGHT_COHESION}"
+    source: "Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), Feature Envy (inFusion and iPlasma use the same criterion)"
+    thresholdSource: "Academic baseline (baselines/academic-baseline.yml): FEW=5, LAA=1/3 (Lanza & Marinescu 2006)"
+    severity: MEDIUM
+    weight: 1.0
+    designProperties: [COUPLING, COHESION]
+    advice: This function cares more about the data of somebody else; move it into the type it accesses the most
+
+  - id: INTENSIVE_COUPLING
+    name: Intensive Coupling
+    scope: METHOD
+    condition: "atfd > 10 and fdp <= 3"
+    source: "Intensive Coupling of the inFusion help documentation v1.8.0"
+    thresholdSource: "Calibrated by this tool (inFusion gives no number)"
+    severity: MEDIUM
+    weight: 0.8
+    designProperties: [COUPLING]
+    advice: Extract the external dependencies and abstract them into the provider
+
+  - id: LONG_METHOD
+    name: Long Function
+    scope: METHOD
+    condition: "loc > 70"
+    source: "Fowler, Refactoring: Long Method"
+    thresholdSource: "Calibrated by this tool on the width of a line of the language: 70 lines for this language"
+    severity: LOW
+    weight: 0.4
+    designProperties: [SIZE_COMPLEXITY]
+    advice: Extract the function (Extract Function); Rust indents with four spaces, so 70 lines are already long
+
+  - id: COMPLEX_METHOD
+    name: Complex Function
+    scope: METHOD
+    condition: "cyclo > 20"
+    source: "The cyclomatic complexity CYCLO of Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006); the PMD rule CyclomaticComplexity"
+    thresholdSource: "Academic baseline (baselines/academic-baseline.yml): CYCLOMATIC_HIGH=10; this tool takes the stricter one"
+    severity: LOW
+    weight: 0.4
+    designProperties: [SIZE_COMPLEXITY]
+    advice: Extract the function, or rewrite it with a simpler control structure; the match of Rust opens one path per arm, and the question mark of Rust propagates an error without branching
+
+  - id: LONG_PARAMETER_LIST
+    name: Long Parameter List
+    scope: METHOD
+    condition: "nparam > 4"
+    source: "Fowler, Refactoring: Long Parameter List; Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006)"
+    thresholdSource: "Calibrated by this tool: four parameters for this language"
+    severity: LOW
+    weight: 0.4
+    designProperties: [COUPLING, ENCAPSULATION]
+    advice: Pack the parameters into a struct; the multiple return values of Rust cannot replace a real object
+
+  - id: MESSAGE_CHAINS
+    name: Message Chains
+    scope: METHOD
+    condition: "chain_length >= 5"
+    source: "Fowler, Refactoring: Message Chains; Message Chains of the inFusion help documentation v1.8.0"
+    thresholdSource: "Academic baseline: a chain length > 3; this tool takes 5"
+    severity: MEDIUM
+    weight: 0.8
+    designProperties: [COUPLING, ENCAPSULATION]
+    advice: Shorten the chain of calls and let the object in the middle provide the service that is really needed
+    severityBands:
+      - when: "chain_length >= 7"
+        severity: HIGH
+        score: 3.0
+
+  - id: DEEP_NESTING
+    name: Deep Nesting
+    scope: METHOD
+    condition: "max_nesting >= 3"
+    source: "The deep nesting of the Blob Class criterion of the inFusion help documentation v1.8.0; Fowler, Refactoring: Long Method"
+    thresholdSource: "Calibrated by this tool per language: three levels for this language; in Rust the control structures that count are the if, the if let, the match, the while, the while let, the for and the loop"
+    severity: MEDIUM
+    weight: 0.7
+    designProperties: [SIZE_COMPLEXITY, COHESION]
+    advice: Lower the nesting with guard clauses or by extracting a function; Rust indents with four spaces, so three levels of nesting are already hard to read
+
+  - id: DIVERGENT_CHANGE
+    name: Divergent Change
+    scope: TYPE
+    condition: "nom >= 8 and client_classes >= 5"
+    source: "Fowler, Refactoring: Divergent Change (one class changes for different reasons and in different ways)"
+    thresholdSource: "Calibrated by this tool (Fowler gives no number)"
+    severity: MEDIUM
+    weight: 0.8
+    designProperties: [COHESION, SIZE_COMPLEXITY]
+    advice: Split by responsibility, or give the needs of the different clients to different collaborators
+    severityBands:
+      - when: "nom >= 15 and client_classes >= 12"
+        severity: HIGH
+        score: 3.0
+
+  - id: SPECULATIVE_GENERALITY
+    name: Speculative Generality
+    scope: TYPE
+    condition: "nom >= 8 and unused_members >= 5"
+    source: "Fowler, Refactoring: Speculative Generality (an abstraction kept for a requirement that will never come)"
+    thresholdSource: "Calibrated by this tool (Fowler gives no number)"
+    severity: LOW
+    weight: 0.4
+    designProperties: [SIZE_COMPLEXITY]
+    advice: Delete the members that nobody calls and keep the ones that are really called
+
+  - id: SHOTGUN_SURGERY
+    name: Shotgun Surgery
+    scope: TYPE
+    condition: "shared_attributes >= 2 and noa >= 3"
+    source: "Fowler, Refactoring: Shotgun Surgery; Shotgun Surgery of the inFusion help documentation v1.8.0"
+    thresholdSource: "Calibrated by this tool (inFusion gives no number)"
+    severity: MEDIUM
+    weight: 0.9
+    designProperties: [COUPLING, COHESION]
+    advice: Gather the data that has to change together in one place, or use a callback or an event to gather the points of change
+
+  - id: SAP_BREAKER
+    name: SAP Breaker
+    scope: PACKAGE
+    condition: "ce + ca > 0 and abs(a + if - 1) > 0.3"
+    source: "The Stable Abstraction Principle (SAP) of Martin, Design Principles and Code Packages (1979); SAP Breaker of the inFusion help documentation v1.8.0"
+    thresholdSource: "Academic baseline: the tolerance 0.3 (inFusion help documentation v1.8.0)"
+    severity: MEDIUM
+    weight: 1.0
+    designProperties: [COUPLING, ENCAPSULATION]
+    advice: A stable package should be abstract; leave the concrete implementations in their own package
+    severityBands:
+      - when: "abs(a + if - 1) > 0.5"
+        severity: HIGH
+        score: 3.0
+
+  - id: UNSTABLE_DEPENDENCIES
+    name: Unstable Dependencies
+    scope: PACKAGE
+    condition: "ce + ca > 0 and if <= max_dep_if"
+    source: "The Stable Dependencies Principle (SDP) of Martin, Design Principles and Code Packages (1979); Unstable Dependencies of the inFusion help documentation v1.8.0"
+    thresholdSource: "A structural criterion, no threshold"
+    severity: MEDIUM
+    weight: 0.5
+    designProperties: [COUPLING]
+    advice: Check the hierarchy of the dependencies; a stable package should not depend on an unstable one
+    severityBands:
+      - when: "if < max_dep_if"
+        severity: HIGH
+        score: 3.0
+
+  - id: GLOBAL_DATA_ACCESS
+    name: Global Data Access
+    scope: TYPE
+    condition: "cross_package_global_accesses >= 1"
+    source: "The GAGD family of the inFusion help documentation v1.8.0 (Global Access of Global Data)"
+    thresholdSource: "A structural criterion, no threshold: a type that accesses a global variable of another module is one finding; in Rust the globals are the static and the const that stand at the scope of a module"
+    severity: MEDIUM
+    weight: 0.4
+    designProperties: [COUPLING]
+    advice: Put the global variable into the module that owns it; do not read it from another module

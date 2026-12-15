@@ -15,8 +15,8 @@
   <name>ArchAnalyzer Audit</name>
   <description>
     The audit of the measures. The module holds no product: it holds the
-    program that is written in all eight languages and the test that compares
-    the value of every measure of the registry in all eight of them. A
+    program that is written in all nine languages and the test that compares
+    the value of every measure of the registry in all nine of them. A
     measure that is added to the core later cannot enter the tool without a
     value to be compared against, because the test of this module fails
     when a measure of the registry is missing from its table.
@@ -27,7 +27,7 @@
       <groupId>io.archanalyzer</groupId>
       <artifactId>arch-analyzer-core</artifactId>
     </dependency>
-    <!-- Every frontend, so that the service loader finds all eight of them
+    <!-- Every frontend, so that the service loader finds all nine of them
          and the test can read the same program in each of them. -->
     <dependency>
       <groupId>io.archanalyzer</groupId>
@@ -62,6 +62,11 @@
     <dependency>
       <groupId>io.archanalyzer</groupId>
       <artifactId>arch-analyzer-go</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.archanalyzer</groupId>
+      <artifactId>arch-analyzer-rust</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>
