@@ -1,0 +1,473 @@
+> [../en/frontend-capability-audit.md](../en/frontend-capability-audit.md) | **中文**
+
+# 前端能力审计清单
+
+本文是**审计表**：把每种语言的语法特性摊开，写清「要测出来就得解析到什么」，
+再和当前的实现逐条对照，列出所有不足的地方。表里的每一行都是一个可核对的事实，
+不是印象；「当前实现」一列给的是文件与行号，「状态」一列写的是实测的结果。
+
+> 口径：文档里的数字与结论一律以运行时实测为准（同《度量口径》的规矩）。
+> 审计的每一行都写明**缺口的性质**：
+> - **前端缺口**：模型契约装得下，只是前端没解析出来 —— 改前端即可；
+> - **契约缺口**：模型契约本身没有这个位置 —— 要先改 core 的契约，再改前端。
+
+---
+
+## 0. 审计方法
+
+1. **语法特性**：按语言把「对设计度量有意义的语法」列全，分七组：
+   类型与成员声明 / 控制流与分支 / 表达式与调用 / 继承与多态 / 泛型与模板 / 数据载体 / 该语言独有的东西。
+2. **AST 构造**：每条语法特性写成「前端必须认得出什么节点」——
+   一个分支节点、一个调用节点、一个字段访问节点、一个带体的声明节点、一个类型引用节点……
+   度量是从模型算的，模型是从 AST 投影出来的，所以这一列是特性与度量之间的桥。
+3. **当前实现**：给出文件与行号；拿不准的地方写明「看过哪里、为什么拿不准」，不猜。
+4. **缺口**：特性 / 需要的 AST 构造 / 今天怎么做（行号） / 影响哪些度量与规则 / 严重度 / 修法一句话。
+
+严重度按「对度量与规则的影响」定，不按实现难度定：
+
+| 严重度 | 含义 |
+|---|---|
+| 高 | 度量算错了，或规则会误报/漏报（结论层面不可信） |
+| 中 | 度量偏小或偏大，或某个规则对该语言失效（结论可用但要打折） |
+| 低 | 表达力不够（模型里少一层信息），不影响已有度量 |
+
+审计的产出：七种语言 + 两种方言的缺口表（§3），跨语言的共性缺口（§4），
+按严重度分阶段的补齐顺序（§5），以及本轮已经补齐并验证的部分（§6）。
+
+---
+
+## 1. 模型契约：上限在哪里
+
+八个前端把各自的语言投影到同一份 core 契约上。契约能装什么，前端就最多能做什么；
+装不下的东西，再好的前端也表达不了。审计里先看这一层。
+
+| 契约位置 | 能装什么 | 来源 |
+|---|---|---|
+| 包 | 名字、父子、包间出向/入向依赖 | `arch-analyzer-core/src/main/java/io/archanalyzer/core/model/PackageNode.java` |
+| 类型 | 名字、种类（class/interface/enum/struct/record/annotation）、是否抽象、**是否导出**、基类与子类 | `model/TypeNode.java` |
+| 成员（行为） | 圈复杂度、LOC/NLOC、参数类型、是否构造器/静态、可见性、是否访问器、读到的数据、调用到的方法/类型、引用到的类型、最大嵌套深度、调用链、源码行哈希、返回类型 | `model/BehaviouralNode.java` |
+| 字段（结构） | 名字、所属类型、静态、类型、可见性、访问它的访问器 | `model/StructuralNode.java` |
+| 关系 | `ACCESS` / `CALL` / `REFER` / `INHERIT` / `GLOBAL_ACCESS` | `model/RelationKind.java` |
+| 引用统计 | `TYPE` / `FIELD` / `CALL` / `INHERIT` / `GLOBAL` 四类 | `model/ReferenceKind.java` |
+
+**契约装不下、因而任何前端都表达不了的**（这一类是契约缺口）：
+
+- 泛型实参与类型参数（模板、`List<T>`、`Box<T>` 的 T 是谁）；
+- 枚举成员与常量（除“枚举常量当属性”这一条已被各前端约定俗成的做法外，枚举成员本身没有位置）；
+- 重载（同一个名字的多份声明，只有一份被建模）；
+- 属性（getter/setter 之外的那层状态）；
+- 异常与错误处理（抛出的类型、捕获的类型）；
+- 闭包/函数值（lambda、函数指针、函数式接口的实现）；
+- 成员的角色（ArkTS 的 `build()` 与生命周期方法、Java 的 `main`、Kotlin 的 `init` 块）；
+- 装饰器 / 注解作为模型事实（Java 的 `@Override`、ArkTS 的 `@Component`、TS 的 `@Injectable`）；
+- 局部变量（只有类型会进模型，变量本身不建模）。
+
+> 结论：**泛型与枚举不是前端缺口，是契约缺口**。前端能解析出它们，但模型里没有位置放，
+> 只能退化成「按名字归并」（C++ 侧把 `Box<bool>` 另立为一个类型，就是这个限制下的做法）。
+> 要真正表达泛型，要先动 core 的契约。
+
+---
+
+## 2. 度量对 AST 的依赖
+
+每条度量都只读模型里的几个字段，因此**它需要的 AST 事实是固定的**。
+审计时按这张表反查：某个度量在某语言上算不准，一定是「它要的那条 AST 事实」没被解析出来。
+
+| 度量 | 从模型读什么 | 因此需要的 AST 事实 |
+|---|---|---|
+| CYCLO（圈复杂度） | 成员.圈复杂度 | 每个分支构造一个决策点（if/else 的每个分支、每个 case、每个循环、条件运算符、&&/\|\| 的每个操作数、catch） |
+| LOC / NLOC | 成员.LOC/NLOC | 成员体的起止行与非空行 |
+| MAX_NESTING | 成员.最大嵌套深度 | 每个会开嵌套的控制结构 |
+| WMC / NOM | 成员.圈复杂度、方法数 | 方法的个数与每个方法的圈复杂度 |
+| ATFD / AFD | 成员读到的外部字段 | 字段访问节点，且要能分辨「读的是自己类型的字段」还是「读的是别人的字段」 |
+| FDP / LAA | 成员读到的字段、访问到的类型 | 字段访问节点与类型引用节点 |
+| CBO / FANOUT | 成员调用的方法与类型 | 调用节点（被调者是谁、属于谁） |
+| RFC / CALLERS | 成员调用的方法、方法被谁调用 | 调用节点，双向都要 |
+| DIT / ANCESTORS / NDD / HIT | 类型的基类与子类 | 继承边（解析时就要知道哪个类 extends/implements 哪个） |
+| NOC / NOC_TREE | 包的类型与继承树 | 类型归属与继承边 |
+| NPARAM | 成员.参数类型 | 参数声明节点及其类型 |
+| UNUSED_MEMBERS | 被调用的方法集合 | 调用节点 |
+| GLOBAL_ACCESSES | 全局访问边 | 包级/文件级变量的读写节点 |
+| CLUMP_PARAMS | 参数类型的集合 | 参数类型（哪怕类型相同也要能按类型归并） |
+| LCOM / CM / NCM | 成员之间与外部的连接 | 调用边与字段访问边 |
+| MESSAGE_CHAINS | 成员.调用链 | 嵌套调用的结构（a().b().c()） |
+| INHERITED_FIELDS / INHERITED_USED / INHERITED_OPS_USED | 基类的成员与用到它们的成员 | 继承边 + 成员级的字段访问与调用 |
+| DELEGATIONS | 成员调用的方法 | 调用节点 |
+
+**这张表的用法**：审计某种语言时，逐行问「这条度量在这门语言上准不准，
+不准的话是哪条 AST 事实没拿到」；答案就是缺口表里的一行。
+
+---
+
+## 3. 各语言缺口表
+
+下面七张表是审计的产出。每张表的最后一行是「低严重度缺口」的汇总，
+低严重度不影响已有度量的数值，只影响表达力，因此不逐条列出行号。
+
+### 3.1 Java（`arch-analyzer-java`，26 条）
+
+| 语法特性 | 需要的 AST 构造 | 当前实现 | 影响 | 严重度 | 修法 |
+|---|---|---|---|---|---|
+| 嵌套类 / 内部类 | 成员类型声明要进入**解引用**这一遍 | 类型与成员都注册了（`JavaParserFrontend.java:379-380, :544-545`），但解引用只遍历 `unit.getTypes()`（`:709-711`），且只遍历 `getMethods()`（`:761`） | 内部类零 CALL/ACCESS/REFER/INHERIT 边；ATFD、FDP、LAA、TCC、LCC、CBO、RFC、包图全失真 | 高 | 在 `:761` 那一遍里递归 `nestedTypes(declaration)`，与 `registerMembersOf` 的做法一致；✅ 已修（`JavaModernSyntaxTest`，4 例） |
+| 构造器体 | 构造器体要像方法体一样被解引用 | 构造器注册为成员（`:522-541`）却从不被解引用 | CALL 图、CBO/FANOUT、RFC、`DELEGATIONS`→MIDDLE_MAN、NNEW/NOO、包依赖 | 高 | 把 `declaration.getConstructors()` 加进 `:739` 的循环；✅ 已修（`JavaModernSyntaxTest`，4 例） |
+| switch **表达式** | `SwitchExpr` 节点（与 `SwitchStmt` **是不同类**） | `CyclomaticComplexityVisitor` 只重写了 `visit(SwitchStmt)`（`:46`） | 每一条 arm 零决策点 → CYCLO/WMC 系统性偏低 → COMPLEX_METHOD、BLOB_CLASS、GOD_CLASS | 高 | 补一个 `visit(SwitchExpr)`，与 `:46-55` 镜像；✅ 已修（`JavaModernSyntaxTest`，4 例） |
+| 对象创建 `new X()` | 对象创建节点 → 构造器调用 + 对被创建类型的依赖 | `resolveBody` 只扫 `FieldAccessExpr`/`NameExpr`/`MethodCallExpr`（`:753/:780/:807`） | `new Order()` 既不是调用也不是类型引用 → CBO、FANOUT、RFC、CALLERS、CLIENT_CLASSES、包环全部漏 | 高 | 解析 `ObjectCreationExpr` → `ResolvedConstructorDeclaration`，记成 CALL；✅ 已修（`JavaModernSyntaxTest`，4 例） |
+| 局部变量声明 | 变量声明表达式 → 其类型是一次类型引用 | 没有扫 `VariableDeclarationExpr` | `Order o = new Order();` 不产生 REFER 边，局部类型耦合丢失 | 高 | 扫 `VariableDeclarationExpr`，用 `recordTypeReference`（`:1014`）记下声明的类型；✅ 已修（`JavaModernSyntaxTest`，4 例） |
+| 方法引用 `Type::method` | 方法引用节点（没有调用表达式，但有调用点） | 从不访问；`CallChainExtractor` 只走 `MethodCallExpr`（`:41`） | CALLERS 少算、`UNUSED_MEMBERS` 多算 → SPECULATIVE_GENERALITY 误报 | 高 | 解析 `MethodReferenceExpr`，记成对被引用成员的调用 |
+| lambda | 带参数表与体的 lambda 节点 | 体被遍历（所以调用记在宿主方法上，`:807`），但 **lambda 的参数不是方法的参数**，lambda 也不是成员 | NPARAM→LONG_PARAMETER_LIST、CLUMP_PARAMS、CYCLO（lambda 体膨胀宿主）、UNUSED_MEMBERS | 中 | 把 lambda 参数另记，或把 lambda 建模成独立成员 |
+| record 的紧凑构造器 | `CompactConstructorDeclaration`（独立节点类型） | 从不读；`getConstructors()` 不返回它 → 带校验的 record **没有构造器成员** | NOC、NNEW、NOM、构造器级 LOC/复杂度 | 中 | 遍历 `RecordDeclaration.getCompactConstructors()` 并注册 |
+| record 的合成访问器 | 组件 → 字段 + 访问器 | 组件变成字段（`:451`）**又**变成访问器（`:462`） | 每个 4 组件以上的 record 都命中 DATA_CLASS（`class-flaws.yml`：noa≥3, nom_acc≥4），而该规则自己的建议正是「用 Record 替代」 | 中 | 要么让 `TypeKind.RECORD` 豁免 DATA_CLASS，要么撤掉那条建议 |
+| 枚举常量带类体 | 枚举常量 + 它的类体 | 只注册常量本身为静态 PUBLIC 字段（`:428-438`）；`getClassBody()` 从不读 | NOM、WMC、LOC、行为专属枚举的耦合 | 中 | 把常量的类体注册成嵌套类型（或至少注册它的方法） |
+| 匿名类 / 局部类 | 对象创建节点上的匿名类体；块内的局部类型声明 | 从不访问；**而且符号求解器给不出匿名类的名字** —— 它把包住它的那个类型报成声明该字段的类型，于是前端到那个类型的属性里找这个名字，找不到就报成**假缺口** | 整类行为不可见：LOC/NLOC、WMC、耦合、NOO/NNEW；再加上匿名类的每个字段访问都是一处假缺口 | 高 | **假缺口已修**：前端去看包住访问的匿名类体（从里到外），名字在那儿就不是缺口 —— 引用照记算已解析，但**不画边**（模型里没有匿名类的归属，错的边比没有边更糟）。**匿名类本身仍然不进模型**：类型数、它的方法与复杂度仍然看不到。回归测试 `JavaAnonymousClassTest` 2 例；回退后样例报出 2 处缺口。真实工程实测（JDK 25 的 `java.util`，369 个文件 / 10.1 万行）：未解析引用 729 → 493，完整度 99.03% → **99.34%** |
+| static / 实例初始化块 | 初始化器声明节点（既不是字段也不是方法也不是构造器） | 不在 `getFields()`/`getMethods()`/`getConstructors()` 里 | 初始化块（常是很大的静态表）的代码不可见 → LOC、WMC、BLOB_CLASS | 中 | 遍历 `declaration.getMembers()` 找 `InitializerDeclaration` |
+| 模式 switch 的 `when` 守卫 | switch 条目上的守卫表达式 | 从不读 → 守卫条件零决策点 | CYCLO、WMC、COMPLEX_METHOD | 中 | 把守卫算进条目的贡献 |
+| `try` 被当成决策点 | — | `CCV:42` 给 try 加 1，`CCV:41` 给每个 catch 加 1 → 一个 try 配两个 catch 是 3。而仓库自己的《度量口径》只列 catch 不列 try | CYCLO/WMC 相对成文口径偏高 → COMPLEX_METHOD、GOD_CLASS、BLOB_CLASS 的阈值整体偏移 | 中 | ✅ 已修：去掉 `visit(TryStmt)` 的自增 —— 其余前端（Python、Kotlin、TS、ArkTS）与成文口径都只数 catch，不数 try |
+| 注解 | 声明上的注解节点、成员值、元注解 | **整个 Java 模块没有任何 `AnnotationExpr` 处理**；只建模了注解**类型**（`kindOf` `:404-405`） | `@Override` 不能用来判重写（NOO/NNEW/TRADITION_BREAKER 退化为名字+元数匹配，`:490-491`）；DTO/实体等标注不可见 | 中 | 读声明与成员上的注解名，暴露成少量事实（如 `isOverride`、`isEntity`） |
+| sealed 类型 / permits | 许可子类型列表 | `getPermittedTypes()` 从不调用（`:702-708` 只读 extended/implemented）；INHERIT 边仍从子类侧存在 | 无法校验穷尽匹配；sealed 层次被当成普通层次 | 中 | 读许可列表，把 sealed 性记成类型事实 |
+| 泛型类型参数 | 类型/方法上的类型参数表 | `getTypeParameters()` 从不调用；类型变量作参数类型被跳过（`resolved.isTypeVariable()`，`:1029-1034`） | `class Box<T>` 看起来不依赖任何东西 | 中 | 记录类型参数及其边界 |
+| try-with-resources | try 节点内的资源声明 | 当作普通 try：资源类型不产生引用，`close()` 只在被显式写出时才算 | CYCLO、CBO/REFER | 中 | 记录资源类型与隐式的 `close()` 调用 |
+| `instanceof` 模式绑定 | 带可选模式的实例of 表达式 | `InstanceOfExpr` 从不访问；被收窄的类型不产生类型引用 | REFER/CBO | 中 | 把模式的类型记成引用 |
+| 只差 varargs/泛型的重载 | 成员身份 = `name(paramCount)` | FQN 是 `name(paramCount)`（`:512-513`）→ `f(String)` 与 `f(String...)` 撞名；`findByQualifiedName` 遇歧义返回 null（`JavaModelBuilder.java:232-246`） | CALL 边丢失 → CALLERS、UNUSED_MEMBERS、耦合 | 中 | 给成员名加参数类型指纹，或保留完整描述符 |
+| 低严重度（19 条） | 通配符与类型实参、varargs 标志、文本块的物理行计数、基本类型与包装类型、接口常量、注解默认值、装箱、`is/has` 访问器不要求字段存在 | | | 低 | 逐条见 §3.1 附录 |
+
+### 3.2 Python（`arch-analyzer-python`，37 条）
+
+| 语法特性 | 需要的 AST 构造 | 当前实现 | 影响 | 严重度 | 修法 |
+|---|---|---|---|---|---|
+| 推导式 / 生成器表达式 | `ast.ListComp/SetComp/DictComp/GeneratorExp` + `ast.comprehension.ifs` | `ast_dump.py:412` 读 `node.ifs`，而推导式节点只有 `elt`/`generators` → AttributeError → **整个文件**变成错误条目 | 全部度量（该文件消失）：WMC、CYCLO、LOC、CBO、ATFD，以及文件里每一个类型与成员 | 高 | 遍历 `node.generators`，从每个 `ast.comprehension` 读 `ifs` |
+| `match` / `case` | `ast.Match` + `ast.match_case`（**没有 `lineno`**） | `ast_dump.py:387` 用 `case.lineno` → AttributeError → 整个文件丢失 | 同上；而且原本就写好的「每个 case 一个决策点」成了死代码 | 高 | 行号取 `case.pattern.lineno`，或退回 `case.body[0].lineno` |
+| import 不是事实 | `ast.Import`、`ast.ImportFrom`、`ast.alias` | 完全没有采集；包依赖只由 `member.calledTypes()` 推导（`PythonFrontend.java:1332-1353`），未使用的 import 走文本启发式（`:527-632`） | CYCLIC_DEPENDENCIES、SAP_BREAKER、UNSTABLE_DEPENDENCIES 失效；CBO、AFD、GOD_CLASS 偏小 | 高 | 给 `PythonFacts.SourceFile` 加 `imports`，采集后转成包边与 REFER；✅ 已修（`PythonImportDependenciesTest`，5 例） |
+| 嵌套函数 / 闭包 / lambda | 函数体里的 `ast.FunctionDef` / `ast.Lambda` | `ast_dump.py:304-307` 遇到定义直接 return：内层体从不遍历，内层函数也从不是成员；调用它记下来却无归属（`PythonFrontend.java:1162-1179`） | WMC、NOM、CYCLO、WMC_SUB、DEEP_NESTING、MESSAGE_CHAINS、CBO、DATA_CLASS、SPECULATIVE_GENERALITY | 高 | 给 `dump_callable` 加作用域栈：嵌套定义作为外层成员的成员 dump |
+| 下标访问 `obj[k]` | `ast.Subscript`（`value`、`slice`） | `walk` 里没有 `ast.Subscript` 分支（落到 `:508`）→ 无访问、无调用 | ATFD、FDP、LAA、FEATURE_ENVY、INTENSIVE_COUPLING、GOD_CLASS(afd)、SHARED_ATTRIBUTES —— **方向性错误**（报告得比实际少） | 高 | 处理 `ast.Subscript`：把容器属性记成访问，并遍历 `value`/`slice`；✅ 已修（`PythonSubscriptAccessTest`，3 例） |
+| 动态属性 `setattr(o, "x", v)` | `ast.Call(func=ast.Name("setattr"/"getattr"/"delattr"))` + 字面量属性名 | `walk` 里没有这样的分支 → 属性不进模型、访问不建边 | NOA、ATFD、FDP、LAA、FEATURE_ENVY、INTENSIVE_COUPLING —— **方向性错误**（报告得比实际少） | 高 | 识别这三个内置函数：名字是字面量时，写在接收者上的记成该类的实例属性，读写记成数据访问；✅ 已修（`PythonDynamicAttributeTest`，4 例）。字典式属性 `obj.__dict__["x"]` 同样进模型：✅ 已修（`PythonDictStyleAttributeTest`，4 例） |
+| 模块级状态的其它写法 | `ast.AugAssign`、元组目标、`ast.For.target`、`ast.withitem.optional_vars`、`ast.ExceptHandler.name`、`ast.NamedExpr.target` | 只有 `ast.Assign`/`ast.AnnAssign` 的单个 `ast.Name` 目标成为全局（`ast_dump.py:107-126`） | GLOBAL_DATA_ACCESS、CROSS_PACKAGE_GLOBAL_ACCESSES、GAGD、GLOBAL_ACCESSES | 高 | 收集模块作用域里每一个 `ast.Name(Store)` |
+| dataclass / NamedTuple / TypedDict | `ast.ClassDef.decorator_list`、`bases`、`ast.AnnAssign` | 字段被记成**静态类属性**（`ast_dump.py:138,152`）；没有合成的 `__init__`；`TypeKind` 仍是 `CLASS`（`PythonFrontend.java:173`） | DATA_CLASS、NOA、NSTATIC_FIELDS、NOM、WMC、IS_STRUCT/IS_ENUM 恒为 0 | 高 | 把 dataclass 等的字段记成实例属性，并合成 `__init__` |
+| `super()` 调用 | `ast.Call(func=ast.Attribute(value=ast.Call(func=Name('super'))))` | `owner_of` 对 `Call` 类型的 owner 返回 None（`ast_dump.py:557-561`） | INHERITED_OPS_USED、REFUSED_BEAST、TRADITION_BREAKER、NOC、INHERITED_USED | 中 | 识别 `super()`，把调用绑到外层类的第一个基类 |
+| Enum / Protocol / ABC 等框架基类 | `ast.ClassDef.bases` 里的框架基类 | `isBuiltinBase`（`PythonResolver.java:236-238`）不认识它们 → 被当成工程类型去找，报成**未解析的 INHERIT 引用**（`PythonFrontend.java:888-893`） | INHERIT 完备度、DIT、ANCESTORS、UNDERUTILIZED_INTERFACE、DISTORTED_HIERARCHY | 中 | 把 `Enum`、`ABC`、`Protocol`、`NamedTuple`、`TypedDict`、`Generic` 加进内建基类集合 |
+| 元类 `metaclass=ABCMeta` | `ast.ClassDef.keywords` | 从不读（`ast_dump.py:169-176`）；`isAbstract` 只看装饰器名里有没有 "abstract"（`PythonFrontend.java:302-311`） | IS_ABSTRACT、UNDERUTILIZED_INTERFACE、SYS_ABSTRACTNESS | 中 | 读 `ClassDef.keywords`，把 `ABCMeta` 当作抽象 |
+| `with` / `async with` | `ast.With`、`ast.AsyncWith` | `walk` 里没有分支 → 不开块（`:508`） | MAX_NESTING、DEEP_NESTING、BLOB_CLASS、GOD_CLASS | 中 | 加 `with` 块（Python 里它确实是嵌套层） |
+| lambda | `ast.Lambda` | 不是成员；体被**内联进外层方法**（`:508`） | CYCLO、WMC、NOM、MESSAGE_CHAINS、COMPLEX_METHOD | 中 | 把 lambda 当成外层作用域的匿名成员，或至少把它的体从外层复杂度里剔除 |
+| `async` / `await` | `ast.AsyncFunctionDef`、`ast.Await` | `async` 标志在事实里（`ast_dump.py:233`）但 **Java 侧从不读**；`await` 不是决策点 | CYCLO、COMPLEX_METHOD、WMC | 中 | 用上 `async` 标志，并把 `await` 当决策点 |
+| 全局读是文本扫描出来的 | `ast.Name(Load)` 解析到模块全局 | `PythonFrontend.java:789-817` + `GlobalAccessScanner` 扫**原始源码行** → 注释或文档字符串里的名字会造出假的 GLOBAL_ACCESS 边 | GLOBAL_DATA_ACCESS、CROSS_PACKAGE_GLOBAL_ACCESSES、GAGD | 中 | 从 AST 解析全局读，文本扫描只保留作遮蔽判断 |
+| 类型注解 | `ast.Constant` 注解、`ast.Subscript` 注解、`ast.ClassDef.type_params` | `cleanAnnotation`（`PythonResolver.java:289-323`）只取下标的**第一个**实参（`dict[str, Order]` ⇒ `str`），不解引号注解，不认 `TypeVar`/`Self` | CBO、DATA_CLUMPS、REFER 完备度、COUPLED_TYPES | 中 | 解引号注解，保留**全部**下标实参，把 `TypeVar` 解析成它的上界 |
+| 调用元数 | `ast.Call.args`/`keywords` | `PythonFacts.Call` 没有元数（`PythonFacts.java:173-178`）；`findMethod` 拒绝歧义名 → 同名方法的调用被丢掉 | CBO、CALLERS、UNUSED_MEMBERS、SPECULATIVE_GENERALITY、SHARED_ATTRIBUTES | 中 | ✅ 已修：`Call` 事实里记下实参个数（`ast_dump.py` 的 `argument_count`），成员按名字**和**元数一起找；覆盖（子类重写父类方法）时调用落到重写的方法上，元数仍歧义时仍然不链接。回归测试 `PythonOverloadArityTest`（2 例） |
+| 同名同元数的模块级函数 | — | 第二个被**丢掉并打警告**（`PythonFrontend.java:338-348`） | NOM、WMC、CYCLO、调用边、FREE_FUNCTION 计数 | 中 | 用模块路径限定自由函数的 FQN，而不是裸名字 |
+| 未注解的参数 | `ast.arg.annotation == null` | 参数的**名字**曾被当成类型 | DATA_CLUMPS（比较的是名字不是类型）、函数体里对该参数的读看不见 | 中 | ✅ 已修：参数类型表保持签名的元数，类型写不出来的那一项是**空**（名字不是类型）；core 的成组判定只认写着类型的参数。**类型由调用点给出**：调用点一致时，未注解的参数按调用方交出去的对象定型。回归测试 `PythonParameterTypeTest`（3 例）、`UnknownParameterTypeTest`（3 例）、`PythonGivenParameterTypeTest`（4 例） |
+| 嵌套类 | 类体里的 `ast.ClassDef` | 从不报告（`ast_dump.py:130-176` 只扫直接体） | 全部类型级度量（NOM、NOA、WMC、TCC、CBO、DIT） | 中 | 把嵌套类作为自己的类型 dump，名字要带限定 |
+| 类级 `AugAssign`；只读属性 | 类体里的 `ast.AugAssign`；`self` 上的 `ast.Attribute(Load)` | `ast_dump.py:133-157` 漏掉 `AugAssign`；只有**被写过**的实例属性成为字段（`:488-499`）→ 只读属性变成未解析 FIELD 缺口（`PythonFrontend.java:1116-1121`） | NOA、DATA_CLASS、INHERITED_FIELDS、REFUSED_BEST、完备度 | 中 | 把 `AugAssign` 加进类属性扫描；只读的 `self.x` 也记成字段 |
+| 互相调用的两个变量 | 两个变量各自的值是一次调用，而这次调用的接收者又是另一个变量 | 解析器找变量的类型时会顺着调用走（`ownerOfVariable → ownerFromReturnType → findCallee → resolveOwnerOf → resolvePath → ownerOfVariable`），而**调用这一段没有守卫** ——「访问中」的名字集合只在变量这一段生效 | **分析直接失败**（StackOverflowError）：真实工程（Python 3.15 标准库）里就有这样一对变量，样例工程太小，照不出来 | 高 | ✅ 已修：守卫贯穿整条链（名字重复就走不动），互相调用的那一对变量的类型**不知道**（跳过、不猜）。回归测试 `PythonRecursiveTypeTest`（4 例），回退后 4 例全部报错 |
+| 只有点号的路径（`...`） | `ast.Constant` 的 Ellipsis | `resolvePath` 直接取切分之后的第一个段，而 `...` 切分之后是空的 | **分析直接失败**（IndexOutOfBoundsException） | 高 | ✅ 已修：切不开的路径当作什么也没说 |
+| `list[X]` 被读成元素类型 | 下标注解（`list[Item]`） | `cleanAnnotation` 取下标的**第一个**实参 → `list[Item]` 变成 `Item`：字段被定型成工程类型，`items.append(item)` 变成对工程的调用，`-> list[Item]` 变成「返回 Item」 | 完备度（FIELD/CALL/TYPE 缺口）、耦合度量把列表的属性当成元素的属性 | 高 | ✅ 已修：内建容器（`list`/`dict`/`set`/`frozenset`/`tuple`/`bytearray`）读成容器本身；**元素类型不丢** —— 下标访问（`products[0].sku`）仍按元素类型算数据访问，与 Java 前端读 `List<Order>` 的口径一致。回归测试 `PythonBuiltinTypeTest`（3 例） |
+| 内建异常体系被当成工程类型 | `ast.ClassDef.bases` 里的 `Exception` 族 | `isBuiltinBase` 只认 `object` 与几个容器 → `class MyError(ValueError)` 去找工程里的 `ValueError`，找不到就报成**未解析的 INHERIT 引用** | INHERIT 完备度、DIT、ANCESTORS、DISTORTED_HIERARCHY | 高 | ✅ 已修：Python 3.15 的完整异常体系进内建基类集合（3.15 的异常没有 Python 源码）；**模块自己声明或 import 了同名 → 仍算工程类型**。回归测试 `PythonBuiltinTypeTest` |
+| 模块级类型别名打断继承链 | `ast.Assign`（`Alias = Base`） | 模块级赋值的事实里没有「赋了什么」→ 别名无从解析 → 基类报成缺口，基类的方法也一起丢 | INHERIT 完备度、继承族度量、耦合度量偏小 | 高 | ✅ 已修：模块级赋值的事实里记下右侧文本，前端顺着别名找类型；别名成环时停手（两个名字互指说明不了类型）。回归测试 `PythonTypeAliasTest`（2 例） |
+| 类的方法被当成缺失属性 | `ast.Attribute` 的读，名字其实是方法名 | `self.callback` 读的是绑定方法，源码和读属性一模一样 → 前端在属性里找不到 → 报成 FIELD 缺口 | 完备度（FIELD 缺口）、ATFD/FDP/LAA | 高 | ✅ 已修：类里（含基类）以该名字持有成员 → 不是缺失属性；引用照记，方法不是数据，不算数据访问。回归测试 `PythonMemberReferenceTest` |
+| 调用落在「持有可调用对象的属性」上 | `self.on_done()` —— 属性里放着可调用对象 | 前端只在方法里找名字 → 找不到就报成 CALL 缺口，而类里明明有这个属性 | 完备度（CALL 缺口）、ATFD/FDP/LAA、UNUSED_MEMBERS（属性会被当成没人用） | 高 | ✅ 已修：属性也参与查找；引用照记，并**记成一次数据访问**（属性确实被读了，否则它会被当成没人用）。回归测试 `PythonCallbackNameTest`（1 例） |
+| 类把成员留给派生类 | 混入类里的 `self.acquire()`；基类里读的 `self._selector` | 前端只在「写下来的那个类」里找名字 → 找不到就报缺口，而工程里在派生类里是有这个成员的 | 完备度（CALL/FIELD 缺口） | 高 | ✅ 已修：也看派生类；引用照记，**但不画边**（说不清是哪个派生类持有它，错的边比没有边更糟）。回归测试 `PythonMixinNameTest`（1 例） |
+| 异常的语言属性 | `self.args`（来自 `BaseException`） | 前端在属性里找不到 → 报成 FIELD 缺口，而这个名字是语言写的 | 完备度（FIELD 缺口） | 中 | ✅ 已修：前端知道哪些类是异常的派生类（异常体系已经进了内建基类集合），异常的属性（`args`/`with_traceback`/`add_note`）算语言自己的。回归测试 `PythonExceptionAttributeTest`（1 例） |
+| 低严重度（9 条） | `assert`/`raise` 不算分支、property 是方法不是属性、调用形态的装饰器名用 unparse 结果、dunder 方法、`__slots__`/`__all__`、可变默认参数、名字改写（`_Class__x`）、`global`/`nonlocal` | | | 低 | 逐条见 §3.2 附录 |
+
+> **已确认处理正确、不算缺口的项**：`elif` 是决策但不是嵌套层（`ast_dump.py:311`）；`try` 开块且每个 `except` 是决策（`:358-376`）；短路按运算符计（`:399-409`）；条件表达式是决策（`:392-397`）；`for`/`while` 的 `else` 不算决策；`@staticmethod` 去掉接收者；`@classmethod` 保留 `cls`；`__init__` 是构造器。
+
+### 3.3 C++（`arch-analyzer-cxx`，21 条）
+
+| 语法特性 | 需要的 AST 构造 | 当前实现 | 影响 | 严重度 | 修法 |
+|---|---|---|---|---|---|
+| C 还是 C++ 由扩展名决定 | 解析实际使用的语言（`-x c++` vs `-x c`） | `C_EXTENSIONS={".c",".h"}`（`ClangFrontend.java:167`），`isCpp()`（`:3197-3202`）按被解析文件判断，而 `-x` 标志其实来自**拥有它的 TU**（`:1538`）→ C++ 项目的 `.h` 被按 C++ 解析却标成 C | NPA、可见性度量、DATA_CLASS 的「多 public 属性」分支、SHOTGUN_SURGERY 的 noa、UNDERUTILIZED_INTERFACE | 高 | ✅ 已修：语言取自解析时实际用的 `-x` 标志，而不是扩展名 |
+| 枚举常量不是状态 | `CXCursor_EnumConstantDecl` → 枚举的一个属性 | `ENUM_CONSTANT_DECL` 在 `CursorKind.java:51` 声明了却从不使用；只有 `FIELD_DECL` 与文件作用域变量成为属性（`:1256-1280`），读常量时因为 kind 不是 `FIELD_DECL` 被丢掉（`:2864-2868`） | NOA、NPA、ATFD、LAA、FDP、DATA_CLASS | 高 | ✅ 已修：把 `ENUM_CONSTANT_DECL` 当作所属枚举的 public 属性，并在访问循环里接受它（Java 前端已是这个做法） |
+| 匿名 struct/union 的成员变成包级「全局」 | 父级是匿名聚合体时的字段 → 归到**外层具名类型** | 匿名 union 的名字是空的 → 不注册为类型（`:1086`）→ 字段的父级不是类型 → `owner == null` → 变成包属性（`CxxModelBuilder.java:126-129`）→ `globalsOf`（`:2082-2092`）把它收成全局变量 → `linkGlobalAccesses`（`:2047-2070`）报成全局访问 | GLOBAL_DATA_ACCESS 误报、类的 NOA/NPA、包属性、GAGD 族 | 高 | ✅ 已修：父级是匿名聚合体时，把字段归给最近的具名外层类型 |
+| 静态数据成员被丢掉 | 语义父级是记录的 `CXCursor_VarDecl` | 属性循环只收 `FIELD_DECL` 与文件作用域变量（`:1259`）；类的静态数据成员是 `VAR_DECL` → 两者都不是 → 丢弃；`cursorIsStatic` 只对方法与 `FIELD_DECL` 读（`:647-650`） | NOA、NSTATIC_FIELDS（`MethodShapeMetrics.java:217-229`）、UTILITY_CLASS 的 `noa == 0` 分支误报 | 高 | ✅ 已修：接受语义父级是类型的 `VAR_DECL`，作为该类型的静态属性 |
+| lambda 不是成员 | 闭包游标（`CXCursor_LambdaExpr`）→ 一个自带复杂度/调用/访问的成员 | 没有 lambda 这类游标（`CursorKind.java`）；访问器只认类型/命名空间/基类（`:408-465`），于是继续递归；成员体是按**源码行区间**定位的（`enclosingMethod` `:2551-2569`），复杂度按行区间内的所有游标计（`:2610-2647`） | CYCLO/WMC、ATFD/FDP/LAA、MESSAGE_CHAINS、NOM、SYS_FREE_FUNCTIONS | 高 | 把 lambda 建模成外层类型的成员，并按**游标子树**而不是行区间算复杂度 |
+| 复杂度按行区间算，不是按游标子树 | 方法的游标子树 | 复杂度循环扫所有落在方法行区间内的游标（`:2632-2669`）→ 方法里的局部类或嵌套 lambda 被**数两遍**（内层成员一次、外层成员一次）。Java 前端是走树的（`CyclomaticComplexityVisitor.java:58-86`） | CYCLO、WMC、BLOB_CLASS、COMPLEX_METHOD、DEEP_NESTING | 中高 | 按游标子树算复杂度 |
+| `friend` 不可见 | `CXCursor_FriendDecl` → 「这个成员可以碰这个类型的私有状态」 | 没有 friend 这类游标；友元函数不是成员，但它读的私有字段是普通字段访问（`:1305-1313` → `:2864-2888`）→ 算成**别人的**数据（`CxxModelBuilder.java:202-216`，`isOwn` `:252-255`） | ATFD、FDP、LAA → FEATURE_ENVY、INTENSIVE_COUPLING 误报 | 中 | 记录友元关系，把友元的访问算成被友元类型的自有数据 |
+| 宏与预处理分支 | 宏定义/展开与包含指令游标 | 没有宏/包含这类游标；访问器忽略它们（`:430-487`）；包含关系只为找头文件的编译参数而读（`LibClang.java:624-642`） | LOC/NLOC、CYCLO、重复代码、准确性核查 —— 工具报的是**一种编译配置**的复杂度 | 中 | 记录宏定义/展开与包含指令，让宏生成的代码与包含边可归因 |
+| 间接调用（函数指针） | 被调者是函数指针变量的调用 | 调用记到**变量**头上（`:1275-1282`）；owner 类型未知 → 既不算已解析也不算缺口（`:2713-2752`），名字落进 `calledMethods` | RFC、MESSAGE_CHAINS、完备度核查 | 中 | 标记间接调用，并在 RFC 里排除或按正确的理由标为未解析 |
+| virtual / override / final 没建模 | `clang_CXXMethod_isVirtual`（`LibClang.java:164,785-791` 已绑定但**从未调用**） | NOC 按名字+元数算（`RelationShapeMetrics.java:72-125`，`BehaviouralNode.java:448-450`）→ 同元数的**隐藏**方法算成重写，非虚方法也算 | NOO/NNEW/NOI → TRADITION_BREAKER | 中 | 把虚标志传进模型，同元数的非虚方法不计入 NOO/NNEW |
+| 嵌套类拿到错的包 | 嵌套在类型里的类型的包 | `packageOf` 只处理 `NAMESPACE` 父级（`:2524-2543`）→ 类里的类退回目录包，而 FQN 又是按外层类拼的（`:1067-1078`、`:2503-2521`） | 包度量（CE、CA、IF）、SAP_BREAKER、UNSTABLE_DEPENDENCIES | 中 | 通过外层类型解析嵌套类型的包 |
+| C 的 `typedef struct {…} Foo;` | 名字为空但 typedef 给了名字的记录 | 名字为空的类型被跳过（`:1064`） | 该类型的一切度量 | 中 | 跳过之前先用 `clang_getTypedefNameForAnonDecl` 解析名字 |
+| 默认不是 C++20 | concepts、requires、modules、协程 | 默认标志是 `-xc++ -std=c++17` / `-xc -std=c11`（`CompileDatabase.java:281-290`）；concepts 没有对应游标 | 全部（没有编译数据库的 C++20 代码库） | 中 | 默认改成 `-std=c++20` 并补 concept 游标 |
+| 低严重度（8 条） | `const`/`volatile` 成员、作用域枚举与枚举基类型、可变参数、聚合初始化、包含边不建模、`noexcept`/`constexpr`/`inline`/`explicit`、`goto`/标签、VLA 与 K&R 定义 | | | 低 | 逐条见 §3.3 附录 |
+
+> **测试资源的覆盖缺口**：`arch-analyzer-cxx/src/test/resources` 里 `switch`/`case`、`try`/`catch`、三元、`&&`/`||`、lambda、enum、union、匿名聚合体、`operator` 重载、转换运算符、`friend`、`typedef`/`using`、`#define`/`#if`、多重继承、位域、函数指针、`noexcept`、`constexpr`、`goto`、VLA **一次都没出现**。上面几条高严重度缺口之所以能长期存在，原因就在这里。
+
+### 3.4 TypeScript / JavaScript（`arch-analyzer-typescript`，19 条）
+
+TypeScript 与 JavaScript 共用同一个提取器（`ts_model.js`），规则阈值不同。
+
+| 语法特性 | 需要的 AST 构造 | 当前实现 | 影响 | 严重度 | 修法 |
+|---|---|---|---|---|---|
+| `type` 别名 | `TypeAliasDeclaration`、`TypeLiteralNode` | 完全没有处理：`collectStatements` 只认 class/interface/enum/namespace/function/variable（`ts_model.js:703-738`），全文件 grep `isTypeAliasDeclaration` 零命中 | 别名不是类型 → NOC 少算、扇入扇出丢边、UNDERUTILIZED_INTERFACE 与 DATA_CLUMPS 看到的世界比代码小；只通过别名命名的类型整个消失 | 高 | ✅ 已修：别名的两种情形都定了 —— 别名**自己写出形状**（对象类型、联合、集合、映射类型）时，别名就是那个类型的名字，注册成 `STRUCT` 类型节点：对象的属性就是它的属性，别名所列的类型就是它的耦合；别名**按名字指向别处已有的类型**（类、接口、另一个别名、语言的类型、库的类型）时，按 C 的 `typedef` 那样**展开**，不产生第二个类型。别名的名字是类型的名字，所以 `declaresType` 也认它，导入别名不再被报成未使用的导入。回归测试 `TypeScriptTypeAliasTest` 4 例；改坏实现后 4 例中 3 例失败、1 例报错 |
+| 重载与抽象/接口签名 | `MethodDeclaration` 的 `body === undefined` vs 有体 | 成员 FQN 是 `Type.name(arity)`，`addMember` 保留**第一个**同 FQN 的声明、其余丢弃并告警（`ts_model.js:935-945`）；复杂度只在 `if (node.body)` 时才量（`:985-989`） | 重载集**保留的是签名、丢掉的是实现**：LOC、NLOC、CYCLO/WMC、ATFD/LAA/FDP、CALL/ACCESS 全部丢失 → LONG_METHOD、COMPLEX_METHOD、FEATURE_ENVY、GOD_CLASS 全部偏低 | 高 | ✅ 已修：同名同元数时保留**有体**的那份，签名并入它（自由函数的重载同样处理） |
+| CommonJS 的 `require` / `module.exports` / `export =` / `import =` | `ImportEqualsDeclaration`、`require` 的 `CallExpression`、`module.exports` 赋值 | 只读 `ImportDeclaration`（`ts_model.js:558-587`）；`resolveModule` 只试 `.ts`/`.tsx`/`index.ts`（`:611-623`）；`require` 的调用没有目标成员 → 无边 | 全部耦合：CBO、扇入扇出、CE/CA/IF、EXCESSIVE_COUPLING、SAP_BREAKER、UNSTABLE_DEPENDENCIES、包环 —— **整个 JS 方言**在 CommonJS 项目上失效 | 高 | 把 `require("./x")` / `import x = require("./x")` 当相对 ES import 解析 |
+| 再导出 / barrel 文件 | `ExportDeclaration`（`export * from`、`export {a as b} from`） | 没有处理（`:509-538`、`:654-689`） | 包 CE/CA/IF、REFER、包环、SAP_BREAKER、UNSTABLE_DEPENDENCIES | 高 | 带模块说明符的 `ExportDeclaration` 当作对被导出名字的 import |
+| `tsconfig.json` 从不读 | `ts.readConfigFile` / `ts.parseJsonConfigFileContent` | 编译选项写死（`ts_model.js:210-222`），全文件没有 `tsconfig` 字样 | 路径别名（`@app/core/...`）的 import 全部不可解 → REFER/CALL 边缺失、扇入扇出错、包环检测失效、完备度算错 | 高 | 读 `tsconfig.json`，把 `paths`/`baseUrl`/`jsx` 喂给 `compilerOptions()` 与 `resolveModule` |
+| JSX 组件不是调用 | `JsxSelfClosingElement` / `JsxElement` | 体遍历只认 `NewExpression`、`AsExpression`、`CallExpression`、`PropertyAccessExpression`（`ts_model.js:1717-1747`）；JSX 元素**不是** `CallExpression` | React 代码库里 `<OrderCard order={order} />` 不产生 CALL 边 → CBO、CLIENT_CLASSES、UNUSED_MEMBERS、MESSAGE_CHAINS、FEATURE_ENVY 都在空图上算 | 高 | 把标识符形式的 JSX 标签当作对该组件的调用 |
+| 私有 `#` 字段 | `PropertyDeclaration` 的 `PrivateIdentifier` 名字 | `propertyName()` 只接受标识符/字符串/数字字面量（`:846-855`）→ 属性根本不建；体里仍读 `this.#x` → 查找失败并记成**未解析 FIELD 引用**（`:1826-1836`） | NOA、TCC/LCC（私有状态不可见 → 内聚看起来不对）、ATFD/LAA、准确率报告里的假缺口 | 中 | ✅ 已修：接受 `PrivateIdentifier` 作为属性名，并解析成 owner 的属性（`#` 字段按语言是 private，级别也一并改正） |
+| JavaScript 的可见性 | 修饰符（JavaScript 没有）与声明所在的**作用域** | `visibilityOf()` 对整个 JavaScript 方言一律返回包级（`ts_model.js:2926-2928`） | `NPA`（公开属性数）在 JavaScript 上**恒为 0**，`NOPUBM` 同为 0 → 封装度量读反，任何用到 `NPA` 的判据在 JavaScript 上都是死的 | 高 | ✅ 已修：JavaScript 没有访问控制，**类里的成员记为公开**（`#` 开头的私有字段仍是私有），**文件作用域的声明仍记为包级**（语言把它们绑在那个文件里）。回归测试 `JavaScriptVisibilityTest` 5 例；回退后 3 例失败（`NPA` 期望 3、实际 0） |
+| 解构 | `ObjectBindingPattern`、`ArrayBindingPattern` | 只接受 `ts.isIdentifier(declaration.name)`（`:677-679`）→ 整个声明被跳过 | 全局变量/GLOBAL_DATA_ACCESS、NOA、包属性、参数类型（data clumps） | 中 | 遍历绑定模式，注册每个被绑定的名字与类型 |
+| 对象字面量 | `ObjectLiteralExpression` | 全文件没有 `isObjectLiteralExpression` | DATA_CLASS（匿名数据类）、字面量状态上的 ATFD/LAA、DATA_CLUMPS、DUPLICATED_CODE | 中 | 把对象字面量当匿名类型（至少把成员计进去） |
+| `implements` 当成继承 | `HeritageClause.token`（`ImplementsKeyword` vs `ExtendsKeyword`） | 所有 heritage 子句都变成父类型（`:736-743`）→ INHERIT 边（`:2258-2260`） | DIT/HIT/NDD、DISTORTED_HIERARCHY、REFUSED_BEQUEST（`implements` 边把 DIT 灌大） | 中 | ✅ 已定案：**模型照记**（接口就是那个类的父类型，`INHERIT` 边在 —— 那是源码说的话），**度量层按「层次边」判**：两端同族才算继承（类↔类、契约↔契约），类↔接口是**守约**不是继承，接口因此不是实现者的祖先。**耦合没丢**：`CBO` / `FANIN` 仍然算接口，`NOO` / `NOI` / `NNEW` 仍然数着接口的操作。回归测试 `TypeScriptContractsTest`（5 例） |
+| 可选链 `?.` 不算分支 | `questionDotToken` | `isShortCircuit` 只含 `&&`、`\|\|`、`??`（`:2336-2340`） | CYCLO/WMC、COMPLEX_METHOD、BLOB_CLASS、GOD_CLASS —— 与已被计数的 `??` 不一致 | 中 | 把 `QuestionDotToken` 计入分支（或写进口径文档） |
+| 低严重度（7 条） | 环境声明污染模型、装饰器被忽略、元素访问 `a[0]` 没有一等处理、泛型类型参数、接口成员被算作行为、映射/条件/字面量类型、枚举成员没有值、`satisfies` 与非空断言 | | | 低 | 逐条见 §3.4 附录 |
+
+### 3.5 ArkTS（`arch-analyzer-arkts`，18 条）
+
+ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/lib/typescript.js`），`.ets` 走 `ScriptKind.ETS`。
+
+| 语法特性 | 需要的 AST 构造 | 当前实现 | 影响 | 严重度 | 修法 |
+|---|---|---|---|---|---|
+| `type` 别名整体失踪 | `TypeAliasDeclaration` → 类型节点 | `collectStatements`（`arkts_model.js:824-864`）没有这个分支（全文件零命中）；`declaresType`（`:564-590`）也不认 → 别名既不进模型、也不报缺口，**彻底静默** | CBO/FDP/REFER 全缺；用 `type X = {…}` 定义 DTO 的工程里这个 DTO 不存在 | 高 | ✅ 已修：与 TypeScript 同一口径 —— 别名自己写出形状时注册成 `STRUCT` 类型节点，按名字指向别处时展开；`declaresType` 同步认得别名。回归测试 `ArkTSTypeAliasTest` 4 例；改坏实现后 4 例中 3 例失败、1 例报错 |
+| 解析诊断被忽略 | `sourceFile.parseDiagnostics` | 零处理（`:407` 之后没有检查）；脚本头（`:49-54`）宣称「一个坏文件只报 stderr、其余照常」并未实现；若 `createSourceFile` 抛异常，`ArkTSInterpreter.java:379` 非零退出 → **整个 root 的分析全失败** | 完备率会显示「100% 解析成功」而实际有文件没读懂 —— 这是**错的度量** | 高 | 解析后检查 `parseDiagnostics`，逐文件写 stderr 并把该文件标为未解析、不进模型；✅ 已修（`ArkTSBrokenFileTest`，3 例） |
+| getter/setter 被改名 | 成员名要跟调用名一致 | getter/setter 被改名为 `'get'+大写` / `'set'+大写`（`:934`、`:943`）→ 调用点写的是 `obj.size`，`findCallTarget`（`:1714-1744`）按名字找必然失败 | CALL 边丢失、RFC 偏小、UNUSED_MEMBERS 偏大、**伪未解析引用**污染完备率 | 高 | 保留原名，用 `isAccessor` 区分（`accessorAttribute()` `:1524` 已能按 `get/set` 前缀识别）；✅ 已修（`ArkTSAccessorTest`，4 例） |
+| 生命周期方法与 `build()` 无角色 | 成员的「角色」字段 | 一律当普通方法（`:910-917`）；模型也没有角色概念 | `DATA_CLASS`（`nom_nonacc<=1`）在含 `aboutToAppear` 的组件上漏报；`build()` 的 ArkUI 树又虚增 WMC | 高（**契约缺口**） | 模型加 `MemberKind{BUILD,LIFECYCLE,NORMAL}`，规则改用排除 build 后的计数 |
+| 闭包体并入外层成员 | 独立行为实体 | `measure()`（`:2474-2496`）递归进入箭头函数体，`addMember()`（`:1075-1082`）用外层成员的行区间算 NLOC | ArkUI 的 `build()` 几乎必然含 `ForEach/LazyForEach` 回调 → `build()` 的 CYCLO/LOC 系统性高估 → COMPLEX_METHOD、LONG_METHOD 误报、WMC 虚高 | 中 | 为闭包建独立 `BehaviouralNode`，并从父成员复杂度里扣掉 |
+| 消息链 `a.b.c()` | 链长要含非调用前缀 | `chainOf()`（`:1916-1937`）只在链首是 `CallExpression` 时继续上溯，`:1642` 又过滤掉长度 1 的链 | CHAIN_LENGTH 系统性偏小 → MESSAGE_CHAINS 漏报 | 中 | `chainOf` 遇到非调用的属性访问也继续上溯；✅ 已修（`ArkTSChainTest`，2 例） |
+| 泛型类型实参 | 类型实参要进 REFER | `resolveTypeNames()`（`:1356-1396`）对每个参数只把**第一个解析成功**的类型放进 `member.referencedTypes`（`:1370-1374`） | `Box<Order>` 只耦合到 `Box`，CBO 漏计 `Order` | 中 | 收集全部候选并全部 `addReferenced`；✅ 已修（`ArkTSGenericTest`，2 例） |
+| 装饰器 | 模型的注解位 | 采到了（`:867-868`）但 DTO 里没有字段（`ModelJson.java:130-141`） | 规则无法区分组件与状态字段；白名单缺 `ComponentV2` → `@ComponentV2` 打出**伪告警**（`:2796`） | 中（**契约缺口**） | `TypeDto`/`MemberDto` 加 `decorators`；白名单补 `ComponentV2`；✅ 白名单已补 `ComponentV2`（`ArkTSComponentV2Test`，2 例），注解位仍是契约缺口 |
+| `.ts` 文件 | 前端应读混合工程 | 只认 `.ets`（`ArkTSFrontend.java:94`、`arkts_model.js:108`） | 整包/整类型缺失 → NOC/LOC 偏小 | 中 | 允许 `.ts`（编译器已能解析） |
+| 低严重度（9 条） | 类型级 `typeof`/`import()`、重载签名、索引签名与调用签名、计算属性名、`??=`/`&&=`/`\|\|=` 与 `?.`、标签模板、文件级解构变量、无类型声明文件的 import 归属、`namespace A.B.C` | | | 低 | 逐条见 §3.5 附录 |
+
+### 3.6 Kotlin（`arch-analyzer-kotlin`，31 条）
+
+| 语法特性 | 需要的 AST 构造 | 当前实现 | 影响 | 严重度 | 修法 |
+|---|---|---|---|---|---|
+| 运算符重载与中缀调用 | 运算符调用是 `KtBinaryExpression`，不是 `KtCallExpression` | `resolveBody`（`KotlinFrontend.java:1190-1252`）只看 `KtCallExpression` → `a + b` 与 `a plusExtra 2` **零 CALL 边** | 两个重载 `plus` 的类型看起来毫不相干；同时该函数**又**被算成未使用的成员 → SPECULATIVE_GENERALITY 会建议删掉承载领域概念的方法 | 高 | 把二元运算符映射到声明的 `operator fun`（用 `BindingContext` 或按接收者类型按名字找）并发出 CALL；✅ 已修（`KotlinOperatorTest`，3 例） |
+| lambda 里的外部数据访问 | lambda 体自己的绑定上下文 | `KotlinResolver.resolveProperty`（`KotlinResolver.java:362-382`）只查根 `BindingContext` → 编译器把「参数类型由推断得出」的 lambda 放在另一个切片里，查不到 → 静默跳过 | `items.map { it.id }` 与 `items.map { item -> item.id }` **没有** `Item.id` 的 ACCESS 边，而写明类型的 lambda 有 → ATFD/FDP/LAA 系统性偏低 → FEATURE_ENVY、INTENSIVE_COUPLING、GOD_CLASS 的 afd 漏报 | 高 | 向编译器要每个 lambda 体的绑定上下文；或从集合元素类型推出接收者；✅ 已修（`KotlinLambdaAccessTest`，3 例） |
+| `init` 块 | `KtAnonymousInitializer` 要进成员解引用循环 | `resolveTypeReferences`（`KotlinFrontend.java:1079-1092`）枚举 property/function/构造器/嵌套类，**没有初始化器** → `init { service.start() }` 零 CALL 零 ACCESS | 构建期产生的耦合不在模型里 → 一个急切装配五个协作者的类看起来是解耦的 | 高 | 把 `KtAnonymousInitializer` 加进成员解引用循环；✅ 已修（`KotlinConstructionTest`，3 例） |
+| 属性初始化器与委托属性 | `KtProperty.getInitializer()`、`getDelegateExpression()` | `resolvePropertySignature`（`:1157-1161`）确实去解析初始化器，但 `memberOf` 对属性返回 null（`:1536-1552`）→ **死代码**；`by lazy { … }` 的委托体从未被读 | CALL、ACCESS、CBO、ATFD | 高 | 给属性一个成员（或挂到构造器上），并解析初始化器与委托体；✅ 已修（`KotlinConstructionTest`，3 例） |
+| 枚举条目被注册三次 | `KtEnumEntry` 要排除在嵌套类型扫描之外 | 条目同时是常量字段（`:633-641`）、嵌套类型（`:485-492`）→ 还带一个**假构造器** `Color.RED(0)` | NOC、类型计数、DISTORTED_HIERARCHY、NOO/NNEW、nom 全被虚高 | 高 | 在 `registerNestedType` 里跳过 `KtEnumEntry`；✅ 已修（`KotlinEnumTest`，4 例） |
+| sealed 类 | `KtClass.isSealed()` | sealed 类是 `CLASS` 且**不是抽象**（`:547-559`），`writesTheImplicitConstructor`（`:726-731`）还给它一个可实例化的构造器 | `is_abstract` 错 → SAP_BREAKER、UNSTABLE_DEPENDENCIES；DISTORTED_HIERARCHY | 高 | `isSealed()` 当作抽象，并排除隐式构造器；✅ 已修（`KotlinSealedClassTest`，3 例） |
+| 带 `init` 块的类的 LOC | 初始化器的行区间 | 没有主构造器时构造器跨**整个类**（`:671-724`）→ 一个 9 行的类得到 `loc=9` 的构造器，而类的 LOC 又把它加了一遍 | LOC、NLOC → BLOB_CLASS、LONG_METHOD、DUPLICATED_CODE | 高 | 把构造器的范围限定在 `init` 块上（与有主构造器时一致）；✅ 已修（`KotlinConstructorLocTest`，2 例） |
+| 类体属性的隐式访问器 | `KtProperty` 在类体里 | 只为**主构造器**的组件合成 `getX`/`setX`（`:843-863`）；类体属性除非写了 getter 否则没有（`:816-825`） | 同一个 Kotlin 形状，写在构造器里还是写在类体里，评分不同 → DATA_CLASS、GOD_CLASS、MIDDLE_MAN 受影响 | 高 | 为每个类体属性合成访问器（编译器就是这么做的）；✅ 已修（`KotlinPropertyAccessorTest`，2 例） |
+| data class 的生成成员 | 不在 PSI 里 —— 必须合成 | `copy`/`equals`/`hashCode`/`toString`/`componentN` 缺失 | NOM、WMC、unused_members、SPECULATIVE_GENERALITY | 中 | 合成并标记为生成成员，或把该类型标成 record |
+| 扩展函数 / 扩展属性 | `KtNamedFunction.getReceiverTypeReference()` | 注册成**包成员** → 接收者类型的 NOM/WMC/CBO/DIT 看不到它们 | NOM、WMC、CBO、FANOUT、DATA_CLUMPS | 中 | 归到接收者类型（或加一份接收者视角） |
+| 顶层函数与属性 | `KtFile.getDeclarations()` | 不属于任何类型（`:975-1021`）；顶层属性变成包级全局 | 所有类型作用域的规则（UTILITY_CLASS、GOD_CLASS、DATA_CLUMPS）看不到它们 | 中 | 给文件一个「文件外观」类型，或把规则也放到包作用域 |
+| companion object | `KtObjectDeclaration.isCompanion()` | 是独立的嵌套类型（`:485-492`）→ 外层类的 NOM/WMC 不含伴生对象的成员 | NOM、WMC、UTILITY_CLASS（`nstatic == nom`） | 中 | 把伴生成员并进外层类型，或用显式关系连上 |
+| object 声明（单例） | `KtObjectDeclaration` | 建模成类，但成员**不是静态的**（`:622-630`），也没有 `INSTANCE` 字段 | NSTATIC → UTILITY_CLASS；NOA | 中 | 成员标成静态，补上单例字段 |
+| `inner` 类 | `KtClass.isInner()` | 隐式的外层接收者没建模：`Outer.Inner(0)` 元数是 0，也没有 Outer→Inner 的耦合 | NPARAM、CBO、FANOUT | 中 | 把外层实例当隐式参数，并加依赖边 |
+| 匿名对象表达式 | `KtObjectLiteralExpression` | 从不注册：`object : Runnable { … }` 没有类型、没有成员、没有 INHERIT 边 | NOC、INHERIT、DIT、NOO | 中 | 把对象字面量注册成匿名嵌套类型 |
+| value / inline 类 | `KtClass.isValue()` / `isInline()` | 当普通类（`:522-545`）→ 单个底层值变成带访问器的组件 | NOM、NOM_ACC → DATA_CLASS、MIDDLE_MAN | 中 | 给 value class 单独一种 kind |
+| `typealias` | `KtTypeAlias` | 不是 `KtClassOrObject` → 从不注册；引用别名会解析到被别名的类型，别名本身的名字丢失 | 类型计数、NOC、UNNECESSARY_COUPLING、refer 计数 | 中 | 注册别名，或记录别名→目标的边 |
+| 泛型与型变 | `KtTypeParameter`、`KtVariance` | 类型参数没建模；泛型只跟随**第一个**类型实参（`KotlinResolver.java:227-235`） | 类型引用、CBO、refer 完备度 | 中 | 建模类型参数并跟随全部实参 |
+| 可调用引用 | `KtCallableReferenceExpression` | 不是 `KtCallExpression` → `::register` **零 CALL** | CALL 边、unused_members | 中 | 解析可调用引用指向的成员 |
+| setter 访问器的元数 | `KtPropertyAccessor` | 元数由 `accessor.getName()` 推导（`:865-892`），PSI 对标准 `set(value)` 返回 null → 成员叫 `setWithSetter(0)` 而不是 `(1)` | NPARAM、成员 FQN、按元数匹配的调用解析 | 中 | 用 `accessor.getValueParameters().size()` / `isSetter()` |
+| 枚举的内置成员 | 枚举上的 `KtProperty`/`KtFunction` | 没建模 → `name` 被报成**未解析引用** | 完备度、核查噪声 | 中 | 把标准库枚举成员按「不是工程类型」处理 |
+| 安全调用的接收者 | `KtSafeQualifiedExpression` | `KotlinResolver.receiverOf` 只认 `KtDotQualifiedExpression`（`:411-421`）→ `a?.b()` 的接收者类型是 null | 调用的接收者类型、ATFD/FDP | 中 | 把 `KtSafeQualifiedExpression` 也当接收者 |
+| `when` 的主题、守卫、穷尽性 | `KtWhenExpression.getSubjectExpression()`、`getGuard()` | 主题类型不记录；带守卫的条目只算 1，而 Java 的 switch 把守卫单独算（`CyclomaticComplexityVisitor.java:95-97`） | CYCLO 跨语言一致性、sealed 层次的设计事实 | 中 | 记录主题类型；守卫算额外的路径 |
+| 低严重度（6 条） | 顶层 `const val`、`!!` 与 `is`/`!is`、协程与 `suspend`、带标签的循环与返回、解构/局部函数/局部类、默认与命名参数 | | | 低 | 逐条见 §3.6 附录 |
+
+### 3.7 Go（`arch-analyzer-go`，20 条）
+
+| 语法特性 | 需要的 AST 构造 | 当前实现 | 影响 | 严重度 | 修法 |
+|---|---|---|---|---|---|
+| 泛型 / 类型参数 | `TypeDefContext.typeParameters()`（类型与别名声明）、`FunctionDeclContext.typeParameters()`（泛型函数）；类型实参在 `Type_Context.typeArgs()` 与 `OperandContext.typeArgs()` 上 | 旧解析器（`org.reploop:go-parser` 0.20）**根本没有类型参数**：`type Stack[T any] struct{}` 被读成「数组长度 = 表达式 `T any`」，类型变成 `[]struct{…}` 且字段全丢；`func Map[T,U any](…)` 的元数变 0；`func (s *Stack[T]) Push(v T)` 的方法被误命名成 `p.Stack.T(0)`，并造出 2 条假未解析 FIELD | 该文件的**全部**度量（类型、成员、LOC/NLOC、WMC）—— 不是不准，是**不在** | 高 | ✅ 已修：改用仓库内置的带类型参数的 ANTLR 文法（`arch-analyzer-go/src/main/antlr4/`，取自 antlr/grammars-v4 的 `golang/`，BSD-3，上游声明保留在文法头部）；类型名不带类型实参（`Stack[int]` 的类型名是 `Stack`），类型参数不产生未解析引用，泛型实例化按被调用函数的声明结果定型；回归测试 `GoGenericTest`（7 例）；去掉实例化定型后 7 例中 1 例失败 |
+| 结构体嵌入与方法提升 | `EmbeddedFieldContext`；提升集合 = 被嵌入类型的 `MethodDeclContext` | 嵌入的结构体只变成一个普通属性（`GoFrontend.java:544-546`、`:552`）；只解析**一层**的被提升字段（`GoResolver.java:768-784`），被提升的**方法**解析不了：`UnresolvedReference[kind=CALL … probe.Outer.Get(0)]` | CBO、FANOUT/FANIN、消息链、NOC/NOA、完备率、EXCESSIVE_COUPLING、MESSAGE_CHAINS —— 而且准确率核查会把它报成「缺口」 | 高 | 注册时把被嵌入类型的成员并进外层类型的方法集合；✅ 已修（`GoEmbeddingTest`，5 例） |
+| 隐式的接口满足 | `MethodSpecContext` 与 `MethodDeclContext` 的集合比较 | **完全没有实现**（`arch-analyzer-go/src/main` 里 grep `implement\|satisf` 零命中） | 接口的扇入为 0 → UNDERUTILIZED_INTERFACE 误报；CBO、包抽象度 | 高 | 注册后比对每个接口的方法集合与具体类型，记录「实现」边；✅ 已修（`GoInterfaceSatisfactionTest`，4 例） |
+| `&T{}` / `new(T)` 初始化的局部变量 | `ExpressionContext.AMPERSAND()`；`new(T)` 作为实参 | `explicitTypeOf`（`GoResolver.java:846-868`）对一元表达式和任何调用都返回 null → 局部变量没有类型 | `x := &Outer{}` 是 Go **最常见**的取值写法，于是 `probe6.UseAddr(0)` **零引用、零访问、零调用**；ATFD、FDP、LAA、AFD、CBO、FANOUT 同时偏低 → FEATURE_ENVY、INTENSIVE_COUPLING、GOD_CLASS、EXCESSIVE_COUPLING 变成漏报 | 高 | 让 `explicitTypeOf` 认识「取地址的复合字面量」与 `new(T)`；✅ 已修（`GoLocalTypeTest`，4 例） |
+| 全局访问靠文本扫描 | 体的标识符记号 | `GlobalAccessScanner.mentioned` 扫**原始源码行**（`GoFrontend.java:274`，core `GlobalAccessScanner.java:61-91`）→ 只在注释或字符串里出现的全局名也算读：`GLOBAL_ACCESS probe6.Report(0) -> probe6.Budget` | GAGD、GLOBAL_ACCESSES、CROSS_PACKAGE_GLOBAL_ACCESSES、GLOBAL_DATA_ACCESS —— Go 的日志与文档注释天天提常量的名字，**误报是常态** | 高 | 扫 AST 的标识符记号，剥掉注释与字符串字面量；✅ 已修（`GoGlobalMentionTest`，3 例） |
+| 接口的方法集继承 | 被嵌入接口的元素（`interfaceType.typeElement()` → `typeTerm()` → `type_()`）+ `methodSpec` 列表 | 嵌入被画成 INHERIT（`GoFrontend.java:593-615`），但被嵌入接口的**方法没有被继承**：嵌入 `Base` 的 `Derived` 的 `members=[]` | NOM、WMC、NOC、TRADITION_BREAKER、DISTORTED_HIERARCHY、UNDERUTILIZED_INTERFACE、DIVERGENT_CHANGE | 中 | 把被嵌入接口的方法集合并进外层接口 |
+| 类型 switch 的分支类型 | `TypeSwitchCaseContext.typeList()` | 守卫变量有类型（`:265`），但**分支类型不发 REFER** | CBO、FANOUT、EXCESSIVE_COUPLING、SCHIZOPHRENIC_CLASS | 中 | 对类型列表里的每个类型都记一次类型引用 |
+| 多类型分支 | `typeList()` 整个列表 | 只读 `type_(0)`（`GoResolver.java:287`）→ `case *A, *B:` 的变量被定型成 `*A` | ATFD、FDP、LAA、CBO | 中 | 用整个分支列表定型 |
+| 可变参数与调用 | `ParameterDeclContext.ELLIPSIS()`、`ArgumentsContext.expressionList()` | `arity()` 把可变参数当 1（`GoFrontend.java:823-832`），而匹配是**精确元数**（`GoModelBuilder.java:218-252`）→ `o.Sum(1,2,3)` 未解析，而 `o.Sum(4)` 反而绑到 `Sum(1)` | CALL 边、FANIN/FANOUT、CBO、消息链、完备率 | 中 | 标记可变参数，匹配时用 `arity >= n-1` |
+| 多返回值 / 具名返回值 | `ResultContext{type_ \| parameters}` | `readResult` 只留**第一个**结果类型（`GoTypeReader.java:218-233`） | CBO、FANOUT、EXCESSIVE_COUPLING | 中 | 读全部结果类型并各记一次引用；把结果元数暴露给模型 |
+| `defer` / `go` | `DeferStmtContext`、`GoStmtContext` | `visit`（`GoResolver.java:201-273`）里没有分支 → 调用被当成**普通调用** | CBO、FANOUT、EXCESSIVE_COUPLING、消息链、UNNECESSARY_COUPLING —— 延迟清理与协程启动和同步调用分不开 | 中 | 单独分派这两种语句，并给调用打标记 |
+| `select` 与接收变量 | `CommClauseContext`、`RecvStmtContext{identifierList, DECLARE_ASSIGN}` | select 被遍历、每个子句加复杂度（`GoComplexity.java:82-83`），但**被接收的变量从没声明** → 类型未知，通道元素类型（`GoTypeRef.Kind.CHAN.element()`）闲置 | ATFD、FDP、LAA、复杂度 | 中 | 用通道的元素类型声明接收变量 |
+| 接口方法算作行为成员 | `MethodSpecContext` | 注册时复杂度 1、**loc 0、nloc 0**（`GoFrontend.java:583-585`） | WMC、NOM、NLOC、MAX_LOC、GOD_CLASS、UTILITY_CLASS、DIVERGENT_CHANGE、SPECULATIVE_GENERALITY | 中 | 把接口方法标成声明（不计入 WMC 与实例方法集） |
+| 包级变量/常量没有类型引用 | `VarSpecContext.type_()`、`ConstSpecContext.type_()` | `registerPackageVariable`（`GoFrontend.java:746-756`）把类型存进 builder，却从不调 `recordFieldType` → 工程类型的全局不产生 REFER | 包的 CBO/FANOUT、EXCESSIVE_COUPLING | 中低 | 包级变量与有类型的常量走同一条 `recordFieldType` |
+| import 不是依赖 | `SourceFileContext.importDecl()` | 从不读（`GoFrontend.java:399`、`:405`）→ `UNUSED_IMPORTS`（`ImportMetrics.java:51-56`）恒为 0 | CE/CA、SAP_BREAKER、UNSTABLE_DEPENDENCIES、包图 | 中低 | 解析 `importDecl` 并记录包边与未使用的 import；✅ 包边已修（`GoImportTest`，2 例）；未使用 import 在 Go 里是编译错误，**故意不报** |
+| 低严重度（5 条） | 方法值/方法表达式、`goto`/标签、`else if` 链多算复杂度、闭包不是成员、`ConversionContext` 未处理 | | | 低 | 逐条见 §3.7 附录 |
+
+> **待定（需要所有者拍板的设计问题，不是 bug）**：结构体嵌入到底算不算继承边？
+> `rules/go-flaws.yml` 的文件头说只有**接口**嵌入「承载另一个类型的行为」，但同一句话又说「在结构体里或另一个接口里」，
+> 而实现只注册了接口到接口的嵌入（`GoFrontend.java:587-592`）。这是口径问题，本清单不替所有者决定。
+>
+> **本轮已定**：结构体嵌入**仍然是属性、不建继承边**（提升出来的方法集合不依赖这个决定）；
+> 只有接口到接口的嵌入是 INHERIT，另外**隐式满足接口**现在也记成 INHERIT（与 Java 的 `implements` 同一种关系）。
+> **本轮再定**：度量层按**层次边**判继承 —— 两端同族才算继承边，**结构体满足接口是「守约」不是继承**，
+> 所以一个结构体不是它满足的那个接口的后代，那个接口也不是它的祖先（见《度量口径》§11 第 31 条）。
+
+---
+
+## 4. 跨语言共性缺口
+
+把七张表叠在一起看，有几类缺口在多数语言上同时出现。它们比单个语言的缺口更值得优先修，
+因为一次改动能同时改善多种语言的结论。
+
+| 共性缺口 | 出现于 | 根因 | 一句话修法 |
+|---|---|---|---|
+| **闭包/函数值不是成员** | Python、C++、TypeScript、ArkTS、Kotlin、Go | 模型的成员身份是「类型 + 名字 + 元数」，没有匿名成员的位置；前端普遍把闭包体并进宿主成员 | 先定契约（匿名成员如何命名与归属），再逐语言把闭包提成成员 |
+| **调用点的形态认不全** | Java（`new X()`、`::method`）、Python（下标）、Kotlin（运算符、`::`）、TypeScript/ArkTS（JSX、CommonJS）、Go（`&T{}`） | 每种语言的「调用」不只是一种表达式节点，各前端只认自己最熟悉的那几种 | 每种语言列一张「调用形态 → 调用节点」的表，前端逐条实现 |
+| **全局/包级状态靠文本扫描** | Python、Go、TypeScript（注释里的名字被算成读） | 早期为了跨语言一致性选了文本扫描，代价是注释与字符串里的名字也算 | 改成从 AST 取标识符记号，保留同一套遮蔽规则以维持跨语言一致性 |
+| **import/包含不总是事实** | Python、Go、TypeScript/ArkTS（部分） | 包依赖有的语言从调用推导、有的从 import 推导 | 统一成「import 是事实、调用是事实」，两者都进包图 |
+| **重载被压平** | Java、TypeScript、ArkTS、Kotlin | 成员身份是「名字 + 元数」 | 要么给成员名加类型指纹，要么在契约里承认「一个成员多份声明」 |
+| **接口/抽象的成员算作行为** | Go（loc 0、nloc 0）、Kotlin（隐式访问器）、TypeScript（接口签名） | 编译器生成的成员与声明不是实现，前端分不清 | 成员加一个「声明/实现」标记，WMC 与实例方法集排除声明 |
+| **枚举成员的地位不一致** | Java（当属性，正确）、C++（丢弃）、Kotlin（被注册三次）、TypeScript/ArkTS（当属性但无值） | 各语言枚举的 AST 形态不同 | 统一：枚举常量 = 所属枚举的 public 属性；不再另立类型 |
+| **泛型与类型实参无处安放** | 八种语言都有 | 模型没有类型实参的位置 | 契约缺口：先扩契约，否则只能按名字归并 |
+| **成员角色不建模** | ArkTS（`build()`）、Kotlin（`init`）、Java（`main`）、Python（`__init__` 之外的模块级函数） | 模型只有「方法」 | 契约缺口：加成员角色 |
+| **注解/装饰器不建模** | Java、ArkTS、TypeScript | DTO 里没有位置 | 契约缺口：加一个注解列表字段 |
+
+---
+
+## 5. 补齐顺序
+
+按「对结论的影响 × 改动成本」排，分四阶段。前一阶段完成并核验后再动下一阶段。
+
+### 第 0 阶段：静默丢数据（已经做完）
+
+| 项 | 语言 | 状态 |
+|---|---|---|
+| 推导式让整个文件消失 | Python | ✅ 已修 + 回归测试 |
+| `match`/`case` 让整个文件消失 | Python | ✅ 已修 + 回归测试 |
+| 嵌套类与构造器从不被解引用 | Java | ✅ 已修 + 回归测试 |
+| switch 表达式零决策点 | Java | ✅ 已修 + 回归测试 |
+| `new X()` 不产生调用边 | Java | ✅ 已修 + 回归测试 |
+| 局部变量类型不产生引用 | Java | ✅ 已修 + 回归测试 |
+| `try` 被多算成决策点（成文口径只数 catch） | Java | ✅ 已修 |
+
+### 第 1 阶段：度量算错的高严重度缺口（进行中）
+
+| 项 | 语言 | 状态 |
+|---|---|---|
+| `.h` 头文件被按 C 标记，可见性全错 | C++ | ✅ 已修 |
+| 枚举常量不是状态 | C++ | ✅ 已修 |
+| 静态数据成员被丢掉 | C++ | ✅ 已修 |
+| 匿名 struct/union 的成员变成包级全局 | C++ | ✅ 已修 |
+| import 不是事实，包图几乎为空 | Python | ✅ 已修 |
+| 下标访问不是数据访问 | Python | ✅ 已修 |
+| 互相调用的两个变量让解析器绕圈到栈用光；只有点号的路径切分后为空 | Python | ✅ 已修（`PythonRecursiveTypeTest` 4 例） |
+| 被重写的方法被当成「歧义」而丢掉；每个对象都有的属性被记成缺口 | Python | ✅ 已修（`PythonOverrideTest` 2 例） |
+| `list[X]` 被读成它的元素类型 | Python | ✅ 已修（`PythonBuiltinTypeTest` 3 例） |
+| 语言的异常体系被拿到工程里去找 | Python | ✅ 已修（`PythonBuiltinTypeTest`） |
+| 模块级类型别名打断继承链 | Python | ✅ 已修（`PythonTypeAliasTest` 2 例） |
+| 类交出去的方法被记成缺失属性 | Python | ✅ 已修（`PythonMemberReferenceTest` 1 例） |
+| 调用「持有可调用对象的属性」被记成缺失方法 | Python | ✅ 已修（`PythonCallbackNameTest` 1 例） |
+| 类留给派生类的成员被记成缺口 | Python | ✅ 已修（`PythonMixinNameTest` 1 例） |
+| 异常的语言属性被记成缺失属性 | Python | ✅ 已修（`PythonExceptionAttributeTest` 1 例） |
+| 重载集丢掉实现 | TypeScript / JavaScript | ✅ 已修 |
+| 私有 `#` 字段不可见 | TypeScript / JavaScript | ✅ 已修 |
+| 类成员被记成包级，`NPA` 在 JavaScript 上恒为 0 | JavaScript | ✅ 已修（`JavaScriptVisibilityTest` 5 例） |
+| 匿名类的字段被记成缺口（求解器把包住它的类型报成声明者） | Java | ✅ 已修（`JavaAnonymousClassTest` 2 例）；**匿名类本身仍不进模型** |
+| `type` 别名整体失踪 | TypeScript / ArkTS | ✅ 已修（`TypeScriptTypeAliasTest` / `ArkTSTypeAliasTest`，各 4 例；**契约不需要扩展**） |
+| getter/setter 被改名，调用边断裂 | ArkTS | ✅ 已修 |
+| 解析诊断被忽略，坏文件能拖垮整轮 | ArkTS | ✅ 已修 |
+| 运算符重载与中缀调用不可见 | Kotlin | ✅ 已修 |
+| lambda 里的外部数据访问丢失 | Kotlin | ✅ 已修 |
+| `init` 块与属性初始化器不可见 | Kotlin | ✅ 已修 |
+| 枚举条目被注册三次 | Kotlin | ✅ 已修 |
+| sealed 类不是抽象 | Kotlin | ✅ 已修 |
+| 类体属性没有隐式访问器 | Kotlin | ✅ 已修 |
+| 泛型连语法都解析不了 | Go | ✅ 已修（换用仓库内置的带类型参数的 ANTLR 文法，`GoGenericTest` 7 例） |
+| 结构体嵌入的提升方法不可见 | Go | ✅ 已修（`GoEmbeddingTest` 5 例） |
+| 隐式接口满足不可见 | Go | ✅ 已修（`GoInterfaceSatisfactionTest` 4 例） |
+| `&T{}` / `new(T)` 的局部变量没有类型 | Go | ✅ 已修（`GoLocalTypeTest` 4 例） |
+| 全局访问靠文本扫描 | Go | ✅ 已修（`GoGlobalMentionTest` 3 例） |
+| 调用结果类型不传播，`a.M().Field` 在调用处断开 | Go | ✅ 已修（`GoChainTypeTest` 3 例） |
+
+### 第 2 阶段：契约缺口（要先改 core 的契约）
+
+1. **成员角色**：`BUILD` / `LIFECYCLE` / `INIT` / `DECLARATION` / `NORMAL`（ArkTS、Kotlin、Go、TypeScript 都要）。
+2. **注解与装饰器**：`TypeDto` / `MemberDto` 加注解列表（Java、ArkTS、TypeScript）。
+3. **类型别名**：别名是一种类型，还是「指向某个类型的边」？—— TypeScript / ArkTS **已定，且契约不需要扩展**：自己写出形状的别名**就是那个类型的名字**（`STRUCT`），按名字指向别处的别名**展开**（同 C 的 `typedef`）；Kotlin 的 `typealias` 仍待定
+4. **重载**：成员身份要不要带参数类型指纹？（Java、TypeScript、ArkTS、Kotlin）
+5. **闭包**：匿名成员如何命名、如何归属到类型？
+6. **泛型实参**：`Box<Order>` 里的 `Order` 放在哪里？
+
+### 第 3 阶段：表达力（低严重度）
+
+逐语言的低严重度清单见各语言附录；多数只在某条规则上留痕迹，不影响总体结论。
+
+---
+
+## 6. 本轮已经补齐的部分
+
+> 这一节记录**实测过**的补齐，不是计划。每一条都有回归测试和测试运行输出为证。
+
+| 语言 | 补齐了什么 | 回归测试 | 实测 |
+|---|---|---|---|
+| Python | 推导式的条件改从 `ast.comprehension.ifs` 读 | `PythonModernSyntaxTest`（3 例） | 无修复时 1 failure + 2 errors；修复后全绿 |
+| Python | `match`/`case` 的行号改从 `case.pattern.lineno` 取，并新增 `line_of_case` | 同上 | 同上 |
+| Python | import 成为事实，包依赖直接由 import 建边；未使用 import 的判定改由事实驱动，删掉那段死的文本解析器 | `PythonImportDependenciesTest`（5 例） | 无修复时 5 failures；修复后 50 例全绿 |
+| Python | 下标访问成为数据访问：容器属性记成访问，容器里的数据记到持有它的类型上 | `PythonSubscriptAccessTest`（3 例） | 无修复时 3 例中 2 例失败；修复后全绿 |
+| Python | 同名方法按实参个数区分：调用落到重写的方法上，不再是模型缺口 | `PythonOverloadArityTest`（2 例） | 无修复时 2 例中 2 例失败（调用被丢掉、记成 1 处未解析）；修复后 52 例全绿 |
+| Python | 动态属性进模型：`setattr`/`getattr`/`delattr` 的字面量属性名记成实例属性与数据访问 | `PythonDynamicAttributeTest`（4 例） | 无修复时 4 例中 3 例失败；修复后 56 例全绿 |
+| Python | 字典式属性进模型：`order.__dict__["total"]` 记成该对象的属性访问（与 `order.total` 同一件事），不再产生 6 条假缺口 | `PythonDictStyleAttributeTest`（4 例） | 回退后 4 例全失败；恢复后 60 例全绿 |
+| Python | 未注解的参数不再拿名字当类型：参数类型表保持签名的元数，类型写不出来的那一项是空（名字不是类型） | `PythonParameterTypeTest`（3 例）、`UnknownParameterTypeTest`（3 例） | 回退后 3 例中 2 例失败；实测：三个类仅因同名未注解参数被报成数据泥团（clump_params=3），修复后归零 |
+| Python | 未注解的参数由**调用点**定型：调用方交出去的对象说明了参数是什么类型，函数体里对该参数的读因此是对该类型的数据访问 | `PythonGivenParameterTypeTest`（4 例） | 回退后 4 例中 2 例失败；恢复后 73 例全绿 |
+| Python | 调用结果的类型由被调用方的声明给出：局部变量 `product = build_product(...)` 在 `build_product` 写着 `-> Product` 时就是 `Product`，读它的字段因此算成对该类型的数据访问（签名先链接、函数体后链接，调用方排在前面也没有关系）；不带接收者的名字只到模块级，两个同名模块级函数就不猜 | `PythonReturnTypeTest`（3 例）、`PythonAmbiguousReturnTypeTest`（3 例） | 回退后 3 例中 2 例失败；同名改为「猜第一个」时另 3 例中 1 例失败；恢复后 66 例全绿 |
+| Python | 互相调用的两个变量不再让解析器转圈：守卫贯穿整条链，名字重复就走不动（那一对变量的类型**不知道**，跳过、不猜） | `PythonRecursiveTypeTest`（4 例） | 回退后 4 例全部报错（StackOverflowError / IndexOutOfBounds）；恢复后 79 例全绿 |
+| Python | 子类重写父类方法不再算歧义：类自己先查，类没有声明才逐层往基类找；每个对象都有的属性（`__class__` 等）不再算缺口 | `PythonOverrideTest`（2 例） | 回退后 2 例全失败（调用落在空集上、2 处缺口）；恢复后 79 例全绿 |
+| Python | `list[X]` 读成标准库容器而不是元素类型：属性不再被定型成元素，容器上的调用不再是缺口；**元素类型不丢**（下标访问仍按元素类型算数据访问） | `PythonBuiltinTypeTest`（3 例） | 回退后 3 例中 2 例失败；恢复后 82 例全绿 |
+| Python | 内建异常体系算语言自己的基类，不再报缺口；模块自己声明或 import 了同名则仍算工程类型 | 同上 | 同上 |
+| Python | 模块级类型别名顺着找类型：`Alias = Base` 让 `class ThroughAlias(Alias)` 真的继承 `Base`，基类的方法也回来了 | `PythonTypeAliasTest`（2 例） | 回退抽取器后 2 例全失败（基类是缺口、方法调用落空）；恢复后 84 例全绿 |
+| Python | 类以该名字持有的方法不再是缺失属性：`self.callback` 读的是绑定方法，类里有这个名字就不是缺口 | `PythonMemberReferenceTest`（1 例） | 回退后样例报出缺口；恢复后 85 例全绿 |
+| Python | 调用「持有可调用对象的属性」不再是缺失方法：`self.on_done()` 调的是属性里放着的东西，类里有这个属性就不是缺口；属性被读了，所以**记成一次数据访问** | `PythonCallbackNameTest`（1 例） | 回退后样例报出 1 处未解析；恢复后全绿 |
+| Python | 类留给派生类的成员不再是缺口：混入类里的 `self.acquire()` 在派生类里是有成员的；引用照记，但**不画边** | `PythonMixinNameTest`（1 例） | 回退后样例报出 2 处未解析；恢复后全绿 |
+| Python | 异常的语言属性不再是缺失属性：`self.args` 来自 `BaseException`，前端知道哪些类是异常的派生类 | `PythonExceptionAttributeTest`（1 例） | 回退后样例报出 1 处未解析；恢复后全绿 |
+| Java | 嵌套类型的成员进入解引用这一遍 | `JavaModernSyntaxTest`（4 例） | 无修复时 4 failures；修复后全绿 |
+| Java | 构造器体进入解引用 | 同上 | 同上 |
+| Java | `new X()` 记成对构造器的调用 + 对被创建类型的依赖 | 同上 | 同上 |
+| Java | 局部变量的声明类型记成类型引用 | 同上 | 同上 |
+| Java | switch **表达式**的每个 arm 算一个决策点；模式 switch 的守卫也算 | 同上 | 同上 |
+| Java | `try` 不再被当成决策点，与《度量口径》的成文口径一致 | 现有测试全绿（样本里没有 try/catch，数值不受影响） | 25 例全绿 |
+| Java | 符号求解器的源根补齐：每个包路径的根目录都加进求解器，多模块布局下的类型引用不再算缺口 | `JavaPackageLayoutTest`（3 例） | 回退后 31 例中 2 failures；恢复后 31 例全绿 |
+| C++ | `try` 不再被当成决策点（catch 仍是），与成文口径及其余五种语言一致 | `CxxDecisionTest`（3 例，新夹具覆盖 try/catch、switch、三元与短路） | 无修复时 4 ≠ 5；修复后全绿 |
+| C++ | 语言取自解析时实际用的 `-x` 标志，`.h` 头文件不再是 C | `CxxFeaturesTest`（5 例） | 无修复时 5 failures；修复后 58 例全绿 |
+| C++ | 枚举常量成为所属枚举的 public 属性，读它是数据访问 | 同上 | 同上 |
+| C++ | 静态数据成员成为该类型的静态属性 | 同上 | 同上 |
+| C++ | 匿名聚合体不再建模，其成员归到最近的具名外层类型 | 同上 | 同上 |
+| TypeScript / JavaScript | 重载集保留**有实现**的那一份，签名并入其中 | `TypeScriptOverloadTest`（5 例）、`TypeScriptPrivateFieldTest`（3 例）、`JavaScriptPrivateFieldTest`（3 例） | 无修复时 11 例中 9 例失败；修复后 81 例全绿 |
+| TypeScript / JavaScript | 私有 `#` 字段成为属性，读写都是访问边 | 同上 | 同上 |
+| TypeScript / JavaScript | JavaScript 的类成员记为公开（`#` 开头的私有字段仍是私有），文件作用域的声明仍记为包级：`NPA` 不再恒为 0 | `JavaScriptVisibilityTest`（5 例） | 回退后 5 例中 3 例失败（`NPA` 期望 3、实际 0）；恢复后 112 例全绿 |
+| Java | 匿名类的字段不再是假缺口：符号求解器给不出匿名类的名字，就把包住它的类型报成声明者，前端在外层类型里找不到这个名字，于是报成缺口 | `JavaAnonymousClassTest`（2 例） | 回退后样例报出 2 处未解析；恢复后全绿 |
+| TypeScript / JavaScript | getter/setter 保留原名，读落到 getter、写落到 setter，调用边恢复（与 ArkTS 是同一处缺陷） | `TypeScriptAccessorTest`（4 例） | 回退后 89 例中 5 failures + 1 error；恢复后 89 例全绿 |
+| TypeScript / JavaScript | 消息链把非调用的属性访问也算进链长 | `TypeScriptChainTest`（2 例） | 回退后 89 例中 2 failures；恢复后全绿 |
+| TypeScript / JavaScript / ArkTS | 「是否导出」成为模型事实（契约 v4）：`export` 修饰符与文件末尾的 `export { Name }` 语句都进模型，度量 `IS_EXPORTED` 成立，JavaScript 的 `UNDERUTILIZED_INTERFACE` 不再是死规则 | `JavaScriptUnderutilizedInterfaceTest`（3 例）、`ExportStatementTest`（2 例）、`ArkTSExportStatementTest`（1 例） | 回退后 3 例中 2 例失败；恢复后全绿 |
+| TypeScript / ArkTS | 没有 import 的工程内类型**按声明位置**接上：类型检查器知道符号声明在哪个文件，模型不靠名字猜（两个「脚本」文件共享全局作用域） | `TypeScriptScriptScopeTest`（3 例）、`ArkTSScriptScopeTest`（1 例） | 实测：类型在模型里、参数类型指向它、REFER 边画出来 |
+| TypeScript / JavaScript | 泛型类型实参全部进入 REFER（`Box<Order>` 同时耦合到两个类型） | `TypeScriptGenericTest`（2 例） | 回退后 89 例中 2 failures；恢复后全绿 |
+| ArkTS | 解析诊断被逐文件报告（文件名 + 行号），坏文件不进模型、也不拖垮整轮分析 | `ArkTSBrokenFileTest`（3 例） | 无修复时 3 例中 2 例失败；修复后 49 例全绿 |
+| ArkTS | getter/setter 保留原名，读落到 getter、写落到 setter，调用边恢复 | `ArkTSAccessorTest`（4 例） | 无修复时 4 failures；修复后全绿 |
+| ArkTS | 消息链把非调用的属性访问也算进链长 | `ArkTSChainTest`（2 例） | 无修复时 2 failures；修复后全绿 |
+| ArkTS | 泛型类型实参全部进入 REFER（`Box<Order>` 同时耦合到两个类型） | `ArkTSGenericTest`（2 例） | 无修复时 2 failures；修复后全绿 |
+| ArkTS | ArkUI 装饰器白名单补上 `ComponentV2`、`Local`、`Event`、`Monitor`，不再打出伪告警 | `ArkTSComponentV2Test`（3 例） | 回退白名单后 3 例中 2 例失败；恢复后 50 例全绿 |
+| Go | `&T{}` / `new(T)` 构造出的局部变量有了类型，字段读与方法调用都落到位 | `GoLocalTypeTest`（4 例） | 无修复时 4 例中 3 例失败；修复后 60 例全绿 |
+| Go | 结构体嵌入的方法被提升，调用落到**声明该方法**的那个类型上 | `GoEmbeddingTest`（5 例） | 无修复时 5 例中 2 例失败；修复后全绿 |
+| Go | 隐式满足接口被记成 INHERIT 关系（与 Java 的 `implements` 同一种关系） | `GoInterfaceSatisfactionTest`（4 例） | 无修复时 4 failures；修复后全绿 |
+| Go | 全局访问改从语法树取名字，注释与字符串里的名字不再算读 | `GoGlobalMentionTest`（3 例） | 无修复时 3 例中 2 例失败；修复后全绿 |
+| Go | import 成为包依赖边（SAP_BREAKER / UNSTABLE_DEPENDENCIES 的依据） | `GoImportTest`（2 例） | 无修复时 2 failures；修复后全绿 |
+| Go | `TRADITION_BREAKER` 收窄到接口：一个实现了接口却没有自己方法的具体类型不是传统破坏者 | `GoRulesTest`（判据断言） | 判据由 `noi >= 1 and nnew == 0` 改为 `is_interface == 1 and noi >= 1 and nnew == 0` |
+| Go | 调用结果类型向前端点传播：`a.M().Field` 与 `r := f(); r.Field` 都能到达结果的字段，被嵌入提升的方法跟到声明它的类型 | `GoChainTypeTest`（3 例） | 回退后 70 例中 2 failures；恢复后 70 例全绿 |
+| Kotlin | 运算符重载与中缀调用进入调用图（`a + b` 落到声明的 `operator fun`） | `KotlinOperatorTest`（3 例） | 无修复时 3 例中 2 例失败；修复后 68 例全绿 |
+| Kotlin | lambda 体里的外部数据访问被记成 ACCESS | `KotlinLambdaAccessTest`（3 例） | 无修复时 3 failures；修复后全绿 |
+| Kotlin | `init` 块、属性初始化器与委托属性进入解引用 | `KotlinConstructionTest`（3 例） | 无修复时 3 failures；修复后全绿 |
+| Kotlin | 枚举条目只作为常量，不再被注册成类型 | `KotlinEnumTest`（4 例） | 无修复时 4 例中 1 例失败；修复后全绿 |
+| Kotlin | sealed 类是抽象，且没有隐式构造器 | `KotlinSealedClassTest`（3 例） | 无修复时 3 例中 2 例失败；修复后全绿 |
+| Kotlin | 带 `init` 块的类，构造器的 LOC 不再是整个类 | `KotlinConstructorLocTest`（2 例） | 无修复时 2 failures；修复后全绿 |
+| Kotlin | 类体属性的隐式访问器被合成（与主构造器组件一致） | `KotlinPropertyAccessorTest`（2 例） | 无修复时 2 failures；修复后全绿 |
+| core（影响全部八种语言） | 新增 `NOO_SUPERCLASS` 指标；`TRADITION_BREAKER` 只算**父类**的覆盖，接口实现不再算「继承行为」 | `JavaTraditionBreakerTest`（3 例） | 回退判据后 1 failure（`Polite` 被误报）；恢复后 28 例全绿 |
+| core（影响全部八种语言） | 缺口的**说法**统一到 core 的一处：理由由引用的**种类**决定（`GapReason`：类型 / 属性 / 成员 / 父类型各一句），前端只报「种类、位置、名字」，同一处缺口在八种语言里读起来是同一句话 | `GapReasonTest`（3 例） | 回退后 3 例中 2 例失败；恢复后全绿 |
+
+Java 样本的引用数因此从 TYPE 106 / FIELD 68 / CALL 79 变成 **TYPE 111 / FIELD 72 / CALL 83**，
+逐条可解释：构造器体多出 4 条属性访问（`GodClass` 3 条、`Money` 1 条），
+`new Money(...)` 三处与 `new OrderProcessor()` 一处共 4 次创建算成调用，
+类型引用多了 5 条（`Money` 3 + `OrderProcessor` 1 + 局部变量 `processor` 1）。
+
+### 6.1 一条规则判据的收窄：`TRADITION_BREAKER`
+
+Java 自分析时 `TRADITION_BREAKER` 从 3 条涨到 **106 条**。逐条核查后的结论是：
+**106 条里有 102 条是「实现 `MetricCalculator` 接口」的嵌套类**。
+
+两件事叠在一起：
+
+1. **模型变细是真的**。嵌套类型的 `extends`/`implements` 现在被正确解引用了
+   （第 0 阶段的修复带来的结果），INHERIT 边从 16 条涨到 133 条 —— 这部分是正信号。
+2. **规则口径太宽**。接口只带契约、不带实现，一个「实现了接口且没写别的」的类型
+   并没有继承任何行为，但旧判据 `noo >= 1 and nnew == 0` 会把它算成「传统破坏者」。
+   任何正常的接口实现都会命中，规则因此几乎没有信号。
+
+所以给 core 加了一个指标 `NOO_SUPERCLASS`（只数**父类**的覆盖，`NOO` 本身按文献
+保持不变），并把七种语言的判据改成 `noo_superclass >= 1 and nnew == 0`。
+收窄之后，同一次自分析里这条规则命中 **3 条**：`com.example.tradition.Echo`（回归测试
+自己的夹具）、`JavaScriptFrontend` 与 `TypeScriptFrontend` —— 三条都是真正的类继承。
+Go 保留《度量口径》§10 偏差 13 里已经写明的 `is_interface == 1 and noi >= 1 and nnew == 0`
+（Go 的「传统破坏者」是「只转发了别的接口的接口」）。
+
+---
