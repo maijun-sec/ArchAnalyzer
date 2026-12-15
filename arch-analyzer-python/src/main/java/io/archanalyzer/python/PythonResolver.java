@@ -738,10 +738,21 @@ final class PythonResolver {
             current = Owner.of(context.enclosingType());
         } else {
             PythonFacts.Var variable = context.variables().get(head);
-            if (variable == null || !visiting.add(head)) {
+            if (variable == null) {
+                // The name is not a local variable. It may be the name of a
+                // class of the project, as in "Tally.calls": the attribute
+                // of a class is read through the name of the class, and the
+                // class is the owner of the access.
+                TypeNode named = resolveTypeName(head, context.owningPackage());
+                if (named == null) {
+                    return Owner.unknown();
+                }
+                current = Owner.of(named);
+            } else if (!visiting.add(head)) {
                 return Owner.unknown();
+            } else {
+                current = ownerOfVariable(variable, context, visiting);
             }
-            current = ownerOfVariable(variable, context, visiting);
         }
         for (int i = 1; i < segments.length; i++) {
             TypeNode currentType = current.type();

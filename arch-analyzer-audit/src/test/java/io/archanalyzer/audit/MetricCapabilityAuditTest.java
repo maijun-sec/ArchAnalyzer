@@ -210,15 +210,6 @@ class MetricCapabilityAuditTest {
         // The types of the parameters: without an annotation a parameter carries no type, so
         // the groups of parameters that travel together cannot be seen.
         map.put("CLUMP_PARAMS", javascript);
-        // Go: the structure is registered as a class of the model, so the measure of the
-        // structure never fires.
-        map.put("IS_STRUCT", List.of("go"));
-        // Go and Rust: the export mark of a type is not read. Go writes a type that is
-        // exported with a capital letter and Rust writes it with `pub`.
-        map.put("IS_EXPORTED", List.of("go", "rust"));
-        // Rust: the `use` declarations are not recorded, so the imports that nothing uses
-        // cannot be seen.
-        map.put("UNUSED_IMPORTS", List.of("rust"));
         return map;
     }
 
@@ -228,16 +219,11 @@ class MetricCapabilityAuditTest {
      * <p>Each entry is a measure of the registry and the languages it is unreliable in.
      */
     private static Map<String, List<String>> unreliable() {
-        Map<String, List<String>> map = new LinkedHashMap<>();
-        // Python: the global accesses are found by a text scan of the body of the member,
-        // and the scan mistakes an attribute of the own type for a read of the global
-        // variable of the same name, and misses the read that a `global` declaration
-        // writes down.
-        List<String> python = List.of("python");
-        map.put("GAGD", python);
-        map.put("GLOBAL_ACCESSES", python);
-        map.put("CROSS_PACKAGE_GLOBAL_ACCESSES", python);
-        return map;
+        // The measure whose number the frontend of a language gets wrong. No measure
+        // is wrong in any language of the audit: the global data of Python was read
+        // with a text scan and is now read with the parse tree, and nothing else
+        // was found to be wrong.
+        return new LinkedHashMap<>();
     }
 
     /** The measures a language has no use for. */
@@ -257,6 +243,14 @@ class MetricCapabilityAuditTest {
 
     /** The models of the little programs that hold one fact each. */
     private static final Map<String, SystemModel> FACTS = buildModels("facts");
+
+    /**
+     * The models of the reach program, one per language.
+     *
+     * <p>The program holds the twelve measures that the two other programs of
+     * the audit never reach, so it is the third program of the audit.
+     */
+    private static final Map<String, SystemModel> REACH = buildModels("reach");
 
     private static Map<String, SystemModel> buildModels(String corpus) {
         Map<String, SystemModel> models = new LinkedHashMap<>();
@@ -387,14 +381,14 @@ class MetricCapabilityAuditTest {
     void theNumbersOfTheVerdictsAreTheOnesTheAuditWritesDown() {
         Map<String, int[]> expected = new LinkedHashMap<>();
         expected.put("java", new int[] {99, 0, 6, 0});
-        expected.put("python", new int[] {98, 0, 4, 3});
+        expected.put("python", new int[] {101, 0, 4, 0});
         expected.put("cxx", new int[] {102, 0, 3, 0});
         expected.put("typescript", new int[] {105, 0, 0, 0});
         expected.put("javascript", new int[] {65, 34, 6, 0});
         expected.put("arkts", new int[] {105, 0, 0, 0});
         expected.put("kotlin", new int[] {103, 0, 2, 0});
-        expected.put("go", new int[] {89, 2, 14, 0});
-        expected.put("rust", new int[] {91, 2, 12, 0});
+        expected.put("go", new int[] {91, 0, 14, 0});
+        expected.put("rust", new int[] {93, 0, 12, 0});
         for (String language : LANGUAGES) {
             int full = 0;
             int degraded = 0;
@@ -458,28 +452,28 @@ class MetricCapabilityAuditTest {
     }
 
     @Test
-    @DisplayName("the structure of Go is registered as a class of the model")
-    void theStructureOfGoIsRegisteredAsAClass() {
+    @DisplayName("the structure of Go is registered as a structure of the model")
+    void theStructureOfGoIsRegisteredAsAStructure() {
         TypeNode holder = typeNamed(FACTS.get("go"), "Holder");
         assertNotNull(holder, "the type Holder of the Go sample");
-        assertEquals(TypeKind.CLASS, holder.kind(), "the kind of the structure of Go");
+        assertEquals(TypeKind.STRUCT, holder.kind(), "the kind of the structure of Go");
     }
 
     @Test
-    @DisplayName("the export mark of a type is read by the TypeScript family alone")
-    void theExportMarkOfATypeIsReadByTheTypeScriptFamilyAlone() {
+    @DisplayName("the export mark of a type is read by every language that has one")
+    void theExportMarkOfATypeIsReadByEveryLanguageThatHasOne() {
         TypeNode typescript = typeNamed(FACTS.get("typescript"), "Holder");
         assertNotNull(typescript, "the type Holder of the TypeScript sample");
         assertTrue(typescript.isExported(), "the export mark of the TypeScript sample");
+        TypeNode go = typeNamed(FACTS.get("go"), "Holder");
+        assertNotNull(go, "the type Holder of the Go sample");
+        assertTrue(go.isExported(), "the export mark of the Go sample");
+        TypeNode rust = typeNamed(FACTS.get("rust"), "Holder");
+        assertNotNull(rust, "the type Holder of the Rust sample");
+        assertTrue(rust.isExported(), "the export mark of the Rust sample");
         TypeNode java = typeNamed(FACTS.get("java"), "Holder");
         assertNotNull(java, "the type Holder of the Java sample");
         assertFalse(java.isExported(), "the export mark of the Java sample");
-        TypeNode go = typeNamed(FACTS.get("go"), "Holder");
-        assertNotNull(go, "the type Holder of the Go sample");
-        assertFalse(go.isExported(), "the export mark of the Go sample");
-        TypeNode rust = typeNamed(FACTS.get("rust"), "Holder");
-        assertNotNull(rust, "the type Holder of the Rust sample");
-        assertFalse(rust.isExported(), "the export mark of the Rust sample");
     }
 
     @Test
@@ -491,14 +485,14 @@ class MetricCapabilityAuditTest {
     }
 
     @Test
-    @DisplayName("the imports of Java are recorded and the use declarations of Rust are not")
-    void theImportsOfJavaAreRecordedAndTheUseDeclarationsOfRustAreNot() {
+    @DisplayName("the imports of Java and the use declarations of Rust are recorded")
+    void theImportsOfJavaAndTheUseDeclarationsOfRustAreRecorded() {
         TypeNode java = typeNamed(FACTS.get("java"), "Holder");
         assertNotNull(java, "the type Holder of the Java sample");
         assertFalse(java.unusedImports().isEmpty(), "the unused imports of the Java sample");
         TypeNode rust = typeNamed(FACTS.get("rust"), "Holder");
         assertNotNull(rust, "the type Holder of the Rust sample");
-        assertTrue(rust.unusedImports().isEmpty(), "the unused imports of the Rust sample");
+        assertFalse(rust.unusedImports().isEmpty(), "the unused imports of the Rust sample");
     }
     /** The measures that the programs of the audit never reach in a language. */
     private static Set<String> neverFiring(String language) {
@@ -512,6 +506,9 @@ class MetricCapabilityAuditTest {
         }
         if (CROSS.containsKey(language)) {
             models.add(CROSS.get(language));
+        }
+        if (REACH.containsKey(language)) {
+            models.add(REACH.get(language));
         }
         for (SystemModel model : models) {
             MetricContext context = new MetricContext(model);
@@ -549,15 +546,15 @@ class MetricCapabilityAuditTest {
     @DisplayName("the measures that the programs of the audit never exercise are the ones it writes down")
     void theMeasuresThatTheProgramsOfTheAuditNeverExerciseAreTheOnesItWritesDown() {
         Map<String, Integer> expected = new LinkedHashMap<>();
-        expected.put("java", 20);
-        expected.put("python", 23);
-        expected.put("cxx", 18);
-        expected.put("typescript", 17);
-        expected.put("javascript", 32);
-        expected.put("arkts", 16);
-        expected.put("kotlin", 16);
-        expected.put("go", 25);
-        expected.put("rust", 33);
+        expected.put("java", 10);
+        expected.put("python", 9);
+        expected.put("cxx", 5);
+        expected.put("typescript", 4);
+        expected.put("javascript", 16);
+        expected.put("arkts", 3);
+        expected.put("kotlin", 4);
+        expected.put("go", 13);
+        expected.put("rust", 13);
         Set<String> inEveryLanguage = null;
         for (String language : LANGUAGES) {
             Set<String> never = neverFiring(language);
@@ -569,11 +566,11 @@ class MetricCapabilityAuditTest {
                 inEveryLanguage.retainAll(never);
             }
         }
-        Set<String> universal = new TreeSet<>(List.of("CHAIN_LENGTH", "CLUMP_PARAMS", "CPFD",
-                "CROSS_PACKAGE_GLOBAL_ACCESSES", "DUP_LINES", "DUP_LINES_SIBLING", "DUP_RATIO",
-                "INHERITED_USED", "NSTATIC", "SHARED_ATTRIBUTES", "SYS_DUPLICATION",
-                "SYS_FREE_FUNCTIONS"));
-        assertEquals(universal, inEveryLanguage, "the measures that no language of the audit reaches");
+        // The third program of the audit holds the twelve measures that the two
+        // other programs never reached, so no measure of the registry is left
+        // out of every language of the audit.
+        assertTrue(inEveryLanguage.isEmpty(),
+                "the measures that no language of the audit reaches: " + inEveryLanguage);
     }
     @Test
     @DisplayName("the documentation of the audit holds the matrix of this test")

@@ -199,6 +199,9 @@ public final class RustFrontend implements SourceFrontend {
             }
         }
 
+        // The imports that nothing of the file uses.
+        recordUnusedImports(files, builder, deferred);
+
         // The dependencies between the packages.
         for (Use use : deferred.uses) {
             recordUse(use, builder);
@@ -268,6 +271,7 @@ public final class RustFrontend implements SourceFrontend {
     private static final class Deferred {
         final List<FieldType> fields = new ArrayList<>();
         final List<Use> uses = new ArrayList<>();
+        final List<Binding> bindings = new ArrayList<>();
     }
 
     /** A field, and the type it was written with. */
@@ -282,6 +286,10 @@ public final class RustFrontend implements SourceFrontend {
 
     /** A use declaration, and the path it names. */
     private record Use(PackageNode source, String path) {
+    }
+
+    /** A name that a use declaration binds, and the file that declares it. */
+    private record Binding(RustFile file, String name) {
     }
 
     /** The source files under the roots of the request. */
@@ -468,28 +476,34 @@ public final class RustFrontend implements SourceFrontend {
             }
             RustParser.Struct_Context struct = vis.struct_();
             if (struct != null) {
-                registerStruct(file, pkg, struct, builder, deferred);
+                registerStruct(file, pkg, struct, vis.visibility(), builder, deferred);
                 continue;
             }
             RustParser.Union_Context union = vis.union_();
             if (union != null) {
-                registerUnion(file, pkg, union, builder, deferred);
+                registerUnion(file, pkg, union, vis.visibility(), builder, deferred);
                 continue;
             }
             RustParser.EnumerationContext enumeration = vis.enumeration();
             if (enumeration != null) {
-                registerEnum(file, pkg, enumeration, builder, deferred);
+                registerEnum(file, pkg, enumeration, vis.visibility(), builder, deferred);
                 continue;
             }
             RustParser.Trait_Context trait = vis.trait_();
             if (trait != null) {
-                registerTrait(file, pkg, trait, builder, deferred);
+                registerTrait(file, pkg, trait, vis.visibility(), builder, deferred);
                 continue;
             }
             RustParser.UseDeclarationContext use = vis.useDeclaration();
             if (use != null) {
                 for (String path : pathsOf(use.useTree(), "")) {
                     deferred.uses.add(new Use(pkg, path));
+                }
+                // The declaration also binds the names it names. The ones
+                // that nothing of the file mentions are the imports that
+                // nothing uses.
+                for (String name : boundNames(use.useTree(), "")) {
+                    deferred.bindings.add(new Binding(file, name));
                 }
             }
         }
@@ -499,6 +513,7 @@ public final class RustFrontend implements SourceFrontend {
     private void registerStruct(RustFile file,
                                 PackageNode pkg,
                                 RustParser.Struct_Context struct,
+                                RustParser.VisibilityContext visibility,
                                 RustModelBuilder builder,
                                 Deferred deferred) {
         RustParser.StructStructContext named = struct.structStruct();
@@ -522,6 +537,10 @@ public final class RustFrontend implements SourceFrontend {
         }
         TypeNode type = builder.addType(pkg.fqn() + "." + name, name, TypeKind.STRUCT, false, pkg,
                 file.path().toString(), struct.getStart().getLine(), struct.getStop().getLine());
+        // A type of Rust is exposed to the other crates when it is written
+        // with the `pub` keyword. A `pub(crate)` is visible to the crate it
+        // belongs to and to nobody else.
+        type.setExported(isPublic(visibility));
         builder.declareTypeParameters(pkg, typeParameterNames(generics));
 
         if (named != null && named.structFields() != null) {
@@ -547,6 +566,7 @@ public final class RustFrontend implements SourceFrontend {
     private void registerUnion(RustFile file,
                                PackageNode pkg,
                                RustParser.Union_Context union,
+                               RustParser.VisibilityContext visibility,
                                RustModelBuilder builder,
                                Deferred deferred) {
         String name = nameOf(union.identifier());
@@ -556,6 +576,7 @@ public final class RustFrontend implements SourceFrontend {
         }
         TypeNode type = builder.addType(pkg.fqn() + "." + name, name, TypeKind.UNION, false, pkg,
                 file.path().toString(), union.getStart().getLine(), union.getStop().getLine());
+        type.setExported(isPublic(visibility));
         builder.declareTypeParameters(pkg, typeParameterNames(union.genericParams()));
         if (union.structFields() == null) {
             return;
@@ -571,6 +592,7 @@ public final class RustFrontend implements SourceFrontend {
     private void registerEnum(RustFile file,
                               PackageNode pkg,
                               RustParser.EnumerationContext enumeration,
+                              RustParser.VisibilityContext visibility,
                               RustModelBuilder builder,
                               Deferred deferred) {
         String name = nameOf(enumeration.identifier());
@@ -578,9 +600,10 @@ public final class RustFrontend implements SourceFrontend {
             // The declaration could not be read: there is no name to give.
             return;
         }
-        builder.addType(pkg.fqn() + "." + name, name, TypeKind.ENUM, false, pkg,
+        TypeNode type = builder.addType(pkg.fqn() + "." + name, name, TypeKind.ENUM, false, pkg,
                 file.path().toString(), enumeration.getStart().getLine(),
                 enumeration.getStop().getLine());
+        type.setExported(isPublic(visibility));
         builder.declareTypeParameters(pkg, typeParameterNames(enumeration.genericParams()));
     }
 
@@ -588,6 +611,7 @@ public final class RustFrontend implements SourceFrontend {
     private void registerTrait(RustFile file,
                                PackageNode pkg,
                                RustParser.Trait_Context trait,
+                               RustParser.VisibilityContext visibility,
                                RustModelBuilder builder,
                                Deferred deferred) {
         String name = nameOf(trait.identifier());
@@ -595,8 +619,9 @@ public final class RustFrontend implements SourceFrontend {
             // The declaration could not be read: there is no name to give.
             return;
         }
-        builder.addType(pkg.fqn() + "." + name, name, TypeKind.INTERFACE, true, pkg,
+        TypeNode type = builder.addType(pkg.fqn() + "." + name, name, TypeKind.INTERFACE, true, pkg,
                 file.path().toString(), trait.getStart().getLine(), trait.getStop().getLine());
+        type.setExported(isPublic(visibility));
         builder.declareTypeParameters(pkg, typeParameterNames(trait.genericParams()));
     }
 
@@ -1706,6 +1731,167 @@ public final class RustFrontend implements SourceFrontend {
             out.add(here.substring(0, last));
         }
         return out;
+    }
+
+    /**
+     * The names that a use declaration binds.
+     *
+     * <p>A declaration binds the last segment of the path it names, or the
+     * name it is renamed to. A group binds the names it holds, and a star
+     * binds every name of the module - and there is no name then that could
+     * be told apart from the others.
+     *
+     * @param tree   the tree of the declaration
+     * @param prefix the path the declaration stands in
+     * @return the names the declaration binds
+     */
+    private static List<String> boundNames(RustParser.UseTreeContext tree, String prefix) {
+        List<String> out = new ArrayList<>();
+        if (tree == null) {
+            return out;
+        }
+        String here = prefix;
+        if (tree.simplePath() != null) {
+            here = prefix.isEmpty()
+                    ? tree.simplePath().getText()
+                    : prefix + "::" + tree.simplePath().getText();
+        }
+        if (tree.STAR() != null) {
+            // A star binds every name of the module: there is no name that
+            // could be told apart from the others.
+            return out;
+        }
+        if (!tree.useTree().isEmpty()) {
+            // A group binds the names it holds.
+            for (RustParser.UseTreeContext nested : tree.useTree()) {
+                out.addAll(boundNames(nested, here));
+            }
+            return out;
+        }
+        String alias = aliasOf(tree);
+        if (alias != null) {
+            out.add(alias);
+            return out;
+        }
+        String name = lastSegment(here);
+        if ("self".equals(name)) {
+            // The name "self" stands for the module of the path: the name it
+            // binds is the last segment of the path of the module.
+            name = lastSegment(here.substring(0, Math.max(0, here.length() - 6)));
+        }
+        if (!name.isEmpty()) {
+            out.add(name);
+        }
+        return out;
+    }
+
+    /** The name a use declaration renames a name to, or null when it renames none. */
+    private static String aliasOf(RustParser.UseTreeContext tree) {
+        if (tree.KW_AS() == null || tree.identifier() == null) {
+            // The underscore renames the name to nothing: it binds nothing.
+            return null;
+        }
+        return nameOf(tree.identifier());
+    }
+
+    /** The last segment of a path. */
+    private static String lastSegment(String path) {
+        if (path == null || path.isEmpty()) {
+            return "";
+        }
+        int last = path.lastIndexOf("::");
+        return last < 0 ? path : path.substring(last + 2);
+    }
+
+    /**
+     * Records the imports of the files that nothing uses.
+     *
+     * <p>A use declaration is the import of Rust. The names it binds belong
+     * to the file that declares them, and the file belongs to the first type
+     * it declares - a file of a language that has no type has no place to
+     * keep them.
+     *
+     * <p>A name is used when the file mentions it outside of the use
+     * declarations. The names are read from the parse tree and not from the
+     * text of the file, so a name that only stands in a comment or in a
+     * string is not a use.
+     *
+     * @param files    the files of the project
+     * @param builder  the builder the model is written with
+     * @param deferred the declarations that were read
+     */
+    private void recordUnusedImports(List<RustFile> files,
+                                     RustModelBuilder builder,
+                                     Deferred deferred) {
+        if (deferred.bindings.isEmpty()) {
+            return;
+        }
+        Map<String, TypeNode> ownerOfFile = new LinkedHashMap<>();
+        for (TypeNode type : builder.typesByFqn().values()) {
+            String file = type.sourceFile();
+            TypeNode known = ownerOfFile.get(file);
+            if (known == null || type.startLine() < known.startLine()) {
+                ownerOfFile.put(file, type);
+            }
+        }
+        Map<String, Set<String>> usedByFile = new LinkedHashMap<>();
+        for (RustFile file : files) {
+            usedByFile.put(file.path().toString(), identifiersOf(file));
+        }
+        for (Binding binding : deferred.bindings) {
+            String path = binding.file().path().toString();
+            TypeNode owner = ownerOfFile.get(path);
+            if (owner == null) {
+                // The file declares no type: there is no place to keep the
+                // import.
+                continue;
+            }
+            Set<String> used = usedByFile.get(path);
+            if (used != null && used.contains(binding.name())) {
+                continue;
+            }
+            owner.addUnusedImport(binding.name());
+        }
+    }
+
+    /**
+     * The names that a file mentions outside of its use declarations.
+     *
+     * @param file the file
+     * @return the names the file stands on
+     */
+    private static Set<String> identifiersOf(RustFile file) {
+        Set<String> out = new LinkedHashSet<>();
+        collectFileIdentifiers(file.tree(), out);
+        return out;
+    }
+
+    /** Collects the names that a file stands on, without its use declarations. */
+    private static void collectFileIdentifiers(ParseTree node, Set<String> out) {
+        if (node == null) {
+            return;
+        }
+        if (node instanceof RustParser.UseDeclarationContext) {
+            // A use declaration binds the names it names: they are the
+            // imports of the file and not the uses of it.
+            return;
+        }
+        if (node instanceof RustParser.LiteralExpression_Context literal) {
+            if (literal.literalExpression() != null) {
+                // A literal holds a value, not a name.
+                return;
+            }
+        }
+        if (node instanceof TerminalNode terminal) {
+            String text = terminal.getText();
+            if (isName(text)) {
+                out.add(text);
+            }
+            return;
+        }
+        for (int index = 0; index < node.getChildCount(); index++) {
+            collectFileIdentifiers(node.getChild(index), out);
+        }
     }
 
     // ---- the helpers ---------------------------------------------------------

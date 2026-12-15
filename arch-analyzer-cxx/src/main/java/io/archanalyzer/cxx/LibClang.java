@@ -973,6 +973,41 @@ public final class LibClang implements AutoCloseable {
     }
 
     /**
+     * The extent of a cursor: the lines and the columns it stands in.
+     *
+     * <p>The columns are what tells two expressions of the same line apart.
+     * The nested calls of {@code a.b().c()} all begin at the same place, and
+     * only the column of their end tells the inner call from the outer one.
+     *
+     * @param cursor the cursor to measure
+     * @return the first line, the first column, the last line and the last
+     *         column of the cursor
+     */
+    public int[] cursorExtentOf(MemorySegment cursor) {
+        MemorySegment range = callWithAllocator(cursorExtent, cursor);
+        int[] start = expansionOf(callWithAllocator(rangeStart, range));
+        int[] end = expansionOf(callWithAllocator(rangeEnd, range));
+        return new int[] {start[0], start[1], end[0], end[1]};
+    }
+
+    /** The line and the column of a raw source position. */
+    private int[] expansionOf(MemorySegment raw) {
+        try {
+            MemorySegment fileOut = arena.allocate(ValueLayout.ADDRESS);
+            MemorySegment lineOut = arena.allocate(ValueLayout.JAVA_INT);
+            MemorySegment columnOut = arena.allocate(ValueLayout.JAVA_INT);
+            MemorySegment offsetOut = arena.allocate(ValueLayout.JAVA_INT);
+            expansionLocation.invokeExact(raw, fileOut, lineOut, columnOut, offsetOut);
+            return new int[] {
+                lineOut.get(ValueLayout.JAVA_INT, 0),
+                columnOut.get(ValueLayout.JAVA_INT, 0)
+            };
+        } catch (Throwable ex) {
+            throw new FrontendException("failed to resolve the location of a cursor", ex);
+        }
+    }
+
+    /**
      * A stable identity of a cursor.
      *
      * <p>The identity is the address of the node the cursor points at, which

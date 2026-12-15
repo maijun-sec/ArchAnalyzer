@@ -29,7 +29,6 @@ import io.archanalyzer.core.detection.Rule;
 import io.archanalyzer.core.detection.RuleLoader;
 import io.archanalyzer.core.frontend.CommentStyle;
 import io.archanalyzer.core.frontend.FrontendException;
-import io.archanalyzer.core.frontend.GlobalAccessScanner;
 import io.archanalyzer.core.frontend.LineSignature;
 import io.archanalyzer.core.frontend.ParseRequest;
 import io.archanalyzer.core.frontend.SourceExclusions;
@@ -182,11 +181,9 @@ public final class PythonFrontend implements SourceFrontend {
         // The members: the methods, the functions of the modules, the
         // attributes and the variables.
         List<PythonResolver.MethodContext> contexts = new ArrayList<>();
-        Map<String, List<String>> linesByPath = new LinkedHashMap<>();
         for (Sourced file : sourced) {
             PackageNode pkg = packages.get(file.file().path());
             List<String> lines = readLines(Path.of(file.file().path()));
-            linesByPath.put(file.file().path(), lines);
             registerMembers(file, pkg, builder, lines, contexts);
         }
 
@@ -201,7 +198,7 @@ public final class PythonFrontend implements SourceFrontend {
         // The global variables the members read. They are looked for last,
         // because the globals of the whole project have to be known before
         // a single body is read.
-        linkGlobalAccesses(model, builder, contexts, linesByPath);
+        linkGlobalAccesses(model, builder, contexts);
 
         // The dependencies that the imports of the modules state.
         linkImportDependencies(sourced, packages, builder);
@@ -692,32 +689,34 @@ public final class PythonFrontend implements SourceFrontend {
      * <p>A global variable belongs to no type: it stands at file scope in a
      * package. Which variables those are is a fact only the frontend has,
      * because it is the one that reads the files and sees the assignments
-     * that stand at the top level of a module. The way a body is matched
-     * against the names of the globals is the same for every language, so
-     * that the answer does not depend on the frontend that produced it.
+     * that stand at the top level of a module.
+     *
+     * <p>Which of them a member reads is a fact of the parser as well: the
+     * extractor applies the scope rules of the language and writes down the
+     * names that the body reads and that no local name hides. A name that
+     * only stands in a comment or in a string is not a read, an attribute of
+     * the own type is not a read of a global of the same name, and a name
+     * that a {@code global} declaration names is a read of the global.
      *
      * <p>The globals of the whole project are looked at, not only the ones
      * of the package of the member: a member may well read a global of
      * another package, and that is exactly the dependency the criterion of
      * the global data access is about.
      *
-     * <p>A local variable of the same name hides the global: the name stands
-     * for the local one, and the global is not read at all. Such a name is
-     * left out, because a report that says a member reads a global that it
-     * does not read is worse than a report that says nothing.
-     *
-     * @param model       the model of the project
-     * @param builder     the builder the model is written with
-     * @param contexts    the members of the project and the facts they were built from
-     * @param linesByPath the lines of every file of the project
+     * @param model    the model of the project
+     * @param builder  the builder the model is written with
+     * @param contexts the members of the project and the facts they were built from
      */
     private void linkGlobalAccesses(SystemModel model,
                                     PythonModelBuilder builder,
-                                    List<PythonResolver.MethodContext> contexts,
-                                    Map<String, List<String>> linesByPath) {
+                                    List<PythonResolver.MethodContext> contexts) {
         List<StructuralNode> globals = globalsOf(model);
         if (globals.isEmpty()) {
             return;
+        }
+        Map<String, List<StructuralNode>> byName = new LinkedHashMap<>();
+        for (StructuralNode global : globals) {
+            byName.computeIfAbsent(global.simpleName(), k -> new ArrayList<>()).add(global);
         }
         for (PythonResolver.MethodContext context : contexts) {
             BehaviouralNode method = context.method();
@@ -725,18 +724,17 @@ public final class PythonFrontend implements SourceFrontend {
             if (callable == null) {
                 continue;
             }
-            List<String> lines = linesByPath.get(method.sourceFile());
-            String body = bodyOf(lines, callable.line(), callable.end());
-            if (body.isEmpty()) {
-                continue;
-            }
-            for (StructuralNode global : GlobalAccessScanner.mentioned(globals, body)) {
-                if (context.variables().containsKey(global.simpleName())) {
-                    // A local variable of the same name hides the global, so
-                    // the global is not read at all.
+            for (String name : callable.globalReads()) {
+                List<StructuralNode> candidates = byName.get(name);
+                if (candidates == null) {
                     continue;
                 }
-                builder.recordGlobalAccess(method, global);
+                if (candidates.size() > 1) {
+                    // Two globals of the same name cannot be told apart: the
+                    // tool never guesses which one the body reads.
+                    continue;
+                }
+                builder.recordGlobalAccess(method, candidates.get(0));
             }
         }
     }
@@ -760,26 +758,6 @@ public final class PythonFrontend implements SourceFrontend {
             }
         }
         return globals;
-    }
-
-    /**
-     * The text of the body of a member: the lines of its file, from the
-     * first line of the member to its last one.
-     *
-     * @param lines     the lines of the file the member belongs to
-     * @param startLine the first line of the member
-     * @param endLine   the last line of the member
-     * @return the text of the body, empty when the file cannot be read
-     */
-    private static String bodyOf(List<String> lines, int startLine, int endLine) {
-        if (lines == null || lines.isEmpty() || startLine < 1) {
-            return "";
-        }
-        int end = Math.min(endLine, lines.size());
-        if (end < startLine) {
-            return "";
-        }
-        return String.join("\n", lines.subList(startLine - 1, end));
     }
 
     /** The base classes of the classes of the project. */
@@ -1115,6 +1093,10 @@ public final class PythonFrontend implements SourceFrontend {
                               PythonFacts.Access access,
                               PythonModelBuilder builder,
                               PythonResolver resolver) {
+        if (access.throughSuper()) {
+            recordSuperAccess(context, access, builder, resolver);
+            return;
+        }
         String owner = access.owner();
         if (owner == null || owner.isBlank()) {
             // There is no owner to resolve: the attribute belongs to
@@ -1209,6 +1191,46 @@ public final class PythonFrontend implements SourceFrontend {
         }
         builder.countReference(ReferenceKind.FIELD, true);
         builder.recordAccess(context.method(), field, context.method().owner());
+    }
+
+    /**
+     * Records the read of an attribute of an ancestor.
+     *
+     * <p>{@code super().total} reads the attribute that an ancestor of the
+     * class holds. The source does not name the ancestor, so the frontend
+     * looks the name up in the ancestors of the class, and the access is
+     * recorded against the ancestor that holds it: the data of an ancestor
+     * is the data of the own type as well, and the measure of the refused
+     * bequest counts it.
+     *
+     * @param context  the member the access belongs to
+     * @param access   the access the facts hold
+     * @param builder  the builder the model is written with
+     * @param resolver the resolver that knows the types of the project
+     */
+    private void recordSuperAccess(PythonResolver.MethodContext context,
+                                   PythonFacts.Access access,
+                                   PythonModelBuilder builder,
+                                   PythonResolver resolver) {
+        TypeNode type = context.enclosingType();
+        String name = access.name();
+        if (type == null || name == null || name.isBlank()) {
+            return;
+        }
+        for (TypeNode ancestor : builder.superTypesOf(type)) {
+            StructuralNode field = resolver.findField(ancestor, name);
+            if (field == null) {
+                continue;
+            }
+            builder.countReference(ReferenceKind.FIELD, true);
+            builder.recordAccess(context.method(), field, context.method().owner());
+            return;
+        }
+        // No ancestor of the class holds the name. The name belongs to the
+        // project and the model does not hold it, so the sample says where
+        // the name stands.
+        builder.countUnresolved(ReferenceKind.FIELD,
+                context.method().sourceFile(), access.line(), name);
     }
 
     /**
@@ -1348,122 +1370,15 @@ public final class PythonFrontend implements SourceFrontend {
      */
     private void linkCallChains(PythonResolver.MethodContext context,
                                 PythonFacts.Callable callable) {
-        for (PythonFacts.Var variable : callable.vars()) {
-            List<String> chain = chainOf(variable.value());
-            if (chain.size() > 1) {
-                context.method().addCallChain(chain);
+        // The chains are found in the syntax tree: a call that is made on
+        // the result of another call is a chain, and the tree says which
+        // call is made on which one. The text of the body would not say it,
+        // and two calls that stand next to each other are no chain.
+        for (PythonFacts.Chain chain : callable.chains()) {
+            if (chain.names().size() > 1) {
+                context.method().addCallChain(chain.names());
             }
         }
-        List<PythonFacts.Call> calls = callable.calls();
-        for (int i = 0; i + 1 < calls.size(); i++) {
-            PythonFacts.Call outer = calls.get(i);
-            PythonFacts.Call inner = calls.get(i + 1);
-            if (outer.owner() != null || inner.owner() != null) {
-                continue;
-            }
-            if (inner.line() < outer.line()) {
-                context.method().addCallChain(List.of(inner.name(), outer.name()));
-            }
-        }
-    }
-
-    /**
-     * The calls that are made on the result of the previous one.
-     *
-     * <p>The expression is walked from the left. A call whose result is used
-     * for another call continues the chain; a call whose result is used for
-     * anything else ends it.
-     */
-    static List<String> chainOf(String value) {
-        List<String> chain = new ArrayList<>();
-        if (value == null || value.isBlank()) {
-            return chain;
-        }
-        int index = 0;
-        while (index < value.length()) {
-            int open = value.indexOf('(', index);
-            if (open < 0) {
-                break;
-            }
-            int nameEnd = open;
-            while (nameEnd > index && !isNameCharacter(value.charAt(nameEnd - 1))) {
-                nameEnd--;
-            }
-            int nameStart = nameEnd;
-            while (nameStart > index && isNameCharacter(value.charAt(nameStart - 1))) {
-                nameStart--;
-            }
-            if (nameStart == nameEnd) {
-                index = open + 1;
-                continue;
-            }
-            String name = value.substring(nameStart, nameEnd);
-            int dot = name.lastIndexOf('.');
-            if (dot >= 0) {
-                name = name.substring(dot + 1);
-            }
-            int close = matchingParenthesis(value, open);
-            if (close < 0) {
-                break;
-            }
-            int after = close + 1;
-            while (after < value.length() && Character.isWhitespace(value.charAt(after))) {
-                after++;
-            }
-            if (after < value.length() && value.charAt(after) == '.'
-                    && callFollows(value, after)) {
-                chain.add(name);
-                index = after + 1;
-                continue;
-            }
-            chain.add(name);
-            if (chain.size() > 1) {
-                break;
-            }
-            chain.clear();
-            index = open + 1;
-        }
-        return chain;
-    }
-
-    /** Whether a call follows the dot at the given position. */
-    private static boolean callFollows(String value, int dotPosition) {
-        int index = dotPosition + 1;
-        while (index < value.length() && Character.isWhitespace(value.charAt(index))) {
-            index++;
-        }
-        int start = index;
-        while (index < value.length() && isNameCharacter(value.charAt(index))) {
-            index++;
-        }
-        if (start == index) {
-            return false;
-        }
-        while (index < value.length() && Character.isWhitespace(value.charAt(index))) {
-            index++;
-        }
-        return index < value.length() && value.charAt(index) == '(';
-    }
-
-    /** The parenthesis that closes the one at the given position. */
-    private static int matchingParenthesis(String value, int open) {
-        int depth = 0;
-        for (int index = open; index < value.length(); index++) {
-            char c = value.charAt(index);
-            if (c == '(') {
-                depth++;
-            } else if (c == ')') {
-                depth--;
-                if (depth == 0) {
-                    return index;
-                }
-            }
-        }
-        return -1;
-    }
-
-    private static boolean isNameCharacter(char c) {
-        return Character.isLetterOrDigit(c) || c == '_';
     }
 
     // ---- package dependencies -------------------------------------------------

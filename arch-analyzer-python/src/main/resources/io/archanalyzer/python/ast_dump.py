@@ -252,6 +252,11 @@ class FileDumper(ast.NodeVisitor):
     def dump_callable(self, node, static):
         collector = BodyCollector()
         collector.collect(node)
+        # The names the body reads that belong to the module. They are found
+        # with the scope rules of the language and not with a scan of the
+        # text: an attribute of the own type is not a read of a global, and
+        # a name that a `global` declaration names is one.
+        global_reads = ScopeCollector().free_names(node)
 
         decorators = []
         for decorator in getattr(node, "decorator_list", []):
@@ -303,9 +308,11 @@ class FileDumper(ast.NodeVisitor):
             "decisions": collector.decisions,
             "blocks": collector.blocks,
             "calls": collector.calls,
+            "chains": collector.chains,
             "reads": collector.reads,
             "writes": collector.writes,
             "vars": collector.variables,
+            "globalReads": sorted(global_reads),
             "selfFields": collector.receiver_writes,
         }
 
@@ -339,6 +346,9 @@ class BodyCollector:
         self.decisions = []
         self.blocks = []
         self.calls = []
+        # The chains of calls: a call that is made on the result of another
+        # call, as in "registry.next().read()".
+        self.chains = []
         self.reads = []
         self.writes = []
         self.variables = []
@@ -625,6 +635,30 @@ class BodyCollector:
             })
             # The attribute that holds the function is not a data access.
             self.call_targets.add(id(function))
+            # A call that is made on the result of another call is a chain.
+            chain = self.chain_of(node)
+            if chain is not None:
+                self.chains.append({"names": chain, "line": node.lineno})
+
+    def chain_of(self, node):
+        """The names of the calls that a call is made on, the receiver first.
+
+        A chain is a call that is made on the result of another call, as in
+        "registry.next().read()". The names come in the order the calls are
+        written, and a chain of one call is no chain at all.
+        """
+        names = []
+        current = node
+        while isinstance(current, ast.Call) and isinstance(current.func, ast.Attribute):
+            names.insert(0, current.func.attr)
+            current = current.func.value
+        return names if len(names) > 1 else None
+
+    def is_super_call(self, node):
+        """Whether an expression is a call of the builtin super."""
+        return (isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "super")
 
     def record_dynamic_attribute(self, node, builtin):
         """Records the attribute that a builtin writes or reads by its name.
@@ -703,6 +737,13 @@ class BodyCollector:
         owner = self.owner_of(node.value)
         write = isinstance(node.ctx, (ast.Store, ast.AugStore, ast.Del))
         entry = {"name": node.attr, "owner": owner, "line": node.lineno}
+        if self.is_super_call(node.value):
+            # "super().total" reads the attribute of an ancestor. The
+            # ancestor is not named by the source, so the access says that
+            # it is one and the frontend looks the name up in the
+            # ancestors of the class.
+            entry["super"] = True
+            entry["owner"] = None
         if isinstance(node.value, ast.Subscript):
             # The attribute belongs to the element of a container, as in
             # "registry[id].name". The model holds no field for the element
@@ -847,6 +888,213 @@ class BodyCollector:
             return None
         return text if text else None
 
+
+class Scope:
+    """The names that one scope of a program binds and reads.
+
+    A name that a body reads is either local to the body, a name of an
+    enclosing function that the body closes over, or a name of the module.
+    Only the last one is a read of a global variable, and only that one the
+    analyzer is interested in.
+    """
+
+    def __init__(self, parent=None):
+        self.parent = parent
+        # The names the scope binds: the parameters, the names it writes to
+        # and the names it imports.
+        self.bound = set()
+        # The names the scope reads.
+        self.reads = set()
+        # The names the scope declares global: they belong to the module
+        # even where the scope writes to them.
+        self.declared_global = set()
+        # The scopes that stand inside this one.
+        self.children = []
+
+    def child(self):
+        """The scope of a body that stands inside this one."""
+        scope = Scope(self)
+        self.children.append(scope)
+        return scope
+
+    def global_reads(self, hidden=frozenset()):
+        """The names the scope reads that belong to the module.
+
+        The names that an enclosing scope binds are the ones the scope closes
+        over, and they are not reads of the module.
+        """
+        shadowed = hidden | self.bound
+        out = set()
+        for name in self.reads:
+            if name in self.bound:
+                continue
+            if name in self.declared_global or name not in shadowed:
+                out.add(name)
+        for child in self.children:
+            out |= child.global_reads(shadowed)
+        return out
+
+class ScopeCollector:
+    """Finds the names that a body reads and that are not local to it."""
+
+    def free_names(self, function):
+        """The names the body of a callable reads that belong to the module.
+
+        :param function: the definition of the callable
+        :return: the names the body reads that are not local to it
+        """
+        scope = Scope(None)
+        self.bind_arguments(scope, function.args)
+        self.collect_body(scope, function.body)
+        return scope.global_reads()
+
+    def bind_arguments(self, scope, arguments):
+        """Binds the names that the parameters of a callable bind."""
+        for argument in list(getattr(arguments, "posonlyargs", [])) + list(arguments.args):
+            scope.bound.add(argument.arg)
+        for argument in arguments.kwonlyargs:
+            scope.bound.add(argument.arg)
+        if arguments.vararg is not None:
+            scope.bound.add(arguments.vararg.arg)
+        if arguments.kwarg is not None:
+            scope.bound.add(arguments.kwarg.arg)
+
+    def collect_body(self, scope, statements):
+        """Collects the names of a body that stands in a scope."""
+        self.declare_globals(scope, statements)
+        for statement in statements:
+            self.collect(scope, statement)
+
+    def declare_globals(self, scope, statements):
+        """Reads the names that a body declares global or nonlocal.
+
+        The declarations are read before the body is walked: a name that is
+        declared global is a name of the module even where the body writes
+        to it.
+        """
+        for statement in statements:
+            self.scan_declarations(scope, statement)
+
+    def scan_declarations(self, scope, node):
+        if node is None:
+            return
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            # The declarations of a nested scope belong to that scope.
+            return
+        if isinstance(node, ast.Global):
+            scope.declared_global.update(node.names)
+            return
+        if isinstance(node, ast.Nonlocal):
+            # A nonlocal name belongs to an enclosing function.
+            scope.bound.update(node.names)
+            return
+        for child in ast.iter_child_nodes(node):
+            self.scan_declarations(scope, child)
+    def collect(self, scope, node):
+        if node is None:
+            return
+        if isinstance(node, (ast.Global, ast.Nonlocal)):
+            # The declaration is read before the body is walked.
+            return
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            # A nested function is a scope of its own. Its name belongs to
+            # the enclosing scope, and so do the decorators and the default
+            # values of its signature: they are read where the function is
+            # written.
+            scope.bound.add(node.name)
+            for decorator in node.decorator_list:
+                self.collect(scope, decorator)
+            for default in self.defaults_of(node.args):
+                self.collect(scope, default)
+            inner = scope.child()
+            self.bind_arguments(inner, node.args)
+            self.collect_body(inner, node.body)
+            return
+        if isinstance(node, ast.ClassDef):
+            # A class is a scope of its own. Its name belongs to the
+            # enclosing scope, and so do the decorators and the bases.
+            scope.bound.add(node.name)
+            for decorator in node.decorator_list:
+                self.collect(scope, decorator)
+            for base in node.bases:
+                self.collect(scope, base)
+            for keyword in node.keywords:
+                self.collect(scope, keyword.value)
+            inner = scope.child()
+            self.collect_body(inner, node.body)
+            return
+        if isinstance(node, ast.Lambda):
+            inner = scope.child()
+            self.bind_arguments(inner, node.args)
+            self.collect(inner, node.body)
+            return
+        if isinstance(node, ast.Name):
+            if isinstance(node.ctx, ast.Load):
+                scope.reads.add(node.id)
+            elif node.id not in scope.declared_global:
+                scope.bound.add(node.id)
+            return
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                scope.bound.add(alias.asname or alias.name.split(".")[0])
+            return
+        if isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                scope.bound.add(alias.asname or alias.name)
+            return
+        if isinstance(node, ast.ExceptHandler):
+            if node.name:
+                scope.bound.add(node.name)
+            self.collect(scope, node.type)
+            for statement in node.body:
+                self.collect(scope, statement)
+            return
+        if isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
+            # A comprehension is a scope of its own.
+            inner = scope.child()
+            self.collect(inner, node.elt)
+            for generator in node.generators:
+                self.collect_generator(inner, generator)
+            return
+        if isinstance(node, ast.DictComp):
+            inner = scope.child()
+            self.collect(inner, node.key)
+            self.collect(inner, node.value)
+            for generator in node.generators:
+                self.collect_generator(inner, generator)
+            return
+        if isinstance(node, ast.MatchAs):
+            if node.name:
+                scope.bound.add(node.name)
+            self.collect(scope, node.pattern)
+            return
+        if isinstance(node, ast.MatchStar):
+            if node.name:
+                scope.bound.add(node.name)
+            return
+        if isinstance(node, ast.MatchMapping):
+            if node.rest:
+                scope.bound.add(node.rest)
+            for key in node.keys:
+                self.collect(scope, key)
+            for pattern in node.patterns:
+                self.collect(scope, pattern)
+            return
+        for child in ast.iter_child_nodes(node):
+            self.collect(scope, child)
+
+    def collect_generator(self, scope, generator):
+        """Collects the names of one clause of a comprehension."""
+        self.collect(scope, generator.target)
+        self.collect(scope, generator.iter)
+        for condition in generator.ifs:
+            self.collect(scope, condition)
+
+    def defaults_of(self, arguments):
+        """The default values of the parameters of a callable."""
+        out = list(arguments.defaults)
+        out += [value for value in arguments.kw_defaults if value is not None]
+        return out
 
 def python_files(root):
     """Every Python file under the root, in a stable order."""

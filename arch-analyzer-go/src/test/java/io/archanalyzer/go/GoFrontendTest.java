@@ -102,7 +102,7 @@ class GoFrontendTest {
     void structuresAndInterfacesAreTypes() {
         SystemModel model = model();
         TypeNode order = model.typeByFqn("shop.Order").orElseThrow();
-        assertEquals(TypeKind.CLASS, order.kind());
+        assertEquals(TypeKind.STRUCT, order.kind());
         assertFalse(order.isAbstract());
 
         TypeNode pricer = model.typeByFqn("shop.Pricer").orElseThrow();

@@ -566,7 +566,9 @@ public final class ClangFrontend implements SourceFrontend {
      *
      * <p>The identity of a cursor is built from its kind, its name, its range
      * and the node it points at. The node alone is not enough, because the
-     * statements of a function share the node of that function.
+     * statements of a function share the node of that function, and the
+     * columns are needed as well, because the nested expressions of a line
+     * begin at the same place.
      */
     private record CursorInfo(int kind,
                               String kindName,
@@ -577,7 +579,9 @@ public final class ClangFrontend implements SourceFrontend {
                               String semanticParentSpelling,
                               int semanticParentKind,
                               int startLine,
+                              int startColumn,
                               int endLine,
+                              int endColumn,
                               long fileId,
                               String filePath,
                               String typeSpelling,
@@ -608,8 +612,11 @@ public final class ClangFrontend implements SourceFrontend {
         int kind = clang.cursorKind(cursor);
         String kindName = clang.cursorKindSpelling(kind);
         String spelling = clang.cursorSpelling(cursor);
-        int startLine = clang.cursorStartLine(cursor);
-        int endLine = clang.cursorEndLine(cursor);
+        int[] extent = clang.cursorExtentOf(cursor);
+        int startLine = extent[0];
+        int startColumn = extent[1];
+        int endLine = extent[2];
+        int endColumn = extent[3];
         long data = clang.cursorId(cursor);
 
         MemorySegment semantic = clang.cursorSemanticParent(cursor);
@@ -680,25 +687,29 @@ public final class ClangFrontend implements SourceFrontend {
         }
 
         boolean hasParent = parent != null && !clang.cursorIsNull(parent);
+        int[] parentExtent = hasParent ? clang.cursorExtentOf(parent) : new int[4];
+        int[] semanticExtent = hasSemantic ? clang.cursorExtentOf(semantic) : new int[4];
         return new CursorInfo(
                 kind,
                 kindName,
                 spelling,
-                identity(kind, spelling, startLine, endLine, data),
+                identity(kind, spelling, startLine, startColumn, endLine, endColumn, data),
                 hasParent ? identity(clang.cursorKind(parent),
                         clang.cursorSpelling(parent),
-                        clang.cursorStartLine(parent),
-                        clang.cursorEndLine(parent),
+                        parentExtent[0], parentExtent[1],
+                        parentExtent[2], parentExtent[3],
                         clang.cursorId(parent)) : null,
                 hasSemantic ? identity(clang.cursorKind(semantic),
                         clang.cursorSpelling(semantic),
-                        clang.cursorStartLine(semantic),
-                        clang.cursorEndLine(semantic),
+                        semanticExtent[0], semanticExtent[1],
+                        semanticExtent[2], semanticExtent[3],
                         clang.cursorId(semantic)) : null,
                 hasSemantic ? clang.cursorSpelling(semantic) : null,
                 semanticKind,
                 startLine,
+                startColumn,
                 endLine,
+                endColumn,
                 clang.cursorFileId(cursor),
                 filePath,
                 typeSpellingOf(clang, cursor, kind),
@@ -864,8 +875,10 @@ public final class ClangFrontend implements SourceFrontend {
     }
 
     private static String identity(int kind, String spelling, int startLine,
-                                   int endLine, long data) {
-        return kind + "|" + spelling + "|" + startLine + "|" + endLine + "|" + data;
+                                   int startColumn, int endLine, int endColumn,
+                                   long data) {
+        return kind + "|" + spelling + "|" + startLine + "|" + startColumn
+                + "|" + endLine + "|" + endColumn + "|" + data;
     }
 
     // ---- building the model --------------------------------------------------
@@ -2390,8 +2403,9 @@ public final class ClangFrontend implements SourceFrontend {
      * The chain of calls that a call belongs to.
      *
      * <p>A chain is a call on the result of another call, as in
-     * {@code a.b().c()}. The chain holds the name of every call, outermost
-     * first.
+     * {@code a.b().c()}. The chain holds the name of every call, the
+     * receiver of the chain first, so that it reads in the order the calls
+     * are written.
      */
     private List<String> callChain(CursorInfo call, Map<String, List<CursorInfo>> children) {
         List<String> chain = new ArrayList<>();
@@ -2411,6 +2425,9 @@ public final class ClangFrontend implements SourceFrontend {
             }
             current = innerCall(current, children);
         }
+        // The chain was walked from the outermost call down to the receiver,
+        // and it is given back the other way round.
+        java.util.Collections.reverse(chain);
         return chain;
     }
 
@@ -2422,11 +2439,42 @@ public final class ClangFrontend implements SourceFrontend {
             }
             if (child.kind() == CursorKind.MEMBER_REF_EXPR
                     || child.kind() == CursorKind.DECL_REF_EXPR) {
-                for (CursorInfo grand : children.getOrDefault(child.id(), List.of())) {
-                    if (grand.kind() == CursorKind.CALL_EXPR) {
-                        return grand;
-                    }
+                CursorInfo inner = callBelow(child, children);
+                if (inner != null) {
+                    return inner;
                 }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The call that an expression holds, when it holds one.
+     *
+     * <p>Clang wraps the object of a member call in an expression that says
+     * how the value is used, and the call that made it hides behind that
+     * wrapper: the tree of {@code a.b().c()} holds the call of {@code c},
+     * the reference to the member {@code c}, the wrapper and the call of
+     * {@code b}. The wrapper is looked through, or the chains of the calls
+     * of a C or C++ program are never found.
+     *
+     * @param expression the expression to look into
+     * @param children  the children of every cursor of the unit
+     * @return the call the expression holds, or null when it holds none
+     */
+    private CursorInfo callBelow(CursorInfo expression, Map<String, List<CursorInfo>> children) {
+        for (CursorInfo child : children.getOrDefault(expression.id(), List.of())) {
+            if (child.kind() == CursorKind.CALL_EXPR) {
+                return child;
+            }
+        }
+        for (CursorInfo child : children.getOrDefault(expression.id(), List.of())) {
+            if (child.kind() != CursorKind.UNEXPOSED_EXPR) {
+                continue;
+            }
+            CursorInfo inner = callBelow(child, children);
+            if (inner != null) {
+                return inner;
             }
         }
         return null;

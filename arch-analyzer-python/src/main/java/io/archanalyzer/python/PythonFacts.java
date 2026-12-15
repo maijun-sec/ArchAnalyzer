@@ -148,9 +148,11 @@ public final class PythonFacts {
                            @JsonProperty("decisions") List<Decision> decisions,
                            @JsonProperty("blocks") List<Block> blocks,
                            @JsonProperty("calls") List<Call> calls,
+                           @JsonProperty("chains") List<Chain> chains,
                            @JsonProperty("reads") List<Access> reads,
                            @JsonProperty("writes") List<Access> writes,
-                           @JsonProperty("vars") List<Var> vars) {
+                           @JsonProperty("vars") List<Var> vars,
+                           @JsonProperty("globalReads") List<String> globalReads) {
 
         public Callable {
             decorators = decorators == null ? List.of() : List.copyOf(decorators);
@@ -158,9 +160,11 @@ public final class PythonFacts {
             decisions = decisions == null ? List.of() : List.copyOf(decisions);
             blocks = blocks == null ? List.of() : List.copyOf(blocks);
             calls = calls == null ? List.of() : List.copyOf(calls);
+            chains = chains == null ? List.of() : List.copyOf(chains);
             reads = reads == null ? List.of() : List.copyOf(reads);
             writes = writes == null ? List.of() : List.copyOf(writes);
             vars = vars == null ? List.of() : List.copyOf(vars);
+            globalReads = globalReads == null ? List.of() : List.copyOf(globalReads);
         }
 
         /** The number of parameters, the receiver excluded. */
@@ -212,6 +216,19 @@ public final class PythonFacts {
     }
 
     /**
+     * A chain of calls: a call that is made on the result of another call.
+     *
+     * <p>The names come in the order the calls are written, the receiver of
+     * the chain first, so that the chain reads as it is written.
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Chain(@JsonProperty("names") List<String> names) {
+        public Chain {
+            names = names == null ? List.of() : List.copyOf(names);
+        }
+    }
+
+    /**
      * A read or a write of an attribute.
      *
      * <p>An access with the {@code subscript} component set reaches into the
@@ -225,11 +242,24 @@ public final class PythonFacts {
                          @JsonProperty("owner") String owner,
                          @JsonProperty("line") int line,
                          @JsonProperty("subscript") boolean subscript,
-                         @JsonProperty("dynamic") boolean dynamic) {
+                         @JsonProperty("dynamic") boolean dynamic,
+                         @JsonProperty("super") boolean superAccess) {
 
         /** Whether the access reaches into the data of the owner. */
         public boolean throughSubscript() {
             return subscript;
+        }
+
+        /**
+         * Whether the attribute is read through a call of the builtin super.
+         *
+         * <p>{@code super().total} reads the attribute of an ancestor, and
+         * the source does not name the ancestor: the access says that it is
+         * one, and the frontend looks the name up in the ancestors of the
+         * class that holds the member.
+         */
+        public boolean throughSuper() {
+            return superAccess;
         }
 
         /**

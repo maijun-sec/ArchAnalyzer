@@ -671,11 +671,21 @@ public final class GoFrontend implements SourceFrontend {
                 GoParser.Type_Context written = definition.type_();
                 GoTypeRef type = GoTypeReader.read(written);
                 boolean isInterface = type != null && type.kind() == GoTypeRef.Kind.INTERFACE;
+                // A structure is a structure and not a class. Go writes the
+                // keyword that tells the two apart, and the measure of the
+                // structure has to fire in Go as well.
+                boolean isStruct = type != null && type.kind() == GoTypeRef.Kind.STRUCT;
                 int start = spec.getStart().getLine();
                 int end = spec.getStop().getLine();
                 TypeNode node = builder.addType(pkg.fqn() + "." + name, name,
-                        isInterface ? TypeKind.INTERFACE : TypeKind.CLASS,
+                        isInterface ? TypeKind.INTERFACE
+                                : (isStruct ? TypeKind.STRUCT : TypeKind.CLASS),
                         isInterface, pkg, file.path().toString(), start, end);
+                // A type of Go is exposed to the other packages when its name
+                // starts with a capital letter: that is the export rule of
+                // the language, and it is the same rule that gives the
+                // visibility of a member.
+                node.setExported(isPublic(name));
                 builder.declareTypeParameters(pkg,
                         typeParameterNames(definition.typeParameters()));
                 GoParser.TypeLitContext literal = written == null

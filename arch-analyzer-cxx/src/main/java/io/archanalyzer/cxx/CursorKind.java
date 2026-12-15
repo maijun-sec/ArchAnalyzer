@@ -85,6 +85,8 @@ public final class CursorKind {
     public static final int CXX_BASE_SPECIFIER = 44;
     /** The root of a translation unit. */
     public static final int TRANSLATION_UNIT = 350;
+    /** An expression whose value clang uses in a way it does not expose. */
+    public static final int UNEXPOSED_EXPR = 100;
     /** A reference to a declaration. */
     public static final int DECL_REF_EXPR = 101;
     /** A reference to a member. */

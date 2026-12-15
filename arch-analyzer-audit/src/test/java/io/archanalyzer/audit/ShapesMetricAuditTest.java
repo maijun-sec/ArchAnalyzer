@@ -95,6 +95,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *       type the receiver of a call belongs to, and the measures of the coupling stay at
  *       zero. This is a fact of the language: the frontend does not guess, because a guess
  *       would invent couplings that the code does not have.</li>
+ *   <li>Go writes its types as structures, so the eight types of the program are structures
+ *       and not classes, and it writes the name of a type with a capital letter, so they
+ *       are exported. Rust writes its types as structures and exports them with the
+ *       {@code pub} keyword, so its ten types are exported as well.</li>
+ *   <li>Python reads the global data of the module with the parse tree and not with a text
+ *       scan, so the counter of the module is read as a global and the measure of the
+ *       global accesses is one.</li>
  * </ul>
  *
  * <p>The test does not only compare the languages with one another. It also checks that every
@@ -121,8 +128,8 @@ class ShapesMetricAuditTest {
      * documentation of the audit.
      */
     private static final Map<String, Integer> DIFFERING = Map.of(
-            "java", 0, "python", 79, "cxx", 65, "typescript", 20,
-            "javascript", 65, "arkts", 20, "kotlin", 92, "go", 47, "rust", 59);
+            "java", 0, "python", 81, "cxx", 65, "typescript", 20,
+            "javascript", 65, "arkts", 20, "kotlin", 92, "go", 65, "rust", 69);
 
     /** The measures of the model. */
     private static final MetricRegistry REGISTRY = Analyzer.defaultMetrics();
@@ -194,8 +201,8 @@ class ShapesMetricAuditTest {
         table.put("type:Base|IS_INTERFACE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Base|IS_ABSTRACT", new double[] {1.0,0.0,0.0,1.0,0.0,1.0,1.0,0.0,0.0});
         table.put("type:Base|IS_ENUM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:Base|IS_STRUCT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0});
-        table.put("type:Base|IS_EXPORTED", new double[] {0.0,0.0,0.0,1.0,1.0,1.0,0.0,0.0,0.0});
+        table.put("type:Base|IS_STRUCT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,1.0});
+        table.put("type:Base|IS_EXPORTED", new double[] {0.0,0.0,0.0,1.0,1.0,1.0,0.0,1.0,1.0});
         table.put("type:Base|UNUSED_IMPORTS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Base|GAGD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Base|CROSS_PACKAGE_GLOBAL_ACCESSES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -261,8 +268,8 @@ class ShapesMetricAuditTest {
         table.put("type:Middle|IS_INTERFACE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Middle|IS_ABSTRACT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Middle|IS_ENUM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:Middle|IS_STRUCT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0});
-        table.put("type:Middle|IS_EXPORTED", new double[] {0.0,0.0,0.0,1.0,1.0,1.0,0.0,0.0,0.0});
+        table.put("type:Middle|IS_STRUCT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,1.0});
+        table.put("type:Middle|IS_EXPORTED", new double[] {0.0,0.0,0.0,1.0,1.0,1.0,0.0,1.0,1.0});
         table.put("type:Middle|UNUSED_IMPORTS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Middle|GAGD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Middle|CROSS_PACKAGE_GLOBAL_ACCESSES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -328,8 +335,8 @@ class ShapesMetricAuditTest {
         table.put("type:Leaf|IS_INTERFACE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Leaf|IS_ABSTRACT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Leaf|IS_ENUM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:Leaf|IS_STRUCT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0});
-        table.put("type:Leaf|IS_EXPORTED", new double[] {0.0,0.0,0.0,1.0,1.0,1.0,0.0,0.0,0.0});
+        table.put("type:Leaf|IS_STRUCT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,1.0});
+        table.put("type:Leaf|IS_EXPORTED", new double[] {0.0,0.0,0.0,1.0,1.0,1.0,0.0,1.0,1.0});
         table.put("type:Leaf|UNUSED_IMPORTS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Leaf|GAGD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Leaf|CROSS_PACKAGE_GLOBAL_ACCESSES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -396,7 +403,7 @@ class ShapesMetricAuditTest {
         table.put("type:Contract|IS_ABSTRACT", new double[] {1.0,0.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
         table.put("type:Contract|IS_ENUM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Contract|IS_STRUCT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:Contract|IS_EXPORTED", new double[] {0.0,0.0,0.0,1.0,1.0,1.0,0.0,0.0,0.0});
+        table.put("type:Contract|IS_EXPORTED", new double[] {0.0,0.0,0.0,1.0,1.0,1.0,0.0,1.0,1.0});
         table.put("type:Contract|UNUSED_IMPORTS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Contract|GAGD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Contract|CROSS_PACKAGE_GLOBAL_ACCESSES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -462,8 +469,8 @@ class ShapesMetricAuditTest {
         table.put("type:ContractImpl|IS_INTERFACE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:ContractImpl|IS_ABSTRACT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:ContractImpl|IS_ENUM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:ContractImpl|IS_STRUCT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0});
-        table.put("type:ContractImpl|IS_EXPORTED", new double[] {0.0,0.0,0.0,1.0,1.0,1.0,0.0,0.0,0.0});
+        table.put("type:ContractImpl|IS_STRUCT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,1.0});
+        table.put("type:ContractImpl|IS_EXPORTED", new double[] {0.0,0.0,0.0,1.0,1.0,1.0,0.0,1.0,1.0});
         table.put("type:ContractImpl|UNUSED_IMPORTS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:ContractImpl|GAGD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:ContractImpl|CROSS_PACKAGE_GLOBAL_ACCESSES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -530,7 +537,7 @@ class ShapesMetricAuditTest {
         table.put("type:Color|IS_ABSTRACT", new double[] {0.0,0.0,0.0,0.0,Double.NaN,0.0,0.0,0.0,0.0});
         table.put("type:Color|IS_ENUM", new double[] {1.0,0.0,1.0,1.0,Double.NaN,1.0,1.0,0.0,1.0});
         table.put("type:Color|IS_STRUCT", new double[] {0.0,0.0,0.0,0.0,Double.NaN,0.0,0.0,0.0,0.0});
-        table.put("type:Color|IS_EXPORTED", new double[] {0.0,0.0,0.0,1.0,Double.NaN,1.0,0.0,0.0,0.0});
+        table.put("type:Color|IS_EXPORTED", new double[] {0.0,0.0,0.0,1.0,Double.NaN,1.0,0.0,1.0,1.0});
         table.put("type:Color|UNUSED_IMPORTS", new double[] {0.0,0.0,0.0,0.0,Double.NaN,0.0,0.0,0.0,0.0});
         table.put("type:Color|GAGD", new double[] {0.0,0.0,0.0,0.0,Double.NaN,0.0,0.0,0.0,0.0});
         table.put("type:Color|CROSS_PACKAGE_GLOBAL_ACCESSES", new double[] {0.0,0.0,0.0,0.0,Double.NaN,0.0,0.0,0.0,0.0});
@@ -596,10 +603,10 @@ class ShapesMetricAuditTest {
         table.put("type:Counter|IS_INTERFACE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Counter|IS_ABSTRACT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Counter|IS_ENUM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:Counter|IS_STRUCT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0});
-        table.put("type:Counter|IS_EXPORTED", new double[] {0.0,0.0,0.0,1.0,1.0,1.0,0.0,0.0,0.0});
+        table.put("type:Counter|IS_STRUCT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,1.0});
+        table.put("type:Counter|IS_EXPORTED", new double[] {0.0,0.0,0.0,1.0,1.0,1.0,0.0,1.0,1.0});
         table.put("type:Counter|UNUSED_IMPORTS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:Counter|GAGD", new double[] {0.0,0.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
+        table.put("type:Counter|GAGD", new double[] {0.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("type:Counter|CROSS_PACKAGE_GLOBAL_ACCESSES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Counter|NLOC", new double[] {4.0,4.0,4.0,4.0,4.0,4.0,4.0,4.0,6.0});
         table.put("type:Counter|MAX_LOC", new double[] {4.0,4.0,4.0,4.0,4.0,4.0,4.0,4.0,6.0});
@@ -663,8 +670,8 @@ class ShapesMetricAuditTest {
         table.put("type:Recur|IS_INTERFACE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Recur|IS_ABSTRACT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Recur|IS_ENUM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:Recur|IS_STRUCT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0});
-        table.put("type:Recur|IS_EXPORTED", new double[] {0.0,0.0,0.0,1.0,1.0,1.0,0.0,0.0,0.0});
+        table.put("type:Recur|IS_STRUCT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,1.0});
+        table.put("type:Recur|IS_EXPORTED", new double[] {0.0,0.0,0.0,1.0,1.0,1.0,0.0,1.0,1.0});
         table.put("type:Recur|UNUSED_IMPORTS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Recur|GAGD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Recur|CROSS_PACKAGE_GLOBAL_ACCESSES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -730,8 +737,8 @@ class ShapesMetricAuditTest {
         table.put("type:Twin|IS_INTERFACE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Twin|IS_ABSTRACT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Twin|IS_ENUM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:Twin|IS_STRUCT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0});
-        table.put("type:Twin|IS_EXPORTED", new double[] {0.0,0.0,0.0,1.0,1.0,1.0,0.0,0.0,0.0});
+        table.put("type:Twin|IS_STRUCT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,1.0});
+        table.put("type:Twin|IS_EXPORTED", new double[] {0.0,0.0,0.0,1.0,1.0,1.0,0.0,1.0,1.0});
         table.put("type:Twin|UNUSED_IMPORTS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Twin|GAGD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Twin|CROSS_PACKAGE_GLOBAL_ACCESSES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -797,8 +804,8 @@ class ShapesMetricAuditTest {
         table.put("type:App|IS_INTERFACE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:App|IS_ABSTRACT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:App|IS_ENUM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:App|IS_STRUCT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0});
-        table.put("type:App|IS_EXPORTED", new double[] {0.0,0.0,0.0,1.0,1.0,1.0,0.0,0.0,0.0});
+        table.put("type:App|IS_STRUCT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,1.0});
+        table.put("type:App|IS_EXPORTED", new double[] {0.0,0.0,0.0,1.0,1.0,1.0,0.0,1.0,1.0});
         table.put("type:App|UNUSED_IMPORTS", new double[] {0.0,0.0,0.0,0.0,2.0,0.0,0.0,0.0,0.0});
         table.put("type:App|GAGD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:App|CROSS_PACKAGE_GLOBAL_ACCESSES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -896,7 +903,7 @@ class ShapesMetricAuditTest {
         table.put("method:Counter.bump|FDP", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Counter.bump|LAA", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("method:Counter.bump|CALLERS", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
-        table.put("method:Counter.bump|GLOBAL_ACCESSES", new double[] {0.0,0.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
+        table.put("method:Counter.bump|GLOBAL_ACCESSES", new double[] {0.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("method:Counter.bump|NPARAM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Counter.bump|NLOC", new double[] {4.0,4.0,4.0,4.0,4.0,4.0,4.0,4.0,6.0});
         table.put("method:Counter.bump|MAX_NESTING", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
