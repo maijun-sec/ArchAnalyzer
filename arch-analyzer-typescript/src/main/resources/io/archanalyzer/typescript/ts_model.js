@@ -2651,20 +2651,12 @@ function buildRelations(ctx) {
  */
 function measure(node, depth, state) {
   if (isNesting(node)) {
-    state.complexity++;
     depth++;
     if (depth > state.maxDepth) {
       state.maxDepth = depth;
     }
-  } else if (ts.isCatchClause(node)) {
-    // A catch clause is an alternative to the body of the try, not something
-    // nested inside it.
-    state.complexity++;
-  } else if (ts.isCaseClause(node) || ts.isDefaultClause(node)) {
-    state.complexity++;
-  } else if (ts.isConditionalExpression(node)) {
-    state.complexity++;
-  } else if (ts.isBinaryExpression(node) && isShortCircuit(node.operatorToken.kind)) {
+  }
+  if (isDecision(node)) {
     state.complexity++;
   }
   ts.forEachChild(node, function (child) {
@@ -2673,6 +2665,34 @@ function measure(node, depth, state) {
   return state;
 }
 
+/**
+ * Whether the node is a decision point.
+ *
+ * The decision points are the constructs that open an alternative path: a
+ * branch, a loop, a case, a catch clause, the conditional expression and the
+ * short-circuit operators.
+ *
+ * A "try" block is not a decision point of its own: the catch clauses beside
+ * it are the alternatives to the block, so it is the catch that is counted
+ * and not the try. A "switch" statement is not one either: its cases are the
+ * decision points. This is the definition the metric definitions of this
+ * repository write down, and the one the other frontends follow.
+ */
+function isDecision(node) {
+  return ts.isIfStatement(node) || ts.isForStatement(node) || ts.isForInStatement(node)
+    || ts.isForOfStatement(node) || ts.isWhileStatement(node) || ts.isDoStatement(node)
+    || ts.isCatchClause(node) || ts.isCaseClause(node) || ts.isDefaultClause(node)
+    || ts.isConditionalExpression(node)
+    || (ts.isBinaryExpression(node) && isShortCircuit(node.operatorToken.kind));
+}
+
+/**
+ * Whether the node opens a level of nesting.
+ *
+ * A "switch" and a "try" open a level of nesting, for the body of the
+ * switch and the body of the try are nested inside them, but they are not
+ * decision points of their own.
+ */
 function isNesting(node) {
   return ts.isIfStatement(node) || ts.isForStatement(node) || ts.isForInStatement(node)
     || ts.isForOfStatement(node) || ts.isWhileStatement(node) || ts.isDoStatement(node)

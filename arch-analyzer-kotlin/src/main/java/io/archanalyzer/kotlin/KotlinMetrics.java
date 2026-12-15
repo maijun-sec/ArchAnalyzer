@@ -47,6 +47,10 @@ import org.jetbrains.kotlin.psi.KtWhileExpression;
  * <p>Kotlin adds two constructs that Java does not have: the safe call
  * operator, which is a branch on the receiver, and the elvis operator, which
  * is the conditional expression of the language.
+ *
+ * <p>A try block is not a decision point of its own: the catch clauses beside
+ * it are the alternatives to the block, so it is the catch that is counted
+ * and not the try. The try still opens a level of nesting.
  */
 final class KotlinMetrics {
 
@@ -74,7 +78,6 @@ final class KotlinMetrics {
                     || element instanceof KtForExpression
                     || element instanceof KtWhileExpression
                     || element instanceof KtDoWhileExpression
-                    || element instanceof KtTryExpression
                     || element instanceof KtSafeQualifiedExpression
                     || element instanceof KtCatchClause) {
                 decisions[0]++;
