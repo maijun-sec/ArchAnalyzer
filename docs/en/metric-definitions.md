@@ -2013,3 +2013,90 @@ because C and C++ have no interface of their own that would hold the promise.
 This layer still covers the **direction of the precision**: a criterion that holds does
 fire, and the numbers of its evidence are right. The **recall** is still unknown, and
 that is still F3.
+
+## 21. The ground truth of the rules: ArkTS
+
+The section above pins the truth on the rules of **C and C++**. This one pins it on
+the rules of **ArkTS**: the same design and the same seven groups of samples,
+written in a language whose frontend reads the files with the official compiler of
+ArkTS, whose packages are the directories of the project and whose types may be
+written as components.
+
+### 21.1 Why it has to be done again
+
+The rule set of ArkTS is a file of its own, `arkts-flaws.yml`, and it is the one
+that is the closest to the rule set of TypeScript: it differs from it in **three**
+places only. A criterion that reads another number in another language leaves a
+report that looks perfectly well formed: the findings are one too many or one too
+few, and nothing else shows it. The three places are written down below.
+
+### 21.2 The size
+
+Seven groups of samples, **59 sample files**, **30 rules** (20 of the type scope,
+7 of the method scope, 2 of the package scope and 1 of the architecture layer) and
+**68 findings** (66 plus the two of the big class that the test writes itself) -
+one for one the same as in TypeScript.
+
+| Sample root | Rules | Rules in this group | Findings |
+|---|---|---|---|
+| `simple/` | the simple criteria of the type scope | 11 | 17 |
+| `hierarchy/` | the family of the inheritance | 3 | 4 |
+| `method/` | the method scope | 7 | 8 |
+| `coupling/` | the family of the coupling | 6 | 24 |
+| `packages/` | the package scope | 3 | 6 |
+| `globals/` | the global data of another package | 2 | 2 |
+| `architecture/` | the architecture layer + the package criteria on the same two packages | 3 | 5 |
+| blob (written by the test) | a class of more than a thousand lines | 2 | 2 |
+
+**68 findings** and **30 rules** in all, and every rule fired on a sample of its own.
+The column counts the rules of the group, so a rule that appears in three groups is
+counted three times; **30 is the deduplicated number**.
+
+### 21.3 The three places where it differs from TypeScript
+
+These three are not defects, they are **facts of the language**, and they are written
+down so that a reader of a report knows them:
+
+1. **The criterion of the long method is one step looser**: `loc > 120` and not
+   `loc > 80`. The description of a user interface is long by nature, for it is a
+   tree of components and a tree is written one line per node. The sample of the
+   long method therefore holds sixty statements and is **124** lines long, where the
+   one of TypeScript holds forty-five and is **94** lines long.
+2. **The criterion of the data class asks for three accessors**: `nom_acc >= 3` and
+   not `nom_acc >= 4`, and it allows **one** ordinary member (`nom_nonacc <= 1`)
+   where the one of TypeScript allows two. A component that carries state and builds
+   its interface holds one member that is not an accessor, and the criterion allows
+   exactly that one.
+3. **The band of the data class asks for six accessors**: `nom_acc >= 6` and not
+   `nom_acc >= 8`, so the level of the data class is raised a step earlier in ArkTS
+   than in TypeScript.
+
+The two facts that TypeScript shows as well are the same here, and they are written
+down in the section 17: the chain of calls counts the reading of a field as a link
+as well (the chain of the sample is 7, and the level goes from MEDIUM to HIGH), and
+the coupling counts the type of the return value as well (the excessive class is 22
+and the schizophrenic class is 12).
+
+### 21.4 The facts that were pinned down on the way
+
+- **The packages of ArkTS are the directories**, and the root of the analysis is
+  called `_root` - the same as in TypeScript.
+- **The samples are read with the official compiler of ArkTS**, and the compiler
+  reports **no diagnostic** on any of the 59 files: a sample that the compiler
+  rejects would teach the rules nothing.
+- **A component is a type as well**: the `struct` of ArkTS is rewritten to `class`
+  before the parser sees it, so a component is measured like any other type.
+- **The members of a component have no role yet**: the `build()` of a component and
+  its lifecycle methods are ordinary members as far as the model is concerned, for
+  the contract has no place for them (this is an open gap of the frontend, see the
+  Frontend Capability Audit, section 3.5). The rule layer of ArkTS therefore knows
+  nothing about the shape of a component, and the truth written here is the truth of
+  the plain classes and interfaces - the truth of the components is still open.
+- **The chain of calls and the coupling are read the way TypeScript reads them**,
+  for the two frontends share their skeleton.
+
+### 21.5 The same thing has to be said again
+
+This layer still covers the **direction of the precision**: a criterion that holds does
+fire, and the numbers of its evidence are right. The **recall** is still unknown, and
+that is still F3.
