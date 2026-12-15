@@ -1,0 +1,78 @@
+import { HelperOne, HelperTwo, HelperThree, HelperFour, HelperFive,
+             HelperSix, HelperSeven, HelperEight, HelperNine, HelperTen,
+             HelperEleven } from './Helpers';
+
+/**
+ * The schizophrenic class.
+ *
+ * It talks to eleven different types and owns no attribute of its own:
+ * cbo = 11 and tcc = 0. The criterion of the rule is tcc < 0.2 and cbo > 10.
+ */
+export class Schizophrenic {
+
+    public toOne(helper: HelperOne): number {
+        return helper.one();
+    }
+
+    public toTwo(helper: HelperTwo): number {
+        return helper.one();
+    }
+
+    public toThree(helper: HelperThree): number {
+        return helper.one();
+    }
+
+    public toFour(helper: HelperFour): number {
+        return helper.one();
+    }
+
+    public toFive(helper: HelperFive): number {
+        return helper.one();
+    }
+
+    public toSix(helper: HelperSix): number {
+        return helper.one();
+    }
+
+    public toSeven(helper: HelperSeven): number {
+        return helper.one();
+    }
+
+    public toEight(helper: HelperEight): number {
+        return helper.one();
+    }
+
+    public toNine(helper: HelperNine): number {
+        return helper.one();
+    }
+
+    public toTen(helper: HelperTen): number {
+        return helper.one();
+    }
+
+    public toEleven(helper: HelperEleven): number {
+        return helper.one();
+    }
+
+}
+
+/**
+ * The client that keeps the schizophrenic class from being a speculative
+ * generality: it calls seven of the eleven members, so that four of them
+ * are left uncalled.
+ */
+class SchizoClient {
+
+    public use(): number {
+        const schizophrenic = new Schizophrenic();
+        let result = 0;
+        result = result + schizophrenic.toOne(new HelperOne());
+        result = result + schizophrenic.toTwo(new HelperTwo());
+        result = result + schizophrenic.toThree(new HelperThree());
+        result = result + schizophrenic.toFour(new HelperFour());
+        result = result + schizophrenic.toFive(new HelperFive());
+        result = result + schizophrenic.toSix(new HelperSix());
+        result = result + schizophrenic.toSeven(new HelperSeven());
+        return result;
+    }
+}
