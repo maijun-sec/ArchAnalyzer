@@ -26,6 +26,9 @@
     <module>arch-analyzer-arkts</module>
     <module>arch-analyzer-kotlin</module>
     <module>arch-analyzer-go</module>
+    <!-- The audit of the measures: no product, only the test that compares
+         every measure of the registry in all eight languages. -->
+    <module>arch-analyzer-audit</module>
   </modules>
 
   <properties>
@@ -61,6 +64,31 @@
       <dependency>
         <groupId>io.archanalyzer</groupId>
         <artifactId>arch-analyzer-typescript</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.archanalyzer</groupId>
+        <artifactId>arch-analyzer-cxx</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.archanalyzer</groupId>
+        <artifactId>arch-analyzer-python</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.archanalyzer</groupId>
+        <artifactId>arch-analyzer-arkts</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.archanalyzer</groupId>
+        <artifactId>arch-analyzer-kotlin</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.archanalyzer</groupId>
+        <artifactId>arch-analyzer-go</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>

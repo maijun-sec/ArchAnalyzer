@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>io.archanalyzer</groupId>
+    <artifactId>arch-analyzer-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../pom.xml</relativePath>
+  </parent>
+
+  <artifactId>arch-analyzer-audit</artifactId>
+  <name>ArchAnalyzer Audit</name>
+  <description>
+    The audit of the measures. The module holds no product: it holds the
+    program that is written in all eight languages and the test that compares
+    the value of every measure of the registry in all eight of them. A
+    measure that is added to the core later cannot enter the tool without a
+    value to be compared against, because the test of this module fails
+    when a measure of the registry is missing from its table.
+  </description>
+
+  <dependencies>
+    <dependency>
+      <groupId>io.archanalyzer</groupId>
+      <artifactId>arch-analyzer-core</artifactId>
+    </dependency>
+    <!-- Every frontend, so that the service loader finds all eight of them
+         and the test can read the same program in each of them. -->
+    <dependency>
+      <groupId>io.archanalyzer</groupId>
+      <artifactId>arch-analyzer-java</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.archanalyzer</groupId>
+      <artifactId>arch-analyzer-cxx</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.archanalyzer</groupId>
+      <artifactId>arch-analyzer-python</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.archanalyzer</groupId>
+      <artifactId>arch-analyzer-typescript</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.archanalyzer</groupId>
+      <artifactId>arch-analyzer-arkts</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.archanalyzer</groupId>
+      <artifactId>arch-analyzer-kotlin</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.archanalyzer</groupId>
+      <artifactId>arch-analyzer-go</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+</project>

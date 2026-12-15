@@ -247,15 +247,21 @@ class KotlinMetricGroundTruthTest {
         parse();
         // The six members that are neither static nor constructors are the
         // ones the cohesion looks at: the three accessors and the three
-        // functions. The pairs are fifteen, and only the pair price and
-        // readOpen shares an attribute.
-        assertEquals(1.0 / 15.0, measure("TCC", shop), 1e-9, "the tight cohesion");
-        assertEquals(1.0 / 15.0, measure("LCC", shop), 1e-9, "the loose cohesion");
-        assertEquals(1, measure("CM_PAIRS", shop), "the number of the related pairs");
-        assertEquals(2, measure("CM", shop), "the number of the cohesive members");
-        assertEquals(4, measure("NCM", shop), "the number of the other members");
-        assertEquals(1.0 - 1.0 / 15.0, measure("LCOM", shop), 1e-9, "the lack of cohesion");
-        assertEquals(4.0 / 6.0, measure("LCOM_H", shop), 1e-9,
+        // functions. The pairs are fifteen.
+        //
+        // The accessor of a property reads the property it serves, so the
+        // getter of open and the getter of closed reach the data of their
+        // own class. The pairs that share an attribute are therefore six:
+        // getOpen with price, getOpen with readOpen, getClosed with
+        // setClosed, getClosed with count, setClosed with count and price
+        // with readOpen.
+        assertEquals(6.0 / 15.0, measure("TCC", shop), 1e-9, "the tight cohesion");
+        assertEquals(6.0 / 15.0, measure("LCC", shop), 1e-9, "the loose cohesion");
+        assertEquals(6, measure("CM_PAIRS", shop), "the number of the related pairs");
+        assertEquals(6, measure("CM", shop), "the number of the cohesive members");
+        assertEquals(0, measure("NCM", shop), "the number of the other members");
+        assertEquals(1.0 - 6.0 / 15.0, measure("LCOM", shop), 1e-9, "the lack of cohesion");
+        assertEquals(0.0, measure("LCOM_H", shop), 1e-9,
                 "the lack of cohesion of Hitz and Montazeri");
     }
 

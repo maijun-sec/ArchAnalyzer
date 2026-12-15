@@ -1,0 +1,472 @@
+/*
+ * Copyright (c) 2026 maijun
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+package io.archanalyzer.audit;
+
+import io.archanalyzer.core.analysis.Analyzer;
+import io.archanalyzer.core.frontend.FrontendRegistry;
+import io.archanalyzer.core.frontend.ParseRequest;
+import io.archanalyzer.core.frontend.SourceFrontend;
+import io.archanalyzer.core.metrics.MetricCalculator;
+import io.archanalyzer.core.metrics.MetricContext;
+import io.archanalyzer.core.metrics.MetricRegistry;
+import io.archanalyzer.core.model.BehaviouralNode;
+import io.archanalyzer.core.model.ModelEntity;
+import io.archanalyzer.core.model.PackageNode;
+import io.archanalyzer.core.model.SystemEntity;
+import io.archanalyzer.core.model.SystemModel;
+import io.archanalyzer.core.model.TypeNode;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The audit of the measures: the same program in eight languages, measure by measure.
+ *
+ * <p>The core computes the measures from the model, and the model comes from a
+ * frontend. Every frontend therefore has to be checked against the others, and
+ * the check has to cover every measure of the registry: a measure that is
+ * never compared is a measure that nobody knows to be right.
+ *
+ * <p>The program of the test is the one of the cross-language samples of the
+ * repository: two types, a collaborator, a decision inside a decision and a
+ * write to the state of the type. It is small enough to be counted with a
+ * pencil and it is written in all eight languages.
+ *
+ * <p>The table below holds the value of every measure of every entity of the
+ * program, for the eight languages. The column of Java is the truth counted by
+ * hand: the class holds two attributes and two methods, the method run holds
+ * two decisions and reads the state of the collaborator, and the method step
+ * writes the state of its own type. The other columns record the behaviour of
+ * the other languages, and every difference from the column of Java is a fact
+ * of the language, not a difference in the measure:
+ *
+ * <ul>
+ *   <li>Python, TypeScript, JavaScript and ArkTS write a constructor down,
+ *       so the constructor is a member of the type and the measures that count
+ *       the members count it.</li>
+ *   <li>Python keeps the attributes of an instance public, so the number of
+ *       the public attributes is two and not zero.</li>
+ *   <li>TypeScript, JavaScript and ArkTS export their types, so the type is
+ *       exported; ArkTS writes its types as structures, so the type is a
+ *       structure.</li>
+ *   <li>Kotlin writes an accessor for every property, so a type with two
+ *       properties has four accessors, and the measures of the members count
+ *       them; the property of another type is reached through its accessor, so
+ *       the weighted ATFD counts it once and not twice.</li>
+ *   <li>C++ has a namespace above the file, so the system holds two packages;
+ *       the state of a structure is public, so the number of the public
+ *       attributes is one.</li>
+ *   <li>Go writes the members that are not exported with a small letter, so
+ *       the number of the public members is zero.</li>
+ *   <li>JavaScript does not state the type of a parameter, so the compiler
+ *       cannot tell which type the receiver of a call belongs to, and the
+ *       measures of the coupling stay at zero. This is the one place where a
+ *       language hides a whole family of measures, and it is a fact of the
+ *       language: the frontend does not guess, because a guess would invent
+ *       couplings that the code does not have.</li>
+ * </ul>
+ *
+ * <p>The test does not only compare the languages with one another. It also
+ * checks that every measure of the registry is in the table, so that a measure
+ * that is added later cannot enter the tool without a value to be compared
+ * against.
+ */
+class CrossLanguageMetricAuditTest {
+
+    /** The languages of the audit, in the order of the columns of the table. */
+    private static final List<String> LANGUAGES = List.of(
+            "java", "python", "cxx", "typescript", "javascript", "arkts", "kotlin", "go");
+
+    /** The entities of the program that the audit looks at. */
+    private static final List<String> ROLES = List.of(
+            "system", "pkg", "type:Sample", "type:Helper",
+            "method:Sample.run", "method:Sample.step", "method:Helper.add");
+
+    /**
+     * The number of the cells of the table that differ from the column of
+     * Java, per language. A language that starts or stops differing has to be
+     * written down in the documentation of the audit.
+     */
+    private static final Map<String, Integer> DIFFERING = Map.of("java", 0, "python", 37, "cxx", 2, "typescript", 33, "javascript", 54, "arkts", 36, "kotlin", 46, "go", 2);
+
+    /** The measures of the model. */
+    private static final MetricRegistry REGISTRY = Analyzer.defaultMetrics();
+
+    /** The value of every measure of every entity of the program, per language. */
+    private static final Map<String, double[]> TABLE = Map.ofEntries(            Map.entry("system|SYS_ABSTRACTNESS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("system|SYS_AVG_COMPLEXITY", new double[] {1.6666666666666667,1.4,1.6666666666666667,1.4,1.4,1.4,1.1818181818181819,1.6666666666666667}),
+            Map.entry("system|SYS_AVG_FANOUT", new double[] {0.3333333333333333,0.2,0.3333333333333333,0.2,0.0,0.2,0.09090909090909091,0.3333333333333333}),
+            Map.entry("system|SYS_CALLS", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0}),
+            Map.entry("system|SYS_COMPLEXITY", new double[] {5.0,7.0,5.0,7.0,7.0,7.0,13.0,5.0}),
+            Map.entry("system|SYS_DUPLICATION", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("system|SYS_FREE_FUNCTIONS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("system|SYS_GLOBALS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("system|SYS_LOC", new double[] {23.0,23.0,23.0,30.0,30.0,30.0,36.0,23.0}),
+            Map.entry("system|SYS_METHODS", new double[] {3.0,5.0,3.0,5.0,5.0,5.0,11.0,3.0}),
+            Map.entry("system|SYS_NLOC", new double[] {23.0,23.0,23.0,30.0,30.0,30.0,36.0,23.0}),
+            Map.entry("system|SYS_PACKAGES", new double[] {1.0,1.0,2.0,1.0,1.0,1.0,1.0,1.0}),
+            Map.entry("system|SYS_PACKAGE_DEPS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("system|SYS_TYPES", new double[] {2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0}),
+            Map.entry("system|SYS_TYPE_DEPS", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0}),
+            Map.entry("pkg|A", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("pkg|AVG_HIT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("pkg|AVG_NDD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("pkg|CA", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("pkg|CE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("pkg|D", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0}),
+            Map.entry("pkg|DESCENDANT_RATIO", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("pkg|IF", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("pkg|MAX_DEP_IF", new double[] {-1.0,-1.0,-1.0,-1.0,-1.0,-1.0,-1.0,-1.0}),
+            Map.entry("pkg|MIF", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("pkg|NOC", new double[] {2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0}),
+            Map.entry("pkg|NOC_TREE", new double[] {2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0}),
+            Map.entry("pkg|PACKAGE_CYCLO", new double[] {5.0,7.0,5.0,7.0,7.0,7.0,13.0,5.0}),
+            Map.entry("pkg|PACKAGE_LOC", new double[] {23.0,23.0,23.0,30.0,30.0,30.0,36.0,23.0}),
+            Map.entry("type:Sample|ACCESSED_TYPES", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0}),
+            Map.entry("type:Sample|AFD", new double[] {0.5,0.5,0.5,0.5,0.0,0.5,0.16666666666666666,0.5}),
+            Map.entry("type:Sample|AFFECTED_CALLERS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|ANCESTORS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|ATFD_MAX", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0}),
+            Map.entry("type:Sample|ATTR", new double[] {2.0,3.0,2.0,3.0,2.0,3.0,3.0,2.0}),
+            Map.entry("type:Sample|AVG_CYCLO", new double[] {2.0,1.6666666666666667,2.0,1.6666666666666667,1.6666666666666667,1.6666666666666667,1.2857142857142858,2.0}),
+            Map.entry("type:Sample|AVG_LOC", new double[] {9.5,6.0,9.5,7.666666666666667,7.666666666666667,7.666666666666667,3.857142857142857,9.5}),
+            Map.entry("type:Sample|CBO", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0}),
+            Map.entry("type:Sample|CLIENT_CLASSES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|CLUMP_PARAMS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|CM", new double[] {2.0,2.0,2.0,2.0,2.0,2.0,6.0,2.0}),
+            Map.entry("type:Sample|CM_PAIRS", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,7.0,1.0}),
+            Map.entry("type:Sample|CPFD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|CROSS_PACKAGE_GLOBAL_ACCESSES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|CYCLO", new double[] {4.0,5.0,4.0,5.0,5.0,5.0,9.0,4.0}),
+            Map.entry("type:Sample|DELEGATIONS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|DIT", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0}),
+            Map.entry("type:Sample|DUP_LINES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|DUP_LINES_LOCAL", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|DUP_LINES_SIBLING", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|DUP_RATIO", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|FANIN", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|FANOUT", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0}),
+            Map.entry("type:Sample|FDP_MAX", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0}),
+            Map.entry("type:Sample|GAGD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|HIT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|INDIRECT_DEPS", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0}),
+            Map.entry("type:Sample|INHERITED_FIELDS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|INHERITED_OPS_USED", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|INHERITED_USED", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|IS_ABSTRACT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|IS_ENUM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|IS_EXPORTED", new double[] {0.0,0.0,0.0,1.0,1.0,1.0,0.0,0.0}),
+            Map.entry("type:Sample|IS_INTERFACE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|IS_STRUCT", new double[] {0.0,0.0,0.0,0.0,0.0,1.0,0.0,0.0}),
+            Map.entry("type:Sample|LAA_MIN", new double[] {0.5,0.5,0.5,0.5,1.0,0.5,0.5,0.5}),
+            Map.entry("type:Sample|LCC", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,0.4666666666666667,1.0}),
+            Map.entry("type:Sample|LCOM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.5333333333333333,0.0}),
+            Map.entry("type:Sample|LCOM_H", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|LOC", new double[] {19.0,18.0,19.0,23.0,23.0,23.0,27.0,19.0}),
+            Map.entry("type:Sample|MAX_CYCLO", new double[] {3.0,3.0,3.0,3.0,3.0,3.0,3.0,3.0}),
+            Map.entry("type:Sample|MAX_LOC", new double[] {16.0,13.0,16.0,16.0,16.0,16.0,16.0,16.0}),
+            Map.entry("type:Sample|MAX_NESTING", new double[] {2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0}),
+            Map.entry("type:Sample|NCM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|NDD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|NLOC", new double[] {19.0,18.0,19.0,23.0,23.0,23.0,27.0,19.0}),
+            Map.entry("type:Sample|NNEW", new double[] {2.0,2.0,2.0,2.0,2.0,2.0,6.0,2.0}),
+            Map.entry("type:Sample|NOA", new double[] {2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0}),
+            Map.entry("type:Sample|NOI", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|NOM", new double[] {2.0,3.0,2.0,3.0,3.0,3.0,7.0,2.0}),
+            Map.entry("type:Sample|NOM_ACC", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,4.0,0.0}),
+            Map.entry("type:Sample|NOM_NONACC", new double[] {2.0,3.0,2.0,3.0,3.0,3.0,3.0,2.0}),
+            Map.entry("type:Sample|NOO", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|NOO_SUPERCLASS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|NOPUBM", new double[] {2.0,3.0,2.0,3.0,3.0,3.0,7.0,0.0}),
+            Map.entry("type:Sample|NPA", new double[] {0.0,2.0,0.0,0.0,2.0,2.0,0.0,0.0}),
+            Map.entry("type:Sample|NSTATIC", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|NSTATIC_FIELDS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|RFC", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0}),
+            Map.entry("type:Sample|SHARED_ATTRIBUTES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|TCC", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,0.4666666666666667,1.0}),
+            Map.entry("type:Sample|UNUSED_IMPORTS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Sample|UNUSED_MEMBERS", new double[] {2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0}),
+            Map.entry("type:Sample|WMC", new double[] {4.0,5.0,4.0,5.0,5.0,5.0,9.0,4.0}),
+            Map.entry("type:Sample|WMC_SUB", new double[] {4.0,5.0,4.0,5.0,5.0,5.0,5.0,4.0}),
+            Map.entry("type:Sample|WOC", new double[] {4.0,5.0,4.0,5.0,5.0,5.0,9.0,4.0}),
+            Map.entry("type:Helper|ACCESSED_TYPES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|AFD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|AFFECTED_CALLERS", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0}),
+            Map.entry("type:Helper|ANCESTORS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|ATFD_MAX", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|ATTR", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0}),
+            Map.entry("type:Helper|AVG_CYCLO", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0}),
+            Map.entry("type:Helper|AVG_LOC", new double[] {4.0,2.5,4.0,3.5,3.5,3.5,2.25,4.0}),
+            Map.entry("type:Helper|CBO", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0}),
+            Map.entry("type:Helper|CLIENT_CLASSES", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0}),
+            Map.entry("type:Helper|CLUMP_PARAMS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|CM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,3.0,0.0}),
+            Map.entry("type:Helper|CM_PAIRS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,3.0,0.0}),
+            Map.entry("type:Helper|CPFD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|CROSS_PACKAGE_GLOBAL_ACCESSES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|CYCLO", new double[] {1.0,2.0,1.0,2.0,2.0,2.0,4.0,1.0}),
+            Map.entry("type:Helper|DELEGATIONS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|DIT", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0}),
+            Map.entry("type:Helper|DUP_LINES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|DUP_LINES_LOCAL", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|DUP_LINES_SIBLING", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|DUP_RATIO", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|FANIN", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0}),
+            Map.entry("type:Helper|FANOUT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|FDP_MAX", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|GAGD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|HIT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|INDIRECT_DEPS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|INHERITED_FIELDS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|INHERITED_OPS_USED", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|INHERITED_USED", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|IS_ABSTRACT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|IS_ENUM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|IS_EXPORTED", new double[] {0.0,0.0,0.0,1.0,1.0,1.0,0.0,0.0}),
+            Map.entry("type:Helper|IS_INTERFACE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|IS_STRUCT", new double[] {0.0,0.0,0.0,0.0,0.0,1.0,0.0,0.0}),
+            Map.entry("type:Helper|LAA_MIN", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0}),
+            Map.entry("type:Helper|LCC", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0}),
+            Map.entry("type:Helper|LCOM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|LCOM_H", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,0.0,1.0}),
+            Map.entry("type:Helper|LOC", new double[] {4.0,5.0,4.0,7.0,7.0,7.0,9.0,4.0}),
+            Map.entry("type:Helper|MAX_CYCLO", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0}),
+            Map.entry("type:Helper|MAX_LOC", new double[] {4.0,3.0,4.0,4.0,4.0,4.0,4.0,4.0}),
+            Map.entry("type:Helper|MAX_NESTING", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|NCM", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,0.0,1.0}),
+            Map.entry("type:Helper|NDD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|NLOC", new double[] {4.0,5.0,4.0,7.0,7.0,7.0,9.0,4.0}),
+            Map.entry("type:Helper|NNEW", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,3.0,1.0}),
+            Map.entry("type:Helper|NOA", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0}),
+            Map.entry("type:Helper|NOI", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|NOM", new double[] {1.0,2.0,1.0,2.0,2.0,2.0,4.0,1.0}),
+            Map.entry("type:Helper|NOM_ACC", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,2.0,0.0}),
+            Map.entry("type:Helper|NOM_NONACC", new double[] {1.0,2.0,1.0,2.0,2.0,2.0,2.0,1.0}),
+            Map.entry("type:Helper|NOO", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|NOO_SUPERCLASS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|NOPUBM", new double[] {1.0,2.0,1.0,2.0,2.0,2.0,4.0,0.0}),
+            Map.entry("type:Helper|NPA", new double[] {0.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0}),
+            Map.entry("type:Helper|NSTATIC", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|NSTATIC_FIELDS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|RFC", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|SHARED_ATTRIBUTES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|TCC", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0}),
+            Map.entry("type:Helper|UNUSED_IMPORTS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|UNUSED_MEMBERS", new double[] {0.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0}),
+            Map.entry("type:Helper|WMC", new double[] {1.0,2.0,1.0,2.0,2.0,2.0,4.0,1.0}),
+            Map.entry("type:Helper|WMC_SUB", new double[] {1.0,2.0,1.0,2.0,2.0,2.0,2.0,1.0}),
+            Map.entry("type:Helper|WOC", new double[] {1.0,2.0,1.0,2.0,2.0,2.0,4.0,1.0}),
+            Map.entry("method:Sample.run|ATFD", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0}),
+            Map.entry("method:Sample.run|ATFD_W", new double[] {2.0,2.0,2.0,2.0,0.0,2.0,1.0,2.0}),
+            Map.entry("method:Sample.run|CALLERS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("method:Sample.run|CHAIN_LENGTH", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("method:Sample.run|CYCLO", new double[] {3.0,3.0,3.0,3.0,3.0,3.0,3.0,3.0}),
+            Map.entry("method:Sample.run|FDP", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0}),
+            Map.entry("method:Sample.run|GLOBAL_ACCESSES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("method:Sample.run|LAA", new double[] {0.5,0.5,0.5,0.5,1.0,0.5,0.5,0.5}),
+            Map.entry("method:Sample.run|LOC", new double[] {16.0,13.0,16.0,16.0,16.0,16.0,16.0,16.0}),
+            Map.entry("method:Sample.run|MAX_NESTING", new double[] {2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0}),
+            Map.entry("method:Sample.run|NLOC", new double[] {16.0,13.0,16.0,16.0,16.0,16.0,16.0,16.0}),
+            Map.entry("method:Sample.run|NPARAM", new double[] {4.0,4.0,4.0,4.0,4.0,4.0,4.0,4.0}),
+            Map.entry("method:Sample.run|RECURSIVE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("method:Sample.step|ATFD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("method:Sample.step|ATFD_W", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("method:Sample.step|CALLERS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("method:Sample.step|CHAIN_LENGTH", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("method:Sample.step|CYCLO", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0}),
+            Map.entry("method:Sample.step|FDP", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("method:Sample.step|GLOBAL_ACCESSES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("method:Sample.step|LAA", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0}),
+            Map.entry("method:Sample.step|LOC", new double[] {3.0,2.0,3.0,3.0,3.0,3.0,3.0,3.0}),
+            Map.entry("method:Sample.step|MAX_NESTING", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("method:Sample.step|NLOC", new double[] {3.0,2.0,3.0,3.0,3.0,3.0,3.0,3.0}),
+            Map.entry("method:Sample.step|NPARAM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("method:Sample.step|RECURSIVE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("method:Helper.add|ATFD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("method:Helper.add|ATFD_W", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("method:Helper.add|CALLERS", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0}),
+            Map.entry("method:Helper.add|CHAIN_LENGTH", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("method:Helper.add|CYCLO", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0}),
+            Map.entry("method:Helper.add|FDP", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("method:Helper.add|GLOBAL_ACCESSES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("method:Helper.add|LAA", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0}),
+            Map.entry("method:Helper.add|LOC", new double[] {4.0,3.0,4.0,4.0,4.0,4.0,4.0,4.0}),
+            Map.entry("method:Helper.add|MAX_NESTING", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0}),
+            Map.entry("method:Helper.add|NLOC", new double[] {4.0,3.0,4.0,4.0,4.0,4.0,4.0,4.0}),
+            Map.entry("method:Helper.add|NPARAM", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0}),
+            Map.entry("method:Helper.add|RECURSIVE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0})
+    );
+
+    /** The model of every language, built once. */
+    private static final Map<String, SystemModel> MODELS = buildModels();
+
+    private static Map<String, SystemModel> buildModels() {
+        Map<String, SystemModel> models = new LinkedHashMap<>();
+        for (String language : LANGUAGES) {
+            SourceFrontend frontend = FrontendRegistry.find(language).orElseThrow(
+                    () -> new IllegalStateException("the frontend of " + language + " is missing"));
+            Path root = Path.of("src", "test", "resources", "cross", language);
+            models.put(language, frontend.parse(ParseRequest.ofSources(List.of(root))));
+        }
+        return models;
+    }
+
+    /** The entity of a role of a language. */
+    private static ModelEntity entityOf(String language, String role) {
+        SystemModel model = MODELS.get(language);
+        if (role.equals("system")) {
+            return new SystemEntity(model);
+        }
+        if (role.equals("pkg")) {
+            for (PackageNode pkg : model.packages()) {
+                if (!pkg.directTypes().isEmpty()) {
+                    return pkg;
+                }
+            }
+            throw new AssertionError("the program of " + language + " has no package with types");
+        }
+        String[] parts = role.split(":");
+        if (parts[0].equals("method")) {
+            int dot = parts[1].indexOf('.');
+            String typeName = parts[1].substring(0, dot);
+            String memberName = parts[1].substring(dot + 1);
+            TypeNode owner = typeNamed(model, language, typeName);
+            for (BehaviouralNode member : owner.members()) {
+                if (member.simpleName().equals(memberName)) {
+                    return member;
+                }
+            }
+            throw new AssertionError("the type " + typeName + " of " + language
+                    + " has no member " + memberName);
+        }
+        return typeNamed(model, language, parts[1]);
+    }
+
+    /** The type of a program. */
+    private static TypeNode typeNamed(SystemModel model, String language, String simpleName) {
+        for (TypeNode type : model.types()) {
+            if (type.simpleName().equals(simpleName)) {
+                return type;
+            }
+        }
+        throw new AssertionError("the program of " + language + " has no type " + simpleName);
+    }
+
+    /** The value of a measure of an entity. */
+    private static double measure(String language, String role, String id) {
+        ModelEntity entity = entityOf(language, role);
+        MetricCalculator calculator = REGISTRY.find(id, entity);
+        assertNotNull(calculator, "the measure " + id + " is not registered for the entity of " + role);
+        MetricContext context = new MetricContext(MODELS.get(language));
+        return context.computeUnchecked(calculator, entity);
+    }
+
+    @Test
+    @DisplayName("every measure of the program has the value of the table in every language")
+    void everyMeasureHasTheValueOfTheTable() {
+        for (String role : ROLES) {
+            for (Map.Entry<String, double[]> entry : TABLE.entrySet()) {
+                String[] parts = entry.getKey().split("\\|");
+                if (!parts[0].equals(role)) {
+                    continue;
+                }
+                for (int index = 0; index < LANGUAGES.size(); index++) {
+                    String language = LANGUAGES.get(index);
+                    double expected = entry.getValue()[index];
+                    double actual = measure(language, role, parts[1]);
+                    assertEquals(expected, actual, 1e-9,
+                            "the measure " + parts[1] + " of the " + role
+                            + " in " + language);
+                }
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("every measure of the registry is in the table")
+    void everyMeasureOfTheRegistryIsInTheTable() {
+        for (String role : ROLES) {
+            Set<String> inTable = new LinkedHashSet<>();
+            for (String key : TABLE.keySet()) {
+                String[] parts = key.split("\\|");
+                if (parts[0].equals(role)) {
+                    inTable.add(parts[1]);
+                }
+            }
+            Set<String> applicable = new LinkedHashSet<>();
+            ModelEntity entity = entityOf("java", role);
+            for (MetricCalculator<?, ?> calculator : REGISTRY.calculators()) {
+                if (REGISTRY.find(calculator.id(), entity) != null) {
+                    applicable.add(calculator.id());
+                }
+            }
+            assertEquals(applicable, inTable, "the measures of the " + role + " in the table");
+        }
+    }
+
+    @Test
+    @DisplayName("the measures that differ from Java are the ones the audit writes down")
+    void theMeasuresThatDifferFromJavaAreTheOnesTheAuditWritesDown() {
+        for (int index = 1; index < LANGUAGES.size(); index++) {
+            String language = LANGUAGES.get(index);
+            int differing = 0;
+            for (double[] values : TABLE.values()) {
+                if (values[0] != values[index]) {
+                    differing++;
+                }
+            }
+            assertEquals(DIFFERING.get(language).intValue(), differing,
+                    "the number of the measures of " + language + " that differ from Java");
+        }
+    }
+
+    @Test
+    @DisplayName("no measure of the program is missing in any language")
+    void noMeasureIsMissingInAnyLanguage() {
+        for (String language : LANGUAGES) {
+            for (String role : ROLES) {
+                ModelEntity entity = entityOf(language, role);
+                for (MetricCalculator<?, ?> calculator : REGISTRY.calculators()) {
+                    if (REGISTRY.find(calculator.id(), entity) == null) {
+                        continue;
+                    }
+                    double value = measure(language, role, calculator.id());
+                    assertTrue(Double.isFinite(value),
+                            "the measure " + calculator.id() + " of the " + role
+                            + " in " + language + " is not a number");
+                }
+            }
+        }
+    }
+}

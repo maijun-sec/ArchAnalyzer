@@ -874,7 +874,7 @@ public final class KotlinFrontend implements SourceFrontend {
             } else {
                 // The compiler writes a getter for every property, whether it
                 // is written down or not.
-                registerAccessorMember("get" + capitalize(name), 0, null,
+                registerAccessorMember("get" + capitalize(name), 0, null, name,
                         type, pkg, file, begin, isCompanion);
             }
             if (setter != null) {
@@ -883,7 +883,7 @@ public final class KotlinFrontend implements SourceFrontend {
             } else if (property.isVar()) {
                 // The compiler writes a setter for every mutable property.
                 registerAccessorMember("set" + capitalize(name), 1,
-                        typeNameOf(property.getTypeReference(), scopeOfFile(file)),
+                        typeNameOf(property.getTypeReference(), scopeOfFile(file)), name,
                         type, pkg, file, begin, isCompanion);
             }
         }
@@ -909,13 +909,13 @@ public final class KotlinFrontend implements SourceFrontend {
                                                int line,
                                                boolean isCompanion) {
             String name = parameter.getName();
-            registerAccessorMember("get" + capitalize(name), 0, null, type, pkg, file, line,
+            registerAccessorMember("get" + capitalize(name), 0, null, name, type, pkg, file, line,
                     isCompanion);
             if (mutable) {
                 // The setter takes the new value of the property, and it takes
                 // it with the type of the property.
                 registerAccessorMember("set" + capitalize(name), 1,
-                        parameterType(parameter, scopeOfFile(file)), type, pkg, file, line,
+                        parameterType(parameter, scopeOfFile(file)), name, type, pkg, file, line,
                         isCompanion);
             }
         }
@@ -955,6 +955,7 @@ public final class KotlinFrontend implements SourceFrontend {
         private void registerAccessorMember(String name,
                                             int parameterCount,
                                             String parameterType,
+                                            String propertyName,
                                             TypeNode type,
                                             PackageNode pkg,
                                             KtFile file,
@@ -970,6 +971,14 @@ public final class KotlinFrontend implements SourceFrontend {
                 node.addParameterType(parameterType);
             }
             node.markAccessor();
+            // The accessor that the compiler writes for a property reads the
+            // property it serves, so it reaches the data of its own class. A
+            // getter that is written down is read the same way, and the two
+            // have to be counted the same: without this the cohesion of a
+            // class with properties would be computed from fewer relations
+            // than the cohesion of the same class in a language whose getters
+            // are written down.
+            node.addDataAccess(type.fqn(), propertyName, true, false);
         }
 
         /**
