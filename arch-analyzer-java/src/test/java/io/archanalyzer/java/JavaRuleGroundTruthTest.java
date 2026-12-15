@@ -1,0 +1,366 @@
+package io.archanalyzer.java;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeSet;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The ground truth of the findings: every rule, on a sample of its own.
+ *
+ * <p>The measures are checked against the truth elsewhere; this class asks
+ * the question that comes after it: does a criterion fire when it should,
+ * and does it stay quiet when it should? A rule set that is quietly wrong
+ * in one direction - a criterion that never fires, or one that always
+ * fires - is the failure that a reader of a report cannot see, because the
+ * report looks perfectly well formed either way.
+ *
+ * <p>Every sample under {@code rules/} holds one kind of code, and the
+ * comment of every file writes down the numbers the criterion of the rule is
+ * read from. The test runs the command line over each of the five groups
+ * and compares the findings of the report with the ones that were counted
+ * by hand: the rule, the entity, the level, the score and the evidence.
+ *
+ * <p>The set is compared and not only the list of the rules, so that a
+ * criterion that starts firing where it should not shows up here as well.
+ */
+class JavaRuleGroundTruthTest {
+
+    private static final Path RULES = Path.of("src", "test", "resources", "rules");
+
+    @Test
+    @DisplayName("the rules of the simple kinds fire on their own samples")
+    void theRulesOfTheSimpleKindsFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
+        assertFindings(dir.resolve("simple.json"), RULES.resolve("simple"), List.of(
+                finding("DUPLICATED_CODE", "rules.simple.dup.CopyPaste", "MEDIUM", 1.8,
+                        "dup_lines", 10.0, "dup_ratio", 0.625),
+                finding("DUPLICATED_CODE", "rules.simple.sibling.SiblingOne", "MEDIUM", 1.8,
+                        "dup_lines", 11.0, "dup_ratio", 11.0 / 12.0),
+                finding("DUPLICATED_CODE", "rules.simple.sibling.SiblingTwo", "MEDIUM", 1.8,
+                        "dup_lines", 11.0, "dup_ratio", 11.0 / 12.0),
+                finding("SHOTGUN_SURGERY", "rules.simple.shotgun.Shared", "MEDIUM", 1.8,
+                        "noa", 3.0, "shared_attributes", 2.0),
+                finding("DATA_CLUMPS", "rules.simple.clump.ClumpCarrier", "MEDIUM", 1.6,
+                        "clump_params", 2.0),
+                finding("DATA_CLUMPS", "rules.simple.clump.ClumpSourceOne", "MEDIUM", 1.6,
+                        "clump_params", 2.0),
+                finding("DATA_CLUMPS", "rules.simple.clump.ClumpSourceTwo", "MEDIUM", 1.6,
+                        "clump_params", 2.0),
+                finding("DATA_CLUMPS", "rules.simple.clump.ClumpSourceThree", "MEDIUM", 1.6,
+                        "clump_params", 2.0),
+                finding("DIVERGENT_CHANGE", "rules.simple.diverge.DivergeTarget", "MEDIUM", 1.6,
+                        "client_classes", 5.0, "nom", 8.0),
+                finding("SIGNIFICANT_SIBLING_DUPLICATION", "rules.simple.sibling.SiblingOne",
+                        "MEDIUM", 1.6, "dup_lines_sibling", 11.0),
+                finding("SIGNIFICANT_SIBLING_DUPLICATION", "rules.simple.sibling.SiblingTwo",
+                        "MEDIUM", 1.6, "dup_lines_sibling", 11.0),
+                finding("DATA_CLASS", "rules.simple.data.DataCarrier", "LOW", 0.4,
+                        "noa", 4.0, "nom_acc", 4.0, "nom_nonacc", 1.0, "wmc_sub", 1.0),
+                finding("MIDDLE_MAN", "rules.simple.middleman.Forwarder", "LOW", 0.4,
+                        "delegations", 2.0, "nom", 2.0),
+                finding("SPECULATIVE_GENERALITY", "rules.simple.speculative.Speculative",
+                        "LOW", 0.4, "nom", 8.0, "unused_members", 8.0),
+                finding("UNDERUTILIZED_INTERFACE", "rules.simple.iface.Lonely", "LOW", 0.3,
+                        "fanin", 0.0, "is_interface", 1.0, "nom", 1.0),
+                finding("UNNECESSARY_COUPLING", "rules.simple.imports.ImportHolder", "LOW", 0.3,
+                        "unused_imports", 2.0),
+                finding("UTILITY_CLASS", "rules.simple.utility.Helpers", "LOW", 0.3,
+                        "noa", 0.0, "nom", 3.0, "nstatic", 3.0)));
+    }
+
+    @Test
+    @DisplayName("the rules of the hierarchies fire on their own samples")
+    void theRulesOfTheHierarchiesFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
+        assertFindings(dir.resolve("hierarchy.json"), RULES.resolve("hierarchy"), List.of(
+                finding("REFUSED_BEQUEST", "rules.hierarchy.refused.Refuser", "MEDIUM", 1.8,
+                        "ancestors", 1.0, "inherited_fields", 1.0,
+                        "inherited_ops_used", 0.0, "inherited_used", 0.0),
+                finding("DISTORTED_HIERARCHY", "rules.hierarchy.deep.Level6", "MEDIUM", 1.2,
+                        "dit", 7.0),
+                finding("DISTORTED_HIERARCHY", "rules.hierarchy.deep.Level7", "MEDIUM", 1.2,
+                        "dit", 8.0),
+                finding("TRADITION_BREAKER", "rules.hierarchy.tradition.Child", "LOW", 0.4,
+                        "nnew", 0.0, "noo_superclass", 1.0)));
+    }
+
+    @Test
+    @DisplayName("the rules of the members fire on their own samples")
+    void theRulesOfTheMembersFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
+        assertFindings(dir.resolve("method.json"), RULES.resolve("method"), List.of(
+                finding("FEATURE_ENVY", "rules.method.envy.Envious.total(1)", "MEDIUM", 2.0,
+                        "atfd", 6.0, "fdp", 1.0, "laa", 0.0),
+                finding("FEATURE_ENVY", "rules.method.intensive.Intensive.total(3)", "MEDIUM", 2.0,
+                        "atfd", 12.0, "fdp", 3.0, "laa", 0.0),
+                finding("INTENSIVE_COUPLING", "rules.method.intensive.Intensive.total(3)",
+                        "MEDIUM", 1.6, "atfd", 12.0, "fdp", 3.0),
+                finding("MESSAGE_CHAINS", "rules.method.chains.Chained.length(0)", "MEDIUM", 1.6,
+                        "chain_length", 6.0),
+                finding("DEEP_NESTING", "rules.method.nesting.DeeplyNested.nested(1)",
+                        "MEDIUM", 1.4, "max_nesting", 4.0),
+                finding("COMPLEX_METHOD", "rules.method.complex.ComplexOne.complex(1)",
+                        "LOW", 0.4, "cyclo", 22.0),
+                finding("LONG_METHOD", "rules.method.lengthy.LongOne.longMethod(1)",
+                        "LOW", 0.4, "loc", 94.0),
+                finding("LONG_PARAMETER_LIST", "rules.method.params.ManyParameters.combine(6)",
+                        "LOW", 0.4, "nparam", 6.0)));
+    }
+
+    @Test
+    @DisplayName("the rules of the coupling fire on their own samples")
+    void theRulesOfTheCouplingFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
+        List<Map<String, Object>> expected = new ArrayList<>();
+        // The seventeen members of the god class read ten attributes of five
+        // capsules and nothing of their own class, so every one of them is
+        // a feature envy as well.
+        for (int index = 1; index <= 17; index++) {
+            expected.add(finding("FEATURE_ENVY",
+                    "rules.coupling.god.GodClass.member" + index + "(5)", "MEDIUM", 2.0,
+                    "atfd", 10.0, "fdp", 5.0, "laa", 0.0));
+        }
+        expected.add(finding("GOD_CLASS", "rules.coupling.god.GodClass", "MEDIUM", 2.0,
+                "afd", 10.0, "atfd_max", 10.0, "tcc", 0.0, "wmc", 68.0));
+        expected.add(finding("GOD_CLASS_INFUSION", "rules.coupling.god.GodClass", "MEDIUM", 2.0,
+                "cpfd", 5.0, "tcc", 0.0, "woc", 68.0));
+        expected.add(finding("SCHIZOPHRENIC_CLASS", "rules.coupling.excessive.Excessive",
+                "MEDIUM", 1.6, "cbo", 22.0, "tcc", 0.0));
+        expected.add(finding("SCHIZOPHRENIC_CLASS", "rules.coupling.schizo.Schizophrenic",
+                "MEDIUM", 1.6, "cbo", 12.0, "tcc", 0.0));
+        expected.add(finding("EXCESSIVE_COUPLING", "rules.coupling.excessive.Excessive",
+                "MEDIUM", 1.4, "cbo", 22.0));
+        expected.add(finding("MIDDLE_MAN", "rules.coupling.excessive.Excessive", "LOW", 0.4,
+                "delegations", 21.0, "nom", 21.0));
+        expected.add(finding("MIDDLE_MAN", "rules.coupling.schizo.Schizophrenic", "LOW", 0.4,
+                "delegations", 11.0, "nom", 11.0));
+        assertFindings(dir.resolve("coupling.json"), RULES.resolve("coupling"), expected);
+    }
+
+    @Test
+    @DisplayName("the rules of the packages fire on their own samples")
+    void theRulesOfThePackagesFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
+        assertFindings(dir.resolve("packages.json"), RULES.resolve("packages"), List.of(
+                finding("SAP_BREAKER", "rules.packages.p1", "HIGH", 3.0,
+                        "a", 0.0, "ca", 1.0, "ce", 0.0, "if", 0.0),
+                finding("SAP_BREAKER", "rules.packages.p2", "HIGH", 3.0,
+                        "a", 0.0, "ca", 1.0, "ce", 0.0, "if", 0.0),
+                finding("SAP_BREAKER", "rules.packages.stable", "HIGH", 3.0,
+                        "a", 0.0, "ca", 3.0, "ce", 1.0, "if", 0.25),
+                finding("SAP_BREAKER", "rules.packages.unstable", "MEDIUM", 2.0,
+                        "a", 0.0, "ca", 1.0, "ce", 2.0, "if", 2.0 / 3.0),
+                finding("UNSTABLE_DEPENDENCIES", "rules.packages.stable", "HIGH", 1.5,
+                        "ca", 3.0, "ce", 1.0, "if", 0.25, "max_dep_if", 2.0 / 3.0),
+                finding("MIDDLE_MAN", "rules.packages.unstable.Unstable", "LOW", 0.4,
+                        "delegations", 2.0, "nom", 2.0)));
+    }
+
+    @Test
+    @DisplayName("the architecture rule fires on a cycle of two packages")
+    void theArchitectureRuleFiresOnACycleOfTwoPackages(@TempDir Path dir) throws Exception {
+        JsonNode flaws = findings(dir.resolve("architecture.json"),
+                RULES.resolve("architecture"));
+
+        // The finding set: the cycle itself, and the two package rules
+        // that fire on the same two packages - the packages of a cycle
+        // depend on each other, so neither of them is stable, and neither
+        // of them is abstract.
+        TreeSet<String> wanted = new TreeSet<>(List.of(
+                "CYCLIC_DEPENDENCIES ",
+                "SAP_BREAKER rules.architecture.left",
+                "SAP_BREAKER rules.architecture.right",
+                "UNSTABLE_DEPENDENCIES rules.architecture.left",
+                "UNSTABLE_DEPENDENCIES rules.architecture.right"));
+        TreeSet<String> actual = new TreeSet<>();
+        for (JsonNode flaw : flaws) {
+            actual.add(flaw.get("flawId").asText() + " " + entity(flaw));
+        }
+        assertEquals(wanted, actual, "the findings of the report");
+
+        // The cycle: two packages, and the break point is one of them.
+        JsonNode cycle = flaw(flaws, "CYCLIC_DEPENDENCIES");
+        assertEquals("HIGH", cycle.get("severity").asText());
+        assertEquals(3.2, cycle.get("score").asDouble(), 1e-9);
+        assertEquals(2.0, cycle.get("evidence").get("cycleSize").asDouble(), 1e-9);
+        TreeSet<String> members = new TreeSet<>();
+        cycle.get("evidence").get("cycleMembers")
+                .forEach(node -> members.add(node.asText()));
+        assertEquals(new TreeSet<>(List.of("rules.architecture.left",
+                "rules.architecture.right")), members);
+        String breakPoint = cycle.get("evidence").get("suggestedBreakPoint").asText();
+        assertTrue(members.contains(breakPoint),
+                "the break point is one of the packages of the cycle");
+
+        // The package that breaks the stable abstraction: it is not
+        // abstract, it depends on one package and one package depends on
+        // it, so its instability is one divided by two.
+        JsonNode sap = flaw(flaws, "SAP_BREAKER", "rules.architecture.left");
+        assertEquals("MEDIUM", sap.get("severity").asText());
+        assertEquals(2.0, sap.get("score").asDouble(), 1e-9);
+        assertEquals(0.0, sap.get("evidence").get("a").asDouble(), 1e-9);
+        assertEquals(1.0, sap.get("evidence").get("ca").asDouble(), 1e-9);
+        assertEquals(1.0, sap.get("evidence").get("ce").asDouble(), 1e-9);
+        assertEquals(0.5, sap.get("evidence").get("if").asDouble(), 1e-9);
+
+        // The package that breaks the stable dependency: it depends on a
+        // package that is just as unstable as it is.
+        JsonNode unstable = flaw(flaws, "UNSTABLE_DEPENDENCIES",
+                "rules.architecture.left");
+        assertEquals("MEDIUM", unstable.get("severity").asText());
+        assertEquals(1.0, unstable.get("score").asDouble(), 1e-9);
+        assertEquals(1.0, unstable.get("evidence").get("ca").asDouble(), 1e-9);
+        assertEquals(1.0, unstable.get("evidence").get("ce").asDouble(), 1e-9);
+        assertEquals(0.5, unstable.get("evidence").get("if").asDouble(), 1e-9);
+        assertEquals(0.5, unstable.get("evidence").get("max_dep_if").asDouble(), 1e-9);
+    }
+
+    @Test
+    @DisplayName("the blob class rule fires on a class of more than a thousand lines")
+    void theBlobClassRuleFiresOnABigClass(@TempDir Path dir) throws Exception {
+        Path source = dir.resolve("blob");
+        Files.createDirectories(source);
+        // A hundred members of thirteen lines each: the class holds more
+        // than a thousand lines and its complexity is four hundred.
+        StringBuilder text = new StringBuilder();
+        text.append("package blob;\n\n");
+        text.append("/**\n * A class of more than a thousand lines.\n */\n");
+        text.append("public class Blob {\n");
+        for (int index = 0; index < 100; index++) {
+            text.append("\n    public int member").append(index).append("(int value) {\n");
+            text.append("        int result = value;\n");
+            for (int step = 0; step < 3; step++) {
+                text.append("        if (result > ").append(step).append(") {\n");
+                text.append("            result = result + 1;\n");
+                text.append("        }\n");
+            }
+            text.append("        return result;\n");
+            text.append("    }\n");
+        }
+        text.append("}\n");
+        Files.writeString(source.resolve("Blob.java"), text.toString());
+
+        assertFindings(dir.resolve("blob.json"), source, List.of(
+                finding("BLOB_CLASS", "blob.Blob", "MEDIUM", 1.4, "loc", 1300.0, "cyclo", 400.0),
+                finding("SPECULATIVE_GENERALITY", "blob.Blob", "LOW", 0.4,
+                        "nom", 100.0, "unused_members", 100.0)));
+    }
+
+    /**
+     * Runs the command line over the sample and compares the findings of the
+     * report with the ones that were counted by hand.
+     */
+    private static void assertFindings(Path report, Path source,
+                                       List<Map<String, Object>> expected)
+            throws IOException, InterruptedException {
+        JsonNode flaws = findings(report, source);
+
+        TreeSet<String> wanted = new TreeSet<>();
+        for (Map<String, Object> finding : expected) {
+            wanted.add(finding.get("id") + " " + finding.get("entity"));
+        }
+        TreeSet<String> actual = new TreeSet<>();
+        for (JsonNode flaw : flaws) {
+            actual.add(flaw.get("flawId").asText() + " " + entity(flaw));
+        }
+        assertEquals(wanted, actual, "the findings of the report");
+
+        for (JsonNode flaw : flaws) {
+            String key = flaw.get("flawId").asText() + " " + entity(flaw);
+            Map<String, Object> finding = expected.stream()
+                    .filter(candidate -> key.equals(candidate.get("id") + " "
+                            + candidate.get("entity")))
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError("no truth for " + key));
+            assertEquals(finding.get("severity"), flaw.get("severity").asText(),
+                    "the level of " + key);
+            assertEquals((Double) finding.get("score"), flaw.get("score").asDouble(), 1e-9,
+                    "the score of " + key);
+            Map<String, Double> evidence = new LinkedHashMap<>();
+            flaw.get("evidence").fields().forEachRemaining(entry ->
+                    evidence.put(entry.getKey(), entry.getValue().asDouble()));
+            assertEquals(finding.get("evidence"), evidence, "the evidence of " + key);
+        }
+    }
+
+    /** The truth of one finding: the rule, the entity, the level, the score and the evidence. */
+    private static Map<String, Object> finding(String id, String entity, String severity,
+                                                double score, Object... evidence) {
+        Map<String, Object> finding = new LinkedHashMap<>();
+        finding.put("id", id);
+        finding.put("entity", entity);
+        finding.put("severity", severity);
+        finding.put("score", score);
+        Map<String, Double> values = new LinkedHashMap<>();
+        for (int index = 0; index < evidence.length; index += 2) {
+            values.put((String) evidence[index], (Double) evidence[index + 1]);
+        }
+        finding.put("evidence", values);
+        return finding;
+    }
+
+    /**
+     * Runs the command line over the sample and writes the report.
+     *
+     * <p>The command line is run in a process of its own, because it is the
+     * way a user runs it and because it is the only way to reach the entry
+     * point from outside of the package of the command line.
+     */
+    private static void run(Path source, Path report) throws IOException, InterruptedException {
+        String runtime = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        String classpath = System.getProperty("java.class.path");
+        ProcessBuilder builder = new ProcessBuilder(runtime, "-cp", classpath,
+                "io.archanalyzer.core.cli.Main", "analyze",
+                "-s", source.toAbsolutePath().toString(),
+                "--lang", "java",
+                "-o", report.toAbsolutePath().toString());
+        builder.redirectErrorStream(true);
+        Process process = builder.start();
+        String output = new String(process.getInputStream().readAllBytes(),
+                StandardCharsets.UTF_8);
+        int code = process.waitFor();
+        assertEquals(0, code, "the run of the command line failed: " + output);
+        assertTrue(Files.exists(report), "the command line wrote no report");
+    }
+
+    /** Runs the command line over the sample and returns the findings of the report. */
+    private static JsonNode findings(Path report, Path source)
+            throws IOException, InterruptedException {
+        run(source, report);
+        JsonNode root = new ObjectMapper().readTree(report.toFile());
+        JsonNode flaws = root.get("flaws");
+        assertTrue(flaws != null, "the report holds no findings");
+        return flaws;
+    }
+
+    /** The entity of a finding; a finding of the architecture layer has none. */
+    private static String entity(JsonNode flaw) {
+        JsonNode value = flaw.get("entity");
+        return value == null || value.isNull() ? "" : value.asText();
+    }
+
+    /** The finding of the report with the given rule and entity. */
+    private static JsonNode flaw(JsonNode flaws, String id, String entity) {
+        for (JsonNode flaw : flaws) {
+            if (flaw.get("flawId").asText().equals(id) && entity(flaw).equals(entity)) {
+                return flaw;
+            }
+        }
+        throw new AssertionError("the report holds no finding " + id + " " + entity);
+    }
+
+    /** The finding of the report with the given rule; it has no entity. */
+    private static JsonNode flaw(JsonNode flaws, String id) {
+        return flaw(flaws, id, "");
+    }
+}

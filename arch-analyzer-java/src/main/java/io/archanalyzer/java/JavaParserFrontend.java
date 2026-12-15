@@ -177,9 +177,13 @@ public final class JavaParserFrontend implements SourceFrontend {
                 ParseResult<CompilationUnit> result = parser.parse(file);
                 if (result.getResult().isPresent()) {
                     units.add(result.getResult().get());
-                } else {
-                    reportProblems(file, result.getProblems());
                 }
+                // The problems are reported in every case, and not only when
+                // the file could not be read at all: a file that the parser
+                // understood in part holds fewer types than it should, and a
+                // report that does not say so describes a smaller program
+                // than the one that was analysed.
+                reportProblems(file, result.getProblems());
             } catch (IOException ex) {
                 throw new FrontendException("failed to read " + file, ex);
             }
