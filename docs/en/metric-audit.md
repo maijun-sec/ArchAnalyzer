@@ -75,6 +75,8 @@ class Helper {
 | Is there a measure that throws, or that returns a value that is not a number? | **No.** Not one of the 1616 numbers is `NaN`, infinite or missing. |
 | Do the eight languages agree? | **123 of the 202 cells are the same in all eight languages.** The other 79 differ, and every one of them is a fact of the language. |
 | Is a measure that is never compared with another language able to drift? | **No.** The table lives in the test of the module `arch-analyzer-audit`, and a measure that is added to the core later fails the build until it is in the table. |
+| Does every measure mean the same thing in every language? | **No, and it is written down.** The capability audit gives a verdict for each of the 945 cells - 857 full, 38 degraded, 47 not applicable and 3 unreliable - and the verdict is compared with the documentation by the test (`metric-capability-audit.md`). |
+| Can a measure compute a number that does not mean what it says? | **Three cells can.** The three measures of the global data of Python are computed from a text scan of the body of the member, and the scan takes an attribute of the own type for a read of the global variable of the same name (D86). |
 
 The counts of the cells that differ from the column of Java:
 
@@ -505,3 +507,4 @@ The chain of the verification is therefore:
 | The corpus that says how many findings a rule set misses | still missing (F3) |
 | The measures that the sample does not exercise - the inheritance family, the enumerations, the globals, the duplicated code | **closed.** The second program of the audit - the shapes - holds a hierarchy of three levels, a contract, an enumeration, the counter of the module, a recursion and a copy of seven lines, and it is written in all nine languages: **777 cells and 6993 numbers** are compared across the languages, and the truth of the Java program is counted by hand in `ShapesGroundTruthTest` |
 | The Rust frontend | **closed.** The route was measured (the ANTLR grammar of Rust reads 92.7 % of the files of 28 real crates, with the six patches that are written down), the two decisions that Rust forces on the model are written down in the metric definitions (chapter 24), the frontend exists, and Rust is the ninth column of the table of the second program |
+| The capability of the measures in the nine languages | **closed.** A third audit asks what every one of the 105 measures can mean in each of the nine languages and gives a verdict for each of the **945 cells**: 857 are full, 38 are degraded, 47 do not apply and 3 are unreliable. The matrix lives in the test of the module and is compared with the documentation, so the two cannot drift apart. The gaps it found are **D81 to D86** (`metric-capability-audit.md`) |
