@@ -190,7 +190,13 @@ public final class RustFrontend implements SourceFrontend {
         // type of another file.
         Deferred deferred = new Deferred();
         for (RustFile file : files) {
-            registerTypes(file, file.packageNode(), file.tree().item(), builder, deferred);
+            try {
+                registerTypes(file, file.packageNode(), file.tree().item(), builder, deferred);
+            } catch (RuntimeException ex) {
+                // A file that cannot be read does not stop the analysis: the
+                // other files are still read, and the file is named.
+                reportUnreadable(file, ex);
+            }
         }
 
         // The dependencies between the packages.
@@ -203,8 +209,14 @@ public final class RustFrontend implements SourceFrontend {
         RustResolver resolver = new RustResolver(builder, builder.typesByFqn());
         List<MemberContext> contexts = new ArrayList<>();
         for (RustFile file : files) {
-            registerMembers(file, file.packageNode(), file.tree().item(),
-                    builder, resolver, deferred, contexts);
+            try {
+                registerMembers(file, file.packageNode(), file.tree().item(),
+                        builder, resolver, deferred, contexts);
+            } catch (RuntimeException ex) {
+                // A file that cannot be read does not stop the analysis: the
+                // other files are still read, and the file is named.
+                reportUnreadable(file, ex);
+            }
         }
 
         // The types the fields name. The step is made once every member is
@@ -217,7 +229,14 @@ public final class RustFrontend implements SourceFrontend {
         // The edges between the members.
         List<StructuralNode> globals = globalsOf(model);
         for (MemberContext context : contexts) {
-            analyse(context, builder, resolver, globals);
+            try {
+                analyse(context, builder, resolver, globals);
+            } catch (RuntimeException ex) {
+                // A member whose body cannot be read does not stop the
+                // analysis: the other members are still read, and the file
+                // that holds it is named.
+                reportUnreadable(context.file(), ex);
+            }
         }
 
         model.derivePackageDependencies();
@@ -372,14 +391,11 @@ public final class RustFrontend implements SourceFrontend {
             throw new FrontendException("could not read the Rust file " + path, ex);
         }
 
-        // The grammar cannot read the body of a macro definition: the
-        // repetition operator of the macros is not a token of the language.
-        // The body is blanked out before the lexer sees it, and the number of
-        // lines is kept, so that the size of the members stays right.
-        String prepared = blankMacroBodies(code);
-
+        // The grammar reads the body of a macro definition: the patches of
+        // the grammar give it the repetition operator of the macros and the
+        // tilde of their patterns, so the body is read as it is written.
         CollectingErrorListener errors = new CollectingErrorListener();
-        RustLexer lexer = new RustLexer(CharStreams.fromString(prepared));
+        RustLexer lexer = new RustLexer(CharStreams.fromString(code));
         lexer.removeErrorListeners();
         lexer.addErrorListener(errors);
         RustParser parser = new RustParser(new CommonTokenStream(lexer));
@@ -392,6 +408,21 @@ public final class RustFrontend implements SourceFrontend {
 
         PackageNode pkg = packageOfFile(source, builder);
         return new RustFile(path, pkg, lines, tree);
+    }
+
+    /**
+     * Names a file that could not be read.
+     *
+     * <p>A file that the grammar could not read is a gap in the analysis and
+     * not the end of it: the file is named, and the rest of the project is
+     * still measured.
+     *
+     * @param file the file that could not be read
+     * @param ex   the failure that stopped the reading
+     */
+    private static void reportUnreadable(RustFile file, RuntimeException ex) {
+        String message = ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
+        System.err.println("[rust error] " + file.path() + ": the file could not be read: " + message);
     }
 
     /** The package a file belongs to. */
@@ -477,9 +508,17 @@ public final class RustFrontend implements SourceFrontend {
         if (named != null) {
             name = nameOf(named.identifier());
             generics = named.genericParams();
-        } else {
+        } else if (tuple != null) {
             name = nameOf(tuple.identifier());
             generics = tuple.genericParams();
+        } else {
+            // The structure has two shapes and neither of them was read:
+            // the declaration itself could not be parsed. There is no name
+            // to give, so the structure is left out of the model.
+            return;
+        }
+        if (name == null) {
+            return;
         }
         TypeNode type = builder.addType(pkg.fqn() + "." + name, name, TypeKind.STRUCT, false, pkg,
                 file.path().toString(), struct.getStart().getLine(), struct.getStop().getLine());
@@ -511,6 +550,10 @@ public final class RustFrontend implements SourceFrontend {
                                RustModelBuilder builder,
                                Deferred deferred) {
         String name = nameOf(union.identifier());
+        if (name == null) {
+            // The declaration could not be read: there is no name to give.
+            return;
+        }
         TypeNode type = builder.addType(pkg.fqn() + "." + name, name, TypeKind.UNION, false, pkg,
                 file.path().toString(), union.getStart().getLine(), union.getStop().getLine());
         builder.declareTypeParameters(pkg, typeParameterNames(union.genericParams()));
@@ -531,6 +574,10 @@ public final class RustFrontend implements SourceFrontend {
                               RustModelBuilder builder,
                               Deferred deferred) {
         String name = nameOf(enumeration.identifier());
+        if (name == null) {
+            // The declaration could not be read: there is no name to give.
+            return;
+        }
         builder.addType(pkg.fqn() + "." + name, name, TypeKind.ENUM, false, pkg,
                 file.path().toString(), enumeration.getStart().getLine(),
                 enumeration.getStop().getLine());
@@ -544,6 +591,10 @@ public final class RustFrontend implements SourceFrontend {
                                RustModelBuilder builder,
                                Deferred deferred) {
         String name = nameOf(trait.identifier());
+        if (name == null) {
+            // The declaration could not be read: there is no name to give.
+            return;
+        }
         builder.addType(pkg.fqn() + "." + name, name, TypeKind.INTERFACE, true, pkg,
                 file.path().toString(), trait.getStart().getLine(), trait.getStop().getLine());
         builder.declareTypeParameters(pkg, typeParameterNames(trait.genericParams()));
@@ -608,6 +659,10 @@ public final class RustFrontend implements SourceFrontend {
                           int line,
                           RustModelBuilder builder,
                           Deferred deferred) {
+        if (name == null) {
+            // The declaration could not be read: there is no name to give.
+            return;
+        }
         StructuralNode field = builder.addField(owner.fqn() + "." + name, name, owner, pkg,
                 file.path().toString(), line, line, false);
         field.setVisibility(visibility);
@@ -696,7 +751,7 @@ public final class RustFrontend implements SourceFrontend {
                     : qualifier;
             for (TypeNode candidate : candidates) {
                 PackageNode owner = candidate.owningPackage();
-                if (owner != null && owner.simpleName().equals(first)) {
+                if (owner != null && first != null && first.equals(owner.simpleName())) {
                     return candidate;
                 }
             }
@@ -744,7 +799,7 @@ public final class RustFrontend implements SourceFrontend {
             }
             RustParser.Function_Context function = vis.function_();
             if (function != null) {
-                contexts.add(registerFunction(file, pkg, null, function, vis.visibility(),
+                addContext(contexts, registerFunction(file, pkg, null, function, vis.visibility(),
                         builder, resolver));
                 continue;
             }
@@ -788,7 +843,7 @@ public final class RustFrontend implements SourceFrontend {
         for (RustParser.AssociatedItemContext associated : trait.associatedItem()) {
             RustParser.Function_Context function = associated.function_();
             if (function != null) {
-                contexts.add(registerFunction(file, pkg, type, function, associated.visibility(),
+                addContext(contexts, registerFunction(file, pkg, type, function, associated.visibility(),
                         builder, resolver));
             }
         }
@@ -830,7 +885,7 @@ public final class RustFrontend implements SourceFrontend {
         for (RustParser.AssociatedItemContext item : associated) {
             RustParser.Function_Context function = item.function_();
             if (function != null) {
-                contexts.add(registerFunction(file, pkg, owner, function, item.visibility(),
+                addContext(contexts, registerFunction(file, pkg, owner, function, item.visibility(),
                         builder, resolver));
                 continue;
             }
@@ -869,6 +924,21 @@ public final class RustFrontend implements SourceFrontend {
         }
     }
 
+    /**
+     * Adds a member to the list of the members that are still to be read.
+     *
+     * <p>A member whose name could not be read is not a member of the model,
+     * so it is not added.
+     *
+     * @param contexts the members that are still to be read
+     * @param context  the member that was read
+     */
+    private static void addContext(List<MemberContext> contexts, MemberContext context) {
+        if (context != null) {
+            contexts.add(context);
+        }
+    }
+
     /** Registers a function of a module. */
     private void registerMacro(RustFile file,
                                PackageNode pkg,
@@ -876,6 +946,10 @@ public final class RustFrontend implements SourceFrontend {
                                RustModelBuilder builder,
                                List<MemberContext> contexts) {
         String name = nameOf(macro.identifier());
+        if (name == null) {
+            // The definition could not be read: there is no name to give.
+            return;
+        }
         int start = macro.getStart().getLine();
         int end = macro.getStop().getLine();
         BehaviouralNode member = builder.addMethod(pkg.fqn() + "." + name + "(0)", name, null, pkg,
@@ -896,6 +970,10 @@ public final class RustFrontend implements SourceFrontend {
                                            RustModelBuilder builder,
                                            RustResolver resolver) {
         String name = nameOf(function.identifier());
+        if (name == null) {
+            // The function could not be read: there is no name to give.
+            return null;
+        }
         int arity = arity(function.functionParameters());
         int start = function.getStart().getLine();
         int end = function.getStop().getLine();
@@ -949,6 +1027,10 @@ public final class RustFrontend implements SourceFrontend {
                                 boolean isStatic,
                                 RustModelBuilder builder,
                                 Deferred deferred) {
+        if (name == null) {
+            // The declaration could not be read: there is no name to give.
+            return;
+        }
         StructuralNode variable = builder.addGlobal(pkg.fqn() + "." + name, name, pkg,
                 file.path().toString(), line, line, isStatic);
         variable.setVisibility(visibilityOf(visibility));
@@ -1917,212 +1999,6 @@ public final class RustFrontend implements SourceFrontend {
                 visit(node.getChild(i), here);
             }
         }
-    }
-
-    // ---- the preprocessor ----------------------------------------------------
-
-    /**
-     * Blanks the bodies of the macro definitions.
-     *
-     * <p>The grammar of Rust cannot read the body of a macro definition: the
-     * repetition operator of the macros is not a token of the language, and
-     * the lexer stops on it and breaks the whole file. The body of every
-     * macro is therefore replaced by blank spaces before the lexer sees it.
-     *
-     * <p>The number of lines is kept, so that the size of the members stays
-     * right, and the smallest rule the grammar can read is put in the place
-     * of the body, so that the definition still parses.
-     *
-     * @param code the source of the file
-     * @return the source the lexer may read
-     */
-    static String blankMacroBodies(String code) {
-        String current = code;
-        int from = 0;
-        while (true) {
-            int at = indexOfMacroRules(current, from);
-            if (at < 0) {
-                return current;
-            }
-            int open = at + "macro_rules!".length();
-            while (open < current.length() && !isDelimiter(current.charAt(open))) {
-                open++;
-            }
-            if (open >= current.length()) {
-                return current;
-            }
-            char delimiter = current.charAt(open);
-            int end = matchDelimiter(current, open + 1, delimiter);
-            if (end < 0) {
-                from = open + 1;
-                continue;
-            }
-            String head = current.substring(0, open + 1);
-            String body = current.substring(open + 1, end);
-            String tail = current.substring(end + 1);
-            current = head + "()=>()" + blankKeepingLines(body) + tail;
-            // A macro that is written with a semicolon behind it is not
-            // read by the grammar: the semicolon is blanked out.
-            int after = open + 1 + "()=>()".length() + body.length();
-            if (after < current.length() && current.charAt(after) == ';') {
-                current = current.substring(0, after) + " " + current.substring(after + 1);
-            }
-            from = after;
-        }
-    }
-
-    /** Where the next macro definition stands. */
-    private static int indexOfMacroRules(String code, int from) {
-        int index = Math.max(from, 0);
-        int length = code.length();
-        while (index < length) {
-            char c = code.charAt(index);
-            if (c == '"') {
-                index = skipString(code, index, '"');
-                continue;
-            }
-            if (c == '\'') {
-                index = skipChar(code, index);
-                continue;
-            }
-            if (c == '/' && index + 1 < length) {
-                char next = code.charAt(index + 1);
-                if (next == '/') {
-                    index = skipLineComment(code, index);
-                    continue;
-                }
-                if (next == '*') {
-                    index = skipBlockComment(code, index);
-                    continue;
-                }
-            }
-            if (code.startsWith("macro_rules!", index)) {
-                return index;
-            }
-            index++;
-        }
-        return -1;
-    }
-
-    /** The place the string that stands at the given place ends. */
-    private static int skipString(String code, int start, char quote) {
-        int index = start + 1;
-        while (index < code.length()) {
-            char c = code.charAt(index);
-            if (c == '\\') {
-                index += 2;
-                continue;
-            }
-            if (c == quote) {
-                return index + 1;
-            }
-            index++;
-        }
-        return code.length();
-    }
-
-    /**
-     * The place the character literal that stands at the given place ends.
-     *
-     * <p>A lifetime is not a literal: it is a quote that is not closed on the
-     * same line.
-     */
-    private static int skipChar(String code, int start) {
-        if (start + 1 < code.length() && code.charAt(start + 1) == '\\') {
-            int index = start + 2;
-            while (index < code.length() && code.charAt(index) != '\'') {
-                index++;
-            }
-            return Math.min(index + 1, code.length());
-        }
-        if (start + 2 < code.length() && code.charAt(start + 2) == '\'') {
-            return start + 3;
-        }
-        return start + 1;
-    }
-
-    /** The place the comment that stands at the given place ends. */
-    private static int skipLineComment(String code, int start) {
-        int index = start;
-        while (index < code.length() && code.charAt(index) != '\n') {
-            index++;
-        }
-        return index;
-    }
-
-    /** The place the block comment that stands at the given place ends. */
-    private static int skipBlockComment(String code, int start) {
-        int index = start + 2;
-        while (index + 1 < code.length()) {
-            if (code.charAt(index) == '*' && code.charAt(index + 1) == '/') {
-                return index + 2;
-            }
-            index++;
-        }
-        return code.length();
-    }
-
-    /** Whether a character opens a group. */
-    private static boolean isDelimiter(char c) {
-        return c == '{' || c == '(' || c == '[';
-    }
-
-    /** The place the group that opens at the given place ends. */
-    private static int matchDelimiter(String code, int start, char delimiter) {
-        int depth = 0;
-        int index = start;
-        int length = code.length();
-        while (index < length) {
-            char c = code.charAt(index);
-            if (c == '"') {
-                index = skipString(code, index, '"');
-                continue;
-            }
-            if (c == '\'') {
-                index = skipChar(code, index);
-                continue;
-            }
-            if (c == '/' && index + 1 < length) {
-                char next = code.charAt(index + 1);
-                if (next == '/') {
-                    index = skipLineComment(code, index);
-                    continue;
-                }
-                if (next == '*') {
-                    index = skipBlockComment(code, index);
-                    continue;
-                }
-            }
-            if (c == delimiter) {
-                depth++;
-            } else if (c == closingOf(delimiter)) {
-                depth--;
-                if (depth == 0) {
-                    return index;
-                }
-            }
-            index++;
-        }
-        return -1;
-    }
-
-    /** The character that closes a group. */
-    private static char closingOf(char delimiter) {
-        return switch (delimiter) {
-            case '{' -> '}';
-            case '(' -> ')';
-            default -> ']';
-        };
-    }
-
-    /** Replaces every character of a text by a space, except the line ends. */
-    private static String blankKeepingLines(String text) {
-        StringBuilder out = new StringBuilder(text.length());
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            out.append(c == '\n' || c == '\r' ? c : ' ');
-        }
-        return out.toString();
     }
 
     // ---- the errors ----------------------------------------------------------

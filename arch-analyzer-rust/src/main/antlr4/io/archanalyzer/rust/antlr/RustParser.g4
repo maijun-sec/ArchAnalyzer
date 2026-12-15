@@ -70,10 +70,13 @@ macroRulesDefinition
     : KW_MACRORULES NOT identifier macroRulesDef
     ;
 
+// Patched by ArchAnalyzer: a macro definition may carry a semicolon
+// behind it, and the upstream rule read the semicolon of the two forms
+// that end with a parenthesis only.
 macroRulesDef
     : LPAREN macroRules RPAREN SEMI
     | LSQUAREBRACKET macroRules RSQUAREBRACKET SEMI
-    | LCURLYBRACE macroRules RCURLYBRACE
+    | LCURLYBRACE macroRules RCURLYBRACE SEMI?
     ;
 
 macroRules

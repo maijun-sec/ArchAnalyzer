@@ -112,7 +112,7 @@ public final class RustModelBuilder {
     /** The package of a package name, or null when the model holds none. */
     public PackageNode packageByName(String simpleName) {
         for (PackageNode candidate : packages.values()) {
-            if (candidate.simpleName().equals(simpleName)) {
+            if (simpleName != null && simpleName.equals(candidate.simpleName())) {
                 return candidate;
             }
         }
@@ -123,7 +123,7 @@ public final class RustModelBuilder {
     public PackageNode uniquePackageNamed(String simpleName) {
         PackageNode found = null;
         for (PackageNode candidate : packages.values()) {
-            if (!candidate.simpleName().equals(simpleName)) {
+            if (simpleName == null || !simpleName.equals(candidate.simpleName())) {
                 continue;
             }
             if (found != null) {
@@ -349,7 +349,7 @@ public final class RustModelBuilder {
             return null;
         }
         for (StructuralNode field : type.fields()) {
-            if (field.simpleName().equals(name)) {
+            if (name != null && name.equals(field.simpleName())) {
                 return field;
             }
         }
@@ -429,7 +429,7 @@ public final class RustModelBuilder {
         }
         BehaviouralNode found = null;
         for (BehaviouralNode member : type.members()) {
-            if (!member.simpleName().equals(name)) {
+            if (name == null || !name.equals(member.simpleName())) {
                 continue;
             }
             if (member.parameterTypes().size() != arity) {
@@ -451,7 +451,7 @@ public final class RustModelBuilder {
             return null;
         }
         for (BehaviouralNode member : type.members()) {
-            if (member.simpleName().equals(name)) {
+            if (name != null && name.equals(member.simpleName())) {
                 return member;
             }
         }
@@ -468,7 +468,7 @@ public final class RustModelBuilder {
         }
         BehaviouralNode found = null;
         for (BehaviouralNode member : pkg.members()) {
-            if (!member.simpleName().equals(name)) {
+            if (name == null || !name.equals(member.simpleName())) {
                 continue;
             }
             if (member.parameterTypes().size() != arity) {
@@ -488,7 +488,7 @@ public final class RustModelBuilder {
             return null;
         }
         for (BehaviouralNode member : pkg.members()) {
-            if (member.simpleName().equals(name)) {
+            if (name != null && name.equals(member.simpleName())) {
                 return member;
             }
         }
