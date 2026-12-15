@@ -48,6 +48,7 @@ The frontend records five kinds of relation while it parses the sources; the met
   * reading the field of another object directly → recorded as an **access to foreign data** (foreign);
   * reading the state of another object through a getter → also recorded as an access to foreign data, but a separate collection of the accesses "via an accessor" is kept as well;
   * reading the state of the own class (including its ancestors) → recorded as an **access to own data** (own).
+* **the accessor that the compiler writes for a property reads that property** - in Kotlin the compiler writes a getter and a setter for every property, and both of them reach the data of their own type, the same way a getter that is written down does. Without this the cohesion of a Kotlin type was computed from fewer relations than the cohesion of the same type in the other languages: the tight cohesion of the cross-language sample was 1/15 in Kotlin and 1/1 in the other seven. It is written down in the gap list as D71.
 * This normalisation is the key to comparability across languages: `order.getTotal()` in Java, `order.total` in C++ and `order.total` in Python all mean "reading one attribute of another object", so ATFD/LAA can be compared across languages.
 
 ### 0.3 Cyclomatic complexity
@@ -228,7 +229,7 @@ Java, which has no global variables.
 
 | id | Definition | Source | Deviation |
 |---|---|---|---|
-| `TCC` | the pairs of members that share an instance variable / all the pairs of members | Lanza & Marinescu 2006 | the denominator is the number of the instance methods that take part in the analysis (no statics, no constructors) |
+| `TCC` | the pairs of members that share an instance variable / all the pairs of members | Lanza & Marinescu 2006 | the denominator is the number of the instance methods that take part in the analysis (no statics, no constructors). The accessor that the compiler writes for a property in Kotlin reaches the property it serves, so it takes part in the pairs like any other member |
 | `LCC` | the relations of TCC plus "call each other" and "read the attributes of the type of the other" | Lanza & Marinescu 2006 | the old implementation counted only the first two, so the LCC was systematically too low; this implementation completes the third relation, the uses relation |
 | `CM_PAIRS` | the number of the directly related pairs of members | Lanza & Marinescu 2006 (the CM family) | — |
 | `CM` | the number of the members related to at least one other member | Lanza & Marinescu 2006 (CM) | — |

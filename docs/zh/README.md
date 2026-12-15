@@ -15,7 +15,7 @@
 | 坏味道 | **30 种**（29 条规则 + 架构层的循环依赖） | 超过 inFusion 的 24 种 |
 | 语言前端 | Java（java-parser）、C/C++（libclang）、Python（CPython ast）、TypeScript / JavaScript（TS 编译器）、ArkTS（ArkTS 官方编译器）、Kotlin（Kotlin 编译器）、Go（内置 ANTLR 文法，含 Go 1.18 泛型） | 平级、主代码互不引用，只共享 core（仅测试域互相依赖） |
 | 报告 | JSON（机器契约）+ HTML（自包含评审页） | 同一份数据的两种看法 |
-| 测试 | 847 个 | core 151 / java 59 / cxx 83 / python 114 / typescript 164 / arkts 88 / kotlin 93 / go 95（含跨语言一致性核对、模型往返无损核对、105 个指标 id 的绝对真值核对、八种语言报告层的 1206 个数、Java / TypeScript / JavaScript / Python / C/C++ / ArkTS / Kotlin / Go 八门语言规则在 630 条发现上的逐条核对，以及八种语言里钉住复杂度判定点的 27 例） |
+| 测试 | 851 个 | core 151 / java 59 / cxx 83 / python 114 / typescript 164 / arkts 88 / kotlin 93 / go 95 / audit 4（含跨语言一致性核对、模型往返无损核对、105 个指标 id 的绝对真值核对、105 个度量 id 在八种语言下的逐格取值表（202 格、1616 个数）、八种语言报告层的 1206 个数、Java / TypeScript / JavaScript / Python / C/C++ / ArkTS / Kotlin / Go 八门语言规则在 630 条发现上的逐条核对，以及八种语言里钉住复杂度判定点的 27 例） |
 
 > **度量口径**：每个度量的定义、文献出处与有意为之的偏差，写在
 > [`metric-definitions.md`](metric-definitions.md)。阈值标定过程也记在同一份文档里。
@@ -55,6 +55,7 @@ ArchAnalyzer/
 │   └── src/main/resources/rules/  #   ★ Kotlin 专属规则集（29 条）
 ├── arch-analyzer-go/              # Go 前端（内置 ANTLR 文法，形态 A，含 Go 1.18 泛型）
 │   └── src/main/resources/rules/  #   ★ Go 专属规则集（27 条）
+├── arch-analyzer-audit/           # 度量审计模块（没有产品：八种语言写的同一个程序，和它在八种语言下的每个度量的取值表）
 ├── tools/libclang/                #   libclang 18.1.1（win_amd64），不入库；目录为空时回落到系统 libclang
 ├── tools/arkts-compiler/          #   内置的 ArkTS 编译器（@ohos/typescript 4.2.3-r2）
 ├── docs/
@@ -454,6 +455,8 @@ TCC 的 P10；样本不足时回退到学术基线）。报告头部会写明本
 | [`design/04-usage-design.md`](design/04-usage-design.md) | 按使用方式：命令行、库嵌入、CI 门禁、模型契约、环境要求、扩展步骤、故障排查 |
 | [`cpp-frontend-guide.md`](cpp-frontend-guide.md) | C++ 前端的实现记录与实测 ABI 结论 |
 | [`frontend-capability-audit.md`](frontend-capability-audit.md) | 八种语言前端能力审计：每种语言能测什么、测不了什么、为什么 |
+| [`metric-audit.md`](metric-audit.md) | 度量审计：105 个度量 id 在八种语言下的逐格取值（202 格、1616 个数），以及审计查出的两件事 |
+| [`rust-support.md`](rust-support.md) | Rust 支持评估：三个文法选项、Rust 逼出来的两个模型决定、要重写的规则，以及工作计划 |
 | [`language-frontend-roadmap.md`](language-frontend-roadmap.md) | 下一轮语言支持清单（JS / TS / ArkTS / Kotlin / Go）、前端形态与模型契约、顺序与风险 |
 | [`infusion-mechanics-and-plan.md`](infusion-mechanics-and-plan.md) | inFusion 三段式推理引擎的完整机制剖析、24 类缺陷的判据与阈值来源、Java 语境下的实现映射表 |
 

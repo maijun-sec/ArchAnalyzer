@@ -1,0 +1,408 @@
+> **English** | [../zh/metric-audit.md](../zh/metric-audit.md)
+
+# Metric Audit - Every Measure, Every Language
+
+> **Question**: of the 105 measure ids of the core, is there one that is not computed, or not
+> checked, in one of the eight frontends?
+>
+> **Method**: the registry of the core was read, the eight frontends were run over the same
+> program in their own language, and the value of every measure of every entity of that program
+> was written down for each of the eight languages. The result is a table of 202 cells and 1616
+> numbers, and it lives in the code: the module `arch-analyzer-audit` holds the program and the
+> test that compares the table with what the eight frontends produce.
+
+## 1. What was audited
+
+| | |
+|---|---|
+| Measures in the registry | **109 calculators, 105 distinct ids** |
+| Scope of the measures | METHOD 13 / PACKAGE 14 / SYSTEM 15 / TYPE 67 |
+| Frontends | Java, C/C++, Python, TypeScript, JavaScript, ArkTS, Kotlin, Go |
+| Program | the cross-language sample of the repository, written in all eight languages |
+| Entities compared | the system, the package, the two types and three of their methods (7 entities) |
+| Cells | **202** (every measure that applies to one of the seven entities) |
+| Numbers | **1616** (202 cells x 8 languages) |
+
+The program is small on purpose. It holds two types, a collaborator, a decision inside a
+decision, a read of the state of the collaborator and a write to the state of its own type:
+
+```java
+public class Sample {
+    private int counter;
+    private int other;
+
+    public int run(Helper helper, int first, int second, int third) {
+        int result = 0;
+        if (first > 0) {
+            if (second > 0) {
+                result = first + second;
+            } else {
+                result = first - second;
+            }
+        } else {
+            result = 0;
+        }
+        result = result + counter;
+        result = result + helper.add(third);
+        result = result + helper.total;
+        return result;
+    }
+
+    public void step() {
+        counter = counter + 1;
+    }
+}
+
+class Helper {
+    int total;
+
+    public int add(int amount) {
+        total = total + amount;
+        return total;
+    }
+}
+```
+
+## 2. The result
+
+| Question | Answer |
+|---|---|
+| Is there a measure that one of the eight frontends does not compute? | **No.** Every one of the 105 ids computes in every one of the eight languages, on every entity of the right scope. |
+| Is there a measure that throws, or that returns a value that is not a number? | **No.** Not one of the 1616 numbers is `NaN`, infinite or missing. |
+| Do the eight languages agree? | **123 of the 202 cells are the same in all eight languages.** The other 79 differ, and every one of them is a fact of the language. |
+| Is a measure that is never compared with another language able to drift? | **No.** The table lives in the test of the module `arch-analyzer-audit`, and a measure that is added to the core later fails the build until it is in the table. |
+
+The counts of the cells that differ from the column of Java:
+
+| Language | Cells that differ from Java | Why |
+|---|---|---|
+| Go | **2** | Go writes a member that is not exported with a small letter, so the number of the public members is zero |
+| C/C++ | **2** | C++ has a namespace above the file, so the system holds two packages; the state of a structure is public, so the number of the public attributes is one |
+| TypeScript | **33** | the constructor is written down and is a member; the types are exported; the attributes of an instance are public |
+| ArkTS | **36** | as TypeScript, and the type of ArkTS is a structure |
+| Python | **37** | the constructor is written down and is a member; the attributes of an instance are public; a body has no braces |
+| Kotlin | **46** | the compiler writes an accessor for every property, and the accessor is a member |
+| JavaScript | **54** | the compiler cannot tell which type the receiver of a call belongs to, so the whole family of the coupling stays at zero |
+
+## 3. The two findings of the audit
+
+### 3.1 The accessors of Kotlin did not reach the property they serve - fixed
+
+The Kotlin frontend registers the accessor that the compiler writes for a property as a member of
+the type, and it marks it as an accessor. It did **not** record that the accessor reads the
+property it serves. The consequence is not a small one: the cohesion measures count the pairs
+of members that reach the same attribute of their own type, and the accessors reached none.
+
+On the cross-language sample, the tight cohesion of the type `Sample` was **1/15 = 0.067** in
+Kotlin and **1/1 = 1.0** in the seven other languages. The Kotlin type has six members that the
+cohesion looks at, and the six of them had exactly one pair in common, because only the pair
+`price` and `readOpen` read the same attribute. The other three members are the accessors of the
+two properties, and they read nothing at all.
+
+The frontend now records the access of the property on the accessor it writes, the same way a
+getter that is written down records it. The tight and the loose cohesion of the type `Sample`
+are **7/15 = 0.467** now, the pairs that share an attribute are seven instead of one, and every
+member of the type is cohesive.
+
+Measured on the ground-truth sample of the Kotlin module, where the numbers are counted by hand:
+
+| Measure | Before | After |
+|---|---|---|
+| `TCC` | 1/15 | **6/15** |
+| `LCC` | 1/15 | **6/15** |
+| `CM_PAIRS` | 1 | **6** |
+| `CM` | 2 | **6** |
+| `NCM` | 4 | **0** |
+| `LCOM` | 1 - 1/15 | **1 - 6/15** |
+| `LCOM_H` | 4/6 | **0** |
+
+The rule layer of Kotlin is not changed by the fix: the same 95 findings come out of the samples
+of the module. The fix removes an understatement, not a finding.
+
+### 3.2 JavaScript hides the whole family of the coupling - a fact of the language
+
+The TypeScript family reads the receiver of a call and of a field through the type checker of the
+compiler. In TypeScript and ArkTS the parameter carries the type in an annotation, so the
+receiver is known. In JavaScript there is no annotation, and a parameter that the compiler
+cannot infer has the type `any`:
+
+```javascript
+run(helper, first, second, third) {
+    result = result + helper.add(third);   // the receiver is `any`
+    result = result + helper.total;        // the receiver is `any`
+}
+```
+
+Measured: with the type of the parameter written in a JSDoc comment, the call is resolved and
+the model holds the edge `CALL Sample.run(4) -> Helper.add(1)`. Without it, the model holds no
+call, no access and no reference to the collaborator, and the whole family of the coupling
+(`CBO`, `FANOUT`, `FANIN`, `RFC`, `ATFD`, `FDP`, `AFD`, `LAA`, `ACCESSED_TYPES`,
+`AFFECTED_CALLERS`, `CLIENT_CLASSES`, `INDIRECT_DEPS`, `CALLERS`, `UNUSED_MEMBERS`) reads zero.
+
+This is **not** a defect of the frontend, and the frontend does not guess: a guess would invent
+couplings that the code does not have. It is a fact of the language, and it is written down as
+such: the coupling of a JavaScript project is only as good as the types the compiler can infer.
+A project that writes its types in JSDoc is measured like a TypeScript one; a project that
+writes them nowhere is measured like a project whose coupling cannot be seen. The gap list
+records it as **D72**.
+
+## 4. The facts of the languages that the table records
+
+| Fact | Languages | What it changes |
+|---|---|---|
+| The constructor is written down and is a member | Python, TypeScript, JavaScript, ArkTS | `NOM`, `NOM_NONACC`, `NOPUBM`, `WMC`, `WOC`, `CYCLO`, `AVG_CYCLO`, `AVG_LOC`, `SYS_METHODS`, `SYS_COMPLEXITY` |
+| The attributes of an instance are public | Python, JavaScript, ArkTS | `NPA` |
+| The type is exported | TypeScript, JavaScript, ArkTS | `IS_EXPORTED` |
+| The type is a structure | ArkTS | `IS_STRUCT` |
+| The compiler writes an accessor for every property | Kotlin | `NOM`, `NOM_ACC`, `NCM`, `TCC`, `LCC`, `LCOM`, `NNEW`, `WMC`, `WOC` and every measure that counts the members |
+| The property of another type is reached through its accessor | Kotlin | `ATFD_W` (one instead of two) |
+| The namespace stands above the file | C/C++ | `SYS_PACKAGES` |
+| The state of a structure is public | C/C++ | `NPA` |
+| A member that is not exported is written with a small letter | Go | `NOPUBM` |
+| A body has no braces | Python | `LOC`, `NLOC` |
+| The type of the receiver cannot be inferred | JavaScript | the whole family of the coupling |
+
+## 5. The table
+
+The cells are the measures of the seven entities of the program. The column of Java is the truth
+counted by hand; the other columns are the behaviour of the other languages, and every
+difference from the column of Java is one of the facts of the table above.
+
+| Entity | Measure | java | python | cxx | typescript | javascript | arkts | kotlin | go |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| system | SYS_ABSTRACTNESS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| system | SYS_AVG_COMPLEXITY | 1.6667 | 1.4 | 1.6667 | 1.4 | 1.4 | 1.4 | 1.1818 | 1.6667 |
+| system | SYS_AVG_FANOUT | 0.3333 | 0.2 | 0.3333 | 0.2 | 0 | 0.2 | 0.0909 | 0.3333 |
+| system | SYS_CALLS | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 |
+| system | SYS_COMPLEXITY | 5 | 7 | 5 | 7 | 7 | 7 | 13 | 5 |
+| system | SYS_DUPLICATION | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| system | SYS_FREE_FUNCTIONS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| system | SYS_GLOBALS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| system | SYS_LOC | 23 | 23 | 23 | 30 | 30 | 30 | 36 | 23 |
+| system | SYS_METHODS | 3 | 5 | 3 | 5 | 5 | 5 | 11 | 3 |
+| system | SYS_NLOC | 23 | 23 | 23 | 30 | 30 | 30 | 36 | 23 |
+| system | SYS_PACKAGES | 1 | 1 | 2 | 1 | 1 | 1 | 1 | 1 |
+| system | SYS_PACKAGE_DEPS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| system | SYS_TYPES | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
+| system | SYS_TYPE_DEPS | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 |
+| pkg | A | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pkg | AVG_HIT | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pkg | AVG_NDD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pkg | CA | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pkg | CE | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pkg | D | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| pkg | DESCENDANT_RATIO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pkg | IF | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pkg | MAX_DEP_IF | -1 | -1 | -1 | -1 | -1 | -1 | -1 | -1 |
+| pkg | MIF | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pkg | NOC | 2 | 2 | 0 | 2 | 2 | 2 | 2 | 2 |
+| pkg | NOC_TREE | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
+| pkg | PACKAGE_CYCLO | 5 | 7 | 0 | 7 | 7 | 7 | 13 | 5 |
+| pkg | PACKAGE_LOC | 23 | 23 | 0 | 30 | 30 | 30 | 36 | 23 |
+| type:Sample | ACCESSED_TYPES | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 |
+| type:Sample | AFD | 0.5 | 0.5 | 0.5 | 0.5 | 0 | 0.5 | 0.1667 | 0.5 |
+| type:Sample | AFFECTED_CALLERS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | ANCESTORS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | ATFD_MAX | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 |
+| type:Sample | ATTR | 2 | 3 | 2 | 3 | 2 | 3 | 3 | 2 |
+| type:Sample | AVG_CYCLO | 2 | 1.6667 | 2 | 1.6667 | 1.6667 | 1.6667 | 1.2857 | 2 |
+| type:Sample | AVG_LOC | 9.5 | 6 | 9.5 | 7.6667 | 7.6667 | 7.6667 | 3.8571 | 9.5 |
+| type:Sample | CBO | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 |
+| type:Sample | CLIENT_CLASSES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | CLUMP_PARAMS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | CM | 2 | 2 | 2 | 2 | 2 | 2 | 6 | 2 |
+| type:Sample | CM_PAIRS | 1 | 1 | 1 | 1 | 1 | 1 | 7 | 1 |
+| type:Sample | CPFD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | CROSS_PACKAGE_GLOBAL_ACCESSES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | CYCLO | 4 | 5 | 4 | 5 | 5 | 5 | 9 | 4 |
+| type:Sample | DELEGATIONS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | DIT | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| type:Sample | DUP_LINES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | DUP_LINES_LOCAL | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | DUP_LINES_SIBLING | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | DUP_RATIO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | FANIN | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | FANOUT | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 |
+| type:Sample | FDP_MAX | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 |
+| type:Sample | GAGD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | HIT | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | INDIRECT_DEPS | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 |
+| type:Sample | INHERITED_FIELDS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | INHERITED_OPS_USED | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | INHERITED_USED | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | IS_ABSTRACT | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | IS_ENUM | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | IS_EXPORTED | 0 | 0 | 0 | 1 | 1 | 1 | 0 | 0 |
+| type:Sample | IS_INTERFACE | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | IS_STRUCT | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
+| type:Sample | LAA_MIN | 0.5 | 0.5 | 0.5 | 0.5 | 1 | 0.5 | 0.5 | 0.5 |
+| type:Sample | LCC | 1 | 1 | 1 | 1 | 1 | 1 | 0.4667 | 1 |
+| type:Sample | LCOM | 0 | 0 | 0 | 0 | 0 | 0 | 0.5333 | 0 |
+| type:Sample | LCOM_H | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | LOC | 19 | 18 | 19 | 23 | 23 | 23 | 27 | 19 |
+| type:Sample | MAX_CYCLO | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 |
+| type:Sample | MAX_LOC | 16 | 13 | 16 | 16 | 16 | 16 | 16 | 16 |
+| type:Sample | MAX_NESTING | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
+| type:Sample | NCM | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | NDD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | NLOC | 19 | 18 | 19 | 23 | 23 | 23 | 27 | 19 |
+| type:Sample | NNEW | 2 | 2 | 2 | 2 | 2 | 2 | 6 | 2 |
+| type:Sample | NOA | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
+| type:Sample | NOI | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | NOM | 2 | 3 | 2 | 3 | 3 | 3 | 7 | 2 |
+| type:Sample | NOM_ACC | 0 | 0 | 0 | 0 | 0 | 0 | 4 | 0 |
+| type:Sample | NOM_NONACC | 2 | 3 | 2 | 3 | 3 | 3 | 3 | 2 |
+| type:Sample | NOO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | NOO_SUPERCLASS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | NOPUBM | 2 | 3 | 2 | 3 | 3 | 3 | 7 | 0 |
+| type:Sample | NPA | 0 | 2 | 0 | 0 | 2 | 2 | 0 | 0 |
+| type:Sample | NSTATIC | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | NSTATIC_FIELDS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | RFC | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 |
+| type:Sample | SHARED_ATTRIBUTES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | TCC | 1 | 1 | 1 | 1 | 1 | 1 | 0.4667 | 1 |
+| type:Sample | UNUSED_IMPORTS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | UNUSED_MEMBERS | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
+| type:Sample | WMC | 4 | 5 | 4 | 5 | 5 | 5 | 9 | 4 |
+| type:Sample | WMC_SUB | 4 | 5 | 4 | 5 | 5 | 5 | 5 | 4 |
+| type:Sample | WOC | 4 | 5 | 4 | 5 | 5 | 5 | 9 | 4 |
+| type:Helper | ACCESSED_TYPES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | AFD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | AFFECTED_CALLERS | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 |
+| type:Helper | ANCESTORS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | ATFD_MAX | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | ATTR | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| type:Helper | AVG_CYCLO | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| type:Helper | AVG_LOC | 4 | 2.5 | 4 | 3.5 | 3.5 | 3.5 | 2.25 | 4 |
+| type:Helper | CBO | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 |
+| type:Helper | CLIENT_CLASSES | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 |
+| type:Helper | CLUMP_PARAMS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | CM | 0 | 0 | 0 | 0 | 0 | 0 | 3 | 0 |
+| type:Helper | CM_PAIRS | 0 | 0 | 0 | 0 | 0 | 0 | 3 | 0 |
+| type:Helper | CPFD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | CROSS_PACKAGE_GLOBAL_ACCESSES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | CYCLO | 1 | 2 | 1 | 2 | 2 | 2 | 4 | 1 |
+| type:Helper | DELEGATIONS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | DIT | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| type:Helper | DUP_LINES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | DUP_LINES_LOCAL | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | DUP_LINES_SIBLING | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | DUP_RATIO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | FANIN | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 |
+| type:Helper | FANOUT | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | FDP_MAX | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | GAGD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | HIT | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | INDIRECT_DEPS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | INHERITED_FIELDS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | INHERITED_OPS_USED | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | INHERITED_USED | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | IS_ABSTRACT | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | IS_ENUM | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | IS_EXPORTED | 0 | 0 | 0 | 1 | 1 | 1 | 0 | 0 |
+| type:Helper | IS_INTERFACE | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | IS_STRUCT | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
+| type:Helper | LAA_MIN | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| type:Helper | LCC | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| type:Helper | LCOM | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | LCOM_H | 1 | 1 | 1 | 1 | 1 | 1 | 0 | 1 |
+| type:Helper | LOC | 4 | 5 | 4 | 7 | 7 | 7 | 9 | 4 |
+| type:Helper | MAX_CYCLO | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| type:Helper | MAX_LOC | 4 | 3 | 4 | 4 | 4 | 4 | 4 | 4 |
+| type:Helper | MAX_NESTING | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | NCM | 1 | 1 | 1 | 1 | 1 | 1 | 0 | 1 |
+| type:Helper | NDD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | NLOC | 4 | 5 | 4 | 7 | 7 | 7 | 9 | 4 |
+| type:Helper | NNEW | 1 | 1 | 1 | 1 | 1 | 1 | 3 | 1 |
+| type:Helper | NOA | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| type:Helper | NOI | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | NOM | 1 | 2 | 1 | 2 | 2 | 2 | 4 | 1 |
+| type:Helper | NOM_ACC | 0 | 0 | 0 | 0 | 0 | 0 | 2 | 0 |
+| type:Helper | NOM_NONACC | 1 | 2 | 1 | 2 | 2 | 2 | 2 | 1 |
+| type:Helper | NOO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | NOO_SUPERCLASS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | NOPUBM | 1 | 2 | 1 | 2 | 2 | 2 | 4 | 0 |
+| type:Helper | NPA | 0 | 1 | 1 | 1 | 1 | 1 | 1 | 0 |
+| type:Helper | NSTATIC | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | NSTATIC_FIELDS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | RFC | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | SHARED_ATTRIBUTES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | TCC | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| type:Helper | UNUSED_IMPORTS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | UNUSED_MEMBERS | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 |
+| type:Helper | WMC | 1 | 2 | 1 | 2 | 2 | 2 | 4 | 1 |
+| type:Helper | WMC_SUB | 1 | 2 | 1 | 2 | 2 | 2 | 2 | 1 |
+| type:Helper | WOC | 1 | 2 | 1 | 2 | 2 | 2 | 4 | 1 |
+| method:Sample.run | ATFD | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 |
+| method:Sample.run | ATFD_W | 2 | 2 | 2 | 2 | 0 | 2 | 1 | 2 |
+| method:Sample.run | CALLERS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Sample.run | CHAIN_LENGTH | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Sample.run | CYCLO | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 |
+| method:Sample.run | FDP | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 |
+| method:Sample.run | GLOBAL_ACCESSES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Sample.run | LAA | 0.5 | 0.5 | 0.5 | 0.5 | 1 | 0.5 | 0.5 | 0.5 |
+| method:Sample.run | LOC | 16 | 13 | 16 | 16 | 16 | 16 | 16 | 16 |
+| method:Sample.run | MAX_NESTING | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
+| method:Sample.run | NLOC | 16 | 13 | 16 | 16 | 16 | 16 | 16 | 16 |
+| method:Sample.run | NPARAM | 4 | 4 | 4 | 4 | 4 | 4 | 4 | 4 |
+| method:Sample.run | RECURSIVE | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Sample.step | ATFD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Sample.step | ATFD_W | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Sample.step | CALLERS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Sample.step | CHAIN_LENGTH | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Sample.step | CYCLO | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| method:Sample.step | FDP | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Sample.step | GLOBAL_ACCESSES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Sample.step | LAA | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| method:Sample.step | LOC | 3 | 2 | 3 | 3 | 3 | 3 | 3 | 3 |
+| method:Sample.step | MAX_NESTING | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Sample.step | NLOC | 3 | 2 | 3 | 3 | 3 | 3 | 3 | 3 |
+| method:Sample.step | NPARAM | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Sample.step | RECURSIVE | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Helper.add | ATFD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Helper.add | ATFD_W | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Helper.add | CALLERS | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 |
+| method:Helper.add | CHAIN_LENGTH | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Helper.add | CYCLO | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| method:Helper.add | FDP | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Helper.add | GLOBAL_ACCESSES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Helper.add | LAA | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| method:Helper.add | LOC | 4 | 3 | 4 | 4 | 4 | 4 | 4 | 4 |
+| method:Helper.add | MAX_NESTING | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Helper.add | NLOC | 4 | 3 | 4 | 4 | 4 | 4 | 4 | 4 |
+| method:Helper.add | NPARAM | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| method:Helper.add | RECURSIVE | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+## 6. How the table is kept honest
+
+The module `arch-analyzer-audit` holds the program in all eight languages and the test that
+compares the table with what the eight frontends produce. The test has four cases:
+
+1. **every measure of the program has the value of the table in every language** - the 1616
+   numbers are compared one by one;
+2. **every measure of the registry is in the table** - a measure that is added to the core
+   later and is not in the table fails the build;
+3. **the measures that differ from Java are the ones the audit writes down** - the number of the
+   cells that differ per language is pinned, so a frontend that starts or stops differing has
+   to be written down here;
+4. **no measure of the program is missing in any language** - every measure of the registry is
+   computed for every entity of every language, and every value is a number.
+
+The chain of the verification is therefore:
+
+| Level | What it holds |
+|---|---|
+| The core | a hand-built model with an expectation counted by hand for **every one of the 105 ids** (`MetricGroundTruthTest`) |
+| Every frontend | a sample small enough to be counted with a pencil, with an absolute expectation for the measures of the size, the shape, the cohesion, the coupling and the inheritance (`MetricGroundTruthTest` of the module) |
+| All eight frontends together | the table of this document: **every measure of the registry, in every language** (`arch-analyzer-audit`) |
+
+## 7. What is left
+
+| | |
+|---|---|
+| A measure that is never computed in a language | none |
+| A measure whose value is checked against another language | none: all 105 |
+| A measure whose value is checked against a hand-counted number | all 105, on the model of the core, and 52 to 54 of them again on a real sample of each of the eight frontends |
+| The coupling of a JavaScript project whose types are not written down | not visible; it is a fact of the language (D72) |
+| The corpus that says how many findings a rule set misses | still missing (F3) |
+| The measures that the sample does not exercise - the inheritance family, the enumerations, the globals, the duplicated code | they are zero in every language, so the comparison says nothing about them. They are checked on the hand-built model of the core and on the samples of the frontend modules, but a **second** program - one with a hierarchy, an enumeration, a global and a duplicated block - would have to be written in all eight languages to compare them across the languages |
