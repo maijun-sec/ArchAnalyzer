@@ -1383,7 +1383,8 @@ public final class PythonFrontend implements SourceFrontend {
                 return;
             }
         }
-        PythonResolver.Owner resolved = resolver.resolveOwnerOf(owner, context);
+        PythonResolver.Owner resolved =
+                resolver.resolveOwnerOf(owner, context, access.ownerType());
         TypeNode ownerType = resolved.type();
         if (ownerType == null && resolved.isBuiltin()) {
             if (access.throughSubscript() && resolved.hasElement()) {
@@ -1415,6 +1416,7 @@ public final class PythonFrontend implements SourceFrontend {
         StructuralNode field = resolver.findField(ownerType, name);
         if (field == null) {
             if (access.throughSubscript() || access.dynamicAttribute()
+                    || access.guardedByHasattr()
                     || resolver.isBuiltinAttributeOf(ownerType, name)) {
                 // The access reaches into the data that the owner holds, as
                 // a subscript does: "cfg['key']" reads a key of the data
@@ -1611,7 +1613,8 @@ public final class PythonFrontend implements SourceFrontend {
                 recordModuleCall(context, call, builder, resolver, moduleOwner, given);
                 return;
             }
-            PythonResolver.Owner resolved = resolver.resolveOwnerOf(owner, context);
+            PythonResolver.Owner resolved =
+                    resolver.resolveOwnerOf(owner, context, call.ownerType());
             if (resolved.isBuiltin()) {
                 // The object the call is made on belongs to the standard
                 // library. The call is not a call of the model, and its
@@ -1728,6 +1731,19 @@ public final class PythonFrontend implements SourceFrontend {
                 // attribute the way the language does it. The project does
                 // not write it, so the model does not miss it, and the
                 // call is not counted.
+                return;
+            }
+            if (call.guardedByHasattr()) {
+                // A guard of the builtin hasattr says that the object has
+                // the member at run time: "hasattr(order, 'total')" says
+                // that the order has the member "total", whatever the type
+                // of the order is. The model holds no member for an
+                // attribute that the source creates at run time, and its
+                // absence is not a gap in the model. The reference is
+                // counted and resolved, and no edge is drawn: the frontend
+                // cannot say which member the object answers with, and a
+                // wrong edge is worse than no edge.
+                builder.countReference(ReferenceKind.CALL, true);
                 return;
             }
             // The owner is a type of the project, so the method belongs to

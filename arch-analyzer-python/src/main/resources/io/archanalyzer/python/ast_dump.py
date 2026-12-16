@@ -286,6 +286,9 @@ class FileDumper(ast.NodeVisitor):
 
     def dump_callable(self, node, static):
         collector = BodyCollector()
+        # The annotations of the parameters say what the parameters hold,
+        # and a guard of the body says what they hold after the guard.
+        collector.parameter_types = self.parameter_types_of(node)
         collector.collect(node)
         # The names the body reads that belong to the module. They are found
         # with the scope rules of the language and not with a scan of the
@@ -361,6 +364,21 @@ class FileDumper(ast.NodeVisitor):
             return positional[0].arg
         return None
 
+    def parameter_types_of(self, node):
+        """The annotations of the parameters of a callable."""
+        types = {}
+        arguments = node.args
+        positional = list(getattr(arguments, "posonlyargs", [])) + list(arguments.args)
+        for argument in positional:
+            types[argument.arg] = self.text_of(argument.annotation)
+        for argument in arguments.kwonlyargs:
+            types[argument.arg] = self.text_of(argument.annotation)
+        if arguments.vararg is not None:
+            types[arguments.vararg.arg] = self.text_of(arguments.vararg.annotation)
+        if arguments.kwarg is not None:
+            types[arguments.kwarg.arg] = self.text_of(arguments.kwarg.annotation)
+        return types
+
     def text_of(self, node):
         if node is None:
             return None
@@ -403,10 +421,34 @@ class BodyCollector:
         # run time. They are instance attributes of the class as well, and
         # each of them is recorded once.
         self.recorded_dynamic_fields = set()
+        # The narrowings that the guards of the body say: a name and the
+        # type that the guard gives it.
+        self.narrowings = []
+        # The types that the guards of a chain of "elif" exclude, by name.
+        self.excluded = {}
+        # The guards that say that an object has an attribute at run time.
+        self.hasattr_guards = []
+        # The annotations of the parameters of the callable.
+        self.parameter_types = {}
+        # The types that the body gives the local variables.
+        self.assigned_types = {}
 
     def collect(self, function):
-        for statement in function.body:
-            self.walk(statement, in_elif=False)
+        self.walk_body(function.body)
+
+    def walk_body(self, statements, in_elif=False):
+        """Walks the statements of a block.
+
+        The narrowings that a guard of the block says do not reach beyond
+        it: they are the truth of the block and not of the code around it.
+        """
+        mark = len(self.narrowings)
+        self.walk_statements(statements, in_elif)
+        del self.narrowings[mark:]
+
+    def walk_statements(self, statements, in_elif=False):
+        for statement in statements:
+            self.walk(statement, in_elif)
 
     def walk(self, node, in_elif=False):
         if node is None:
@@ -428,13 +470,7 @@ class BodyCollector:
             # The condition reads the state it guards. A read that only
             # happens in the condition is a read all the same.
             self.walk(node.test)
-            for statement in node.body:
-                self.walk(statement)
-            # The "orelse" of an if is an elif when it is another if, and a
-            # plain else otherwise. An elif is a decision but not a deeper
-            # level.
-            for statement in node.orelse:
-                self.walk(statement, in_elif=True)
+            self.walk_branches(node, in_elif)
             return
 
         if isinstance(node, (ast.For, ast.AsyncFor)):
@@ -604,6 +640,10 @@ class BodyCollector:
         if isinstance(node, ast.AnnAssign):
             if isinstance(node.target, ast.Name):
                 self.recorded_variables.add(id(node.target))
+                # The annotation of the variable says what it holds, and a
+                # guard of the body says what it holds after the guard.
+                self.assigned_types.setdefault(node.target.id,
+                                               self.text_of(node.annotation))
                 self.variables.append({
                     "name": node.target.id,
                     "type": self.text_of(node.annotation),
@@ -634,6 +674,259 @@ class BodyCollector:
             return
 
         self.generic_children(node)
+
+    def walk_branches(self, node, in_elif):
+        """Walks the two branches of an "if" and narrows what they say.
+
+        A guard may say what the object it tests is: "isinstance(order,
+        Order)" says that the order is an order, and the body of the "if"
+        may read the attributes of an order. A guard that says the
+        opposite - "not isinstance(order, Order)" - says the same about
+        the "else" branch, and about the code that follows the "if" when
+        the body of the "if" leaves the function.
+        """
+        guard = self.guard_of(node.test)
+        if guard is None:
+            self.walk_guarded(node, in_elif)
+            return
+        name = guard["name"]
+        narrowed = guard["type"]
+        if guard["negated"]:
+            # The body of the "if" runs when the object is not of the
+            # narrowed type, and the "else" runs when it is.
+            self.walk_body(node.body)
+            if self.exits(node.body):
+                # The body leaves the function, so the code that follows
+                # the "if" is reached only when the object is of the
+                # narrowed type.
+                self.narrowings.append({"name": name, "type": narrowed})
+            self.narrowed_statements(node.orelse, name, narrowed, True)
+            return
+        # The body of the "if" runs when the object is of the narrowed
+        # type, and the "else" runs when it is not.
+        self.narrowed_statements(node.body, name, narrowed, in_elif)
+        self.exclude(name, narrowed)
+        try:
+            if len(node.orelse) == 1 and isinstance(node.orelse[0], ast.If):
+                # An "elif" is a guard of its own, and it excludes what
+                # the "if" before it excluded.
+                self.walk(node.orelse[0], True)
+            else:
+                complement = self.complement_of(name)
+                if complement is None:
+                    self.walk_statements(node.orelse, True)
+                else:
+                    self.narrowed_statements(node.orelse, name, complement, True)
+        finally:
+            self.unexclude(name, narrowed)
+
+    def walk_guarded(self, node, in_elif):
+        """Walks the branches of an "if" that says what an object has.
+
+        A guard of the builtin hasattr says that the object has the
+        attribute at run time. The model holds no field for an attribute
+        that the source creates at run time, and its absence is not a gap
+        in the model.
+        """
+        attribute = self.hasattr_of(node.test)
+        if attribute is None:
+            self.walk_body(node.body)
+            # The "orelse" of an if is an elif when it is another if, and
+            # a plain else otherwise. An elif is a decision but not a
+            # deeper level.
+            self.walk_statements(node.orelse, True)
+            return
+        mark = len(self.hasattr_guards)
+        self.hasattr_guards.append(attribute)
+        if attribute["negated"]:
+            # The body runs when the object does not have the attribute,
+            # and the "else" runs when it has it.
+            self.walk_body(node.body)
+            del self.hasattr_guards[mark:]
+            self.hasattr_guards.append(attribute)
+            self.walk_statements(node.orelse, True)
+            del self.hasattr_guards[mark:]
+            return
+        self.walk_body(node.body)
+        del self.hasattr_guards[mark:]
+        self.walk_statements(node.orelse, True)
+
+    def narrowed_statements(self, statements, name, narrowed, in_elif=False):
+        """Walks the statements of a block with a narrowing in force."""
+        mark = len(self.narrowings)
+        self.narrowings.append({"name": name, "type": narrowed})
+        self.walk_statements(statements, in_elif)
+        del self.narrowings[mark:]
+
+    def guard_of(self, test):
+        """The narrowing that the guard of an "if" says, or None.
+
+        A guard is a call of the builtin isinstance: "isinstance(order,
+        Order)" says that the order is an order, and the body of the "if"
+        may read the attributes of an order. A guard that is negated says
+        the opposite of what it tests.
+        """
+        negated = False
+        node = test
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+            negated = True
+            node = node.operand
+        if not isinstance(node, ast.Call) \
+                or not isinstance(node.func, ast.Name) \
+                or node.func.id != "isinstance" \
+                or len(node.args) != 2:
+            return None
+        target = node.args[0]
+        if not isinstance(target, ast.Name):
+            return None
+        narrowed = self.types_of(node.args[1])
+        if narrowed is None:
+            return None
+        return {"name": target.id, "type": narrowed, "negated": negated}
+
+    def hasattr_of(self, test):
+        """The attribute that a guard says the object has, or None.
+
+        A guard of the builtin hasattr says that the object has the
+        attribute at run time: "hasattr(order, 'total')" says that the
+        order has the attribute "total", whatever the type of the order
+        is.
+        """
+        negated = False
+        node = test
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+            negated = True
+            node = node.operand
+        if not isinstance(node, ast.Call) \
+                or not isinstance(node.func, ast.Name) \
+                or node.func.id != "hasattr" \
+                or len(node.args) != 2:
+            return None
+        target = node.args[0]
+        if not isinstance(target, ast.Name):
+            return None
+        attribute = node.args[1]
+        if not isinstance(attribute, ast.Constant) \
+                or not isinstance(attribute.value, str):
+            return None
+        return {"name": target.id, "attribute": attribute.value,
+                "negated": negated}
+
+    def types_of(self, node):
+        """The types that a guard names, as they were written.
+
+        A guard may name several types at once: "isinstance(order,
+        (Order, Invoice))" says that the order is one of the two. The
+        types are written the way a union is written, and the frontend
+        reads a union as it reads any other annotation.
+        """
+        if isinstance(node, ast.Tuple):
+            parts = []
+            for element in node.elts:
+                text = self.text_of(element)
+                if text is None:
+                    return None
+                parts.append(text)
+            return " | ".join(parts) if parts else None
+        return self.text_of(node)
+
+    def exits(self, statements):
+        """Whether the statements of a block always leave the function.
+
+        A block that ends with a return, a raise, a continue or a break
+        is not reached again: the code that follows it is reached only
+        when the guard of the block said the opposite.
+        """
+        if not statements:
+            return False
+        last = statements[-1]
+        if isinstance(last, (ast.Return, ast.Raise, ast.Continue, ast.Break)):
+            return True
+        if isinstance(last, ast.If):
+            return self.exits(last.body) and self.exits(last.orelse)
+        return False
+
+    def exclude(self, name, narrowed):
+        """Records that a guard says that the name is not of the type."""
+        self.excluded.setdefault(name, []).append(narrowed)
+
+    def unexclude(self, name, narrowed):
+        """Forgets that a guard said that the name is not of the type."""
+        excluded = self.excluded.get(name)
+        if excluded:
+            excluded.pop()
+
+    def complement_of(self, name):
+        """The type that is left when the guards of a chain exclude some.
+
+        The source says what the variable holds, and the guards of the
+        chain say what it is not: the type that is left is the one the
+        "else" branch of the chain works with.
+        """
+        declared = self.declared_type(name)
+        if not declared:
+            return None
+        excluded = set(self.excluded.get(name, []))
+        if not excluded:
+            return None
+        branches = [branch.strip() for branch in declared.split("|")
+                    if branch.strip()]
+        remaining = [branch for branch in branches if branch not in excluded]
+        if not remaining or len(remaining) == len(branches):
+            return None
+        return " | ".join(remaining)
+
+    def declared_type(self, name):
+        """The type that the source gives the variable, or None.
+
+        The type comes from the annotation of the parameter or of the
+        assignment. A value that the variable is given says nothing
+        about the type: "build_order()" builds an order, and the name of
+        the function is not the name of a type.
+        """
+        declared = self.assigned_types.get(name)
+        if declared:
+            return declared
+        return self.parameter_types.get(name)
+
+    def narrowed_type(self, owner):
+        """The type that a guard gives the owner of an access, or None.
+
+        The guard says what the variable at the head of the owner is,
+        and the access is made on that variable: "order.total" is read
+        on the order that the guard narrowed.
+        """
+        if not owner:
+            return None
+        head = owner.split(".")[0]
+        for narrowing in reversed(self.narrowings):
+            if narrowing["name"] == head:
+                return narrowing["type"]
+        return None
+
+    def guarded_attribute(self, owner, name):
+        """Whether a guard says that the owner has the attribute."""
+        if not owner or not name:
+            return False
+        head = owner.split(".")[0]
+        for guard in reversed(self.hasattr_guards):
+            if guard["name"] == head and guard["attribute"] == name:
+                return True
+        return False
+
+    def with_guard(self, entry, owner, name):
+        """Adds what the guards say about the owner of an access.
+
+        The narrowed type is the type that the guard gives the owner, and
+        the guard of the builtin hasattr says that the attribute is there
+        at run time.
+        """
+        narrowed = self.narrowed_type(owner)
+        if narrowed is not None:
+            entry["ownerType"] = narrowed
+        if self.guarded_attribute(owner, name):
+            entry["guarded"] = True
+        return entry
 
     def line_of_case(self, case):
         """The line of a "case" of a match statement.
@@ -671,13 +964,16 @@ class BodyCollector:
             return
         if isinstance(function, ast.Attribute):
             owner = self.owner_of(function.value)
-            self.calls.append({
+            entry = {
                 "name": function.attr,
                 "owner": owner,
                 "line": node.lineno,
                 "args": self.argument_count(node),
                 "arguments": self.arguments_of(node),
-            })
+            }
+            # The guard says what the object the call is made on is.
+            self.with_guard(entry, owner, function.attr)
+            self.calls.append(entry)
             # The attribute that holds the function is not a data access.
             self.call_targets.add(id(function))
             # A call that is made on the result of another call is a chain.
@@ -735,6 +1031,7 @@ class BodyCollector:
             # receiver.
             "dynamic": True,
         }
+        self.with_guard(entry, owner, attribute.value)
         if builtin == "getattr":
             self.reads.append(entry)
             return
@@ -782,6 +1079,8 @@ class BodyCollector:
         owner = self.owner_of(node.value)
         write = isinstance(node.ctx, (ast.Store, ast.AugStore, ast.Del))
         entry = {"name": node.attr, "owner": owner, "line": node.lineno}
+        # The guard says what the object the access is made on is.
+        self.with_guard(entry, owner, node.attr)
         if self.is_super_call(node.value):
             # "super().total" reads the attribute of an ancestor. The
             # ancestor is not named by the source, so the access says that
@@ -848,6 +1147,7 @@ class BodyCollector:
                 # attribute of it, so the model holds no field for it.
                 "subscript": True,
             }
+            self.with_guard(entry, owner, key)
             if isinstance(node.ctx, (ast.Store, ast.AugStore, ast.Del)):
                 self.writes.append(entry)
             else:
@@ -878,6 +1178,7 @@ class BodyCollector:
             # class declares it.
             "dynamic": True,
         }
+        self.with_guard(entry, owner, key)
         write = isinstance(node.ctx, (ast.Store, ast.AugStore, ast.Del))
         if write:
             self.writes.append(entry)

@@ -226,7 +226,21 @@ public final class PythonFacts {
                        @JsonProperty("owner") String owner,
                        @JsonProperty("line") int line,
                        @JsonProperty("args") int args,
-                       @JsonProperty("arguments") List<String> arguments) {
+                       @JsonProperty("arguments") List<String> arguments,
+                       @JsonProperty("ownerType") String ownerType,
+                       @JsonProperty("guarded") boolean guarded) {
+
+        /**
+         * Whether a guard says that the owner has the member.
+         *
+         * <p>A guard of the builtin hasattr says that the object has the
+         * member at run time, and the model holds no member for an
+         * attribute that the source creates at run time. Its absence is
+         * not a gap in the model.
+         */
+        public boolean guardedByHasattr() {
+            return guarded;
+        }
         public Call {
             // The list keeps the place of every argument, so an argument
             // that cannot be written down is a null entry.
@@ -264,7 +278,22 @@ public final class PythonFacts {
                          @JsonProperty("line") int line,
                          @JsonProperty("subscript") boolean subscript,
                          @JsonProperty("dynamic") boolean dynamic,
-                         @JsonProperty("super") boolean superAccess) {
+                         @JsonProperty("super") boolean superAccess,
+                         @JsonProperty("ownerType") String ownerType,
+                         @JsonProperty("guarded") boolean guarded) {
+
+        /**
+         * Whether a guard says that the owner has the attribute.
+         *
+         * <p>A guard of the builtin hasattr says that the object has the
+         * attribute at run time: "hasattr(order, 'total')" says that the
+         * order has the attribute "total", whatever the type of the order
+         * is. The model holds no field for an attribute that the source
+         * creates at run time, and its absence is not a gap in the model.
+         */
+        public boolean guardedByHasattr() {
+            return guarded;
+        }
 
         /** Whether the access reaches into the data of the owner. */
         public boolean throughSubscript() {

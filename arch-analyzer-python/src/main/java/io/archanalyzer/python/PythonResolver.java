@@ -630,7 +630,7 @@ final class PythonResolver {
                 prefix.append('.');
             }
             prefix.append(segment);
-            String candidate = module.files().get(prefix.toString());
+            String candidate = fileOfModulePath(prefix.toString(), module);
             if (candidate != null) {
                 found = prefix.toString();
                 file = candidate;
@@ -650,6 +650,31 @@ final class PythonResolver {
         }
         TypeNode type = typeOfModule(file, attribute);
         return type == null ? null : new ModuleOwner(file, type);
+    }
+
+    /**
+     * The file of the module that a path names.
+     *
+     * <p>The path of a module is relative to the root the project was found
+     * under, and an import may name the module by the name it is installed
+     * under: the import "from pip._internal.network.session import
+     * CacheControlAdapter" names the module "_internal.network.session" of a
+     * project whose root is the package "pip" itself. The frontend has to
+     * find the module of the project in both cases, or the same code is
+     * analysed differently in the two scopes.
+     *
+     * @param path   the path of the module, as the import names it
+     * @param module the module the name stands in
+     * @return the file the module lives in, or null when the project holds
+     *         no module of that path
+     */
+    private String fileOfModulePath(String path, Module module) {
+        String file = module.files().get(path);
+        if (file != null) {
+            return file;
+        }
+        String known = modulePathOfProject(path, module);
+        return known == null ? null : module.files().get(known);
     }
 
     /** Whether a file is the module of a package. */
@@ -2862,6 +2887,27 @@ final class PythonResolver {
     }
 
     /**
+     * The owner of an access or of a call, when a guard says what the
+     * object at the head of the chain is.
+     *
+     * <p>A guard of the builtin isinstance says what the object it tests
+     * is: the body of the guard may read the attributes of that type, and
+     * the chain that reaches the object starts there.
+     *
+     * @param owner    the chain of the owner, as it was written
+     * @param context  the member the access stands in
+     * @param headType the type that the guard gives the object at the head
+     *                 of the chain, null when no guard says
+     * @return the owner
+     */
+    Owner resolveOwnerOf(String owner, MethodContext context, String headType) {
+        if (owner == null || owner.isBlank()) {
+            return Owner.unknown();
+        }
+        return resolvePath(owner, context, new LinkedHashSet<>(), headType);
+    }
+
+    /**
      * The owner of an access or of a call, with the names that are already
      * on the way.
      *
@@ -2877,6 +2923,13 @@ final class PythonResolver {
     }
 
     private Owner resolvePath(String path, MethodContext context, Set<String> visiting) {
+        return resolvePath(path, context, visiting, null);
+    }
+
+    private Owner resolvePath(String path,
+                              MethodContext context,
+                              Set<String> visiting,
+                              String headType) {
         String[] segments = path.split("\\.");
         if (segments.length == 0) {
             // A path that is nothing but dots ("...") says nothing about a
@@ -2899,28 +2952,36 @@ final class PythonResolver {
                 current = ownerOfVariable(parameter, context, visiting);
             }
         } else {
-            PythonFacts.Var variable = context.variables().get(head);
-            if (variable == null) {
-                // The name is not a local variable. It may be the name of a
-                // class of the project, as in "Tally.calls": the attribute
-                // of a class is read through the name of the class, and the
-                // class is the owner of the access.
-                TypeNode named = resolveTypeName(head, context);
-                if (named == null) {
-                    // The name may be bound by an import to a value of a
-                    // module of the project: "from shop.tokens import
-                    // Token" binds the name "Token" to the object the module
-                    // holds, and the attribute is read on that object.
-                    named = typeOfImportedValue(head, context);
-                    if (named == null) {
-                        return Owner.unknown();
-                    }
-                }
-                current = Owner.of(named);
-            } else if (!visiting.add(head)) {
-                return Owner.unknown();
+            Owner narrowed = narrowedOwner(headType, context);
+            if (narrowed != null
+                    && (narrowed.type() != null || narrowed.isBuiltin())) {
+                // A guard says what the object at the head of the chain is,
+                // and the chain is walked from that type.
+                current = narrowed;
             } else {
-                current = ownerOfVariable(variable, context, visiting);
+                PythonFacts.Var variable = context.variables().get(head);
+                if (variable == null) {
+                    // The name is not a local variable. It may be the name of a
+                    // class of the project, as in "Tally.calls": the attribute
+                    // of a class is read through the name of the class, and the
+                    // class is the owner of the access.
+                    TypeNode named = resolveTypeName(head, context);
+                    if (named == null) {
+                        // The name may be bound by an import to a value of a
+                        // module of the project: "from shop.tokens import
+                        // Token" binds the name "Token" to the object the module
+                        // holds, and the attribute is read on that object.
+                        named = typeOfImportedValue(head, context);
+                        if (named == null) {
+                            return Owner.unknown();
+                        }
+                    }
+                    current = Owner.of(named);
+                } else if (!visiting.add(head)) {
+                    return Owner.unknown();
+                } else {
+                    current = ownerOfVariable(variable, context, visiting);
+                }
             }
         }
         for (int i = 1; i < segments.length; i++) {
@@ -2943,6 +3004,81 @@ final class PythonResolver {
             return Owner.unknown();
         }
         return current;
+    }
+
+    /**
+     * The owner that a guard gives the object it tests.
+     *
+     * <p>A guard of the builtin isinstance says what the object is: the
+     * body of the guard may read the attributes of that type, and the chain
+     * that reaches the object starts there. The type is read as an
+     * annotation is read: it may name a type of the project, a container of
+     * the standard library, or a type of the standard library.
+     *
+     * @param annotation the type the guard gives the object, as it was written
+     * @param context    the member the guard stands in
+     * @return the owner, or null when the guard names no type at all
+     */
+    private Owner narrowedOwner(String annotation, MethodContext context) {
+        if (annotation == null || annotation.isBlank()) {
+            return null;
+        }
+        String container = containerName(annotation, moduleOf(context));
+        if (container != null) {
+            // The guard names a container of the standard library: the
+            // container is of the standard library, and the element type is
+            // what it holds.
+            return Owner.container(new Container(container,
+                    resolveContainerElement(annotation, context)));
+        }
+        TypeNode project = resolveProjectType(annotation, context);
+        if (project != null) {
+            return Owner.of(project);
+        }
+        // The name may be bound by an import to a class of the project: the
+        // guard names that class, and the class is what the module the
+        // import names holds under that name.
+        TypeNode bound = classBoundByImport(annotation, moduleOf(context));
+        if (bound != null) {
+            return Owner.of(bound);
+        }
+        String builtin = builtinAnnotation(annotation);
+        if (builtin != null) {
+            return Owner.builtin(builtin);
+        }
+        return null;
+    }
+
+    /**
+     * The class that an import binds a name to.
+     *
+     * <p>An import binds a name to a name of a module: "from shop.models
+     * import Order" binds the name "Order" to the class "Order" of the
+     * module "shop.models". A guard that names the class names the class the
+     * import binds, and the class is what the imported module holds under
+     * that name.
+     *
+     * @param name   the name, as it was written
+     * @param module the module that holds the import
+     * @return the class, or null when the name is bound to no class
+     */
+    private TypeNode classBoundByImport(String name, Module module) {
+        if (module == null || module.file() == null) {
+            return null;
+        }
+        PythonFacts.Import imported = importOf(module.file(), name);
+        if (imported == null || imported.bindsModule()) {
+            return null;
+        }
+        String path = pathOfImportedModule(imported, module);
+        if (path == null) {
+            return null;
+        }
+        String file = fileOfImportedName(path, module);
+        if (file == null) {
+            return null;
+        }
+        return typeOfModule(file, name);
     }
 
     /**
