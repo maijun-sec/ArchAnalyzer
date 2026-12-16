@@ -591,6 +591,11 @@ class BodyCollector:
                         "name": target.attr,
                         "static": False,
                         "builtin": infer_builtin(node.value),
+                        # The names that the value may be one of: the
+                        # parameter that the constructor gives the
+                        # attribute is one of them, and a value that
+                        # names no parameter is something else.
+                        "values": self.names_of(node.value),
                         "line": target.lineno,
                     })
             self.generic_children(node)
@@ -616,6 +621,11 @@ class BodyCollector:
                         "name": node.target.attr,
                         "static": False,
                         "type": self.text_of(node.annotation),
+                        # The names that the value may be one of: the
+                        # parameter that the constructor gives the
+                        # attribute is one of them, and a value that
+                        # names no parameter is something else.
+                        "values": self.names_of(node.value),
                         "line": node.lineno,
                     })
                     self.walk(node.value)
@@ -922,6 +932,29 @@ class BodyCollector:
         except Exception:
             return None
         return text if text else None
+
+    def names_of(self, node):
+        """The names that the value may be one of.
+
+        The value of an assignment may be a name, and the attribute then
+        holds what that name holds. It may also be a choice - a conditional
+        expression or a boolean operation - and the attribute then holds
+        one of the names the choice offers. Anything else - a call, a read
+        of an attribute, a literal - gives an object of its own, and the
+        names it carries say nothing about what the attribute holds.
+        """
+        if node is None:
+            return []
+        if isinstance(node, ast.Name):
+            return [node.id]
+        if isinstance(node, ast.IfExp):
+            return self.names_of(node.body) + self.names_of(node.orelse)
+        if isinstance(node, ast.BoolOp):
+            names = []
+            for value in node.values:
+                names.extend(self.names_of(value))
+            return names
+        return []
 
 
 class Scope:

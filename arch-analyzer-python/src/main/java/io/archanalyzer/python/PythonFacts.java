@@ -135,12 +135,20 @@ public final class PythonFacts {
      * the attribute holds, when the facts know it: an attribute that is given
      * a list holds a list. Such an object is not part of the model of the
      * project, and its absence from the model is not a gap in it.
+     *
+     * <p>The {@code values} component names the names that the value the
+     * attribute is given may be one of: an attribute that is given a name
+     * holds what that name holds, and an attribute that is given a choice
+     * holds one of the names the choice offers. The component is null when
+     * the facts do not say what the attribute is given: an attribute that is
+     * written by its name at run time carries no value.
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Field(@JsonProperty("name") String name,
                         @JsonProperty("static") boolean staticMember,
                         @JsonProperty("type") String type,
                         @JsonProperty("builtin") String builtin,
+                        @JsonProperty("values") List<String> values,
                         @JsonProperty("line") int line,
                         @JsonProperty("end") int end) {
     }

@@ -952,8 +952,14 @@ public final class PythonFrontend implements SourceFrontend {
      * modules.
      *
      * <p>The facts of a class attribute do not carry its type, but the
-     * constructor of the class does: an attribute that was given a parameter
-     * of the constructor usually holds what that parameter holds.
+     * constructor of the class does: an attribute that the constructor gives
+     * a parameter of the constructor holds what that parameter holds.
+     *
+     * <p>The constructor gives the attribute the parameter only when the
+     * value it writes may be the parameter: an attribute that the
+     * constructor gives something else - a call, a read of an attribute, a
+     * literal - holds something else, and the type of the parameter says
+     * nothing about it.
      */
     private void linkFieldTypes(List<Sourced> sourced,
                                 Map<String, PackageNode> packages,
@@ -994,36 +1000,38 @@ public final class PythonFrontend implements SourceFrontend {
                         continue;
                     }
                     for (PythonFacts.Param parameter : callable.params()) {
-                        TypeNode parameterType = resolver.resolveProjectType(parameter.type(), pkg, module);
-                        if (parameterType == null) {
-                            // The parameter may hold an object of the
-                            // standard library, as "orders: list" does. Such
-                            // an object is not part of the model, and its
-                            // absence is not a gap in it.
-                            String builtin = PythonResolver.builtinAnnotation(parameter.type());
-                            StructuralNode builtinField = builtin == null
-                                    ? null
-                                    : resolver.findField(type, parameter.name());
-                            if (builtinField != null && builtinField.typeFqn() == null) {
-                                TypeNode element = resolver.resolveContainerElement(
-                                        parameter.type(), pkg);
-                                resolver.setBuiltinFieldType(type, parameter.name(),
-                                        builtin, element);
+                        for (String name : attributesHeld(definition, callable, parameter)) {
+                            TypeNode parameterType = resolver.resolveProjectType(parameter.type(), pkg, module);
+                            if (parameterType == null) {
+                                // The parameter may hold an object of the
+                                // standard library, as "orders: list" does. Such
+                                // an object is not part of the model, and its
+                                // absence is not a gap in it.
+                                String builtin = PythonResolver.builtinAnnotation(parameter.type());
+                                StructuralNode builtinField = builtin == null
+                                        ? null
+                                        : resolver.findField(type, name);
+                                if (builtinField != null && builtinField.typeFqn() == null) {
+                                    TypeNode element = resolver.resolveContainerElement(
+                                            parameter.type(), pkg);
+                                    resolver.setBuiltinFieldType(type, name,
+                                            builtin, element);
+                                }
+                                continue;
                             }
-                            continue;
-                        }
-                        StructuralNode field = resolver.findField(type, parameter.name());
-                        if (field == null || field.typeFqn() != null) {
-                            // The attribute already knows its type, and the
-                            // declaration is worth more than the guess of
-                            // the constructor.
-                            continue;
-                        }
-                        field.setTypeFqn(parameterType.fqn());
-                        resolver.setFieldType(type, parameter.name(), parameterType);
-                        if (parameterType != type) {
-                            builder.countReference(ReferenceKind.TYPE, true);
-                            builder.recordReference(type, parameterType);
+                            StructuralNode field = resolver.findField(type, name);
+                            if (field == null || field.typeFqn() != null) {
+                                // The attribute already knows its type, and the
+                                // declaration is worth more than the guess of
+                                // the constructor.
+                                continue;
+                            }
+                            field.setTypeFqn(parameterType.fqn());
+                            resolver.setFieldType(type, name, parameterType);
+                            if (parameterType != type) {
+                                builder.countReference(ReferenceKind.TYPE, true);
+                                builder.recordReference(type, parameterType);
+                            }
                         }
                     }
                 }
@@ -1065,6 +1073,120 @@ public final class PythonFrontend implements SourceFrontend {
                 }
             }
         }
+    }
+
+    /**
+     * The names of the attributes that the parameter of the constructor
+     * describes.
+     *
+     * <p>An attribute that the constructor gives the parameter holds what
+     * the parameter holds, and the type of the parameter is the type of the
+     * attribute. An attribute that the constructor gives something else holds
+     * something else: the parameter says nothing about it, and the guess of
+     * the constructor would be wrong.
+     *
+     * <p>Two writes of the same attribute that do not agree leave it
+     * without a type: nothing says which one of them it holds, and a wrong
+     * type is worse than no type.
+     *
+     * <p>The facts do not always say what an attribute is given: an
+     * attribute that is written by its name at run time carries no value.
+     * The parameter that carries the name of the attribute is then the only
+     * clue about it, and it describes it.
+     *
+     * @param definition  the class the constructor belongs to
+     * @param constructor the constructor of the class
+     * @param parameter   the parameter of the constructor
+     * @return the names of the attributes the parameter describes
+     */
+    private static List<String> attributesHeld(PythonFacts.ClassDef definition,
+                                               PythonFacts.Callable constructor,
+                                               PythonFacts.Param parameter) {
+        List<String> held = new ArrayList<>();
+        Map<String, Boolean> written = new LinkedHashMap<>();
+        for (PythonFacts.Field attribute : definition.fields()) {
+            if (attribute.staticMember()) {
+                continue;
+            }
+            if (attribute.line() < constructor.line()
+                    || attribute.line() > constructor.end()) {
+                // Another method writes the attribute, and the constructor
+                // says nothing about it.
+                continue;
+            }
+            List<String> values = attribute.values();
+            if (values == null) {
+                // The facts do not say what this write gives.
+                continue;
+            }
+            written.merge(attribute.name(),
+                    gives(constructor, parameter, values),
+                    (first, second) -> first && second);
+        }
+        for (Map.Entry<String, Boolean> entry : written.entrySet()) {
+            if (entry.getValue()) {
+                held.add(entry.getKey());
+            }
+        }
+        if (!written.containsKey(parameter.name())) {
+            // The constructor says nothing about the attribute that carries
+            // the name of the parameter: the parameter is then the only clue
+            // about it.
+            held.add(parameter.name());
+        }
+        return held;
+    }
+
+    /**
+     * Whether the value that the attribute is given may be the parameter.
+     *
+     * @param constructor the constructor of the class
+     * @param parameter   the parameter of the constructor
+     * @param values      the names that the value may be one of
+     * @return whether the value may be the parameter
+     */
+    private static boolean gives(PythonFacts.Callable constructor,
+                                 PythonFacts.Param parameter,
+                                 List<String> values) {
+        boolean found = false;
+        for (String value : values) {
+            if (value.equals(parameter.name())) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            return false;
+        }
+        for (String value : values) {
+            if (value.equals(parameter.name())) {
+                continue;
+            }
+            if (parameterNamed(constructor, value) != null) {
+                // The value may be another parameter as well: nothing says
+                // which one of them the attribute holds.
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The parameter of the constructor that carries that name.
+     *
+     * @param constructor the constructor of the class
+     * @param name        the name of the parameter
+     * @return the parameter, or null when the constructor takes none of
+     *         that name
+     */
+    private static PythonFacts.Param parameterNamed(PythonFacts.Callable constructor,
+                                                    String name) {
+        for (PythonFacts.Param parameter : constructor.params()) {
+            if (name.equals(parameter.name())) {
+                return parameter;
+            }
+        }
+        return null;
     }
 
     /** The types, the accesses and the calls of the members. */
