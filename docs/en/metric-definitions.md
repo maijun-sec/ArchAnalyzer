@@ -806,6 +806,34 @@ These are **deliberate** deviations; they are written here so that they can be a
     references went from 937 with 108 unresolved to 820 with 17, and the completeness of the model from
     94.98% to **95.29%**.
     The regression test is `PythonBaseClassTest` (4 cases).
+44. **A call made on a module of the project is a call of the model** - a call may be made on a
+    module: `Image.new(...)` calls the function `new` of the module `Image`, and
+    `ImagePalette.ImagePalette(...)` builds the class `ImagePalette` of that module. The frontend
+    looked for the member among the types of the project only, so the name of a module was a name
+    the model did not hold and the call was counted as a gap - and the name of a module is also the
+    name of a class in many a project, so the class was taken for the module and the member was
+    looked for in the class, where it is not.
+    The import that binds the name of the receiver says which module it is, and the module of a
+    package says what the package binds the name to: the module of that name (`from . import
+    helpers`) or a name of it (`from .helpers import Tile`). A module may also bind a name to a
+    value that holds a callable (`no_deps = partial(...)`), and the call on it is a call of the
+    project all the same - the model holds the value, so the name is not missing from it.
+    Measured on a real project (the `site-packages` directory of Python 3.15, 626 modules): the
+    method calls went from 7 611 with 729 unresolved (90.42%) to 7 874 with 493 (93.74%), and the
+    completeness of the model from 95.29% to **96.12%**.
+    The regression test is `PythonModuleCallTest` (6 cases).
+45. **A call without a receiver that builds a class of the project is a call of the model** - a name
+    without a receiver reaches the module level in Python: it is a function of the module, or a
+    class of the project that the call builds, as `Order(...)` is. The name of a class is the name
+    of its constructor in the language, and the model holds the constructor under the name
+    `__init__`, so the name of the class found no member and the call was not counted at all: the
+    coupling of the caller said nothing about the class it builds.
+    The class is the one the module declares or the one it imports, and a name that a member of the
+    project carries is not the name of a class - the call was looked for among the members first.
+    Measured on the same project: the method calls went from 7 874 to **9 635**, the calls of the
+    model from 5 978 to **6 723** and the references to the types from 3 942 to **4 995**, and the
+    completeness of the model from 96.12% to **96.33%**.
+    The regression test is `PythonModuleCallTest` (6 cases).
 
 ---
 
@@ -1957,6 +1985,12 @@ so that a reader of a report knows them:
   (`Base = MutableMapping`) is followed to the name behind it. A base class of the project that is written with
   its module in front of it (`class OfProject(models.Base)`) is the class of that module, and not a class that
   happens to have the same simple name.
+- **A call may be made on a module of the project**: `Image.new(...)` calls the function `new` of
+  the module `Image`, and `ImagePalette.ImagePalette(...)` builds the class `ImagePalette` of that
+  module. The import that binds the name of the receiver says which module it is, and the module of
+  a package says what the package binds the name to: the module of that name or a name of it.
+- **A call without a receiver may build a class of the project**: `Order(...)` builds the class
+  `Order` of the module, and the name of a class is the name of its constructor in the language.
 
 ### 19.5 The same thing has to be said again
 
