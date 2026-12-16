@@ -887,6 +887,30 @@ These are **deliberate** deviations; they are written here so that they can be a
     completeness of the model from 98.06% to **98.33%**. The resolved ones are 63 fewer as well: those
     reads were counted against the type of the same name, and the receiver is not that type.
     The regression test is `PythonForeignAnnotationTest` (2 cases).
+49. **A call of `__new__` builds an object of the class** - Python has two constructors: `__new__` builds
+    the object and `__init__` initializes it. The model holds the constructor of a class under the name
+    `__init__`, and the frontend looked for the member `__new__` among the members of the class: it is
+    not there, so `cls.__new__(cls)` was counted as a gap. The model does not miss that call: the class
+    is in the model, and the call builds an object of it.
+    A call of `__new__` is a call that builds an object of the class now: the reference is counted and
+    resolved, the edge reaches the constructor that the model holds, and the class is one of the types
+    the caller depends on.
+    Measured on the same project: the method calls went from 9 318 with 178 unresolved (98.09%) to
+    **9 318 with 166** (98.22%) - the calls are the same number, and 12 of them are resolved now - the
+    calls of the model went from 6 720 to **6 731**, the references to the types from 4 995 to **5 007**,
+    and the completeness of the model from 98.33% to **98.37%**.
+    The regression test is `PythonConstructorCallTest` (2 cases).
+50. **A relative import in the root package names a module of it** - the path of a package is the path
+    of the directory it lives in, and the root package is the root of the analysis: its path is empty.
+    The frontend climbed one package for every dot of the import, and the root package has no package
+    above it, so the path came out as nothing and the import named no module. The calls on the modules
+    of the project were then neither calls of the model nor gaps of it: they were gone from the model.
+    The root package is a package like any other now: a relative import in it names a module of it, the
+    import binds the name, and the calls on that module are the calls of the model.
+    Measured on the `PIL` package of Python 3.15, analysed as the root of the analysis (115 files): the
+    method calls that were not resolved went from 268 to **35**, and the gaps of the model from 391 to
+    **158**.
+    The regression test is `PythonRootImportTest` (1 case).
 
 ---
 
@@ -2055,6 +2079,10 @@ so that a reader of a report knows them:
   that binds the name says which module it comes from, and a module outside the project is not part of
   the model. A parameter whose annotation names such a type holds an object of an unknown type, and
   the reads and the calls on it say nothing about the model.
+- **A call of `__new__` builds an object of the class**: the language has two constructors, and the model
+  holds the one that initializes the object under the name `__init__`.
+- **A relative import in the root package names a module of it**: the root package is a package like any
+  other, and the modules of a project that is a package of its own stand next to its `__init__.py`.
 
 ### 19.5 The same thing has to be said again
 
