@@ -1026,6 +1026,9 @@ final class PythonResolver {
      *         import it
      */
     private static String modulePath(String qualifier, Module module) {
+        if (qualifier == null || qualifier.isBlank()) {
+            return null;
+        }
         String[] segments = qualifier.split("\\.");
         String name = segments[0];
         PythonFacts.Import imported = importOf(module.file(), name);
@@ -1638,6 +1641,87 @@ final class PythonResolver {
     }
 
     /**
+     * The type of the project that an annotation names.
+     *
+     * <p>An annotation that names a type of another module names no type of
+     * the project: the import that binds the name says which module the name
+     * comes from, and a module outside the project is not part of the model.
+     *
+     * @param annotation the annotation as it was written
+     * @param context    the member the annotation stands in
+     * @return the type, or null when the annotation names no type of the
+     *         project
+     */
+    private TypeNode resolveProjectType(String annotation, MethodContext context) {
+        if (isForeignAnnotation(annotation, context)) {
+            return null;
+        }
+        return resolveTypeName(annotation, context.owningPackage());
+    }
+
+    /**
+     * Whether the name of an annotation comes from a module outside the
+     * project.
+     *
+     * <p>A module binds a name by an import, and the import says which module
+     * the name comes from: "from typing import Any" binds the name of a type
+     * of the standard library, and the model does not hold it. A project that
+     * has a type of the same name - the module "typing_extensions" of the
+     * standard library has one - must not be taken for the type the
+     * annotation names.
+     *
+     * @param annotation the annotation as it was written
+     * @param context    the member the annotation stands in
+     * @return whether the annotation names a type outside the project
+     */
+    private boolean isForeignAnnotation(String annotation, MethodContext context) {
+        String plain = cleanAnnotation(annotation);
+        if (plain == null || plain.isBlank() || context == null
+                || context.method() == null || !isTypeName(plain)) {
+            // The name is not the name of a type: it is an expression, as
+            // "..." is, and it says nothing about a type.
+            return false;
+        }
+        Module module = modulesByFile.get(context.method().sourceFile());
+        if (module == null) {
+            return false;
+        }
+        int dot = plain.lastIndexOf('.');
+        if (dot >= 0) {
+            // The name carries the module it comes from: "typing.Any" is the
+            // "Any" of the module "typing".
+            String path = modulePath(plain.substring(0, dot), module);
+            return path != null && packageOfModule(path, module.modules()) == null;
+        }
+        PythonFacts.Import imported = importOf(module.file(), plain);
+        if (imported == null) {
+            // No import binds the name: it may be a type of the project.
+            return false;
+        }
+        if (imported.level() > 0) {
+            // A relative import names a module of the package the file lives
+            // in, and that package is a part of the project.
+            return false;
+        }
+        String path = pathOfModule(imported);
+        return path != null && packageOfModule(path, module.modules()) == null;
+    }
+
+    /**
+     * The path of the module that an import names.
+     *
+     * <p>An absolute import names the module by its path, and a relative one
+     * names a module of the package the file lives in.
+     *
+     * @param imported the import
+     * @return the path of the module, or null when it is not known
+     */
+    private static String pathOfModule(PythonFacts.Import imported) {
+        String importedModule = imported.module() == null ? "" : imported.module();
+        return importedModule.isEmpty() ? null : importedModule;
+    }
+
+    /**
      * The owner of a local variable.
      *
      * <p>The annotation of the variable is the type. Without one, the
@@ -1658,7 +1742,7 @@ final class PythonResolver {
                 return Owner.container(new Container(
                         builtinAnnotation(variable.type()), element));
             }
-            TypeNode annotated = resolveTypeName(variable.type(), context.owningPackage());
+            TypeNode annotated = resolveProjectType(variable.type(), context);
             if (annotated != null) {
                 return Owner.of(annotated);
             }

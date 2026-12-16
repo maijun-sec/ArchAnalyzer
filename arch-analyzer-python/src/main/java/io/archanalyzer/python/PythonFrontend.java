@@ -821,6 +821,11 @@ public final class PythonFrontend implements SourceFrontend {
                         // to a class that the model is missing. The sample
                         // says where the name stands; it does not say that
                         // anything is wrong.
+                        // The class has an ancestor the model does not hold
+                        // all the same: the members of that ancestor are
+                        // not part of the model, and their absence from it
+                        // is not a gap in it.
+                        resolver.markUnheldAncestor(type);
                         builder.countUnresolved(ReferenceKind.INHERIT,
                                 file.file().path(),
                                 definition.line(),
