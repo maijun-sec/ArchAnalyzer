@@ -1237,6 +1237,15 @@ These are **deliberate** deviations; they are written here so that they can be a
     two calls on the request are gone, and they reach the member of the
     request.
     The regression test is `PythonCallOfCallTest` (2 cases).
+77. **A parameter that a method names "cls" shadows the class** -
+    `def register(self, cls: type[VersionControl])` holds a class in "cls", and
+    "cls.name" reads the member of that class. The frontend took "cls" for the class
+    that holds the method, looked for the member in it, did not find it, and counted
+    the read as a gap in the model.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): the
+    three reads of the name of the class are gone, and they reach the member of the
+    class of the parameter.
+    The regression test is `PythonClsParameterTest` (3 cases).
 
 ---
 
@@ -2507,6 +2516,9 @@ so that a reader of a report knows them:
 - **The receiver of a call may be the result of a call**: the member that is
   called on it is the one the language writes on every object, "__call__", and
   the value holds what that member returns.
+- **A parameter that a method names "cls" shadows the class**: the parameter
+  takes the place of the class, and its annotation says what it is; a method that
+  takes no parameter of that name keeps the class.
 
 ### 19.5 The same thing has to be said again
 
