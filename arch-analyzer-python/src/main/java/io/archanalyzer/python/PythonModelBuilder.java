@@ -421,6 +421,11 @@ public final class PythonModelBuilder {
         return methods;
     }
 
+    /** All the fields created so far. */
+    public Map<String, StructuralNode> fields() {
+        return fields;
+    }
+
     /** The supertypes of a type, nearest first. */
     public List<TypeNode> superTypesOf(TypeNode type) {
         List<TypeNode> out = new ArrayList<>();

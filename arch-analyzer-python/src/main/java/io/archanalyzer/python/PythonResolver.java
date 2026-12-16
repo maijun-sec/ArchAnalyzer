@@ -573,10 +573,33 @@ final class PythonResolver {
      * @param name the name of the class
      * @return the class, or null when the module holds none of that name
      */
-    private TypeNode typeOfModule(String file, String name) {
+    TypeNode typeOfModule(String file, String name) {
         for (TypeNode candidate : typesBySimpleName.getOrDefault(name, List.of())) {
             if (file.equals(candidate.sourceFile())) {
                 return candidate;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The global variable of a module that has a name.
+     *
+     * <p>The global variables of the modules are the fields of their
+     * package, and the file they live in tells which module they belong to:
+     * two modules of a package may hold a global variable of the same name.
+     *
+     * @param file the file the module lives in
+     * @param name the name of the variable
+     * @return the variable, or null when the module holds none of that name
+     */
+    StructuralNode globalOfModule(String file, String name) {
+        if (file == null || name == null || name.isBlank()) {
+            return null;
+        }
+        for (StructuralNode global : builder.fields().values()) {
+            if (file.equals(global.sourceFile()) && name.equals(global.simpleName())) {
+                return global;
             }
         }
         return null;

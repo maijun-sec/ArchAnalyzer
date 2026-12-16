@@ -1190,6 +1190,20 @@ public final class PythonFrontend implements SourceFrontend {
             // something that the facts do not name.
             return;
         }
+        String name = access.name();
+        if (name == null || name.isBlank()) {
+            // There is no name to look for.
+            return;
+        }
+        // The receiver may name a module of the project: the import binds
+        // the name to it, and the module wins over a class of the same
+        // name. The members of a module are its global variables and its
+        // classes, and the model holds both.
+        PythonResolver.ModuleOwner moduleOwner = resolver.resolveModuleOwner(owner, context);
+        if (moduleOwner != null && moduleOwner.type() == null
+                && recordModuleAccess(context, builder, resolver, moduleOwner, name)) {
+            return;
+        }
         PythonResolver.Owner resolved = resolver.resolveOwnerOf(owner, context);
         TypeNode ownerType = resolved.type();
         if (ownerType == null && resolved.isBuiltin()) {
@@ -1217,11 +1231,6 @@ public final class PythonFrontend implements SourceFrontend {
             // the model. Counting it as a gap would report every
             // unannotated parameter of every method as a missing type and
             // drive the completeness of the model to zero.
-            return;
-        }
-        String name = access.name();
-        if (name == null || name.isBlank()) {
-            // There is no name to look for.
             return;
         }
         StructuralNode field = resolver.findField(ownerType, name);
@@ -1284,6 +1293,42 @@ public final class PythonFrontend implements SourceFrontend {
         }
         builder.countReference(ReferenceKind.FIELD, true);
         builder.recordAccess(context.method(), field, context.method().owner());
+    }
+
+    /**
+     * Records a read that reaches a member of a module of the project.
+     *
+     * <p>The members of a module are its global variables and its classes.
+     * The model holds both: a read of a global variable is a read of global
+     * data, and a read of a class is a reference to that type.
+     *
+     * @param context  the member the read belongs to
+     * @param builder  the builder the model is written with
+     * @param resolver the resolver that knows the members of the modules
+     * @param owner    the module the read is made on
+     * @param name     the name of the member
+     * @return whether the read was recorded
+     */
+    private boolean recordModuleAccess(PythonResolver.MethodContext context,
+                                       PythonModelBuilder builder,
+                                       PythonResolver resolver,
+                                       PythonResolver.ModuleOwner owner,
+                                       String name) {
+        StructuralNode global = resolver.globalOfModule(owner.file(), name);
+        if (global != null) {
+            // The read reaches a global variable of the module: it is a
+            // read of global data, and the model holds the variable.
+            builder.recordGlobalAccess(context.method(), global);
+            return true;
+        }
+        TypeNode type = resolver.typeOfModule(owner.file(), name);
+        if (type != null) {
+            // The read reaches a class of the module: the model holds the
+            // class, and the reader depends on it.
+            recordTypeReference(context, type, builder);
+            return true;
+        }
+        return false;
     }
 
     /**
