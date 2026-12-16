@@ -817,6 +817,9 @@ function addType(ctx, file, node, kind, packageFqn, namespacePrefix) {
   for (const member of node.members) {
     collectMember(ctx, file, type, member);
   }
+  if (ctx.dialect.asksTheCompiler) {
+    collectAssignedState(ctx, file, type);
+  }
 }
 
 /**
@@ -1076,7 +1079,64 @@ function propertyName(name) {
   return null;
 }
 
-function addAttribute(ctx, file, type, node, name, isStatic) {
+/**
+ * The state that the members of a class assign to it.
+ *
+ * <p>A JavaScript class may declare its state as a field of the class or as
+ * an assignment to `this` in one of its members, and the second way is the
+ * ordinary one in a lot of code. A class that only assigns its state in the
+ * constructor holds no field at all, and the model would say that it holds
+ * no state and that it reads no data of its own.
+ *
+ * <p>The state is recorded as an attribute of the class, and the compiler is
+ * asked about the values that are put into it: the type of the state is the
+ * type of the value that is assigned to it.
+ *
+ * <p>An assignment that changes the state in place - `this.count += 1` - says
+ * that the state is there, but it says nothing about the value that is put
+ * into it, so it gives the state and not its type.
+ */
+function collectAssignedState(ctx, file, type) {
+  const assignments = new Map();
+  for (const member of type.members) {
+    const body = member.node && member.node.body;
+    if (!body) {
+      continue;
+    }
+    const visit = function (node) {
+      if (ts.isBinaryExpression(node)
+          && ts.isPropertyAccessExpression(node.left)
+          && node.left.expression.kind === ts.SyntaxKind.ThisKeyword) {
+        const name = node.left.name.text;
+        if (name) {
+          const list = assignments.get(name) || [];
+          list.push(node);
+          assignments.set(name, list);
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    ts.forEachChild(body, visit);
+  }
+  for (const entry of assignments) {
+    const name = entry[0];
+    const nodes = entry[1];
+    if (ctx.attributes.has(type.fqn + '.' + name)) {
+      // The class declares the state itself, and the declaration is what
+      // the model holds.
+      continue;
+    }
+    const values = [];
+    for (const node of nodes) {
+      if (node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+        values.push(node.right);
+      }
+    }
+    addAttribute(ctx, file, type, nodes[0].left, name, false, values);
+  }
+}
+
+function addAttribute(ctx, file, type, node, name, isStatic, valueNodes) {
   if (!name) {
     return;
   }
@@ -1095,6 +1155,9 @@ function addAttribute(ctx, file, type, node, name, isStatic) {
     isStatic: !!isStatic,
     typeName: annotationText(file, node.type),
     typeNode: node.type || null,
+    // The values that are put into the state of the class, for a state that
+    // the class does not declare: they are what the compiler is asked about.
+    valueNodes: valueNodes || null,
     typeFqn: null,
     accessors: [],
     // The attribute belongs to a type, so it lives in the class of the
@@ -1694,6 +1757,9 @@ function resolveTypeNames(ctx) {
  * the declaration itself.
  */
 function attributeType(ctx, checker, attribute) {
+  if (attribute.valueNodes && attribute.valueNodes.length > 0) {
+    return assignedType(ctx, checker, attribute);
+  }
   if (ctx.dialect.asksTheCompiler) {
     const declared = declaredType(ctx, checker, typeAt(checker, attribute.node));
     referenceType(ctx, REFERENCE_TYPE, attribute.file, declared.name, declared.fqn,
@@ -1703,6 +1769,32 @@ function attributeType(ctx, checker, attribute) {
   const resolved = resolvedTypeNames(ctx, checker, attribute.file, attribute.typeNode);
   return resolved.length > 0 ? resolved[0] : null;
 }
+
+/**
+ * The type of a state that the class does not declare.
+ *
+ * <p>The compiler knows the type of every value that is put into the state,
+ * so the type of the state is the type of the value - as long as every
+ * assignment agrees on it. Two assignments that do not agree leave the state
+ * without a type: nothing says which of the two it holds.
+ */
+function assignedType(ctx, checker, attribute) {
+  const found = new Set();
+  for (const expression of attribute.valueNodes) {
+    const declared = declaredType(ctx, checker, typeAt(checker, expression));
+    if (declared.fqn) {
+      found.add(declared.fqn);
+    }
+  }
+  if (found.size !== 1) {
+    return null;
+  }
+  const fqn = found.values().next().value;
+  referenceType(ctx, REFERENCE_TYPE, attribute.file, simpleNameOf(fqn), fqn,
+      lineOfNode(attribute.file, attribute.typeNode || attribute.node));
+  return fqn;
+}
+
 
 /**
  * The types that a parameter names.
