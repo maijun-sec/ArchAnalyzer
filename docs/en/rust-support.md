@@ -293,6 +293,17 @@ nothing of its own is reported by the tradition breaker. The chains of calls are
 the sample of the chains walks six calls, the chain is six long, and the rule of the message
 chains reports it.
 
+The report of Rust has a truth of their own as well (`RustReportGroundTruthTest`, 3 cases): the
+command line runs over the sample of the frontend - the crate of two modules - and the eight places
+of the report are compared with the truth that was counted by hand from the source of the sample:
+the **32** entities of the report, their measures, the pyramid, the relations, the packages, the
+completeness of the model, the quality index and the **2** findings. The model that the frontend
+writes survives the trip through the language-neutral form of the core as well
+(`RustModelRoundTripTest`, 2 cases): every measure of every entity comes back exactly as it was
+written. Writing that truth found two defects of the core - the share of the code of the system
+that is written more than once and the number of the callers of a member did not count the free
+functions of the packages - and both are fixed.
+
 ## 6. The limits, and what they are limits of
 
 | Limit | What it is | What it is not |

@@ -252,7 +252,7 @@ Java, which has no global variables.
 | `FANOUT` | type | the number of the types this type depends on | Chidamber & Kemerer 1994 | the outgoing edges have the same definition as in the CBO (REFER included) |
 | `FANIN` | type | the number of the types that depend on this type | Chidamber & Kemerer 1994 | the REFER and the INHERIT are counted: otherwise an interface that appears only in the signature of others would be mistaken for something nobody uses |
 | `AFD` | type | ΣATFD / the number of the members that take part in the analysis | Lanza & Marinescu 2006 (the God Class criterion) | the denominator is now the number of the instance methods, not of all the members |
-| `CALLERS` | method | the number of the **distinct methods** that call this method | defined by this tool | the meaning is a "high fan-in bottleneck", **not** the shotgun surgery; the latter is the type level `SHARED_ATTRIBUTES` |
+| `CALLERS` | method | the number of the **distinct methods** that call this method | defined by this tool | the meaning is a "high fan-in bottleneck", **not** the shotgun surgery; the latter is the type level `SHARED_ATTRIBUTES`; the free functions are behavioural entities as well, so a free function that calls a member is one of its callers |
 | `UNUSED_IMPORTS` | type | the number of the imports of the file that nothing uses | the inFusion help documentation v1.8.0 (the fact behind Unnecessary Coupling) | only the frontend can decide it, the definition is in §0.7; it does not apply to Go and to C/C++ |
 | `GAGD` | type | the number of the **distinct global variables** the members access | the inFusion help documentation v1.8.0, GAGD (Global Access of Global Data) | only the frontend can decide it, the definition is in §0.8; it does not apply to Java (it has no global variables) |
 | `GLOBAL_ACCESSES` | method | the number of the distinct global variables a member accesses | defined by this tool | the definition is in §0.8; it does not apply to Java |
@@ -292,7 +292,7 @@ inherit", the other says "what does it replace".
 | `NPARAM` | method | the number of the parameters | — | — |
 | `NSTATIC` | type | the number of the static members | — | — |
 | `NSTATIC_FIELDS` | type | the number of the static attributes | defined by this tool | it completes what the "utility class" criterion needs from the static state |
-| `IS_EXPORTED` | type | whether the type is exposed to the other modules (1 or 0) | defined by this tool | only the three frontends of the TypeScript family fill it (they read the `export` modifier); it is always 0 in the other five languages |
+| `IS_EXPORTED` | type | whether the type is exposed to the other modules (1 or 0) | defined by this tool | the three frontends of the TypeScript family and the frontend of Rust fill it (they read the `export` modifier and the `pub` keyword); it is always 0 in the other languages |
 | `IS_INTERFACE` / `IS_ABSTRACT` / `IS_ENUM` / `IS_STRUCT` | type | the marker of the kind of the type | — | Python decides that a class is abstract by "it has abstract methods" |
 | `CLUMP_PARAMS` | type | the number of the parameter groups that occur together (the same group of parameters appears at the same time in the signature of a member) | Lanza & Marinescu 2006 (Data Clumps) | the ubiquitous types are excluded; the threshold is "≥3 owners"; the details are in §9 |
 
@@ -349,7 +349,7 @@ inherit", the other says "what does it replace".
 | `SYS_COMPLEXITY` / `SYS_AVG_COMPLEXITY` | the total / the average of the cyclomatic complexity | — | — |
 | `SYS_CALLS` / `SYS_AVG_FANOUT` | the number of the calls after the deduplication / the number of the called types per behavioural entity | — | the same name as the type level `FANOUT` but a different meaning; tell them apart |
 | `SYS_ABSTRACTNESS` | the share of the abstract types | — | — |
-| `SYS_DUPLICATION` | the duplicated block code lines / all the code lines | Lanza & Marinescu 2006 | the block definition (5 consecutive lines), not the single line definition |
+| `SYS_DUPLICATION` | the duplicated block code lines / all the code lines | Lanza & Marinescu 2006 | the block definition (5 consecutive lines), not the single line definition; the free functions of the packages are code of the system, so the owner of a free function is its package and a block that is written in two owners (two types, or two packages) is a copy |
 | `SYS_TYPE_DEPS` | the number of the edges of the type graph | — | the edges come from the four kinds of relation of the model (inheritance included) |
 | `SYS_PACKAGE_DEPS` | the number of the edges of the package graph | — | the edges come from the four kinds of relation |
 
@@ -1466,7 +1466,7 @@ report - of the type, of the member, of the package and of the system - are comp
 truth that was counted by hand. That is a test as well, and it turns red like the others
 (`JavaReportGroundTruthTest`).
 
-## 15. The absolute ground truth of the report: eight languages, eight places
+## 15. The absolute ground truth of the report: nine languages, eight places
 
 The section above pins the truth on the **measures**: every fact of the model has an
 expectation that was computed by hand. This one pins the truth on the **report**: every
@@ -1485,7 +1485,7 @@ reasonable figures.
 ### 15.2 The eight places that are checked
 
 A report holds more than the table of the measures. The command line runs over the small
-sample of every one of the eight frontends, and eight places of the report are compared
+sample of every one of the nine frontends, and eight places of the report are compared
 with the truth that was counted by hand:
 
 | Place | What is compared | How it can be wrong as well |
@@ -1499,7 +1499,7 @@ with the truth that was counted by hand:
 | the quality index | the total, the one per thousand lines, the share per smell and per property | the weighting and the normalisation |
 | the findings | the id of the smell, the entity, the level, the score, the evidence, the trace of the criterion | the criterion fires for the wrong reason |
 
-### 15.3 The eight languages side by side
+### 15.3 The nine languages side by side
 
 | Language | Sample | Entities | Packages | References | Findings | Numbers compared |
 |---|---|---|---|---|---|---|
@@ -1511,8 +1511,9 @@ with the truth that was counted by hand:
 | Go | `truth/shop/models.go` | 8 | 1 | 12 | 1 (data class) | 153 |
 | C++ | `truth/shop/models.cpp` | 10 | 1 | 9 | 1 (data class) | 160 |
 | Python | `truth/shop/models.py` | 11 | 1 | 17 | 1 (data class) | 167 |
+| Rust | `rust/simple/*.rs` | 32 | 2 | 16 | 2 (data class, SAP breaker) | 561 |
 
-**1206 numbers** and **84 entity keys** in all, and the name of every measure of an
+**1767 numbers** and **116 entity keys** in all, and the name of every measure of an
 entity is compared as well.
 
 ### 15.4 The facts that were pinned down on the way
@@ -1532,9 +1533,13 @@ entity is compared as well.
 - **The attributes Python writes in the constructor are attributes as well**: the shop
   holds five of them and three of them are public.
 - **JavaScript states no access level**: both attributes are public and the NPA is 2 and
+- **Rust binds a unit struct to the local variable that holds it**: `let one = ReaderOne;` names a
+  type and not a value, and the frontend binds the type of the unit struct to the variable, so the
+  calls made on it are resolved. It is the only name that is bound this way, for the grammar of Rust
+  reads a type and a value the same way.
   not 1.
 
-### 15.5 The disagreement of this round
+### 15.5 The disagreements of the truth
 
 Only **one** disagreement showed up while this truth was written: the NPA of the shop of
 the JavaScript sample was computed as 1, and the implementation gives 2. It is **a
@@ -1542,6 +1547,16 @@ mistake of the hand computation and not of the implementation** - JavaScript sta
 access level, so both attributes are public (a fact the section 14.4 already writes
 down; the hand computation took the value of TypeScript this time). The other 1205
 numbers matched at the first try.
+
+The truth of **Rust** was written in this round, and it found **one** disagreement as well - and
+this one was **a defect of the implementation and not a mistake of the hand computation**: the number
+of the callers of a member did not count the free functions of the packages, so the free function of
+the other module that the crate root calls had no caller at all (C5). The same truth found a second
+defect of the same kind: the share of the code of the system that is written more than once counted
+the free functions in its denominator and not in its numerator (C4). Both are fixed. The third
+finding was a mistake of the hand computation: the number of the subclasses of the promise of Rust
+is zero and not one, for the edge between a class and a promise is the keeping of a promise and not
+an inheritance (section 24.2).
 
 This layer brings the table the reader sees into the range of what can be proved:
 **right measures do not make a right report, and a wrong report cannot be seen in the
@@ -2550,3 +2565,33 @@ without branching; the visibility of a declaration is what it says; the chain of
 built of the calls alone, so the reading of a field is not a link of it; and the macros
 are members of their module, while the body of a macro is blanked out before the parser
 sees it.
+### 24.12 The truth of the report of Rust
+
+The measures have their truth, the rules have theirs, and the **report** needs a third one: the
+report is where the numbers reach the reader, and a number that lands under the wrong key leaves the
+model right and the report wrong - an error that is invisible in the report itself.
+
+`RustReportGroundTruthTest` writes that truth for Rust: the command line runs over the sample of
+the frontend - the crate of two modules - and the **eight places** of the report are compared with the
+truth that was counted by hand from the source of the sample: the set of the entities, the table of
+the measures, the pyramid, the relations, the packages, the completeness of the model, the quality
+index and the findings with their evidence and the trace of their criterion.
+
+| | |
+|---|---|
+| The entities of the report | **32** (5 types, 24 members, 2 packages and the system) |
+| The numbers compared | **561** |
+| The findings | **2** (the data class of the point, the SAP breaker of the other module) |
+| The test cases | **3** |
+
+The frontend holds the second truth as well: `RustModelRoundTripTest` writes the model of the sample,
+reads it back through the language-neutral form of the core and compares every measure of every
+entity, the kind of every type, the export mark and the edges of the model.
+
+Writing the truth of the report pinned down **four facts of the language** that the numbers of this
+sample rest on: the variants of an enumeration are not the attributes of the model, so the
+enumeration of the sample holds no attribute at all; the promise is not an ancestor of the type that
+keeps it, so the depth of every type of Rust is one and the number of its subclasses is zero; the
+free functions of the modules are the members of the packages, and the seventeen of them are the free
+functions of the system; and a unit struct is a type and not a value, so `let one = ReaderOne;`
+binds the type of the unit struct to the variable and the calls made on it are resolved.
