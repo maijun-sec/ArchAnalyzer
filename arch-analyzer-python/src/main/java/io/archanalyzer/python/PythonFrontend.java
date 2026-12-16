@@ -801,6 +801,9 @@ public final class PythonFrontend implements SourceFrontend {
                             // forgot.
                             resolver.markExceptionType(type);
                         }
+                        // The members of the base class are not part of the
+                        // model, and their absence from it is not a gap.
+                        resolver.markUnheldAncestor(type);
                         continue;
                     }
                     TypeNode superType = resolver.resolveBaseType(base, module);
@@ -810,6 +813,7 @@ public final class PythonFrontend implements SourceFrontend {
                             // outside the project is not part of the model,
                             // and the absence of the base class is not a gap
                             // in it.
+                            resolver.markUnheldAncestor(type);
                             continue;
                         }
                         // The name of a base class that the model does not
@@ -1194,6 +1198,12 @@ public final class PythonFrontend implements SourceFrontend {
                 builder.countReference(ReferenceKind.FIELD, true);
                 return;
             }
+            if (resolver.hasUnheldAncestor(ownerType)) {
+                // The class has an ancestor the model does not hold: the
+                // attribute may be the ancestor's, and the model does not
+                // miss it. The access is not counted.
+                return;
+            }
             // The owner is a type of the project, so the attribute belongs
             // to the project and the model does not hold it. The attribute
             // may be one that a library adds to the class at run time, so
@@ -1327,6 +1337,12 @@ public final class PythonFrontend implements SourceFrontend {
                 // from it holds the member, and a wrong edge is worse than
                 // no edge.
                 builder.countReference(ReferenceKind.CALL, true);
+                return;
+            }
+            if (resolver.hasUnheldAncestor(ownerType)) {
+                // The class has an ancestor the model does not hold: the
+                // member may be the ancestor's, and the model does not miss
+                // it. The call is not counted.
                 return;
             }
             // The owner is a type of the project, so the method belongs to

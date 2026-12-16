@@ -282,6 +282,8 @@ final class PythonResolver {
     private boolean subtypesIndexed;
     /** The types of the project that derive from an exception of the language. */
     private final Set<String> exceptionTypes = new LinkedHashSet<>();
+    /** The types that have an ancestor the model does not hold. */
+    private final Set<String> unheldAncestors = new LinkedHashSet<>();
     /** The modules of the project, by the file they live in. */
     private final Map<String, Module> modulesByFile = new LinkedHashMap<>();
 
@@ -653,6 +655,47 @@ final class PythonResolver {
      */
     boolean hasMemberNamed(String name) {
         return name != null && !methodsBySimpleName.getOrDefault(name, List.of()).isEmpty();
+    }
+
+    /**
+     * Records that a type has an ancestor the model does not hold.
+     *
+     * <p>A class that derives from a class of the standard library, or of a
+     * package outside the project, has an ancestor that no model holds: the
+     * members of that ancestor are not part of the model, and their absence
+     * from it is not a gap in it.
+     *
+     * @param type the class
+     */
+    void markUnheldAncestor(TypeNode type) {
+        if (type != null) {
+            unheldAncestors.add(type.fqn());
+        }
+    }
+
+    /**
+     * Whether a type has an ancestor the model does not hold.
+     *
+     * <p>The ancestors of a class are the ones it names and the ones they
+     * name: a class that derives from a class that derives from a class of
+     * the standard library has one too.
+     *
+     * @param type the class
+     * @return whether the class has such an ancestor
+     */
+    boolean hasUnheldAncestor(TypeNode type) {
+        if (type == null) {
+            return false;
+        }
+        if (unheldAncestors.contains(type.fqn())) {
+            return true;
+        }
+        for (TypeNode superType : builder.superTypesOf(type)) {
+            if (hasUnheldAncestor(superType)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
