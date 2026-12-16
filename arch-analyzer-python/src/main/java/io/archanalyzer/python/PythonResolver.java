@@ -1125,6 +1125,31 @@ final class PythonResolver {
     }
 
     /**
+     * Whether the module binds the name to something outside the project.
+     *
+     * <p>An import binds a name to a module, and the module it names says
+     * whether it is part of the project: {@code from io import BytesIO}
+     * binds the name to a class of the standard library, and a class of the
+     * project that carries the same simple name is a different class.
+     *
+     * @param file  the file that holds the import
+     * @param name  the name the import binds
+     * @param module the module that holds the import
+     * @return whether the name stands for something outside the project
+     */
+    private boolean bindsForeignName(PythonFacts.SourceFile file, String name,
+                                     Module module) {
+        for (PythonFacts.Import imported : file.imports()) {
+            if (!imported.names().contains(name)) {
+                continue;
+            }
+            String path = pathOfImportedModule(imported, module);
+            return path == null || !namesModuleOfProject(path, module);
+        }
+        return false;
+    }
+
+    /**
      * The path of the module that a qualified name names.
      *
      * <p>The import that binds the name in front of the qualified name says
@@ -1716,20 +1741,29 @@ final class PythonResolver {
                                 List<TypeNode> candidates,
                                 Module module,
                                 PackageNode context) {
-        if (candidates.size() == 1) {
-            return candidates.get(0);
-        }
         if (module != null) {
             TypeNode named = classOfModule(simple, module);
             if (named != null) {
                 return named;
             }
-            if (bindsName(module.file(), simple)) {
-                // The module binds the name by an import, and what the
-                // import binds is not a class of the project: the name
-                // stands for that and not for a class.
+            if (bindsForeignName(module.file(), simple, module)) {
+                // The module binds the name by an import of a module that is
+                // not part of the project: the name stands for that and
+                // not for a class of the project. The class of the project
+                // that carries the same simple name is a different class.
                 return null;
             }
+        }
+        if (candidates.size() == 1) {
+            // The module says nothing about the name, and one class of the
+            // project carries it: the name is that class.
+            return candidates.get(0);
+        }
+        if (module != null && bindsName(module.file(), simple)) {
+            // The module binds the name by an import, and what the import
+            // binds is not a class of the project: the name stands for that
+            // and not for a class.
+            return null;
         }
         if (context != null) {
             // The name may name the class of the package the member
@@ -1818,7 +1852,8 @@ final class PythonResolver {
             if (target == null) {
                 continue;
             }
-            TypeNode resolved = resolveTypeName(target, chosen.context(), null, visiting);
+            TypeNode resolved = resolveTypeName(target, chosen.context(),
+                    modulesByFile.get(chosen.file()), visiting);
             if (resolved != null) {
                 return resolved;
             }
