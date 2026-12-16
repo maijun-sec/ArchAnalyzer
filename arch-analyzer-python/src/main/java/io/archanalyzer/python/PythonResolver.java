@@ -2364,6 +2364,13 @@ final class PythonResolver {
                 // that carries the same simple name is a different class.
                 return null;
             }
+            if (importedValue(simple, module) != null) {
+                // The module binds the name by an import to a value of a
+                // module of the project: the name stands for that value and
+                // not for a class. A class of the project that carries the
+                // same simple name is a different class.
+                return null;
+            }
         }
         if (candidates.size() == 1) {
             // The module says nothing about the name, and one class of the
@@ -2422,6 +2429,118 @@ final class PythonResolver {
         }
         ModuleOwner owner = ownerOfPath(path, module);
         return owner == null ? null : owner.type();
+    }
+
+    /**
+     * A value of a module of the project, and the module that holds it.
+     *
+     * @param global the value, as the facts hold it
+     * @param module the module that holds the value
+     */
+    private record ImportedValue(PythonFacts.Global global, Module module) {
+    }
+
+    /**
+     * The value of a module that an import binds a name to.
+     *
+     * <p>An import binds a name to a name of a module: "from shop.models
+     * import Order" binds the name "Order" to the class "Order" of the module
+     * "shop.models", and "from shop.tokens import Token" binds the name
+     * "Token" to the value that the module holds under that name. A value is
+     * not a class, and a class of the project that carries the same simple
+     * name is a different class.
+     *
+     * @param name   the name, as it was written
+     * @param module the module that holds the import
+     * @return the value and the module that holds it, or null when the name
+     *         is bound to no value
+     */
+    private ImportedValue importedValue(String name, Module module) {
+        if (module == null || module.file() == null) {
+            return null;
+        }
+        PythonFacts.Import imported = importOf(module.file(), name);
+        if (imported == null) {
+            return null;
+        }
+        String path = pathOfImportedModule(imported, module);
+        if (path == null) {
+            return null;
+        }
+        String file = fileOfImportedName(path, module);
+        if (file == null) {
+            return null;
+        }
+        Module source = modulesByFile.get(file);
+        if (source == null || source.file() == null) {
+            return null;
+        }
+        if (typeOfModule(file, name) != null) {
+            // The module holds a class of that name: the name is that
+            // class, and not a value of the module.
+            return null;
+        }
+        for (PythonFacts.Global global : source.file().globals()) {
+            if (global.name().equals(name)) {
+                return new ImportedValue(global, source);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The type of the object that a value of a module holds.
+     *
+     * <p>The annotation of the value says what it holds, and the value
+     * itself may say it as well: "registry = Registry()" holds a registry.
+     *
+     * @param global the value, as the facts hold it
+     * @param module the module that holds the value
+     * @return the type, or null when the value says nothing about one
+     */
+    private TypeNode typeOfValue(PythonFacts.Global global, Module module) {
+        if (global.type() != null) {
+            TypeNode annotated = resolveProjectType(global.type(),
+                    module.context(), module);
+            if (annotated != null) {
+                return annotated;
+            }
+        }
+        String value = global.value();
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        int open = value.indexOf('(');
+        if (open <= 0 || !value.endsWith(")")) {
+            // The value is not the call of a class: the frontend cannot say
+            // what the object is.
+            return null;
+        }
+        String name = value.substring(0, open).trim();
+        if (name.isEmpty() || name.indexOf('.') >= 0) {
+            return null;
+        }
+        return resolveTypeName(name, module);
+    }
+
+    /**
+     * The type of the object that a name bound by an import holds.
+     *
+     * @param name    the name, as it was written
+     * @param context the member the name stands in
+     * @return the type, or null when the name is bound to no value of the
+     *         project
+     */
+    TypeNode typeOfImportedValue(String name, MethodContext context) {
+        Module module = moduleOf(context);
+        if (module == null) {
+            return null;
+        }
+        ImportedValue value = importedValue(name, module);
+        if (value == null) {
+            return null;
+        }
+        return typeOfValue(value.global(), value.module());
     }
 
     /** The module a member lives in. */
@@ -2599,6 +2718,40 @@ final class PythonResolver {
     }
 
     /**
+     * The file of the module that an import names.
+     *
+     * <p>The import may name the module by the name it is installed under:
+     * the import "from pip._vendor.pygments.token import Token" names the
+     * module "_vendor.pygments.token" of a project that is the package "pip"
+     * itself, and the import "from rich.console import Console" names the
+     * module "_vendor.rich.console" of a project that vendors the package
+     * "rich".
+     *
+     * @param path   the path of the module, as the import names it
+     * @param module the module that holds the import
+     * @return the file of the module, or null when the project holds none
+     */
+    private String fileOfImportedName(String path, Module module) {
+        String file = fileOfModule(path, module);
+        if (file != null) {
+            return file;
+        }
+        if (path == null || path.isEmpty() || module.files() == null) {
+            return null;
+        }
+        String best = null;
+        for (Map.Entry<String, String> entry : module.files().entrySet()) {
+            if (!path.endsWith("." + entry.getKey())) {
+                continue;
+            }
+            if (best == null || entry.getKey().length() > best.length()) {
+                best = entry.getKey();
+            }
+        }
+        return best == null ? null : module.files().get(best);
+    }
+
+    /**
      * The name that an alias stands for.
      *
      * <p>{@code Base} is the name of the type, {@code Base()} is the type
@@ -2754,7 +2907,14 @@ final class PythonResolver {
                 // class is the owner of the access.
                 TypeNode named = resolveTypeName(head, context);
                 if (named == null) {
-                    return Owner.unknown();
+                    // The name may be bound by an import to a value of a
+                    // module of the project: "from shop.tokens import
+                    // Token" binds the name "Token" to the object the module
+                    // holds, and the attribute is read on that object.
+                    named = typeOfImportedValue(head, context);
+                    if (named == null) {
+                        return Owner.unknown();
+                    }
                 }
                 current = Owner.of(named);
             } else if (!visiting.add(head)) {
@@ -3235,9 +3395,10 @@ final class PythonResolver {
     /**
      * The type of the receiver of the last call of a chain.
      *
-     * <p>The receiver of a chain is a call itself: "a()" or "a().b()". A
-     * receiver that is not a call says nothing about a type, and the value
-     * is not a chain then.
+     * <p>The receiver of a chain is a call itself: "a()" or "a().b()". The
+     * first link of a chain may also be the receiver of the member, as in
+     * "self.add_paragraph().add_run()": the class of the member is then the
+     * type of the receiver, and the chain walks on from there.
      *
      * @param receiver the receiver, as it was written
      * @param context  the member the variable stands in
@@ -3248,7 +3409,11 @@ final class PythonResolver {
                                          MethodContext context,
                                          Set<String> visiting) {
         if (!receiver.endsWith(")")) {
-            return null;
+            // The receiver is not a call: it may be the receiver of the
+            // member, as in "self.add_paragraph().add_run()", and the class
+            // of the member is the type of the receiver.
+            Owner owner = resolvePath(receiver, context, visiting);
+            return owner == null ? null : owner.type();
         }
         String text = receiver.substring(0, receiver.length() - 1).trim();
         int open = text.lastIndexOf('(');
