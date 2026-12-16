@@ -1122,6 +1122,17 @@ These are **deliberate** deviations; they are written here so that they can be a
     completeness of the model went from 99.50% to 99.58% and the gaps fell from 156 to
     131, with no new gap and no edge gone.
     The regression test is `PythonMixinAncestorTest` (5 cases).
+66. **A relative import names a module of the project only when the project holds it** -
+    A relative import names a module of the package the file lives in, and the package is a part of the
+    project - but the package may hold a module that is no source: a compiled extension of it. "from
+    ._imagingft import Font" names the class of the extension "PIL._imagingft", and the frontend took the
+    name for the class of the project that carries the same simple name: the class "Font" of
+    "PIL/ImageDraw2.py". The attribute that the annotation declares was given that type, and the members
+    read on it were counted as gaps in the model - and the model holds no member of the extension.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): the completeness of the model
+    went from 99.58% to 99.62% and the gaps fell from 131 to 120, with no new gap and the one wrong edge
+    gone.
+    The regression test is `PythonRelativeImportTest` (4 cases).
 
 ---
 
@@ -2349,6 +2360,10 @@ so that a reader of a report knows them:
   the members the mixin reads on the receiver are the ones of that base class. When one
   of the classes that derive from the mixin has an ancestor the model does not hold, the
   access is not counted: the model holds neither the ancestor nor the member.
+- **A relative import names a module of the project only when the project holds it**: the
+  package the file lives in may hold a module that is no source - a compiled extension
+  of it - and the name such an import binds stands for that extension, of which the
+  model holds no member.
 
 ### 19.5 The same thing has to be said again
 
