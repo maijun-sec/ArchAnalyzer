@@ -795,6 +795,17 @@ These are **deliberate** deviations; they are written here so that they can be a
     an anonymous class, and a wrong edge is worse than no edge.
     The regression test is `JavaAnonymousClassTest` (2 cases): with the fix reverted the sample
     reports two unresolved references.
+43. **A base class of another module is not a gap of the model** - Python has no resolver that names the
+    types of the libraries, so the import statement of the module is the evidence that a name comes from
+    another module. The name of a base class may carry the module it comes from (`abc.ABC`), and the import
+    of that module says which module it is: a module of the project is a module the model holds, and a base
+    class of it that the model does not hold is a gap in it. The type arguments of a generic base class are
+    stripped (`Generic[RT, CT]` names the generic type and not the type of its first argument), and a name
+    that stands for another name of the module (`Base = MutableMapping`) is followed to the name behind it.
+    Measured on a real project (the `site-packages` directory of Python 3.15, 626 modules): the inheritance
+    references went from 937 with 108 unresolved to 820 with 17, and the completeness of the model from
+    94.98% to **95.29%**.
+    The regression test is `PythonBaseClassTest` (4 cases).
 
 ---
 
@@ -1939,6 +1950,13 @@ so that a reader of a report knows them:
   type of the sample of the capsules: the criterion of the data clump needs a group of
   two, and the five parameters of the seventeen members are one group, so the god class
   is not reported as a data clump.
+- **A base class of another module is not a gap of the model**: the import statement of the module is the
+  evidence that a name comes from another module, and the name of a base class may carry the module it comes
+  from (`abc.ABC`). The type arguments of a generic base class are stripped (`Generic[RT, CT]` names the
+  generic type, and not the type of its first argument), and a name that stands for another name of the module
+  (`Base = MutableMapping`) is followed to the name behind it. A base class of the project that is written with
+  its module in front of it (`class OfProject(models.Base)`) is the class of that module, and not a class that
+  happens to have the same simple name.
 
 ### 19.5 The same thing has to be said again
 
@@ -2428,12 +2446,13 @@ The numbers of the inheritance family on Rust are therefore fixed by the languag
 | `NOO` | the number of the members of the type that keep a promise | the members of the trait implementation replace the members of the trait |
 | `NNEW` | the number of the members of the type that are in no trait | the members the type writes of its own |
 
-The three rules of the inheritance family - the distorted hierarchy, the refused
-bequest and the tradition breaker - **cannot fire on Rust**: the first two need a
-hierarchy and the third one looks at the classes that inherit without adding
-anything. The rule set of Rust says so in the `thresholdSource` of each of them, and
-the truth of the rules asserts that they stay quiet on a sample that would fire them
-in another language.
+The rule set of Rust reads the tree of the promises and not the tree of the classes:
+the distorted hierarchy asks for a depth of more than two and fires on a promise tree
+of three levels, and the tradition breaker looks at the promises alone - a promise
+that extends a promise and writes nothing of its own is the Rust version of it. The
+rule that **cannot fire on Rust** is the **refused bequest**: Rust has no inheritance
+at all, so the rule is not in its rule set, and the truth of the rules asserts that
+it stays quiet.
 
 ### 24.3 The generics are ordinary types and the lifetimes are not types
 
