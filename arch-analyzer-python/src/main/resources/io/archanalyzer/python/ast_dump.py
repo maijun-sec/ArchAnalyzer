@@ -202,9 +202,40 @@ class FileDumper(ast.NodeVisitor):
 
     # ---- classes -------------------------------------------------------
 
+    def class_body(self, body):
+        """The statements of a class body, the conditional ones included.
+
+        A class body may hold its members under a condition - "if
+        sys.version_info < (3, 11):" - and the member is a member of the
+        class all the same: the condition says when it is there, and not
+        whether it is.
+        """
+        out = []
+        for statement in body:
+            if isinstance(statement, ast.If):
+                out.extend(self.class_body(statement.body))
+                out.extend(self.class_body(statement.orelse))
+                continue
+            if isinstance(statement, (ast.For, ast.AsyncFor, ast.While)):
+                out.extend(self.class_body(statement.body))
+                out.extend(self.class_body(statement.orelse))
+                continue
+            if isinstance(statement, (ast.With, ast.AsyncWith)):
+                out.extend(self.class_body(statement.body))
+                continue
+            if isinstance(statement, (ast.Try, ast.TryStar)):
+                out.extend(self.class_body(statement.body))
+                for handler in statement.handlers:
+                    out.extend(self.class_body(handler.body))
+                out.extend(self.class_body(statement.orelse))
+                out.extend(self.class_body(statement.finalbody))
+                continue
+            out.append(statement)
+        return out
+
     def dump_class(self, node):
         fields = []
-        for statement in node.body:
+        for statement in self.class_body(node.body):
             if isinstance(statement, ast.Assign):
                 for target in statement.targets:
                     if isinstance(target, ast.Name):
@@ -232,7 +263,7 @@ class FileDumper(ast.NodeVisitor):
                     })
 
         methods = []
-        for statement in node.body:
+        for statement in self.class_body(node.body):
             if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 method = self.dump_callable(statement, static=False)
                 # The attributes that the methods write on the receiver are
@@ -432,8 +463,14 @@ class BodyCollector:
         self.parameter_types = {}
         # The types that the body gives the local variables.
         self.assigned_types = {}
+        # The names that a loop binds to a literal, and the literals.
+        self.loop_literals = {}
 
     def collect(self, function):
+        # The names that a loop binds to a literal are known before the body
+        # is walked: the attribute that the body writes by such a name may
+        # be written before the loop that binds the name is reached.
+        self.loop_literals = self.loop_literals_of(function.body)
         self.walk_body(function.body)
 
     def walk_body(self, statements, in_elif=False):
@@ -1001,6 +1038,70 @@ class BodyCollector:
                 and isinstance(node.func, ast.Name)
                 and node.func.id == "super")
 
+    def loop_literals_of(self, statements):
+        """The names that a loop binds to a literal, and the literals.
+
+        A loop over a list of literals says what the name it binds stands
+        for: "for name in ('spaces', 'tabs'):" binds the name "name" to
+        "spaces" or to "tabs", and the source writes the names down. A
+        loop over a list of pairs binds the name of the first element of
+        every pair to the first element of the pair.
+
+        The names are gathered before the body is walked: the attribute
+        that the body writes by such a name may be written before the
+        loop that binds the name is reached.
+        """
+        found = {}
+        self.gather_loop_literals(statements, found)
+        return found
+
+    def gather_loop_literals(self, statements, found):
+        for statement in statements:
+            if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                      ast.ClassDef)):
+                # A scope of its own: the loop inside it binds a name of
+                # that scope and not of this one.
+                continue
+            if isinstance(statement, (ast.For, ast.AsyncFor)):
+                for name, values in self.loop_binding(statement).items():
+                    found.setdefault(name, set()).update(values)
+            for child in ast.iter_child_nodes(statement):
+                if isinstance(child, ast.stmt):
+                    self.gather_loop_literals([child], found)
+
+    def loop_binding(self, node):
+        """The names that a loop binds, and the literals they stand for.
+
+        The loop is over a list of literals: every literal of the list is a
+        value of the name, and every first element of a pair of the list is
+        a value of the name of the first element of the target.
+        """
+        values = node.iter
+        if not isinstance(values, (ast.List, ast.Tuple, ast.Set)):
+            return {}
+        names = []
+        if isinstance(node.target, ast.Name):
+            names = [(node.target.id, 0)]
+        elif isinstance(node.target, (ast.Tuple, ast.List)):
+            for index, element in enumerate(node.target.elts):
+                if isinstance(element, ast.Name):
+                    names.append((element.id, index))
+        found = {}
+        for element in values.elts:
+            if isinstance(element, ast.Constant) \
+                    and isinstance(element.value, str):
+                literals = [element.value]
+            elif isinstance(element, (ast.Tuple, ast.List)):
+                literals = [item.value for item in element.elts
+                            if isinstance(item, ast.Constant)
+                            and isinstance(item.value, str)]
+            else:
+                continue
+            for name, index in names:
+                if index < len(literals):
+                    found.setdefault(name, set()).add(literals[index])
+        return found
+
     def record_dynamic_attribute(self, node, builtin):
         """Records the attribute that a builtin writes or reads by its name.
 
@@ -1009,21 +1110,43 @@ class BodyCollector:
         "total" of the object, and "getattr(order, 'total')" reads it. The
         name is written down, so the access is a fact and not a guess.
 
-        A name that is not a literal says nothing: the source does not tell
+        A name that a loop binds to a literal says the same: the source
+        writes the names down as well.
+
+        A name that says nothing says nothing: the source does not tell
         which attribute is meant, and a guess would be worse than nothing.
         """
         if builtin not in DYNAMIC_ATTRIBUTE_BUILTINS or len(node.args) < 2:
             return
-        attribute = node.args[1]
-        if not isinstance(attribute, ast.Constant) \
-                or not isinstance(attribute.value, str):
+        names = self.attribute_names(node.args[1])
+        if not names:
             return
         target = node.args[0]
         owner = self.owner_of(target)
         if owner is None:
             return
+        for name in names:
+            self.record_attribute_by_name(node, builtin, target, owner, name)
+
+    def attribute_names(self, attribute):
+        """The names that the attribute of a builtin stands for.
+
+        A literal names one attribute. A name that a loop binds to a
+        literal names every one of them: "for name in ('spaces', 'tabs'):
+        setattr(self, name, value)" writes the attribute "spaces" and the
+        attribute "tabs", and the source writes the names down.
+        """
+        if isinstance(attribute, ast.Constant) \
+                and isinstance(attribute.value, str):
+            return [attribute.value]
+        if isinstance(attribute, ast.Name):
+            return sorted(self.loop_literals.get(attribute.id, ()))
+        return []
+
+    def record_attribute_by_name(self, node, builtin, target, owner, name):
+        """Records the attribute that a builtin reads or writes by name."""
         entry = {
-            "name": attribute.value,
+            "name": name,
             "owner": owner,
             "line": node.lineno,
             # The attribute is written by its name at run time: the model
@@ -1031,19 +1154,19 @@ class BodyCollector:
             # receiver.
             "dynamic": True,
         }
-        self.with_guard(entry, owner, attribute.value)
+        self.with_guard(entry, owner, name)
         if builtin == "getattr":
             self.reads.append(entry)
             return
         self.writes.append(entry)
         if self.is_receiver(target) \
-                and attribute.value not in self.recorded_dynamic_fields:
+                and name not in self.recorded_dynamic_fields:
             # The attribute of the receiver that the body writes by its
             # name is an instance attribute of the class, the same way
             # "self.total = 3" is one.
-            self.recorded_dynamic_fields.add(attribute.value)
+            self.recorded_dynamic_fields.add(name)
             self.receiver_writes.append({
-                "name": attribute.value,
+                "name": name,
                 "static": False,
                 "line": node.lineno,
             })

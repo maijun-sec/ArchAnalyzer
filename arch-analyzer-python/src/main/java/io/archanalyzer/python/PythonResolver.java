@@ -3461,7 +3461,79 @@ final class PythonResolver {
             return null;
         }
         TypeNode returned = builder.typeByFqn(fqn);
-        return returned == null ? null : Owner.of(returned);
+        if (returned == null) {
+            return null;
+        }
+        // The chain may go on behind the call: "finder.best_candidate("pip").
+        // best_candidate" holds what the attribute behind the call holds,
+        // and not what the call returns.
+        return ownerOfChainTail(value, open, returned);
+    }
+
+    /**
+     * The type that a chain holds behind its last call.
+     *
+     * <p>A call may be followed by the attributes of its result: "finder.
+     * find_best_candidate("pip").best_candidate" holds what the attribute
+     * "best_candidate" of the result holds. The frontend took the name in
+     * front of the parenthesis and asked what the call returns, and the
+     * attribute behind the call was lost - so the variable was given the
+     * type of the call and not the type of the attribute, and the reads on
+     * it were looked up in the wrong type.
+     *
+     * @param value    the value of the variable, as it was written
+     * @param open     the place where the arguments of the call begin
+     * @param returned the type that the call returns
+     * @return the type that the chain holds
+     */
+    private Owner ownerOfChainTail(String value, int open, TypeNode returned) {
+        int close = closingParenthesis(value, open);
+        if (close < 0) {
+            return Owner.of(returned);
+        }
+        String tail = value.substring(close + 1).trim();
+        if (!tail.startsWith(".")) {
+            return Owner.of(returned);
+        }
+        TypeNode current = returned;
+        for (String segment : tail.substring(1).split("\\.")) {
+            if (current == null || segment.isEmpty()) {
+                return Owner.of(returned);
+            }
+            TypeNode next = fieldType(current, segment);
+            if (next == null) {
+                // The type does not hold the attribute: the chain says
+                // nothing more about a type, and the type of the call is
+                // the last one that is known.
+                return Owner.of(returned);
+            }
+            current = next;
+        }
+        return Owner.of(current);
+    }
+
+    /**
+     * The place where the parenthesis that was opened at a place is closed.
+     *
+     * @param value the value, as it was written
+     * @param open  the place where the parenthesis was opened
+     * @return the index of the parenthesis that closes it, or -1 when the
+     *         parenthesis is not closed
+     */
+    private static int closingParenthesis(String value, int open) {
+        int depth = 0;
+        for (int index = open; index < value.length(); index++) {
+            char c = value.charAt(index);
+            if (c == '(') {
+                depth++;
+            } else if (c == ')') {
+                depth--;
+                if (depth == 0) {
+                    return index;
+                }
+            }
+        }
+        return -1;
     }
 
     /**

@@ -1220,9 +1220,13 @@ public final class PythonFrontend implements SourceFrontend {
             if (callable == null) {
                 continue;
             }
-            linkAccesses(context, callable, builder, resolver);
             linkCallChains(context, callable);
         }
+        // The attributes that the members read and write. The writes come
+        // first: an attribute that the project writes on an object belongs
+        // to the type of that object, and the read of it is looked up after
+        // the write has created it.
+        linkAccesses(contexts, builder, resolver);
     }
 
     /**
@@ -1333,20 +1337,35 @@ public final class PythonFrontend implements SourceFrontend {
     /**
      * The attributes that a member reads and writes.
      */
-    private void linkAccesses(PythonResolver.MethodContext context,
-                              PythonFacts.Callable callable,
+    private void linkAccesses(List<PythonResolver.MethodContext> contexts,
                               PythonModelBuilder builder,
                               PythonResolver resolver) {
-        for (PythonFacts.Access access : callable.reads()) {
-            recordAccess(context, access, builder, resolver);
+        // The writes come first. An attribute that the project writes on an
+        // object belongs to the type of that object, and the read of it is
+        // looked up after the write has created it.
+        for (PythonResolver.MethodContext context : contexts) {
+            PythonFacts.Callable callable = context.callable();
+            if (callable == null) {
+                continue;
+            }
+            for (PythonFacts.Access access : callable.writes()) {
+                recordAccess(context, access, true, builder, resolver);
+            }
         }
-        for (PythonFacts.Access access : callable.writes()) {
-            recordAccess(context, access, builder, resolver);
+        for (PythonResolver.MethodContext context : contexts) {
+            PythonFacts.Callable callable = context.callable();
+            if (callable == null) {
+                continue;
+            }
+            for (PythonFacts.Access access : callable.reads()) {
+                recordAccess(context, access, false, builder, resolver);
+            }
         }
     }
 
     private void recordAccess(PythonResolver.MethodContext context,
                               PythonFacts.Access access,
+                              boolean write,
                               PythonModelBuilder builder,
                               PythonResolver resolver) {
         if (access.throughSuper()) {
@@ -1479,6 +1498,27 @@ public final class PythonFrontend implements SourceFrontend {
                 // be the ancestor's. The model does not hold the ancestor,
                 // so it does not miss the attribute. The access is not
                 // counted.
+                return;
+            }
+            if (write) {
+                // The project writes the attribute on an object of the type:
+                // "sess.cache_controller = adapter.controller" gives the
+                // class of the session the attribute at run time. The model
+                // holds the class, and the class holds the attribute all the
+                // same, so the model has to hold it too.
+                StructuralNode created = builder.addField(
+                        ownerType.fqn() + "." + name,
+                        name,
+                        ownerType,
+                        ownerType.owningPackage(),
+                        context.method().sourceFile(),
+                        access.line(),
+                        access.line(),
+                        false);
+                created.setVisibility(visibilityOf(name));
+                builder.countReference(ReferenceKind.FIELD, true);
+                builder.recordAccess(context.method(), created,
+                        context.method().owner());
                 return;
             }
             // The owner is a type of the project, so the attribute belongs
