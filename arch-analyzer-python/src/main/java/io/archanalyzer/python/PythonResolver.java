@@ -266,6 +266,28 @@ final class PythonResolver {
     static final Set<String> BUILTIN_CONTAINERS = Set.of(
             "list", "dict", "set", "frozenset", "tuple", "bytearray");
 
+    /**
+     * The names of typing that name a container of the standard library.
+     *
+     * <p>{@code List[Order]} names the list of the standard library, like
+     * {@code list[Order]} does: the name of typing is the name of the
+     * container, and the element type is what the container holds. The name
+     * has to come from typing: a project that declares a class of the name
+     * "List" and does not import it from typing says something else.
+     */
+    private static final Map<String, String> TYPING_CONTAINERS = Map.ofEntries(
+            Map.entry("List", "list"),
+            Map.entry("Dict", "dict"),
+            Map.entry("Set", "set"),
+            Map.entry("FrozenSet", "frozenset"),
+            Map.entry("Tuple", "tuple"),
+            Map.entry("Type", "type"),
+            Map.entry("Deque", "deque"),
+            Map.entry("DefaultDict", "defaultdict"),
+            Map.entry("OrderedDict", "ordereddict"),
+            Map.entry("Counter", "counter"),
+            Map.entry("ChainMap", "chainmap"));
+
     private final PythonModelBuilder builder;
 
     /** The types of the project, by their simple name. */
@@ -1355,7 +1377,8 @@ final class PythonResolver {
         if (bracket <= 0 || !value.endsWith("]")) {
             return null;
         }
-        if (!BUILTIN_CONTAINERS.contains(value.substring(0, bracket).trim())) {
+        String outer = value.substring(0, bracket).trim();
+        if (!BUILTIN_CONTAINERS.contains(outer) && !TYPING_CONTAINERS.containsKey(outer)) {
             return null;
         }
         String inner = value.substring(bracket + 1, value.length() - 1).trim();
@@ -1944,6 +1967,12 @@ final class PythonResolver {
      *         project
      */
     TypeNode resolveProjectType(String annotation, MethodContext context) {
+        if (containerName(annotation, moduleOf(context)) != null) {
+            // The annotation names a container of the standard library: the
+            // container is of the standard library, and the element type is
+            // what it holds.
+            return null;
+        }
         if (isForeignAnnotation(annotation, context)) {
             return null;
         }
@@ -1965,10 +1994,68 @@ final class PythonResolver {
      *         project
      */
     TypeNode resolveProjectType(String annotation, PackageNode context, Module module) {
+        if (containerName(annotation, module) != null) {
+            // The annotation names a container of the standard library: the
+            // container is of the standard library, and the element type is
+            // what it holds.
+            return null;
+        }
         if (module != null && isForeignAnnotation(annotation, module)) {
             return null;
         }
         return resolveTypeName(annotation, context);
+    }
+
+    /**
+     * The container of the standard library that an annotation names.
+     *
+     * <p>The annotation may name the container by the name of the language,
+     * as {@code list[Order]} does, or by the name of typing, as
+     * {@code List[Order]} does. The name of typing is the name of the
+     * container only when it comes from typing: a project that declares a
+     * class of the name "List" and does not import it from typing says
+     * something else.
+     *
+     * @param annotation the annotation as it was written
+     * @param module     the module the annotation stands in, null when it is
+     *                   not known
+     * @return the name of the builtin container, or null when the annotation
+     *         names none
+     */
+    String containerName(String annotation, Module module) {
+        if (annotation == null) {
+            return null;
+        }
+        String value = annotation.trim();
+        if (value.isEmpty()) {
+            return null;
+        }
+        if (value.startsWith("final ")) {
+            value = value.substring("final ".length()).trim();
+        }
+        if (value.contains("|")) {
+            for (String part : value.split("\\|")) {
+                String trimmed = part.trim();
+                if (!trimmed.isEmpty() && !"None".equals(trimmed)
+                        && !"NoneType".equals(trimmed)) {
+                    value = trimmed;
+                    break;
+                }
+            }
+        }
+        int bracket = value.indexOf('[');
+        if (bracket <= 0 || !value.endsWith("]")) {
+            return null;
+        }
+        String outer = value.substring(0, bracket).trim();
+        if (BUILTIN_CONTAINERS.contains(outer)) {
+            return outer;
+        }
+        String builtin = TYPING_CONTAINERS.get(outer);
+        if (builtin == null || module == null) {
+            return null;
+        }
+        return isForeignAnnotation(outer, module) ? builtin : null;
     }
 
     /**
@@ -2097,13 +2184,14 @@ final class PythonResolver {
                                   MethodContext context,
                                   Set<String> visiting) {
         if (variable.type() != null) {
-            if (containerArgument(variable.type()) != null) {
+            String container = containerName(variable.type(), moduleOf(context));
+            if (container != null) {
                 // The object is a container of the standard library: the
                 // element type is what the container holds and not what the
-                // container is.
+                // container is. The container may be named by the name of
+                // typing, as "List[Order]" is.
                 TypeNode element = resolveContainerElement(variable.type(), context);
-                return Owner.container(new Container(
-                        builtinAnnotation(variable.type()), element));
+                return Owner.container(new Container(container, element));
             }
             TypeNode annotated = resolveProjectType(variable.type(), context);
             if (annotated != null) {
