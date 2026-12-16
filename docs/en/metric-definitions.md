@@ -1339,6 +1339,71 @@ These are **deliberate** deviations; they are written here so that they can be a
     import ends with is the module it names, the way it is everywhere else.
     The regression test is `PythonGuardNarrowingTest` (6 cases).
 
+84. **The member that the body of a class declares under a condition was
+    not a member of the class** -
+    the body of a class may hold its members under a condition - "if
+    sys.version_info < (3, 11):" says *when* the member is there, and not
+    *whether* it is. The frontend read the statements of the class body as
+    they stand, so the member was not in the model, and the call of it was
+    counted as a gap in the model.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules):
+    one call is a gap of that kind, the `_check_single_param` that the
+    extension of the typing of `typing_extensions` calls on itself.
+    This one is fixed: the frontend reads the body of a class with the
+    conditions in it, and the members that an `if`, a `for`, a `while`, a
+    `with` or a `try` holds belong to the class.
+    The regression test is `PythonRuntimeAttributeTest` (5 cases).
+85. **The attribute that the project writes on an object was not held by
+    the class of that object** -
+    Python creates an attribute when the code writes it:
+    `sess.cache_controller = adapter.controller` gives the class of the
+    session the attribute `cache_controller` at run time, and the class
+    holds it all the same. The frontend looked for the attribute in the
+    class of the object, did not find it there, and counted the access as
+    a gap in the model - and the model does not miss it: the class holds
+    the attribute, because the project writes it.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules):
+    three accesses are gaps of that kind, the two `cache_controller` that
+    the downloader reads on the session of the requests it makes and the
+    `from_cache` that the adapter of the cache writes on the response.
+    This one is fixed: a write of an attribute on an object of a type of
+    the project gives the type the attribute, and the writes are linked
+    before the reads, so that a read that stands in another member of the
+    project finds the attribute that the write created.
+    The regression test is `PythonRuntimeAttributeTest` (5 cases).
+86. **The name that a loop binds to a literal did not say which
+    attribute is written** -
+    Python writes an attribute whose name the source does not spell out:
+    `setattr(self, name, value)` writes the attribute that the name
+    stands for, and a loop that binds the name to a literal writes the
+    names down: `for name, default in [("spaces", " "), ("tabs", "\t")]:`.
+    The frontend did not read the loops of the body, so the attribute was
+    not in the model, and the read of it was counted as a gap in the
+    model - and the model does not miss it: the class holds the attribute,
+    because the loop writes it.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules):
+    two reads are gaps of that kind, the two `spaces` that the filter of
+    the spaces of the highlighter of `pygments` reads on itself.
+    This one is fixed: the frontend reads the loops of a body before it
+    walks it, and a name that a loop binds to a literal names every
+    attribute that the literal stands for.
+    The regression test is `PythonRuntimeAttributeTest` (5 cases).
+87. **The chain of a call did not go on behind the call** -
+    a call may be followed by the attributes of its result:
+    `finder.find_best_candidate("pip").best_candidate` holds what the
+    attribute `best_candidate` of the result holds, and not what the call
+    returns. The frontend took the name in front of the parenthesis,
+    asked what the call returns, and gave the variable that type - so the
+    read of the attribute behind the call was looked up in the wrong
+    class, and its absence was counted as a gap in the model.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules):
+    one read is a gap of that kind, the `version` that the check of the
+    version of `pip` reads on the candidate that the finder of the package
+    found.
+    This one is fixed: the chain walks on behind the call, and a chain
+    that ends on an attribute that the class does not hold keeps the type
+    of the call.
+    The regression test is `PythonRuntimeAttributeTest` (5 cases).
 ---
 
 ## 12. Threshold calibration record
@@ -2628,6 +2693,16 @@ so that a reader of a report knows them:
   guards, where the type that is left is the one the annotation minus the
   guards leaves - and a `hasattr` check says that the attribute is there at
   run time, whatever the type of the object is.
+- **The body of a class may hold its members under a condition**: the
+  condition says *when* the member is there, and not *whether* it is, and
+  the member belongs to the class all the same.
+- **A write of an attribute creates the attribute**: the class of the object
+  holds the attribute that the project writes on it, and the model holds
+  the class, so it has to hold the attribute as well.
+- **A name that a loop binds to a literal says which attribute is written**:
+  the loop writes the attribute of every literal that the name stands for.
+- **A chain goes on behind its last call**: the chain holds what the
+  attribute behind the call holds, and not what the call returns.
 
 ### 19.5 The same thing has to be said again
 
