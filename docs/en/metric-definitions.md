@@ -1058,6 +1058,30 @@ These are **deliberate** deviations; they are written here so that they can be a
     99.19% to 99.29% and the gaps fell from 257 to 225, and no edge of the model moved: a
     member is not data, so the read of a property is not an access of data.
     The regression test is `PythonSuperAccessTest` (3 cases).
+61. **An alias of a module is the alias of the module that writes it** -
+    `CT = TypeVar('CT')` binds the name `CT` of the module that writes it, and the
+    frontend kept the aliases of the project in one table and took the first one of
+    that name: the alias of a module of one package was taken for the alias of a
+    module of another. The module an import binds the name to, or the module that
+    writes the name itself, says which alias it is; a name that no module of the
+    project binds to an alias points at no alias at all.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): the
+    completeness of the model went from 99.29% to 99.38% and the gaps fell from 225
+    to 198, and the 5 gaps that are new are the ones of the next item.
+    The regression test is `PythonAliasScopeTest` (2 cases).
+62. **A generic of the project names the class of the project** -
+    `ResolutionImpossible[Requirement, Candidate]` names the class
+    `ResolutionImpossible` and not the type of its first argument, and the frontend
+    took what stood in the bracket for the type of the annotation: the object the
+    variable holds was an object of a type variable, and the members of the class
+    were looked for in it. The name in front of the bracket is the class, when the
+    module declares a class of that name, or when an import binds the name to a
+    class of a module of the project. The names of `typing` keep saying what they
+    say: `Optional[Order]` names the order and `List[Order]` names the list.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): the
+    completeness of the model went from 99.38% to 99.41% and the gaps fell from 198
+    to 186, and the edges that are new reach the class the code means.
+    The regression test is `PythonGenericClassTest` (3 cases).
 
 ---
 
@@ -2258,6 +2282,14 @@ so that a reader of a report knows them:
 - **A read of a member of an ancestor through super is a read of that member**: the name is
   looked up among the members of the ancestors and not among the attributes alone, for a
   property is a member of the class and not an attribute of it.
+- **An alias of a module is the alias of the module that writes it**: the module an
+  import binds the name to, or the module that writes the name itself, says which
+  alias it is; a name that no module of the project binds to an alias points at no
+  alias at all.
+- **A generic of the project names the class of the project**: the name in front of
+  the bracket is the class, when the module declares a class of that name, or when
+  an import binds the name to a class of a module of the project; the names of
+  `typing` keep saying what they say.
 
 ### 19.5 The same thing has to be said again
 
