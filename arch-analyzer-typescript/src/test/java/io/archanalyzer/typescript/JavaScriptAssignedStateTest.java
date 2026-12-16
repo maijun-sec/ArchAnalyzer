@@ -62,7 +62,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li>{@code Steady} puts the same type into its state twice, and the two
  *       assignments agree, so the state keeps the type;</li>
  *   <li>{@code Confused} puts two types into its state, and the two
- *       assignments do not agree, so the state has no type.</li>
+ *       assignments do not agree, so the state has no type;</li>
+ *   <li>{@code Watcher} reads a state it never puts a value into, and a
+ *       comparison is not an assignment, so the class holds no state;</li>
+ *   <li>{@code OnlyBump} changes its state in place, so the state is there
+ *       and it has no type, for a change in place says nothing about what
+ *       it holds.</li>
  * </ul>
  */
 class JavaScriptAssignedStateTest {
@@ -207,19 +212,51 @@ class JavaScriptAssignedStateTest {
     }
 
     @Test
-    @DisplayName("the state that the class assigns leaves no reference unresolved")
-    void theStateThatTheClassAssignsLeavesNoReferenceUnresolved() {
+    @DisplayName("a state that is only compared is not a state")
+    void aStateThatIsOnlyComparedIsNotAState() {
+        SystemModel model = model();
+
+        // The member compares the state with the number, and it never puts
+        // a value into it: the class holds no state at all.
+        assertEquals(List.of(),
+                type(model, "Watcher").fields().stream().map(StructuralNode::simpleName).toList(),
+                "the attributes of the class that only compares a state");
+    }
+
+    @Test
+    @DisplayName("a state that is only changed in place is a state without a type")
+    void aStateThatIsOnlyChangedInPlaceIsAStateWithoutAType() {
+        SystemModel model = model();
+
+        // The member changes the state in place, so the state is there.
+        assertEquals(List.of("value"),
+                type(model, "OnlyBump").fields().stream().map(StructuralNode::simpleName).toList(),
+                "the attributes of the class that changes its state in place");
+
+        // A change in place says nothing about what the state holds, so the
+        // state has no type.
+        assertNull(field(model, "OnlyBump", "value").typeFqn(),
+                "the type of the state that is changed in place");
+    }
+
+    @Test
+    @DisplayName("the state that the class assigns leaves every reference but one resolved")
+    void theStateThatTheClassAssignsLeavesEveryReferenceButOneResolved() {
         SystemModel model = model();
 
         // Every name of the state is found in the model, for the state is in
-        // the model.
-        assertEquals(model.referenceCounts(ReferenceKind.FIELD).total(),
+        // the model. The one name that is not found is the state that the
+        // watcher reads and never fills: the model says that it is missing,
+        // and that is the one gap of the sample.
+        assertEquals(model.referenceCounts(ReferenceKind.FIELD).total() - 1,
                 model.referenceCounts(ReferenceKind.FIELD).resolved(),
                 "the fields that are resolved");
-        assertEquals(0, model.unresolvedReferences(),
+        assertEquals(1, model.unresolvedReferences(),
                 "the references that are not resolved");
-        assertTrue(model.unresolvedSamples().isEmpty(),
-                "unresolved: " + model.unresolvedSamples());
+        assertEquals(1, model.unresolvedSamples().size(),
+                "the samples of the references that are not resolved");
+        assertEquals("ready", model.unresolvedSamples().get(0).symbol(),
+                "the name of the reference that is not resolved");
     }
 
     // ---- helpers -------------------------------------------------------------

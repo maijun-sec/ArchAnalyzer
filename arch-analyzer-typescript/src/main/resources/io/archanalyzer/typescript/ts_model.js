@@ -1080,6 +1080,30 @@ function propertyName(name) {
 }
 
 /**
+ * Whether the operator of an expression writes the state of the class.
+ *
+ * <p>An assignment writes it, and so does an assignment that changes it in
+ * place. A comparison and a logical operation only read it: `this.ready &&
+ * other` says that the class has a state called `ready`, but it does not put
+ * a value into it, and a state that no value is ever put into is not a state
+ * of the class.
+ */
+function isAssignment(kind) {
+  return kind === ts.SyntaxKind.EqualsToken
+      || kind === ts.SyntaxKind.PlusEqualsToken
+      || kind === ts.SyntaxKind.MinusEqualsToken
+      || kind === ts.SyntaxKind.AsteriskEqualsToken
+      || kind === ts.SyntaxKind.SlashEqualsToken
+      || kind === ts.SyntaxKind.PercentEqualsToken
+      || kind === ts.SyntaxKind.LessThanLessThanEqualsToken
+      || kind === ts.SyntaxKind.GreaterThanGreaterThanEqualsToken
+      || kind === ts.SyntaxKind.AmpersandEqualsToken
+      || kind === ts.SyntaxKind.BarEqualsToken
+      || kind === ts.SyntaxKind.CaretEqualsToken
+      || kind === ts.SyntaxKind.AsteriskAsteriskEqualsToken
+      || kind === ts.SyntaxKind.QuestionQuestionEqualsToken;
+}
+/**
  * The state that the members of a class assign to it.
  *
  * <p>A JavaScript class may declare its state as a field of the class or as
@@ -1105,6 +1129,7 @@ function collectAssignedState(ctx, file, type) {
     }
     const visit = function (node) {
       if (ts.isBinaryExpression(node)
+          && isAssignment(node.operatorToken.kind)
           && ts.isPropertyAccessExpression(node.left)
           && node.left.expression.kind === ts.SyntaxKind.ThisKeyword) {
         const name = node.left.name.text;

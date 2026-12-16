@@ -69,3 +69,36 @@ export class Confused {
         this.item = new Other();
     }
 }
+
+/**
+ * A class that reads a state it never puts a value into.
+ *
+ * <p>A comparison reads the state, and it does not put a value into it: a
+ * state that no value is ever put into is not a state of the class.
+ */
+export class Watcher {
+
+    /**
+     * @param {number} other the number to compare with
+     * @returns {boolean} whether the state is the number
+     */
+    compare(other) {
+        return this.ready === other;
+    }
+}
+
+/**
+ * A class that changes its state in place.
+ *
+ * <p>The state is there - something is put into it - but the change in
+ * place says nothing about what it holds, so the state has no type.
+ */
+export class OnlyBump {
+
+    /**
+     * Counts one more.
+     */
+    bump() {
+        this.value += 1;
+    }
+}
