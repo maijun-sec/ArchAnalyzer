@@ -1154,6 +1154,36 @@ These are **deliberate** deviations; they are written here so that they can be a
     no edge gone; the four calls of the class of the receiver reach the constructor of that
     class.
     The regression test is `PythonBuiltinCallTest` (3 cases).
+69. **A qualified name names a class of the project only when its qualifier names a module of the project** -
+    "typing.TypeVar" is the factory of a type variable of the standard library, and the class of
+    the project that carries the same simple name - the backport "typing_extensions.TypeVar" - is
+    a different class. The frontend fell back to the simple name when it found no module of the
+    project under the qualifier, so the writes on the type variable and the calls on the object of
+    the class of the standard library were counted as gaps in the model - and the model holds
+    neither the type variable nor the class of the standard library.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): the completeness of
+    the model went from 99.66% to 99.73% and the gaps fell from 107 to 84, with no new gap; 58
+    wrong edges are gone and no edge is new.
+    The regression test is `PythonForeignQualifierTest` (3 cases).
+70. **The constructor called on a class of the project reaches the constructor of that class** -
+    "Marker.__new__(Marker)" builds an object of the class of the marker, and the model holds the
+    constructor of that class under the name "__init__". The frontend looked the name up among the
+    members of the class, found none, and counted the call as a gap in the model.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): the gap of
+    "packaging" is gone; the round measured this fix and the one below together, and the
+    completeness of the model went from 99.73% to 99.77% while the gaps fell from 84 to 73, with
+    no new gap and no edge gone.
+    The regression test is `PythonConstructorOnClassTest` (2 cases).
+71. **The name a module binds by an import stands for what the import binds** -
+    "from .wait import wait_for_read" binds the name "wait_for_read" to the function that the
+    module "wait" declares, and the call "util.wait_for_read(socket)" reaches that function. An
+    import that names a module outside the project binds the name to something the model holds no
+    member of, and the call is not a call of the model at all.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): ten calls are no
+    longer gaps of the model - the round measured this fix and the one above together, and the
+    completeness of the model went from 99.73% to 99.77% while the gaps fell from 84 to 73, with
+    no new gap and no edge gone.
+    The regression test is `PythonModuleReexportTest` (2 cases).
 
 ---
 
@@ -2395,6 +2425,17 @@ so that a reader of a report knows them:
   language does it. The project writes none of them, so the model holds no member of them:
   the call of the class of the receiver reaches the constructor of that class, and the call of
   the machinery of the language is neither resolved nor a gap.
+
+- **A qualified name names a class of the project only when its qualifier names a module of the
+  project**: the name in front of a class says which module the class comes from, and a module
+  outside the project holds no class of the project - the class of the project that carries the
+  same simple name is a different class.
+- **The constructor called on a class of the project reaches the constructor of that class**:
+  "Marker.__new__(Marker)" builds an object of the class of the marker, and the model holds the
+  constructor of that class under the name "__init__".
+- **The name a module binds by an import stands for what the import binds**: the module
+  "urllib3/util/__init__.py" writes "from .wait import wait_for_read", so the call
+  "util.wait_for_read(socket)" reaches the function that the module "wait" declares.
 
 ### 19.5 The same thing has to be said again
 
