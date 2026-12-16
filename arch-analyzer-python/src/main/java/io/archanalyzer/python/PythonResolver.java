@@ -2838,6 +2838,12 @@ final class PythonResolver {
             return Owner.unknown();
         }
         if (value.contains("(")) {
+            // The value may be the result of a call made on the result of
+            // another call: "a().b()" holds what "b" returns.
+            Owner chained = ownerOfChain(value, context, visiting);
+            if (chained != null) {
+                return chained;
+            }
             // "Order(...)" or "build_order(...)": the name of the class that
             // was built, or the name of a function that says what it returns.
             String callee = value.substring(0, value.indexOf('(')).trim();
@@ -2862,6 +2868,146 @@ final class PythonResolver {
             return resolvePath(value, context, visiting);
         }
         return Owner.unknown();
+    }
+
+    /**
+     * The owner of the result of a chain of calls.
+     *
+     * <p>A call may be made on the result of another call: "a().b()" holds
+     * what "b" returns, and not what "a" returns. The frontend took the
+     * name in front of the first parenthesis - the name of the first call
+     * of the chain - and asked what it returns, so the variable was given
+     * the type of the receiver of the last call. The reads on the variable
+     * were then looked up in that type, and their absence was counted as a
+     * gap in the model - and the model does not miss them: the type the
+     * code means is the one the last call of the chain returns.
+     *
+     * @param value    the value of the variable, as it was written
+     * @param context  the member the variable stands in
+     * @param visiting the names that are already on the way
+     * @return the owner, or null when the chain says nothing about a type
+     */
+    private Owner ownerOfChain(String value,
+                               MethodContext context,
+                               Set<String> visiting) {
+        int open = lastArgumentList(value);
+        if (open < 0) {
+            return null;
+        }
+        String callee = value.substring(0, open).trim();
+        int dot = callee.lastIndexOf('.');
+        if (dot <= 0) {
+            // The call has no receiver: it is the call of a function, and
+            // the frontend reads the value as it is written.
+            return null;
+        }
+        String receiver = callee.substring(0, dot).trim();
+        String member = callee.substring(dot + 1).trim();
+        if (member.isEmpty() || member.indexOf('(') >= 0) {
+            return null;
+        }
+        TypeNode type = typeOfChainReceiver(receiver, context, visiting);
+        if (type == null) {
+            return null;
+        }
+        BehaviouralNode target = findMethod(type, member,
+                argumentCount(value, open));
+        if (target == null) {
+            return null;
+        }
+        String fqn = target.returnTypeFqn();
+        if (fqn == null || fqn.isBlank()) {
+            return null;
+        }
+        TypeNode returned = builder.typeByFqn(fqn);
+        return returned == null ? null : Owner.of(returned);
+    }
+
+    /**
+     * The type of the receiver of the last call of a chain.
+     *
+     * <p>The receiver of a chain is a call itself: "a()" or "a().b()". A
+     * receiver that is not a call says nothing about a type, and the value
+     * is not a chain then.
+     *
+     * @param receiver the receiver, as it was written
+     * @param context  the member the variable stands in
+     * @param visiting the names that are already on the way
+     * @return the type, or null when the receiver says nothing about one
+     */
+    private TypeNode typeOfChainReceiver(String receiver,
+                                         MethodContext context,
+                                         Set<String> visiting) {
+        if (!receiver.endsWith(")")) {
+            return null;
+        }
+        String text = receiver.substring(0, receiver.length() - 1).trim();
+        int open = text.lastIndexOf('(');
+        if (open < 0) {
+            return null;
+        }
+        String callee = text.substring(0, open).trim();
+        if (callee.indexOf('.') >= 0) {
+            // A chain of its own: "a().b()".
+            Owner owner = ownerOfChain(receiver, context, visiting);
+            return owner == null ? null : owner.type();
+        }
+        // "a()": the name of a function of the project that says what it
+        // returns.
+        Owner returned = ownerFromReturnType(callee, context, visiting);
+        return returned == null ? null : returned.type();
+    }
+
+    /**
+     * The place where the arguments of the last call of a value begin.
+     *
+     * @param value the value, as it was written
+     * @return the index of the parenthesis, or -1 when the value is not a call
+     */
+    private static int lastArgumentList(String value) {
+        int depth = 0;
+        for (int index = value.length() - 1; index >= 0; index--) {
+            char c = value.charAt(index);
+            if (c == ')') {
+                depth++;
+            } else if (c == '(') {
+                depth--;
+                if (depth == 0) {
+                    return index;
+                }
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * The number of arguments that the last call of a value passes.
+     *
+     * @param value the value, as it was written
+     * @param open  the place where the arguments begin
+     * @return the number of arguments
+     */
+    private static int argumentCount(String value, int open) {
+        int depth = 0;
+        int count = 0;
+        boolean empty = true;
+        for (int index = open + 1; index < value.length(); index++) {
+            char c = value.charAt(index);
+            if (c == '(' || c == '[' || c == '{') {
+                depth++;
+            } else if (c == ')' || c == ']' || c == '}') {
+                if (depth == 0) {
+                    break;
+                }
+                depth--;
+            } else if (c == ',' && depth == 0) {
+                count++;
+            }
+            if (!Character.isWhitespace(c)) {
+                empty = false;
+            }
+        }
+        return empty ? 0 : count + 1;
     }
 
     /**
