@@ -1001,6 +1001,24 @@ These are **deliberate** deviations; they are written here so that they can be a
     that module in its annotations - `i: cython.Py_ssize_t` - and the module binds the name `cython` to
     the stand-in it writes when the module is not there, a class that answers every name.
     The regression test is `PythonDynamicAttributeClassTest` (3 cases).
+57. **An annotation that names a type of another module names no type of the project** -
+    a module binds a name by an import, and the import says which module the name comes from:
+    `from typing import Any` binds the name of a type of the standard library, and the model does not
+    hold it. A project that has a type of the same name - the module `typing_extensions` has one -
+    must not be taken for the type the annotation names. The type of an attribute, of a global
+    variable and of a signature is the type the annotation names, or none. A module of the project
+    may be imported under the name it is installed under - `from pip._internal.req import Order`
+    names the module `_internal.req` of the project when the project is the package `pip` - and such
+    a module is a module of the project, not one outside it.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): the completeness of the
+    model went from 99.00% to **99.15%** and the gaps from 324 to **272**; the references of the
+    model went from 32 340 to **31 839**, the references to the types from 3 589 to **3 145**, the
+    attribute accesses from 15 561 to **15 532** with the ones that were not resolved from 155 to
+    **131**, and the method calls from 9 579 to **9 551** with the ones that were not resolved from
+    152 to **124**. The edges of the model went from 24 533 to **24 173**: the 360 edges that
+    reached the class of the project that carries the name of a type of the standard library are
+    gone, and no edge is new.
+    The regression test is `PythonForeignAnnotationTypeTest` (5 cases).
 
 ---
 
@@ -2185,6 +2203,9 @@ so that a reader of a report knows them:
 - **A name that several classes of the project share is resolved by the module that writes
   it**: the class the module declares itself, or the class an import binds the name to; a qualified name
   says it too. A name that says nothing about a class points at no class at all.
+- **An annotation that names a type of another module names no type of the project**: the import that
+  binds the name says which module the name comes from, and a module of the project that is imported
+  under the name it is installed under is a module of the project all the same.
 - **A read of an attribute that a class answers at run time is a data access of that class**: a class
   that defines `__getattr__` answers every name that is asked of it, and the attributes it holds at run
   time are not written down in the source. The model holds no field for them, and their absence is not a
