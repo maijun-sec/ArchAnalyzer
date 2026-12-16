@@ -1425,6 +1425,17 @@ public final class PythonFrontend implements SourceFrontend {
         for (TypeNode ancestor : builder.superTypesOf(type)) {
             StructuralNode field = resolver.findField(ancestor, name);
             if (field == null) {
+                if (resolver.hasMember(ancestor, name)) {
+                    // The name is a member of the ancestor and not an
+                    // attribute of it: "super().label" reads a property
+                    // of the ancestor, and a property is a member of the
+                    // class. The model holds the member, so the name is
+                    // not missing from it, and the reference is counted
+                    // and resolved. A method is not data, so no access
+                    // is recorded.
+                    builder.countReference(ReferenceKind.FIELD, true);
+                    return;
+                }
                 continue;
             }
             builder.countReference(ReferenceKind.FIELD, true);
