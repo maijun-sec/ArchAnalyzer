@@ -765,8 +765,14 @@ public final class PythonFrontend implements SourceFrontend {
                                  Map<String, PackageNode> packages,
                                  PythonModelBuilder builder,
                                  PythonResolver resolver) {
+        // The modules of the project say which module an import names, and
+        // the base class of a module may be written with that module in
+        // front of it.
+        Map<Path, Map<String, String>> modules = modulePackages(sourced);
         for (Sourced file : sourced) {
             PackageNode pkg = packages.get(file.file().path());
+            PythonResolver.Module module = new PythonResolver.Module(file.file(), pkg,
+                    modules.get(file.root()));
             for (PythonFacts.ClassDef definition : file.file().classes()) {
                 TypeNode type = builder.typeByFqn(typeFqn(pkg, definition.name()));
                 for (String base : definition.bases()) {
@@ -778,7 +784,8 @@ public final class PythonFrontend implements SourceFrontend {
                         // model of the project, and the frontend did not
                         // look for it in the project: it is neither counted
                         // nor recorded.
-                        if (PythonResolver.BUILTIN_EXCEPTIONS.contains(base.trim())) {
+                        if (PythonResolver.BUILTIN_EXCEPTIONS.contains(
+                                PythonResolver.baseName(base))) {
                             // The class is an exception of the project, and
                             // it holds the attributes that every exception
                             // holds. The frontend has to know that to tell
@@ -788,9 +795,9 @@ public final class PythonFrontend implements SourceFrontend {
                         }
                         continue;
                     }
-                    TypeNode superType = resolver.resolveTypeName(base, pkg);
+                    TypeNode superType = resolver.resolveBaseType(base, module);
                     if (superType == null) {
-                        if (PythonResolver.isImportedBase(base, file.file())) {
+                        if (resolver.isImportedBase(base, module)) {
                             // The name comes from another module. A module
                             // outside the project is not part of the model,
                             // and the absence of the base class is not a gap

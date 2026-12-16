@@ -76,6 +76,22 @@ final class PythonResolver {
     }
 
     /**
+     * The module that writes a base class.
+     *
+     * <p>The base class of a module is read with the module itself: the
+     * imports of the module say which names come from another module, and
+     * the modules of the project say which of them are inside it.
+     *
+     * @param file    the module that writes the base class
+     * @param context the package the module lives in
+     * @param modules the modules of the project, by the path they are imported under
+     */
+    record Module(PythonFacts.SourceFile file,
+                  PackageNode context,
+                  Map<String, String> modules) {
+    }
+
+    /**
      * A container of the standard library and what it holds.
      *
      * <p>{@code list[Order]} names the list of the standard library and
@@ -151,6 +167,11 @@ final class PythonResolver {
      * is no Python source for {@code Exception} and {@code ValueError}, so a
      * class of the standard library that derives from one of them names a
      * type that no model of a project can hold.
+     *
+     * <p>The aliases of an exception are exceptions of the language all the
+     * same: {@code IOError} and {@code EnvironmentError} are other names of
+     * {@code OSError}, and a class that derives from one of them derives from
+     * an exception of the language.
      */
     static final Set<String> BUILTIN_EXCEPTIONS = Set.of(
             "ArithmeticError", "AssertionError", "AttributeError",
@@ -159,9 +180,10 @@ final class PythonResolver {
             "ChildProcessError", "ConnectionAbortedError",
             "ConnectionError", "ConnectionRefusedError",
             "ConnectionResetError", "DeprecationWarning", "EOFError",
-            "Exception", "ExceptionGroup", "FileExistsError",
+            "EnvironmentError", "Exception", "ExceptionGroup",
+            "FileExistsError",
             "FileNotFoundError", "FloatingPointError", "FutureWarning",
-            "ImportError", "ImportWarning", "IndentationError",
+            "IOError", "ImportError", "ImportWarning", "IndentationError",
             "InterruptedError", "IsADirectoryError", "KeyError",
             "LookupError", "MemoryError", "ModuleNotFoundError",
             "NameError", "NotADirectoryError", "NotImplementedError",
@@ -373,7 +395,10 @@ final class PythonResolver {
         if (name == null) {
             return false;
         }
-        String trimmed = name.trim();
+        String trimmed = baseName(name);
+        if (trimmed == null || !isTypeName(trimmed)) {
+            return false;
+        }
         if (!"object".equals(trimmed) && !BUILTIN_TYPES.contains(trimmed)) {
             return false;
         }
@@ -400,21 +425,246 @@ final class PythonResolver {
      * module. A module outside the project is not part of the model, and the
      * absence of the base class is not a gap in it.
      *
-     * @param name the name of the base class as it was written
-     * @param file the module that writes the base class
-     * @return whether the module imports the name
+     * <p>The name of the base class may carry the module it comes from, as
+     * {@code abc.ABC} does. The import of that module says which module it
+     * is: a module of the project is a module the model holds, and a base
+     * class of it that the model does not hold is a gap in it.
+     *
+     * <p>The name may also stand for another name of the module, as
+     * {@code Base = MutableMapping} does. A class that derives from such a
+     * name derives from a type of another module all the same.
+     *
+     * @param name   the name of the base class as it was written
+     * @param module the module that writes the base class
+     * @return whether the base class comes from another module
      */
-    static boolean isImportedBase(String name, PythonFacts.SourceFile file) {
-        if (name == null || file == null) {
+    boolean isImportedBase(String name, Module module) {
+        return isImportedBase(name, module, new LinkedHashSet<>());
+    }
+
+    /**
+     * Whether a base class comes from another module.
+     *
+     * @param name     the name of the base class as it was written
+     * @param module   the module that writes the base class
+     * @param visiting the names that are already on the way
+     * @return whether the base class comes from another module
+     */
+    private boolean isImportedBase(String name, Module module,
+                                   Set<String> visiting) {
+        if (name == null || module == null || module.file() == null) {
             return false;
         }
-        String trimmed = name.trim();
-        for (PythonFacts.Import imported : file.imports()) {
-            if (imported.names().contains(trimmed)) {
+        String plain = baseName(name);
+        if (plain == null || !isTypeName(plain)) {
+            // The name is not the name of a type: it is an expression, as
+            // "type(typing.Protocol)" is, and it says nothing about a type.
+            return false;
+        }
+        int dot = plain.lastIndexOf('.');
+        if (dot >= 0) {
+            // The name carries the module it comes from: "abc.ABC" is the
+            // "ABC" of the module "abc". The import of the module says
+            // whether that module is one of the project.
+            String path = modulePath(plain.substring(0, dot), module);
+            if (path == null) {
+                // The module is not imported: the name is a name that
+                // nothing binds.
+                return false;
+            }
+            return packageOfModule(path, module.modules()) == null;
+        }
+        if (bindsName(module.file(), plain)) {
+            return true;
+        }
+        // The name may stand for another name of the module: "Base =
+        // MutableMapping" binds a name of the module to a type of the
+        // standard library.
+        if (!visiting.add(plain)) {
+            // The name stands for itself: two names that stand for each
+            // other say nothing about a type, so the walk ends here.
+            return false;
+        }
+        for (String target : aliasTargets(plain)) {
+            if (isImportedBase(target, module, visiting)) {
                 return true;
             }
         }
         return false;
+    }
+
+    /** Whether the module binds the name by an import. */
+    private static boolean bindsName(PythonFacts.SourceFile file, String name) {
+        for (PythonFacts.Import imported : file.imports()) {
+            if (imported.names().contains(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The path of the module that a qualified name names.
+     *
+     * <p>The import that binds the name in front of the qualified name says
+     * which module it is: an import of a package binds the name of the
+     * package, and an import of a name of a package binds a name of it.
+     *
+     * @param qualifier the name in front of the class, as it was written
+     * @param module    the module that writes the base class
+     * @return the path of the module, or null when the module does not
+     *         import it
+     */
+    private static String modulePath(String qualifier, Module module) {
+        String[] segments = qualifier.split("\\.");
+        String name = segments[0];
+        PythonFacts.Import imported = importOf(module.file(), name);
+        if (imported == null) {
+            return null;
+        }
+        String importedModule = imported.module() == null ? "" : imported.module();
+        String path;
+        if (imported.level() > 0) {
+            // A relative import names a module of the package the file
+            // lives in, or of one of the packages above it.
+            String base = packagePath(module.context(), imported.level());
+            if (base == null) {
+                return null;
+            }
+            path = base;
+            if (!importedModule.isEmpty()) {
+                path = path.isEmpty() ? importedModule : path + "." + importedModule;
+            }
+            path = path.isEmpty() ? name : path + "." + name;
+        } else if (importedModule.isEmpty()) {
+            path = name;
+        } else if (importedModule.equals(name)
+                || importedModule.startsWith(name + ".")) {
+            // A plain import binds the name of the package: "import a.b"
+            // binds the name "a".
+            path = name;
+        } else {
+            // An import of a name binds a name of the package: "from a
+            // import b" binds the name "b".
+            path = importedModule + "." + name;
+        }
+        for (int index = 1; index < segments.length; index++) {
+            path = path + "." + segments[index];
+        }
+        return path;
+    }
+
+    /** The import that binds the name, when the module has one. */
+    private static PythonFacts.Import importOf(PythonFacts.SourceFile file, String name) {
+        for (PythonFacts.Import imported : file.imports()) {
+            if (imported.names().contains(name)) {
+                return imported;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The package of the module of that path.
+     *
+     * <p>The longest path of the project that is a prefix of the path is the
+     * module the path names, and the package of that module is the package
+     * the path belongs to. A path that no module of the project carries
+     * names nothing the project holds.
+     *
+     * @param path    the path of the module
+     * @param modules the modules of the project, by their path
+     * @return the package of the module, or null when the project holds no
+     *         such module
+     */
+    private static String packageOfModule(String path, Map<String, String> modules) {
+        if (path == null || path.isEmpty() || modules == null) {
+            return null;
+        }
+        String best = null;
+        for (String known : modules.keySet()) {
+            if (!path.equals(known) && !path.startsWith(known + ".")) {
+                continue;
+            }
+            if (best == null || known.length() > best.length()) {
+                best = known;
+            }
+        }
+        return best == null ? null : modules.get(best);
+    }
+
+    /**
+     * The path of the package a relative import starts from.
+     *
+     * <p>A relative import of a level of one names a module of the package
+     * the file lives in, and every level above that climbs one package.
+     *
+     * @param context the package the file lives in
+     * @param level   the level of the import
+     * @return the path of the package, or null when the import climbs above
+     *         the root of the project
+     */
+    private static String packagePath(PackageNode context, int level) {
+        String base = context == null || PythonFrontend.ROOT_PACKAGE.equals(context.fqn())
+                ? "" : context.fqn();
+        String[] segments = base.isEmpty() ? new String[0] : base.split("\\.");
+        int climb = level - 1;
+        if (climb >= segments.length) {
+            return null;
+        }
+        StringBuilder path = new StringBuilder();
+        for (int index = 0; index < segments.length - climb; index++) {
+            if (path.length() > 0) {
+                path.append('.');
+            }
+            path.append(segments[index]);
+        }
+        return path.toString();
+    }
+
+    /** The names that the module binds a name to. */
+    private List<String> aliasTargets(String name) {
+        List<String> targets = new ArrayList<>();
+        List<TypeAlias> candidates = aliasesByName.get(name);
+        if (candidates == null) {
+            return targets;
+        }
+        for (TypeAlias candidate : candidates) {
+            String target = aliasTarget(candidate.value());
+            if (target != null && !targets.contains(target)) {
+                targets.add(target);
+            }
+        }
+        return targets;
+    }
+
+    /**
+     * The name of a base class, without the type arguments it may carry.
+     *
+     * <p>A base class may be written with the type arguments of a generic
+     * type: {@code Generic[RT, CT]} names the generic type, and not the
+     * type that the first of its arguments names.
+     *
+     * @param name the name of the base class as it was written
+     * @return the name of the type the base class names, or null when the
+     *         name is empty
+     */
+    static String baseName(String name) {
+        if (name == null) {
+            return null;
+        }
+        String value = name.trim();
+        int bracket = value.indexOf('[');
+        if (bracket > 0) {
+            value = value.substring(0, bracket).trim();
+        }
+        return value.isEmpty() ? null : value;
+    }
+
+    /** Whether a name is the name of a type, and not an expression. */
+    private static boolean isTypeName(String name) {
+        return name != null
+                && name.matches("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*");
     }
 
     /**
@@ -494,6 +744,107 @@ final class PythonResolver {
     TypeNode resolveContainerElement(String annotation, PackageNode context) {
         String argument = containerArgument(annotation);
         return argument == null ? null : resolveTypeName(argument, context);
+    }
+
+    /**
+     * The type that a base class names, when it names one of the project.
+     *
+     * <p>A base class may be written with the module it comes in front of
+     * it, as {@code abc.ABC} is. The name in front then says which module
+     * the base class comes from, and the type of the project has to be the
+     * one of that module: a type that has the same simple name and comes
+     * from another module is a different type, and the frontend may not link
+     * the two.
+     *
+     * @param base   the name of the base class as it was written
+     * @param module the module that writes the base class
+     * @return the type, or null when the base class names no type of the
+     *         project
+     */
+    TypeNode resolveBaseType(String base, Module module) {
+        String plain = baseName(base);
+        if (plain == null || !isTypeName(plain)) {
+            return resolveTypeName(base, module.context());
+        }
+        int dot = plain.lastIndexOf('.');
+        if (dot < 0) {
+            // The name is a plain one: the type of the project that has
+            // that simple name.
+            return resolveTypeName(plain, module.context());
+        }
+        String qualifier = plain.substring(0, dot);
+        String simple = plain.substring(dot + 1);
+        String path = modulePath(qualifier, module);
+        if (path != null) {
+            // The module says which package of the project the class lives
+            // in.
+            String pkg = packageOfModule(path, module.modules());
+            if (pkg != null) {
+                TypeNode type = builder.typeByFqn(pkg + "." + simple);
+                if (type != null) {
+                    return type;
+                }
+            }
+            // The module may be a package of the model and the class may
+            // live in it: "shop.models.Base" names the class of the package
+            // "shop.models".
+            TypeNode type = builder.typeByFqn(path + "." + simple);
+            if (type != null) {
+                return type;
+            }
+        }
+        List<TypeNode> candidates = typesBySimpleName.get(simple);
+        if (candidates == null) {
+            return null;
+        }
+        // The module of the name may be a file of the project that the
+        // import does not name: the class is then the one of the file.
+        String file = lastSegment(qualifier);
+        TypeNode found = null;
+        for (TypeNode candidate : candidates) {
+            if (!file.equals(fileNameOf(candidate.sourceFile()))) {
+                continue;
+            }
+            if (module.context() != null
+                    && candidate.owningPackage() == module.context()) {
+                // The module of the package the name was written in is the
+                // one the author meant.
+                return candidate;
+            }
+            found = found == null ? candidate : found;
+        }
+        if (found != null) {
+            return found;
+        }
+        // The name may carry the package the class lives in, as
+        // "shop.models.Base" does.
+        for (TypeNode candidate : candidates) {
+            String fqn = candidate.fqn();
+            if (fqn.equals(plain) || fqn.endsWith("." + plain)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    /** The last segment of a dotted name. */
+    private static String lastSegment(String name) {
+        int dot = name.lastIndexOf('.');
+        return dot < 0 ? name : name.substring(dot + 1);
+    }
+
+    /** The name of the file a type stands in, without its extension. */
+    private static String fileNameOf(String path) {
+        if (path == null) {
+            return "";
+        }
+        String name = path.replace('\\', '/');
+        int slash = name.lastIndexOf('/');
+        if (slash >= 0) {
+            name = name.substring(slash + 1);
+        }
+        int dot = name.lastIndexOf('.');
+        return dot < 0 ? name : name.substring(0, dot);
     }
 
     /**

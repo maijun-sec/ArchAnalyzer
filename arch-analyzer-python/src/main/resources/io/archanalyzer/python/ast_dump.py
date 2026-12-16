@@ -241,11 +241,33 @@ class FileDumper(ast.NodeVisitor):
         if isinstance(node, ast.Name):
             return node.id
         if isinstance(node, ast.Attribute):
-            return node.attr
+            # The module a base class comes from is part of its name:
+            # "abc.ABC" is the "ABC" of the module "abc". The frontend
+            # needs the module to tell a base class of the project from a
+            # base class of another module, so the name keeps it.
+            dotted = self.dotted_name(node)
+            if dotted is not None:
+                return dotted
         try:
             return ast.unparse(node)
         except Exception:
             return ""
+
+    def dotted_name(self, node):
+        """The name of an attribute with the names in front of it.
+
+        The name is None when the attribute is not a plain path of names,
+        as the one of "type(typing.Protocol)" is not.
+        """
+        parts = []
+        current = node
+        while isinstance(current, ast.Attribute):
+            parts.append(current.attr)
+            current = current.value
+        if not isinstance(current, ast.Name):
+            return None
+        parts.append(current.id)
+        return ".".join(reversed(parts))
 
     # ---- callables -----------------------------------------------------
 
@@ -1110,6 +1132,32 @@ def python_files(root):
     return found
 
 
+def module_imports(tree):
+    """The import statements of the module itself.
+
+    An import inside a function is a local one: it binds a name in the body
+    of that function, and it is not a dependency of the module on another
+    one. An import inside a block of the module, as the body of a "try" or
+    the arm of an "if", binds a name of the module all the same: a block is
+    not a scope of its own, and the name is a name of the module.
+    """
+    found = []
+
+    def walk(node):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                # A scope of its own: an import inside it binds a name of
+                # that scope, and not a name of the module.
+                continue
+            if isinstance(child, (ast.Import, ast.ImportFrom)):
+                found.append(child)
+                continue
+            walk(child)
+
+    walk(tree)
+    return found
+
+
 def dump_file(path):
     with open(path, "r", encoding="utf-8", errors="replace") as handle:
         source = handle.read()
@@ -1117,10 +1165,10 @@ def dump_file(path):
     dumper = FileDumper(path, source)
     for statement in tree.body:
         dumper.visit(statement)
-        # The imports of the module are read apart: a nested import is a
-        # local one, and the visitor would not tell the two apart.
-        if isinstance(statement, (ast.Import, ast.ImportFrom)):
-            dumper.collect_import(statement)
+    # The imports of the module are read apart: an import inside a function
+    # is a local one, and the visitor would not tell the two apart.
+    for statement in module_imports(tree):
+        dumper.collect_import(statement)
     return {
         "path": path,
         "classes": dumper.classes,
