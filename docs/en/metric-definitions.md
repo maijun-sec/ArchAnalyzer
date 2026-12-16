@@ -1270,6 +1270,36 @@ These are **deliberate** deviations; they are written here so that they can be a
     the call on the run that the paragraph returned is gone, and it reaches
     the member of the class that the chain returns.
     The regression test is `PythonChainReceiverTest` (2 cases).
+80. **The constructor gives the attribute the parameter only when it gives it
+    the parameter** -
+    "self.image = Image.core.display(mode, size)" holds a drawing of the
+    compiled extension, and the parameter "image" says nothing about it. The
+    frontend took the type of the parameter for the type of the attribute,
+    so the members that were called on the attribute were looked for in the
+    class of the parameter and were not found there.
+    The frontend reads the value that the constructor writes now: a value
+    that may be the parameter - a name, or a choice between names -
+    describes the attribute, and a value that is a call, a read of an
+    attribute or a literal gives the attribute something else, which keeps
+    no type. The attribute that the constructor gives the parameter to is
+    the one the parameter describes, whatever the name of the attribute is.
+    Two writes of the same attribute that do not agree leave it without a
+    type, the way two assignments that do not agree do in JavaScript.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules):
+    the thirteen calls that were gaps of that kind are gone, none is new,
+    and the model holds 351 edges more.
+    The regression test is `PythonConstructorValueTest` (6 cases).
+81. **The type of a variable is not narrowed by an `isinstance` check** -
+    "if not isinstance(adapter, CacheControlAdapter): return" leaves the
+    adapter a `CacheControlAdapter`, and the attributes that the class
+    holds are the ones that are read after the check. The frontend does not
+    narrow: the type of the variable is the one that the assignment gives
+    it, and the attributes that the check names are looked for in that
+    class.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules):
+    five reads of the `pip` package are gaps of that kind, and the model
+    holds the attributes they read.
+    This one is open: it is D134 in the gap list.
 
 ---
 
@@ -2549,6 +2579,11 @@ so that a reader of a report knows them:
 - **The first link of a chain of calls may be the receiver of the member**:
   the class of the member is the type of the receiver, and the chain walks
   on from there.
+- **The constructor gives the attribute the parameter only when it gives it
+  the parameter**: a value that may be the parameter - a name, or a choice
+  between names - describes the attribute, and a value that is a call or a
+  read of an attribute gives the attribute something else, which keeps no
+  type.
 
 ### 19.5 The same thing has to be said again
 
