@@ -44,6 +44,7 @@ The frontend records five kinds of relation while it parses the sources; the met
 ### 0.2 What counts as an "attribute" and as an "access"
 
 * **Attribute** = a `StructuralNode` of the model: the fields of Java, the enum constants (an enum constant is an implicit static field), the member variables of C/C++, the class attributes and the `self.x` instance attributes of Python.
+* **a state that a JavaScript class puts into itself in its constructor is an attribute of the class** - a JavaScript class may declare its state as a field of the class or as an assignment to `this` in its constructor, and the second way is the ordinary one in a lot of code. The frontend reads the assignments of the bodies and records the state they put into the class, and the compiler is asked about the values: the type of the state is the type of the value. Two assignments that agree keep the type and two that do not agree leave the state without one, for nothing says which of the two it holds. It is written down in the gap list as D95.
 * **Access** is recorded as `providerType#attribute`:
   * reading the field of another object directly → recorded as an **access to foreign data** (foreign);
   * reading the state of another object through a getter → also recorded as an access to foreign data, but a separate collection of the accesses "via an accessor" is kept as well;
@@ -469,8 +470,10 @@ These are **deliberate** deviations; they are written here so that they can be a
    the official compiler parses them cleanly (measured: 0 syntactic diagnostics), but they are neither types nor members,
    so the UI nodes carry no metric. `build()` is still modelled correctly (the number of the lines and the state accesses are right).
    ArkTS only accepts the `.ets` suffix.
-13. **The types of JavaScript rest on inference** — the fields that have neither JSDoc nor an initial value and the parameters of the callbacks are all `any`,
+13. **The types of JavaScript rest on inference** — the parameters of the callbacks are `any`,
    they do not count as references; a union type, a generic instance and an index signature have no single symbol and are not parsed as a type of the project.
+   **The state that a class puts into itself in its constructor is in the model now**, with the type of the value that is put into it (D95), so a class that declares its state that way holds attributes and the members of it read them.
+   What stays: a state that is never assigned a value keeps no type either.
 14. **The types of Kotlin come from the analysis API of the compiler** — the types given by `BindingContext` are the most accurate,
    and when they are not available the fallback is the explicit type annotation (declared in the same file → in the same package → explicit import → star import → the only name of that kind in the whole project),
    and when that is not available either, it is skipped, not guessed. The types of the standard library do not count as references.
