@@ -986,6 +986,21 @@ These are **deliberate** deviations; they are written here so that they can be a
     reached a class of another module. The 41 reads and calls that are no longer gaps are the ones that
     reached the class the import names.
     The regression test is `PythonDuplicateNameTest` (4 cases).
+56. **A read of an attribute that a class answers at run time is a data access of that class** -
+    a class that defines `__getattr__` answers every name that is asked of it: the attributes it holds at
+    run time are not written down in the source, and the model holds none of them. The frontend looked for
+    the name among the attributes of the class, found none, and counted the read as a gap in the model -
+    and the model does not miss it: the class holds the attribute, the source does not say which one. The
+    read is a data access of the class now, the way the read of an attribute that is written by its name
+    is: the model holds no field for it, its absence is not a gap in the model, and the dependency on the
+    type that holds the data is real all the same.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): the completeness of the model
+    went from 98.95% to **99.00%** and the gaps from 341 to **324**; the attribute reads went from
+    15 551 to **15 561** and the ones that were not resolved from 172 to **155**. Every one of the 17
+    reads that are gone read a name of the Cython module: the compiled source of `lxml` names the types of
+    that module in its annotations - `i: cython.Py_ssize_t` - and the module binds the name `cython` to
+    the stand-in it writes when the module is not there, a class that answers every name.
+    The regression test is `PythonDynamicAttributeClassTest` (3 cases).
 
 ---
 
@@ -2170,6 +2185,10 @@ so that a reader of a report knows them:
 - **A name that several classes of the project share is resolved by the module that writes
   it**: the class the module declares itself, or the class an import binds the name to; a qualified name
   says it too. A name that says nothing about a class points at no class at all.
+- **A read of an attribute that a class answers at run time is a data access of that class**: a class
+  that defines `__getattr__` answers every name that is asked of it, and the attributes it holds at run
+  time are not written down in the source. The model holds no field for them, and their absence is not a
+  gap in the model.
 
 ### 19.5 The same thing has to be said again
 
