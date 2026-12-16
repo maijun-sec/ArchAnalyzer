@@ -328,7 +328,7 @@ final class PythonResolver {
      * @param value   the text of what the module assigns to the name
      * @param context the package the name was written in
      */
-    record TypeAlias(String value, PackageNode context) {
+    record TypeAlias(String value, PackageNode context, String file) {
     }
 
     /**
@@ -338,12 +338,12 @@ final class PythonResolver {
      * @param value   the text of what the module assigns to the name
      * @param context the package the name was written in
      */
-    void addAlias(String name, String value, PackageNode context) {
+    void addAlias(String name, String value, PackageNode context, String file) {
         if (name == null || value == null || value.isBlank()) {
             return;
         }
         aliasesByName.computeIfAbsent(name, k -> new ArrayList<>())
-                .add(new TypeAlias(value.trim(), context));
+                .add(new TypeAlias(value.trim(), context, file));
     }
 
     /** Reads the types and the members that have been registered so far. */
@@ -1106,7 +1106,7 @@ final class PythonResolver {
             // other say nothing about a type, so the walk ends here.
             return false;
         }
-        for (String target : aliasTargets(plain)) {
+        for (String target : aliasTargets(plain, module.context(), module)) {
             if (isImportedBase(target, module, visiting)) {
                 return true;
             }
@@ -1279,14 +1279,10 @@ final class PythonResolver {
     }
 
     /** The names that the module binds a name to. */
-    private List<String> aliasTargets(String name) {
+    private List<String> aliasTargets(String name, PackageNode context, Module module) {
         List<String> targets = new ArrayList<>();
-        List<TypeAlias> candidates = aliasesByName.get(name);
-        if (candidates == null) {
-            return targets;
-        }
-        for (TypeAlias candidate : candidates) {
-            String target = aliasTarget(candidate.value());
+        for (TypeAlias chosen : chosenAliases(name, context, bindingFile(name, module))) {
+            String target = aliasTarget(chosen.value());
             if (target != null && !targets.contains(target)) {
                 targets.add(target);
             }
@@ -1415,6 +1411,63 @@ final class PythonResolver {
     TypeNode resolveContainerElement(String annotation, MethodContext context) {
         String argument = containerArgument(annotation);
         return argument == null ? null : resolveTypeName(argument, context);
+    }
+
+    /**
+     * The type of the project that a generic annotation names.
+     *
+     * <p>A type of the project may take type arguments: {@code
+     * ResolutionImpossible[Requirement, Candidate]} names the class
+     * {@code ResolutionImpossible} and not the type of its first argument.
+     * The module says which class the name means: the class it declares
+     * itself, or the class an import binds the name to. A name of typing
+     * says something else - {@code Optional[Order]} names the order - and a
+     * name that no module of the project binds names no class of it.
+     *
+     * @param annotation the annotation as it was written
+     * @param module     the module the annotation stands in
+     * @return the name of the class, or null when the annotation names no
+     *         class of the project
+     */
+    private String genericName(String annotation, Module module) {
+        String outer = outerName(annotation);
+        if (outer == null || module == null || !isTypeName(outer)) {
+            return null;
+        }
+        if (classOfModule(outer, module) != null) {
+            // The module declares the class itself.
+            return outer;
+        }
+        PythonFacts.Import imported = importOf(module.file(), outer);
+        if (imported == null) {
+            // No import binds the name: it may be a name of the standard
+            // library and not a class of the project.
+            return null;
+        }
+        String path = pathOfImportedModule(imported, module);
+        if (path == null || !namesModuleOfProject(path, module)) {
+            // The name comes from a module outside the project.
+            return null;
+        }
+        return typesBySimpleName.containsKey(outer) ? outer : null;
+    }
+
+    /**
+     * The name in front of the type arguments of an annotation.
+     *
+     * @param annotation the annotation as it was written
+     * @return the name, or null when the annotation takes no type argument
+     */
+    private static String outerName(String annotation) {
+        if (annotation == null) {
+            return null;
+        }
+        String value = annotation.trim();
+        int bracket = value.indexOf('[');
+        if (bracket <= 0 || !value.endsWith("]")) {
+            return null;
+        }
+        return value.substring(0, bracket).trim();
     }
 
     /**
@@ -1610,7 +1663,10 @@ final class PythonResolver {
                                      PackageNode context,
                                      Module module,
                                      Set<String> visiting) {
-        String name = cleanAnnotation(annotation);
+        String name = genericName(annotation, module);
+        if (name == null) {
+            name = cleanAnnotation(annotation);
+        }
         if (name == null || name.isBlank()) {
             return null;
         }
@@ -1631,7 +1687,7 @@ final class PythonResolver {
         if (candidates == null || candidates.isEmpty()) {
             // The name is not a type of the project. It may be an alias of
             // one: "Alias = Base" binds a name of the module to a type.
-            return resolveAlias(simple, context, visiting);
+            return resolveAlias(simple, context, bindingFile(simple, module), visiting);
         }
         return chooseType(simple, candidates, module, context);
     }
@@ -1744,38 +1800,149 @@ final class PythonResolver {
      * @param visiting the names that are already on the way
      * @return the type, or null when the name stands for no type
      */
-    private TypeNode resolveAlias(String name, PackageNode context, Set<String> visiting) {
+    private TypeNode resolveAlias(String name, PackageNode context, String file,
+                                 Set<String> visiting) {
         if (name == null || name.isBlank() || !visiting.add(name)) {
             // The alias stands for itself: two names that stand for each
             // other say nothing about a type, so the walk ends here.
             return null;
         }
-        List<TypeAlias> candidates = aliasesByName.get(name);
-        if (candidates == null || candidates.isEmpty()) {
+        List<TypeAlias> aliases = chosenAliases(name, context, file);
+        if (aliases.isEmpty()) {
+            // The name stands for no alias of the project: the alias of
+            // another module says nothing about it.
             return null;
         }
-        TypeAlias chosen = candidates.get(0);
-        if (candidates.size() > 1 && context != null) {
-            // The same name in two modules: the one of the module the name
-            // was written in wins, because that is the one the author meant.
+        for (TypeAlias chosen : aliases) {
+            String target = aliasTarget(chosen.value());
+            if (target == null) {
+                continue;
+            }
+            TypeNode resolved = resolveTypeName(target, chosen.context(), null, visiting);
+            if (resolved != null) {
+                return resolved;
+            }
+            // The alias stands for another alias.
+            TypeNode nested = resolveAlias(target.substring(target.lastIndexOf('.') + 1),
+                    chosen.context(), chosen.file(), visiting);
+            if (nested != null) {
+                return nested;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The alias that the name stands for.
+     *
+     * <p>The module that binds the name says what the name stands for: the
+     * module that an import binds the name to, or the module that writes
+     * the name itself. A name that no module of the project binds stands
+     * for no alias at all: the alias of another module says nothing about
+     * it.
+     *
+     * @param name    the name the code writes
+     * @param context the package the name was written in
+     * @param file    the file of the module that binds the name
+     * @return the alias, or null when the name stands for none
+     */
+    private List<TypeAlias> chosenAliases(String name, PackageNode context, String file) {
+        List<TypeAlias> candidates = aliasesByName.get(name);
+        List<TypeAlias> chosen = new ArrayList<>();
+        if (candidates == null || candidates.isEmpty()) {
+            return chosen;
+        }
+        if (file != null) {
+            for (TypeAlias candidate : candidates) {
+                if (file.equals(candidate.file())) {
+                    chosen.add(candidate);
+                }
+            }
+            if (!chosen.isEmpty()) {
+                return chosen;
+            }
+        }
+        if (context != null) {
+            // The same name in two modules of one package: the one of the
+            // package the name was written in wins, because that is the one
+            // the author meant.
             for (TypeAlias candidate : candidates) {
                 if (candidate.context() == context) {
-                    chosen = candidate;
-                    break;
+                    chosen.add(candidate);
                 }
             }
         }
-        String target = aliasTarget(chosen.value());
-        if (target == null) {
+        return chosen;
+    }
+
+    /**
+     * The file of the module that binds the name.
+     *
+     * <p>The module that writes the name binds it by an assignment, and an
+     * import binds it as well: the import says which module the name comes
+     * from, and that module may bind the name to a type.
+     *
+     * @param name   the name the code writes
+     * @param module the module the name was written in
+     * @return the file of the module that binds the name
+     */
+    private String bindingFile(String name, Module module) {
+        if (module == null || module.file() == null) {
             return null;
         }
-        TypeNode resolved = resolveTypeName(target, chosen.context(), null, visiting);
-        if (resolved != null) {
-            return resolved;
+        PythonFacts.Import imported = importOf(module.file(), name);
+        if (imported == null) {
+            // The module writes the name itself.
+            return module.file().path();
         }
-        // The alias stands for another alias.
-        return resolveAlias(target.substring(target.lastIndexOf('.') + 1),
-                chosen.context(), visiting);
+        String file = fileOfModule(pathOfImportedModule(imported, module), module);
+        return file != null ? file : module.file().path();
+    }
+
+    /**
+     * The path of the module that an import binds a name to.
+     *
+     * @param imported the import
+     * @param module   the module that holds the import
+     * @return the path of the module, or null when it is not known
+     */
+    private String pathOfImportedModule(PythonFacts.Import imported, Module module) {
+        String importedModule = imported.module() == null ? "" : imported.module();
+        if (imported.level() > 0) {
+            String base = packagePath(module.context(), imported.level());
+            if (base == null) {
+                return null;
+            }
+            return importedModule.isEmpty() ? base : base + "." + importedModule;
+        }
+        return importedModule.isEmpty() ? null : importedModule;
+    }
+
+    /**
+     * The file of the module of that path.
+     *
+     * <p>The module may be named by the name it is installed under: the
+     * import "rich.console" names the module "_vendor.rich.console" of a
+     * project that vendors the package "rich".
+     *
+     * @param path   the path of the module, as an import names it
+     * @param module the module that holds the import
+     * @return the file of the module, or null when the project holds none
+     */
+    private String fileOfModule(String path, Module module) {
+        if (path == null || path.isEmpty() || module.files() == null) {
+            return null;
+        }
+        String file = module.files().get(path);
+        if (file != null) {
+            return file;
+        }
+        for (Map.Entry<String, String> entry : module.files().entrySet()) {
+            if (entry.getKey().endsWith("." + path)) {
+                return entry.getValue();
+            }
+        }
+        return null;
     }
 
     /**
@@ -2096,7 +2263,10 @@ final class PythonResolver {
      * @return whether the annotation names a type outside the project
      */
     boolean isForeignAnnotation(String annotation, Module module) {
-        String plain = cleanAnnotation(annotation);
+        String plain = genericName(annotation, module);
+        if (plain == null) {
+            plain = cleanAnnotation(annotation);
+        }
         if (plain == null || plain.isBlank() || module == null
                 || !isTypeName(plain)) {
             // The name is not the name of a type: it is an expression, as

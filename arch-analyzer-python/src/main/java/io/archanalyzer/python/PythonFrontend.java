@@ -719,7 +719,8 @@ public final class PythonFrontend implements SourceFrontend {
         for (Sourced file : sourced) {
             PackageNode pkg = packages.get(file.file().path());
             for (PythonFacts.Global global : file.file().globals()) {
-                resolver.addAlias(global.name(), global.value(), pkg);
+                resolver.addAlias(global.name(), global.value(), pkg,
+                        file.file().path());
             }
         }
     }
