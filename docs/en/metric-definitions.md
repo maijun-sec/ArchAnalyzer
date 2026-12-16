@@ -851,6 +851,42 @@ These are **deliberate** deviations; they are written here so that they can be a
     **15 543 with 418** (97.31%), the references of the model from 31 945 to **31 555** with the
     resolved ones unchanged at 30 773, and the completeness of the model from 96.33% to **97.52%**.
     The regression test is `PythonUnheldAncestorTest` (4 cases).
+47. **A class whose base class the model does not hold has an ancestor the model does not hold** - the
+    base class of a class may name a class that no model can hold, and the class of a compiled extension is
+    the commonest case: `from lxml import etree` binds the name of a module that has no file of its own,
+    and `class BaseOxmlElement(etree.ElementBase)` derives from a class that no model holds. The frontend
+    reported the base class as a gap of the model, and that was right - the model does not hold that
+    class. But the members the class inherits were reported as gaps as well, and that was wrong: the
+    model does not hold the base class, so it cannot miss the members of it.
+    Every class whose base class the model does not hold has an ancestor the model does not hold now -
+    the base class of the standard library, of a package outside the project, and the class of a compiled
+    extension alike. The members such a class inherits are not counted at all: the frontend cannot say
+    whether the base class holds them, so it draws no edge, and it does not count the reference as
+    resolved either. **The base class itself is still a gap**: the model does not hold it, and the sample
+    says where the name stands.
+    Measured on the same project: the method calls went from 9 489 with 347 unresolved (96.34%) to
+    **9 370 with 228** (97.57%), the attribute accesses from 15 543 with 418 unresolved (97.31%) to
+    **15 489 with 364** (97.65%), the references of the model from 31 555 to **31 382** with the resolved
+    ones unchanged at 30 773, and the completeness of the model from 97.52% to **98.06%**.
+    The regression test is `PythonUnheldBaseTest` (4 cases).
+48. **The type an annotation names is not the type of the project that carries the same name** - a
+    module binds a name by an import, and the import says which module the name comes from:
+    `from typing import Any` binds the name of a type of the standard library. The frontend looked
+    for the name among the types of the project, so a project that has a type of the same name -
+    the module `typing_extensions` of the standard library has one - was taken for the type the
+    annotation names. The reads and the calls on that parameter were then counted against that
+    class, and the class holds no such members, so the model was made to have gaps it does not have.
+    The frontend reads the import of the annotation now: when the name of the annotation is bound by
+    an import of a module that is outside the project, it names no type of the project, and the type
+    of the parameter is **not known**. The reads and the calls that hang on it are not counted, the
+    way the ones whose owner is unknown are not counted. A name that is not the name of a type - the
+    ellipsis `...` - says nothing about a type, and the frontend leaves it alone.
+    Measured on the same project: the method calls went from 9 370 with 228 unresolved (97.57%) to
+    **9 318 with 178** (98.09%), the attribute accesses from 15 489 with 364 unresolved (97.65%) to
+    **15 391 with 327** (97.88%), the references of the model from 31 382 to **31 232**, and the
+    completeness of the model from 98.06% to **98.33%**. The resolved ones are 63 fewer as well: those
+    reads were counted against the type of the same name, and the receiver is not that type.
+    The regression test is `PythonForeignAnnotationTest` (2 cases).
 
 ---
 
@@ -2012,6 +2048,13 @@ so that a reader of a report knows them:
   model**: the model holds the project and not the standard library, so the members of a base class
   like `dict` are not part of it, and their absence from it is not a gap. A class that derives from
   such a base class, directly or through another class, has the same members to account for.
+- **A class whose base class the model does not hold has an ancestor the model does not hold**: the model
+  holds the project and not the compiled extensions of it, so the class of an extension is not part of
+  the model, and the members a class inherits from it are not gaps of the model either.
+- **The type an annotation names is not the type of the project that carries the same name**: the import
+  that binds the name says which module it comes from, and a module outside the project is not part of
+  the model. A parameter whose annotation names such a type holds an object of an unknown type, and
+  the reads and the calls on it say nothing about the model.
 
 ### 19.5 The same thing has to be said again
 
