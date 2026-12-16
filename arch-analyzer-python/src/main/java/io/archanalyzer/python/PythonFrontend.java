@@ -1573,6 +1573,31 @@ public final class PythonFrontend implements SourceFrontend {
                 context.method().addReferencedType(ownerType.fqn());
                 return;
             }
+            if ("__class__".equals(call.name())) {
+                // "__class__" is the class of the receiver in the
+                // language: "self.__class__(...)" builds an object of the
+                // class of the receiver, and the model holds that class.
+                // The model holds the constructor under the name
+                // "__init__", and the call reaches that one.
+                builder.countReference(ReferenceKind.CALL, true);
+                BehaviouralNode constructor = resolver.constructorOf(ownerType);
+                if (constructor != null) {
+                    builder.recordCall(context.method(), constructor.fqn(),
+                            ownerType.fqn());
+                    recordGivenTypes(context, call, constructor, resolver, given);
+                }
+                builder.recordReference(context.method(), ownerType);
+                context.method().addReferencedType(ownerType.fqn());
+                return;
+            }
+            if (resolver.isBuiltinAttribute(call.name())) {
+                // The name is an attribute that the language writes on
+                // every object: "self.__getattribute__(\"name\")" reads an
+                // attribute the way the language does it. The project does
+                // not write it, so the model does not miss it, and the
+                // call is not counted.
+                return;
+            }
             // The owner is a type of the project, so the method belongs to
             // the project and the model does not hold it. The method may be
             // one that a library adds to the class at run time, so the
