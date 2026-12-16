@@ -1143,6 +1143,17 @@ These are **deliberate** deviations; they are written here so that they can be a
     model went from 99.62% to 99.64% and the gaps fell from 120 to 112, with no new gap and no edge
     gone.
     The regression test is `PythonCallChainTypeTest` (3 cases).
+68. **A call of an attribute that the language writes is not a gap in the model** -
+    "self.__class__(...)" builds an object of the class of the receiver, and
+    "self.__getattribute__(\"name\")" reads an attribute the way the language does it. The
+    frontend looked the name up among the members of the class, found none, and counted the
+    call as a gap - and the project writes neither of them, so the model holds no member of
+    them.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): the completeness of
+    the model went from 99.64% to 99.66% and the gaps fell from 112 to 107, with no new gap and
+    no edge gone; the four calls of the class of the receiver reach the constructor of that
+    class.
+    The regression test is `PythonBuiltinCallTest` (3 cases).
 
 ---
 
@@ -2378,6 +2389,12 @@ so that a reader of a report knows them:
   the receiver of the last call is resolved first, and the member the last call names is
   looked up in it; the type of the first call of the chain is the type of the receiver, and
   not the type of the value.
+- **A call of an attribute that the language writes is not a call of the model**: the language
+  writes a few attributes on every object - "self.__class__(...)" builds an object of the class
+  of the receiver, and "self.__getattribute__(\"name\")" reads an attribute the way the
+  language does it. The project writes none of them, so the model holds no member of them:
+  the call of the class of the receiver reaches the constructor of that class, and the call of
+  the machinery of the language is neither resolved nor a gap.
 
 ### 19.5 The same thing has to be said again
 
