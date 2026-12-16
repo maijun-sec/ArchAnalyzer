@@ -1404,6 +1404,40 @@ These are **deliberate** deviations; they are written here so that they can be a
     that ends on an attribute that the class does not hold keeps the type
     of the call.
     The regression test is `PythonRuntimeAttributeTest` (5 cases).
+88. **The import that the body of a member holds was not read** -
+    an import inside a function binds a name in that body: "from . import
+    Image" binds the name "Image" to the module "PIL.Image", and the name
+    is not the class that carries the same name. The frontend read the
+    imports of the module only, so the name was looked for in the module
+    and in the classes of the project - and the class "Image" was found
+    instead of the module, and the read of a member of the module was
+    counted as a gap in the model.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules):
+    one read is a gap of that kind, the `Resampling` that the filter of the
+    images of `PIL` reads on the module of the images.
+    This one is fixed: the frontend reads the imports of the body of a
+    member, and the name they bind is looked up there first - the import of
+    the body binds the name in the body, and the import of the module binds
+    it in the module.
+    The regression test is `PythonLocalScopeTest` (3 cases).
+89. **The metaclass of a class was not a base of the class** -
+    a class may name the metaclass that builds it, and the metaclass is a
+    base of the class in the type system of Python:
+    "issubclass(Foo, Meta)" is true. The frontend did not know the
+    metaclass, so the attributes that the methods of the metaclass write
+    on the class were not in the model, and the read of one of them was
+    counted as a gap in the model.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules):
+    two reads are gaps of that kind, the two `_tokens` that the lexer of
+    `pygments` reads on itself.
+    This one is fixed: the frontend reads the metaclass that a class names
+    and holds it as a base of the class, so the attributes that the methods
+    of the metaclass write on the class are found through it. A metaclass
+    of another project is not part of the model, and the frontend does not
+    hold the instances of the class to be unknown because of it: the
+    metaclass holds the members of the class object and not the members of
+    its instances.
+    The regression test is `PythonLocalScopeTest` (3 cases).
 ---
 
 ## 12. Threshold calibration record
@@ -2703,6 +2737,10 @@ so that a reader of a report knows them:
   the loop writes the attribute of every literal that the name stands for.
 - **A chain goes on behind its last call**: the chain holds what the
   attribute behind the call holds, and not what the call returns.
+- **An import inside a body binds a name in that body**: the name stands for
+  what the import binds, and not for the class that carries the same name.
+- **The metaclass of a class is a base of the class**: the attributes that
+  the methods of the metaclass write on the class belong to the class.
 
 ### 19.5 The same thing has to be said again
 
