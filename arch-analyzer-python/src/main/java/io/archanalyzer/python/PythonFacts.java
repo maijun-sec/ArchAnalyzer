@@ -108,10 +108,20 @@ public final class PythonFacts {
         }
     }
 
-    /** A class of a module. */
+    /**
+     * A class of a module.
+     *
+     * <p>The {@code metaclass} component names the metaclass that builds
+     * the class, as it was written: "class Foo(Base, metaclass=Meta):".
+     * The metaclass is a base of the class in the type system of Python,
+     * and the attributes that the methods of the metaclass write on the
+     * class belong to the class. The component is null when the class
+     * names no metaclass.
+     */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record ClassDef(@JsonProperty("name") String name,
                             @JsonProperty("bases") List<String> bases,
+                            @JsonProperty("metaclass") String metaclass,
                             @JsonProperty("line") int line,
                             @JsonProperty("end") int end,
                             @JsonProperty("fields") List<Field> fields,
@@ -173,7 +183,8 @@ public final class PythonFacts {
                            @JsonProperty("reads") List<Access> reads,
                            @JsonProperty("writes") List<Access> writes,
                            @JsonProperty("vars") List<Var> vars,
-                           @JsonProperty("globalReads") List<String> globalReads) {
+                           @JsonProperty("globalReads") List<String> globalReads,
+                           @JsonProperty("imports") List<Import> imports) {
 
         public Callable {
             decorators = decorators == null ? List.of() : List.copyOf(decorators);
@@ -186,6 +197,7 @@ public final class PythonFacts {
             writes = writes == null ? List.of() : List.copyOf(writes);
             vars = vars == null ? List.of() : List.copyOf(vars);
             globalReads = globalReads == null ? List.of() : List.copyOf(globalReads);
+            imports = imports == null ? List.of() : List.copyOf(imports);
         }
 
         /** The number of parameters, the receiver excluded. */

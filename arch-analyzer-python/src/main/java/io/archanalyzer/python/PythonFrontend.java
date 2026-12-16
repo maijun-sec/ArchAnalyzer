@@ -943,7 +943,47 @@ public final class PythonFrontend implements SourceFrontend {
                         builder.recordInheritance(type, superType);
                     }
                 }
+                linkMetaclass(definition, type, module, builder, resolver);
             }
+        }
+    }
+
+    /**
+     * The metaclass of a class is a base of the class.
+     *
+     * <p>A class may name the metaclass that builds it: "class Foo(Base,
+     * metaclass=Meta):". The metaclass is a base of the class in the type
+     * system of Python - "issubclass(Foo, Meta)" is true - and the
+     * attributes that the methods of the metaclass write on the class are
+     * the attributes of the class.
+     *
+     * @param definition the class, as the facts hold it
+     * @param type       the class in the model
+     * @param module     the module the class lives in
+     * @param builder    the builder the model is written with
+     * @param resolver   the resolver that knows the types of the project
+     */
+    private void linkMetaclass(PythonFacts.ClassDef definition,
+                               TypeNode type,
+                               PythonResolver.Module module,
+                               PythonModelBuilder builder,
+                               PythonResolver resolver) {
+        String metaclass = definition.metaclass();
+        if (metaclass == null || metaclass.isBlank()) {
+            return;
+        }
+        TypeNode meta = resolver.resolveBaseType(metaclass, module);
+        if (meta == null) {
+            // The metaclass is outside the project: the members it gives
+            // the class are not part of the model. The metaclass holds
+            // the members of the class object and not the members of its
+            // instances, so the frontend does not hold the instances of
+            // the class to be unknown because of it.
+            return;
+        }
+        builder.countReference(ReferenceKind.INHERIT, true);
+        if (meta != type) {
+            builder.recordInheritance(type, meta);
         }
     }
 

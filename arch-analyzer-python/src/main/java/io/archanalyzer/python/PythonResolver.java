@@ -476,7 +476,10 @@ final class PythonResolver {
             // module.
             return null;
         }
-        PythonFacts.Import imported = importOf(module.file(), head);
+        PythonFacts.Import imported = importOf(context, head);
+        if (imported == null) {
+            imported = importOf(module.file(), head);
+        }
         if (imported == null) {
             // The name is bound by no import of the module: it stands for
             // nothing the model holds.
@@ -1628,6 +1631,31 @@ final class PythonResolver {
      * @param binding what the name stands for
      */
     private record Qualifier(String path, Binding binding) {
+    }
+
+    /**
+     * The import that binds the name, in the member the name stands in.
+     *
+     * <p>An import inside the body of a member binds a name in that body,
+     * and the name stands for what the import binds: "from . import Image"
+     * binds the name "Image" to the module of the package that carries that
+     * name. The import of the module is the one that holds the name when
+     * the body holds no import of it.
+     *
+     * @param context the member the name stands in
+     * @param name    the name, as it was written
+     * @return the import, or null when the name is bound to no import
+     */
+    private static PythonFacts.Import importOf(MethodContext context, String name) {
+        if (context == null || context.callable() == null) {
+            return null;
+        }
+        for (PythonFacts.Import imported : context.callable().imports()) {
+            if (imported.names().contains(name)) {
+                return imported;
+            }
+        }
+        return null;
     }
 
     /** The import that binds the name, when the module has one. */
@@ -3038,7 +3066,7 @@ final class PythonResolver {
         // The name may be bound by an import to a class of the project: the
         // guard names that class, and the class is what the module the
         // import names holds under that name.
-        TypeNode bound = classBoundByImport(annotation, moduleOf(context));
+        TypeNode bound = classBoundByImport(annotation, context);
         if (bound != null) {
             return Owner.of(bound);
         }
@@ -3058,15 +3086,19 @@ final class PythonResolver {
      * import binds, and the class is what the imported module holds under
      * that name.
      *
-     * @param name   the name, as it was written
-     * @param module the module that holds the import
+     * @param name    the name, as it was written
+     * @param context the member the guard stands in
      * @return the class, or null when the name is bound to no class
      */
-    private TypeNode classBoundByImport(String name, Module module) {
+    private TypeNode classBoundByImport(String name, MethodContext context) {
+        Module module = moduleOf(context);
         if (module == null || module.file() == null) {
             return null;
         }
-        PythonFacts.Import imported = importOf(module.file(), name);
+        PythonFacts.Import imported = importOf(context, name);
+        if (imported == null) {
+            imported = importOf(module.file(), name);
+        }
         if (imported == null || imported.bindsModule()) {
             return null;
         }

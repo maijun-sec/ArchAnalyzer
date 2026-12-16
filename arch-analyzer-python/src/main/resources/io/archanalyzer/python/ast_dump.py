@@ -127,42 +127,8 @@ class FileDumper(ast.NodeVisitor):
         Only the imports of the module itself are recorded. An import inside
         a function is a local one: it binds a name in the body of that
         function, and it is not a dependency of the module on another one.
-
-        The name of the module that is imported is the dotted path of the
-        module, and the level says how many dots the import had in front of
-        it: a level of zero is an absolute import, and a level of one is an
-        import of the package the module lives in.
         """
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                self.imports.append({
-                    "module": alias.name,
-                    "level": 0,
-                    # "import a.b" binds the name "a", and "import a.b as c"
-                    # binds the name "c".
-                    "names": [alias.asname or alias.name.split(".")[0]],
-                    # The name the import binds stands for the module it
-                    # names.
-                    "sources": [alias.name],
-                    # The import binds a module: the name stands for the
-                    # module it names.
-                    "bindsModule": True,
-                    "line": node.lineno,
-                })
-            return
-        self.imports.append({
-            "module": node.module or "",
-            "level": node.level,
-            "names": [alias.asname or alias.name for alias in node.names],
-            # The name the import binds stands for the name the import
-            # takes it from: "from . import types as t" binds the name "t"
-            # to the name "types" of the package.
-            "sources": [alias.name for alias in node.names],
-            # The import binds names of a module: the name stands for what
-            # the module holds under it, and not for the module itself.
-            "bindsModule": False,
-            "line": node.lineno,
-        })
+        self.imports.extend(import_records(node))
 
     def visit_ClassDef(self, node):
         self.classes.append(self.dump_class(node))
@@ -275,11 +241,25 @@ class FileDumper(ast.NodeVisitor):
         return {
             "name": node.name,
             "bases": [self.base_name(base) for base in node.bases],
+            "metaclass": self.metaclass_name(node),
             "line": node.lineno,
             "end": getattr(node, "end_lineno", node.lineno),
             "fields": fields,
             "methods": methods,
         }
+
+    def metaclass_name(self, node):
+        """The name of the metaclass of a class, as it was written.
+
+        A class may name the metaclass that builds it: "class Foo(Base,
+        metaclass=Meta):". The metaclass is a base of the class in the
+        type system of Python, and the attributes that the methods of the
+        metaclass write on the class belong to the class.
+        """
+        for keyword in node.keywords:
+            if keyword.arg == "metaclass":
+                return self.base_name(keyword.value)
+        return None
 
     def base_name(self, node):
         if isinstance(node, ast.Name):
@@ -383,6 +363,9 @@ class FileDumper(ast.NodeVisitor):
             "vars": collector.variables,
             "globalReads": sorted(global_reads),
             "selfFields": collector.receiver_writes,
+            # The imports of the body. They bind a name in the body of the
+            # callable, and the frontend looks the name up there.
+            "imports": collector.imports,
         }
 
     def receiver_of(self, node, decorators):
@@ -465,6 +448,10 @@ class BodyCollector:
         self.assigned_types = {}
         # The names that a loop binds to a literal, and the literals.
         self.loop_literals = {}
+        # The imports of the body. They bind a name in the body of the
+        # callable, and the name may stand for a module or a class of the
+        # project.
+        self.imports = []
 
     def collect(self, function):
         # The names that a loop binds to a literal are known before the body
@@ -494,6 +481,13 @@ class BodyCollector:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             # A nested definition is a callable of its own; its body does not
             # belong to the flow of the enclosing function.
+            return
+
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            # An import of the body binds a name in the body: "from . import
+            # Image" binds the name "Image" to the module of the package
+            # that carries that name.
+            self.imports.extend(import_records(node))
             return
 
         if isinstance(node, ast.If):
@@ -1626,6 +1620,47 @@ def module_imports(tree):
 
     walk(tree)
     return found
+
+
+def import_records(node):
+    """The facts of an import statement.
+
+    The name of the module that is imported is the dotted path of the
+    module, and the level says how many dots the import had in front of
+    it: a level of zero is an absolute import, and a level of one is an
+    import of the package the module lives in.
+    """
+    if isinstance(node, ast.Import):
+        out = []
+        for alias in node.names:
+            out.append({
+                "module": alias.name,
+                "level": 0,
+                # "import a.b" binds the name "a", and "import a.b as c"
+                # binds the name "c".
+                "names": [alias.asname or alias.name.split(".")[0]],
+                # The name the import binds stands for the module it
+                # names.
+                "sources": [alias.name],
+                # The import binds a module: the name stands for the
+                # module it names.
+                "bindsModule": True,
+                "line": node.lineno,
+            })
+        return out
+    return [{
+        "module": node.module or "",
+        "level": node.level,
+        "names": [alias.asname or alias.name for alias in node.names],
+        # The name the import binds stands for the name the import
+        # takes it from: "from . import types as t" binds the name "t"
+        # to the name "types" of the package.
+        "sources": [alias.name for alias in node.names],
+        # The import binds names of a module: the name stands for what
+        # the module holds under it, and not for the module itself.
+        "bindsModule": False,
+        "line": node.lineno,
+    }]
 
 
 def dump_file(path):
