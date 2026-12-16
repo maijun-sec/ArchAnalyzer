@@ -1184,6 +1184,59 @@ These are **deliberate** deviations; they are written here so that they can be a
     completeness of the model went from 99.73% to 99.77% while the gaps fell from 84 to 73, with
     no new gap and no edge gone.
     The regression test is `PythonModuleReexportTest` (2 cases).
+72. **A member that two paths of the inheritance reach is one member and not two** -
+    "class Cmd(Left, Right)" reaches the member of the base of "Left" and of
+    the base of "Right", and those are the same base when the two share it.
+    The frontend collected the member once for each of the paths, and the call
+    was then made on two members of the same name: the call could not be told
+    from another one, and it was counted as a gap in the model - and the model
+    holds the member.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): the
+    completeness of the model went from 99.77% to 99.81% and the gaps fell from
+    73 to 60, with no new gap; the five calls of the member of the base are
+    gone, and they reach the base now.
+    The regression test is `PythonDiamondInheritanceTest` (2 cases).
+73. **The call of a name that the class answers at run time is not a gap in the
+    model** -
+    a class that defines "__getattr__" answers every name that is asked of it,
+    and the model holds no member of it. The read of such a name was not
+    counted as a gap, and the call of it was.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): the
+    three calls of the distribution are gone; the reference is counted and
+    resolved, and no edge is drawn, because the frontend cannot say which
+    member the class answers with.
+    The regression test is `PythonDynamicCallTest` (2 cases).
+74. **A container of typing names a container of the standard library and not
+    the type of its element** -
+    "List[Order]" names the list of the standard library, and
+    "Iterable[Order]" names the iterable of it. The name in front of the type
+    arguments names no class of the project, and the element type is what the
+    container holds and not the type of the object.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): the
+    completeness of the model went from 99.77% to 99.81% and the gaps fell from
+    73 to 60, with no new gap; the two calls on the container are gone, and the
+    107 references to the classes that the annotations name as the element of a
+    container are not counted any more, the way the element of a "List[Order]"
+    was not counted.
+    The regression test is `PythonTypingAbstractTest` (2 cases).
+75. **The name in front of the type arguments names the class that the import
+    binds it to** -
+    "from shop.models import Order as Purchase" binds the name "Purchase" to
+    the class "Order", and "Purchase[Line]" names that class. The frontend
+    looked the name up by its simple name, found no class of that name, and
+    took the type argument for the type.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): the
+    call of the resolver is gone, and it reaches the member that the class of
+    the import declares.
+    The regression test is `PythonAliasedGenericTest` (2 cases).
+76. **The receiver of a call may be the result of a call** -
+    "Auth()(request)" calls the object that the call of "Auth" built, and the
+    member that is called on it is the one the language writes on every object,
+    "__call__". The value holds what that member returns.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): the
+    two calls on the request are gone, and they reach the member of the
+    request.
+    The regression test is `PythonCallOfCallTest` (2 cases).
 
 ---
 
@@ -2436,6 +2489,24 @@ so that a reader of a report knows them:
 - **The name a module binds by an import stands for what the import binds**: the module
   "urllib3/util/__init__.py" writes "from .wait import wait_for_read", so the call
   "util.wait_for_read(socket)" reaches the function that the module "wait" declares.
+
+- **A member that two paths of the inheritance reach is one member**: the classes of a
+  diamond share a base, and the member of that base is one member and not one
+  for each of the paths.
+- **A class that answers every name at run time**: the class that defines
+  "__getattr__" answers every name, and the model holds no member of it - the
+  read of such a name is not a gap and neither is the call of it.
+- **A container of typing names a container of the standard library**: the
+  abstract containers of typing - "Iterable", "Sequence", "Mapping" - name
+  containers of the standard library all the same, and the name in front of the
+  type arguments names no class of the project.
+- **The name in front of the type arguments names the class that the import
+  binds it to**: the import may bind a name to a class under another name, and
+  the class may be declared by the module the import names or taken from
+  another module.
+- **The receiver of a call may be the result of a call**: the member that is
+  called on it is the one the language writes on every object, "__call__", and
+  the value holds what that member returns.
 
 ### 19.5 The same thing has to be said again
 
