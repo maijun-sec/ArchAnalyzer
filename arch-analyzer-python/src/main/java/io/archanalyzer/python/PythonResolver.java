@@ -1120,7 +1120,7 @@ final class PythonResolver {
     private static String packagePath(PackageNode context, int level) {
         String base = context == null || PythonFrontend.ROOT_PACKAGE.equals(context.fqn())
                 ? "" : context.fqn();
-        String[] segments = base.isEmpty() ? new String[0] : base.split("\\.");
+        String[] segments = base.isEmpty() ? new String[] { "" } : base.split("\\.");
         int climb = level - 1;
         if (climb >= segments.length) {
             return null;
