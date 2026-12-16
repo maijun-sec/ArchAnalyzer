@@ -1082,6 +1082,19 @@ These are **deliberate** deviations; they are written here so that they can be a
     completeness of the model went from 99.38% to 99.41% and the gaps fell from 198
     to 186, and the edges that are new reach the class the code means.
     The regression test is `PythonGenericClassTest` (3 cases).
+63. **A name that an import binds to a module outside the project names no class of
+    the project** -
+    `from io import BytesIO` binds the name to a class of the standard library, and
+    `RT = TypeVar("RT")` binds it to a type variable. The frontend took the only class
+    of the project that carried the same simple name, and the object was then an
+    object of that class: the members of the class of the standard library were looked
+    for in the class of the project, and their absence was counted as a gap in the
+    model. The name stands for what the import binds it to, and the class of the
+    project that carries the same simple name is a different class.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): the
+    completeness of the model went from 99.41% to 99.47% and the gaps fell from 186 to
+    168, and the 213 edges that are gone reached the wrong classes.
+    The regression test is `PythonForeignNameTest` (4 cases).
 
 ---
 
@@ -2290,6 +2303,10 @@ so that a reader of a report knows them:
   the bracket is the class, when the module declares a class of that name, or when
   an import binds the name to a class of a module of the project; the names of
   `typing` keep saying what they say.
+- **A name that an import binds to a module outside the project names no class of the
+  project**: the class of the project that carries the same simple name is a different
+  class; a name that a module binds to a module of the project may still be the class
+  of that module, and so may a name that no import binds at all.
 
 ### 19.5 The same thing has to be said again
 
