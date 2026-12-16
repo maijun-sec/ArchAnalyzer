@@ -1299,7 +1299,45 @@ These are **deliberate** deviations; they are written here so that they can be a
     Measured on the `site-packages` directory of Python 3.15 (626 modules):
     five reads of the `pip` package are gaps of that kind, and the model
     holds the attributes they read.
-    This one is open: it is D134 in the gap list.
+    This one is fixed: the frontend narrows the type of the variable to the
+    class that the guard names - in the body of the guard, in the code that
+    follows a guard that leaves the function, and in the `else` of a chain
+    of guards, where the type that is left is the one that the annotation
+    minus the guards leaves. The name that the guard names may be bound by
+    an import to a class of the project, and the frontend follows the import
+    to that class.
+    Measured on the same corpus: the gaps of the whole site-packages fell
+    from 38 to **29** and the ones of the `pip` package alone from 24 to
+    **12**, with none new in either.
+    The regression test is `PythonGuardNarrowingTest` (6 cases).
+82. **The attribute that a `hasattr` check says the object has was counted
+    as a gap of the model** -
+    "if hasattr(im, 'toUtf8'): im.toUtf8()" says that the object has the
+    attribute at run time, whatever its type is. The frontend looked for
+    the member in the class that the annotation names first, did not find
+    it there, and counted the call as a gap in the model.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules):
+    one call is a gap of that kind, the `toUtf8` that `PIL` calls on the
+    image it was given.
+    This one is fixed: the guard says that the attribute is there at run
+    time, the reference is counted and resolved, and no edge is drawn - the
+    frontend cannot say which member the object answers with, and a wrong
+    edge is worse than no edge.
+    The regression test is `PythonGuardNarrowingTest` (6 cases).
+83. **The module that an import names was not found when the project is the
+    package itself** -
+    the import "from pip._vendor.resolvelib import Resolver as RLResolver"
+    names the module "_vendor.resolvelib" of a project whose root is the
+    package "pip" itself, and the frontend looked the module up by the
+    path of the import. The same import was resolved in the scope of the
+    whole site-packages and not in the scope of the `pip` package alone.
+    Measured on the `pip` package of the `site-packages` directory of
+    Python 3.15 as a single package: one call is a gap of that kind, the
+    `resolve` that `pip` calls on the resolver of the resolvelib it
+    vendored.
+    This one is fixed: the longest path of the project that the path of the
+    import ends with is the module it names, the way it is everywhere else.
+    The regression test is `PythonGuardNarrowingTest` (6 cases).
 
 ---
 
@@ -2584,6 +2622,12 @@ so that a reader of a report knows them:
   between names - describes the attribute, and a value that is a call or a
   read of an attribute gives the attribute something else, which keeps no
   type.
+- **A guard says what the object it tests is**: an `isinstance` check narrows
+  the type of the variable - in the body of the guard, in the code that
+  follows a guard that leaves the function, and in the `else` of a chain of
+  guards, where the type that is left is the one the annotation minus the
+  guards leaves - and a `hasattr` check says that the attribute is there at
+  run time, whatever the type of the object is.
 
 ### 19.5 The same thing has to be said again
 
