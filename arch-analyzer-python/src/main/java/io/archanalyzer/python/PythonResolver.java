@@ -83,12 +83,14 @@ final class PythonResolver {
      * the modules of the project say which of them are inside it.
      *
      * @param file    the module that writes the base class
+     * @param path    the path of the module, as it is imported under
      * @param context the package the module lives in
      * @param modules the modules of the project, by the path they are imported under
      * @param files   the files the modules live in, by the path they are
      *                imported under
      */
     record Module(PythonFacts.SourceFile file,
+                  String path,
                   PackageNode context,
                   Map<String, String> modules,
                   Map<String, String> files) {
@@ -286,6 +288,8 @@ final class PythonResolver {
     private final Set<String> unheldAncestors = new LinkedHashSet<>();
     /** The modules of the project, by the file they live in. */
     private final Map<String, Module> modulesByFile = new LinkedHashMap<>();
+    /** The classes that more than one class of their package carries. */
+    private final Set<String> ambiguousTypes = new LinkedHashSet<>();
 
     PythonResolver(PythonModelBuilder builder) {
         this.builder = builder;
@@ -346,6 +350,46 @@ final class PythonResolver {
      */
     void addModules(Map<String, Module> modules) {
         modulesByFile.putAll(modules);
+    }
+
+    /**
+     * The classes that more than one class of their package carries.
+     *
+     * <p>Two modules of a package may declare classes of the same name, and
+     * the name of the package does not tell them apart: the name of the
+     * module does.
+     *
+     * @param types the qualified names of the classes that are not alone in
+     *              their package
+     */
+    void addAmbiguousTypes(Set<String> types) {
+        ambiguousTypes.addAll(types);
+    }
+
+    /**
+     * The qualified name of a class of a package.
+     *
+     * <p>A class is named by the package it lives in. A class that is not
+     * alone in its package carries the module it is declared in as well:
+     * "PIL.Format" is the format of the plugin of the images of Blp and the
+     * format of the plugin of the textures of Ftex, and the two are two
+     * classes.
+     *
+     * @param pkg        the package the class lives in
+     * @param name       the name of the class
+     * @param modulePath the path of the module the class is declared in
+     * @return the qualified name of the class, or null when the package is
+     *         not known
+     */
+    String typeFqn(PackageNode pkg, String name, String modulePath) {
+        if (pkg == null) {
+            return null;
+        }
+        if (ambiguousTypes.contains(pkg.fqn() + "." + name)
+                && modulePath != null && !modulePath.isBlank()) {
+            return modulePath + "." + name;
+        }
+        return pkg.fqn() + "." + name;
     }
 
     // ---- the modules of the project ------------------------------------------
@@ -779,7 +823,7 @@ final class PythonResolver {
             PackageNode pkg = module.context();
             TypeNode type = pkg == null
                     ? null
-                    : builder.typeByFqn(pkg.fqn() + "." + name);
+                    : builder.typeByFqn(typeFqn(pkg, name, module.path()));
             if (type != null) {
                 return type;
             }
@@ -1139,6 +1183,34 @@ final class PythonResolver {
      * @return the package of the module, or null when the project holds no
      *         such module
      */
+    /**
+     * The path of the module of the project that a path names.
+     *
+     * <p>The longest path of the project that is a prefix of the path is the
+     * module the path names, and the path of a module is the path it is
+     * imported under: the import of "pip._internal.req" names the module
+     * "_internal.req" of a project whose root is the package "pip".
+     *
+     * @param path   the path of the module, as an import names it
+     * @param module the module that holds the import
+     * @return the path of the module, or null when the path names none
+     */
+    private String moduleOfPath(String path, Module module) {
+        if (path == null || path.isEmpty() || module.modules() == null) {
+            return null;
+        }
+        String best = null;
+        for (String known : module.modules().keySet()) {
+            if (!path.equals(known) && !path.startsWith(known + ".")) {
+                continue;
+            }
+            if (best == null || known.length() > best.length()) {
+                best = known;
+            }
+        }
+        return best;
+    }
+
     private static String packageOfModule(String path, Map<String, String> modules) {
         if (path == null || path.isEmpty() || modules == null) {
             return null;
@@ -1379,7 +1451,11 @@ final class PythonResolver {
             // in.
             String pkg = packageOfModule(path, module.modules());
             if (pkg != null) {
-                TypeNode type = builder.typeByFqn(pkg + "." + simple);
+                PackageNode node = builder.packageByFqn(pkg);
+                TypeNode type = node == null
+                        ? null
+                        : builder.typeByFqn(typeFqn(node, simple,
+                                moduleOfPath(path, module)));
                 if (type != null) {
                     return type;
                 }
@@ -1607,7 +1683,7 @@ final class PythonResolver {
             PackageNode pkg = module.context();
             TypeNode type = pkg == null
                     ? null
-                    : builder.typeByFqn(pkg.fqn() + "." + name);
+                    : builder.typeByFqn(typeFqn(pkg, name, module.path()));
             if (type != null) {
                 return type;
             }

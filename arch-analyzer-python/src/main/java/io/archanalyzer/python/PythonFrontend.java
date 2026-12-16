@@ -170,12 +170,20 @@ public final class PythonFrontend implements SourceFrontend {
         for (Sourced file : sourced) {
             PackageNode pkg = packageFor(file, builder);
             packages.put(file.file().path(), pkg);
+        }
+        // Two modules of a package may declare classes of the same name, and
+        // the name of the package does not tell them apart: the name of the
+        // module does.
+        resolver.addAmbiguousTypes(ambiguousTypes(sourced, packages));
+        for (Sourced file : sourced) {
+            PackageNode pkg = packages.get(file.file().path());
             for (PythonFacts.ClassDef definition : file.file().classes()) {
-                builder.addType(typeFqn(pkg, definition.name()), definition.name(),
+                builder.addType(resolver.typeFqn(pkg, definition.name(), modulePathOf(file)),
+                        definition.name(),
                         TypeKind.CLASS, isAbstract(definition), pkg, file.file().path(),
                         definition.line(), definition.end());
             }
-            recordUnusedImports(file, pkg, builder);
+            recordUnusedImports(file, pkg, builder, resolver);
         }
 
         // The members: the methods, the functions of the modules, the
@@ -184,7 +192,7 @@ public final class PythonFrontend implements SourceFrontend {
         for (Sourced file : sourced) {
             PackageNode pkg = packages.get(file.file().path());
             List<String> lines = readLines(Path.of(file.file().path()));
-            registerMembers(file, pkg, builder, lines, contexts);
+            registerMembers(file, pkg, builder, lines, contexts, resolver);
         }
 
         // The modules of the project: the file every module lives in, by
@@ -207,7 +215,7 @@ public final class PythonFrontend implements SourceFrontend {
         linkGlobalAccesses(model, builder, contexts);
 
         // The dependencies that the imports of the modules state.
-        linkImportDependencies(sourced, packages, builder);
+        linkImportDependencies(sourced, packages, builder, resolver);
 
         linkPackageDependencies(model, builder);
         return model;
@@ -316,11 +324,6 @@ public final class PythonFrontend implements SourceFrontend {
                 : packageFqn + "." + name;
     }
 
-    /** The qualified name of a class. */
-    static String typeFqn(PackageNode pkg, String name) {
-        return pkg.fqn() + "." + name;
-    }
-
     /**
      * The qualified name of a member.
      *
@@ -362,12 +365,13 @@ public final class PythonFrontend implements SourceFrontend {
                                  PackageNode pkg,
                                  PythonModelBuilder builder,
                                  List<String> lines,
-                                 List<PythonResolver.MethodContext> contexts) {
+                                 List<PythonResolver.MethodContext> contexts,
+                                 PythonResolver resolver) {
         PythonFacts.SourceFile source = file.file();
         String modulePath = modulePathOf(file);
 
         for (PythonFacts.ClassDef definition : source.classes()) {
-            String classFqn = typeFqn(pkg, definition.name());
+            String classFqn = resolver.typeFqn(pkg, definition.name(), modulePath);
             TypeNode type = builder.typeByFqn(classFqn);
             for (PythonFacts.Field field : definition.fields()) {
                 StructuralNode attribute = builder.addField(classFqn + "." + field.name(),
@@ -586,8 +590,9 @@ public final class PythonFrontend implements SourceFrontend {
      */
     private void recordUnusedImports(Sourced file,
                                       PackageNode pkg,
-                                      PythonModelBuilder builder) {
-        TypeNode owner = ownerOfFile(file, pkg, builder);
+                                      PythonModelBuilder builder,
+                                      PythonResolver resolver) {
+        TypeNode owner = ownerOfFile(file, pkg, builder, resolver);
         if (owner == null) {
             return;
         }
@@ -636,7 +641,8 @@ public final class PythonFrontend implements SourceFrontend {
      */
     private TypeNode ownerOfFile(Sourced file,
                                  PackageNode pkg,
-                                 PythonModelBuilder builder) {
+                                 PythonModelBuilder builder,
+                                 PythonResolver resolver) {
         List<PythonFacts.ClassDef> classes = file.file().classes();
         if (classes.isEmpty()) {
             // A module of functions has no type of its own, and the imports
@@ -646,10 +652,12 @@ public final class PythonFrontend implements SourceFrontend {
         String fileName = fileNameOf(file.file().path());
         for (PythonFacts.ClassDef definition : classes) {
             if (definition.name().equals(fileName)) {
-                return builder.typeByFqn(typeFqn(pkg, definition.name()));
+                return builder.typeByFqn(resolver.typeFqn(pkg, definition.name(),
+                        modulePathOf(file)));
             }
         }
-        return builder.typeByFqn(typeFqn(pkg, classes.get(0).name()));
+        return builder.typeByFqn(resolver.typeFqn(pkg, classes.get(0).name(),
+                modulePathOf(file)));
     }
 
     /** The name of the file a module was read from, without its extension. */
@@ -725,6 +733,40 @@ public final class PythonFrontend implements SourceFrontend {
         linkInheritance(sourced, modules, builder, resolver);
         linkFieldTypes(sourced, packages, modules, builder, resolver);
         linkMembers(contexts, builder, resolver);
+    }
+
+    /**
+     * The classes that more than one class of their package carries.
+     *
+     * <p>Two modules of a package may declare classes of the same name, and
+     * the name of the package does not tell them apart: the name of the
+     * module does. The class of such a name carries the module it is
+     * declared in.
+     *
+     * @param sourced  the modules of the project
+     * @param packages the package every module belongs to
+     * @return the qualified names of the classes that are not alone in
+     *         their package
+     */
+    private static Set<String> ambiguousTypes(List<Sourced> sourced,
+                                               Map<String, PackageNode> packages) {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (Sourced file : sourced) {
+            PackageNode pkg = packages.get(file.file().path());
+            if (pkg == null) {
+                continue;
+            }
+            for (PythonFacts.ClassDef definition : file.file().classes()) {
+                counts.merge(pkg.fqn() + "." + definition.name(), 1, Integer::sum);
+            }
+        }
+        Set<String> out = new LinkedHashSet<>();
+        for (Map.Entry<String, Integer> entry : counts.entrySet()) {
+            if (entry.getValue() > 1) {
+                out.add(entry.getKey());
+            }
+        }
+        return out;
     }
 
     // ---- the global variables -----------------------------------------------
@@ -844,7 +886,8 @@ public final class PythonFrontend implements SourceFrontend {
             }
             PackageNode pkg = module.context();
             for (PythonFacts.ClassDef definition : file.file().classes()) {
-                TypeNode type = builder.typeByFqn(typeFqn(pkg, definition.name()));
+                TypeNode type = builder.typeByFqn(resolver.typeFqn(pkg,
+                            definition.name(), module.path()));
                 for (String base : definition.bases()) {
                     if (base == null || base.isBlank()) {
                         continue;
@@ -921,7 +964,8 @@ public final class PythonFrontend implements SourceFrontend {
             PythonResolver.Module module = modules.get(file.file().path());
             String modulePath = modulePathOf(file);
             for (PythonFacts.ClassDef definition : file.file().classes()) {
-                TypeNode type = builder.typeByFqn(typeFqn(pkg, definition.name()));
+                TypeNode type = builder.typeByFqn(resolver.typeFqn(pkg,
+                        definition.name(), modulePath));
                 if (type == null) {
                     continue;
                 }
@@ -1711,7 +1755,8 @@ public final class PythonFrontend implements SourceFrontend {
      */
     private void linkImportDependencies(List<Sourced> sourced,
                                          Map<String, PackageNode> packages,
-                                         PythonModelBuilder builder) {
+                                         PythonModelBuilder builder,
+                                         PythonResolver resolver) {
         Map<Path, Map<String, String>> modules = modulePackages(sourced);
         for (Sourced file : sourced) {
             PackageNode from = packages.get(file.file().path());
@@ -1731,7 +1776,7 @@ public final class PythonFrontend implements SourceFrontend {
                 if (to == null) {
                     continue;
                 }
-                TypeNode origin = ownerOfFile(file, from, builder);
+                TypeNode origin = ownerOfFile(file, from, builder, resolver);
                 from.addOutgoing(to.fqn(), origin == null ? null : origin.fqn());
                 to.addIncoming(from.fqn());
             }
@@ -1759,6 +1804,7 @@ public final class PythonFrontend implements SourceFrontend {
         Map<String, PythonResolver.Module> out = new LinkedHashMap<>();
         for (Sourced file : sourced) {
             out.put(file.file().path(), new PythonResolver.Module(file.file(),
+                    modulePathOf(file),
                     packages.get(file.file().path()),
                     paths.get(file.root()),
                     files.get(file.root())));
