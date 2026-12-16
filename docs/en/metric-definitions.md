@@ -1133,6 +1133,16 @@ These are **deliberate** deviations; they are written here so that they can be a
     went from 99.58% to 99.62% and the gaps fell from 131 to 120, with no new gap and the one wrong edge
     gone.
     The regression test is `PythonRelativeImportTest` (4 cases).
+67. **A variable that holds the result of a chain of calls holds what the last call returns** -
+    "get_default_environment().get_distribution(name)" holds what "get_distribution" returns, and
+    not what "get_default_environment" returns. The frontend took the name in front of the first
+    parenthesis and asked what it returns, so the variable was given the type of the receiver of
+    the last call, and the members read on it were counted as gaps in the model - and the model
+    holds the type the last call returns.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): the completeness of the
+    model went from 99.62% to 99.64% and the gaps fell from 120 to 112, with no new gap and no edge
+    gone.
+    The regression test is `PythonCallChainTypeTest` (3 cases).
 
 ---
 
@@ -2364,6 +2374,10 @@ so that a reader of a report knows them:
   package the file lives in may hold a module that is no source - a compiled extension
   of it - and the name such an import binds stands for that extension, of which the
   model holds no member.
+- **A variable that holds the result of a chain of calls holds what the last call returns**:
+  the receiver of the last call is resolved first, and the member the last call names is
+  looked up in it; the type of the first call of the chain is the type of the receiver, and
+  not the type of the value.
 
 ### 19.5 The same thing has to be said again
 
