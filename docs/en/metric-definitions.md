@@ -1246,6 +1246,30 @@ These are **deliberate** deviations; they are written here so that they can be a
     three reads of the name of the class are gone, and they reach the member of the
     class of the parameter.
     The regression test is `PythonClsParameterTest` (3 cases).
+78. **A name that an import binds to a value of a module is not a class of the
+    project** -
+    "from shop.tokens import Token" binds the name "Token" to the value that
+    the module holds under that name, and the value is an object and not a
+    class. The frontend looked the name up among the classes of the project
+    and took the one that carries the same simple name, so the member that
+    is read on the value was looked for in the wrong class.
+    The frontend follows the import to the value now, and reads the type the
+    value holds: the annotation of the value says it, and the value itself
+    may say it as well.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules):
+    the five reads of the attribute of the value are gone, and the wrong
+    edges to the classes that carry the same simple name are gone with them.
+    The regression test is `PythonImportedValueTest` (3 cases).
+79. **The first link of a chain of calls may be the receiver of the member** -
+    "self.add_paragraph().add_run()" starts on the receiver of the member:
+    the class of the member is the type of that receiver, and the chain
+    walks on from there. The frontend read the receiver of the chain as a
+    call and asked what it returns, so the member that is called on the
+    result was looked for in the wrong class.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules):
+    the call on the run that the paragraph returned is gone, and it reaches
+    the member of the class that the chain returns.
+    The regression test is `PythonChainReceiverTest` (2 cases).
 
 ---
 
@@ -2519,6 +2543,12 @@ so that a reader of a report knows them:
 - **A parameter that a method names "cls" shadows the class**: the parameter
   takes the place of the class, and its annotation says what it is; a method that
   takes no parameter of that name keeps the class.
+- **A name that an import binds to a value of a module is not a class of the
+  project**: the import says what the name is, and a value is not a class;
+  the read then reaches the class that the value holds.
+- **The first link of a chain of calls may be the receiver of the member**:
+  the class of the member is the type of the receiver, and the chain walks
+  on from there.
 
 ### 19.5 The same thing has to be said again
 
