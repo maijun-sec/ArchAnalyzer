@@ -98,12 +98,12 @@ class PythonModelRoundTripTest {
         assertEquals(6, reloaded.types().size());
         assertEquals(21, reloaded.types().stream().mapToInt(type -> type.members().size()).sum());
         assertEquals(2, reloaded.packageByFqn("_root").orElseThrow().members().size());
-        assertEquals(145, reloaded.relations().size());
+        assertEquals(147, reloaded.relations().size());
         assertEquals(32, count(reloaded, RelationKind.REFER));
-        assertEquals(3, count(reloaded, RelationKind.CALL));
+        assertEquals(5, count(reloaded, RelationKind.CALL));
         assertEquals(110, count(reloaded, RelationKind.ACCESS));
         assertEquals(0, count(reloaded, RelationKind.INHERIT));
-        assertEquals(146, reloaded.totalReferences());
+        assertEquals(148, reloaded.totalReferences());
         assertEquals(0, reloaded.unresolvedReferences());
     }
 
@@ -118,8 +118,8 @@ class PythonModelRoundTripTest {
         SystemModel reloaded = ModelImporter.read(file);
 
         assertSameModel(original, reloaded);
-        assertEquals(145, reloaded.relations().size());
-        assertEquals(146, reloaded.totalReferences());
+        assertEquals(147, reloaded.relations().size());
+        assertEquals(148, reloaded.totalReferences());
         assertEquals(0, reloaded.unresolvedReferences());
     }
 
@@ -131,15 +131,15 @@ class PythonModelRoundTripTest {
 
         assertSameModel(original, reloaded);
 
-        // Two packages, three classes and sixteen edges.
+        // Two packages, three classes and eighteen edges.
         assertEquals(2, reloaded.packages().size());
         assertEquals(3, reloaded.types().size());
-        assertEquals(16, reloaded.relations().size());
+        assertEquals(18, reloaded.relations().size());
         assertEquals(1, count(reloaded, RelationKind.INHERIT));
         assertEquals(3, count(reloaded, RelationKind.REFER));
-        assertEquals(2, count(reloaded, RelationKind.CALL));
+        assertEquals(4, count(reloaded, RelationKind.CALL));
         assertEquals(10, count(reloaded, RelationKind.ACCESS));
-        assertEquals(16, reloaded.totalReferences());
+        assertEquals(18, reloaded.totalReferences());
         assertEquals(0, reloaded.unresolvedReferences());
 
         // The base class of a class is a supertype of it, and the class is a
@@ -226,8 +226,8 @@ class PythonModelRoundTripTest {
         assertEquals(CommentStyle.C_LIKE, document.commentStyle());
         assertEquals(2, document.packages().size());
         assertEquals(3, document.types().size());
-        assertEquals(16, document.relations().size());
-        assertEquals(16, document.references().total());
+        assertEquals(18, document.relations().size());
+        assertEquals(18, document.references().total());
         assertEquals(0, document.references().unresolved());
 
         for (ModelJson.PackageDto dto : document.packages()) {

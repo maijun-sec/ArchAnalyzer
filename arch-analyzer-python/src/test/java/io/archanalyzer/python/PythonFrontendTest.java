@@ -233,9 +233,11 @@ class PythonFrontendTest {
     @DisplayName("the four kinds of edges of the model are drawn")
     void buildsTheRelations() {
         SystemModel model = model();
-        assertEquals(145, model.relations().size());
+        assertEquals(147, model.relations().size());
+        // The two calls that build a class say nothing new about the types
+        // the callers depend on: both of them were named already.
         assertEquals(32, count(model, RelationKind.REFER));
-        assertEquals(3, count(model, RelationKind.CALL));
+        assertEquals(5, count(model, RelationKind.CALL));
         assertEquals(110, count(model, RelationKind.ACCESS));
         // The sample declares no base class.
         assertEquals(0, count(model, RelationKind.INHERIT));
@@ -274,11 +276,11 @@ class PythonFrontendTest {
     void countsTheReferences() {
         SystemModel model = model();
         // Thirty type references, a hundred and thirteen attribute
-        // accesses and three method calls were looked for and found. The
+        // accesses and five method calls were looked for and found. The
         // eight calls that are made on a list of the standard library are
         // not references of the model: a list belongs to Python itself, so
         // the model does not miss it.
-        assertEquals(146, model.totalReferences());
+        assertEquals(148, model.totalReferences());
         assertEquals(0, model.unresolvedReferences());
         assertEquals(1.0, model.resolutionRatio(), 1e-9);
 
@@ -287,7 +289,7 @@ class PythonFrontendTest {
         // trusted.
         assertEquals(30, model.referenceCounts(ReferenceKind.TYPE).total());
         assertEquals(113, model.referenceCounts(ReferenceKind.FIELD).total());
-        assertEquals(3, model.referenceCounts(ReferenceKind.CALL).total());
+        assertEquals(5, model.referenceCounts(ReferenceKind.CALL).total());
         assertEquals(0, model.referenceCounts(ReferenceKind.INHERIT).total());
     }
 

@@ -85,10 +85,45 @@ final class PythonResolver {
      * @param file    the module that writes the base class
      * @param context the package the module lives in
      * @param modules the modules of the project, by the path they are imported under
+     * @param files   the files the modules live in, by the path they are
+     *                imported under
      */
     record Module(PythonFacts.SourceFile file,
                   PackageNode context,
-                  Map<String, String> modules) {
+                  Map<String, String> modules,
+                  Map<String, String> files) {
+    }
+
+    /**
+     * The module a call is made on.
+     *
+     * <p>A call may be made on a module of the project: {@code Image.new(...)}
+     * calls the function {@code new} of the module {@code Image}. The
+     * receiver may name a class of a module as well, as
+     * {@code Image.Exif(...)} does, and then the class is what the call is
+     * made on.
+     *
+     * @param file the file the module lives in
+     * @param type the class the receiver names, null when the receiver names
+     *             the module itself
+     */
+    record ModuleOwner(String file, TypeNode type) {
+    }
+
+    /**
+     * The member that a call on a module names.
+     *
+     * <p>The member is the one the call is linked to. The type is the class
+     * the call builds when the module holds no member to point at: a class
+     * that declares no constructor of its own is held by the model all the
+     * same.
+     *
+     * @param member the member, or null when there is none
+     * @param type   the class the call builds, or null when it builds none
+     * @param value  whether the module binds the name to a value that may
+     *               hold a callable
+     */
+    record ModuleMember(BehaviouralNode member, TypeNode type, boolean value) {
     }
 
     /**
@@ -247,6 +282,8 @@ final class PythonResolver {
     private boolean subtypesIndexed;
     /** The types of the project that derive from an exception of the language. */
     private final Set<String> exceptionTypes = new LinkedHashSet<>();
+    /** The modules of the project, by the file they live in. */
+    private final Map<String, Module> modulesByFile = new LinkedHashMap<>();
 
     PythonResolver(PythonModelBuilder builder) {
         this.builder = builder;
@@ -293,6 +330,436 @@ final class PythonResolver {
             methodsBySimpleName.computeIfAbsent(method.simpleName(), k -> new ArrayList<>())
                     .add(method);
         }
+    }
+
+    /**
+     * Records the modules of the project.
+     *
+     * <p>A call may be made on a module: {@code Image.new(...)} calls the
+     * function {@code new} of the module {@code Image}. The frontend has to
+     * know which module a name stands for, and that is what the modules of
+     * the project say.
+     *
+     * @param modules the modules of the project, by the file they live in
+     */
+    void addModules(Map<String, Module> modules) {
+        modulesByFile.putAll(modules);
+    }
+
+    // ---- the modules of the project ------------------------------------------
+
+    /**
+     * The module a call is made on.
+     *
+     * <p>The import that binds the name of the receiver says which module it
+     * is: an import of a module binds a name of it, and an import of a
+     * package binds the name of a module of the package or a name of it. The
+     * modules of the project say whether that module is one of them.
+     *
+     * <p>A name that a local variable holds is not a module: it is an object
+     * of the project, and the owner of the call is looked up among the types
+     * of the project as before.
+     *
+     * @param receiver the name of the receiver, as it was written
+     * @param context  the member the call stands in
+     * @return the module, or null when the receiver names no module of the
+     *         project
+     */
+    ModuleOwner resolveModuleOwner(String receiver, MethodContext context) {
+        if (receiver == null || receiver.isBlank() || context == null
+                || context.method() == null) {
+            return null;
+        }
+        Module module = modulesByFile.get(context.method().sourceFile());
+        if (module == null || module.files() == null) {
+            return null;
+        }
+        String head = receiver.split("\\.")[0];
+        if ("self".equals(head) || "cls".equals(head)) {
+            return null;
+        }
+        if (context.variables().containsKey(head)) {
+            // The name is a local variable: it holds an object, and not a
+            // module.
+            return null;
+        }
+        PythonFacts.Import imported = importOf(module.file(), head);
+        if (imported == null) {
+            // The name is bound by no import of the module: it stands for
+            // nothing the model holds.
+            return null;
+        }
+        String path = pathOfReceiver(receiver, module, imported);
+        if (path == null) {
+            return null;
+        }
+        return ownerOfPath(path, module);
+    }
+
+    /**
+     * The path of the module that a receiver names.
+     *
+     * <p>A relative import names a module of the package the module lives in,
+     * and the path of the receiver is the path of that module. An import of a
+     * name binds a name of a module: the path is then the path of the module
+     * the name is taken from, with the name in front of it, unless the module
+     * of a package binds the name to the module of that name.
+     *
+     * @param receiver the name of the receiver, as it was written
+     * @param module   the module the call stands in
+     * @param imported the import that binds the name of the receiver
+     * @return the path of the module, or null when it is not known
+     */
+    private String pathOfReceiver(String receiver,
+                                  Module module,
+                                  PythonFacts.Import imported) {
+        String[] segments = receiver.split("\\.");
+        String name = segments[0];
+        String importedModule = imported.module() == null ? "" : imported.module();
+        String path;
+        if (imported.level() > 0) {
+            // A relative import names a module of the package the module
+            // lives in, or of one of the packages above it.
+            String base = packagePath(module.context(), imported.level());
+            if (base == null) {
+                return null;
+            }
+            path = base;
+            if (!importedModule.isEmpty()) {
+                path = path.isEmpty() ? importedModule : path + "." + importedModule;
+            }
+            path = path.isEmpty() ? name : path + "." + name;
+        } else if (importedModule.isEmpty()) {
+            // "import shop": the name is the package itself.
+            path = name;
+        } else if (importedModule.equals(name)
+                || importedModule.startsWith(name + ".")) {
+            // "import shop.models": the name is the package "shop".
+            path = name;
+        } else {
+            // "from shop.models import Order": the name is a name of the
+            // module "shop.models". The module of a package may bind the
+            // name to the module of that name, and then the name is the
+            // module and not a name of it.
+            path = boundByPackage(importedModule, name, module);
+            if (path == null) {
+                return null;
+            }
+        }
+        for (int index = 1; index < segments.length; index++) {
+            path = path + "." + segments[index];
+        }
+        return path;
+    }
+
+    /**
+     * The path of what a package binds a name to.
+     *
+     * <p>The module of a package says what the package exports. "from .
+     * import Image" exports the module "Image", and the name stands for the
+     * module. "from .Image import Image" exports a name of the module, and
+     * the name stands for that name.
+     *
+     * <p>A package that binds the name to nothing lets the module of that
+     * name be imported, and the name stands for that module all the same.
+     *
+     * @param packagePath the path of the package
+     * @param name        the name the package binds
+     * @param module      the module the call stands in
+     * @return the path of the module the name stands for, or null when it is
+     *         not known
+     */
+    private String boundByPackage(String packagePath,
+                                  String name,
+                                  Module module) {
+        String file = module.files().get(packagePath);
+        if (file == null) {
+            // The module the name comes from is not one of the project: the
+            // name stands for nothing the model holds.
+            return null;
+        }
+        if (!isPackageFile(file)) {
+            // The name is a name of the module: "from shop.models import
+            // Order" binds the class "Order" of the module "shop.models".
+            return packagePath + "." + name;
+        }
+        Module pack = modulesByFile.get(file);
+        if (pack == null) {
+            return null;
+        }
+        for (PythonFacts.Import imported : pack.file().imports()) {
+            if (!imported.names().contains(name)) {
+                continue;
+            }
+            if (imported.level() > 0) {
+                String importedModule = imported.module();
+                if (importedModule == null || importedModule.isEmpty()) {
+                    // "from . import Image": the name is the module.
+                    return packagePath + "." + name;
+                }
+                // "from .Image import Image": the name is a name of the
+                // module "Image".
+                return packagePath + "." + importedModule + "." + name;
+            }
+            // An absolute import binds a name of another module, and what it
+            // binds is not known here.
+            return null;
+        }
+        for (PythonFacts.Global global : pack.file().globals()) {
+            if (global.name().equals(name)) {
+                // The package binds the name to a value, and the frontend
+                // cannot tell what it is.
+                return null;
+            }
+        }
+        // The package binds the name to nothing: the module of that name is
+        // imported, and the name stands for that module.
+        return packagePath + "." + name;
+    }
+
+    /**
+     * The module that a path names.
+     *
+     * <p>The longest part of the path that names a module of the project is
+     * the module the path names. What is left of the path names a class of
+     * it.
+     *
+     * @param path   the path of the module, or of a class of a module
+     * @param module the module the call stands in
+     * @return the module, or null when the path names none
+     */
+    private ModuleOwner ownerOfPath(String path, Module module) {
+        String found = null;
+        String file = null;
+        StringBuilder prefix = new StringBuilder();
+        for (String segment : path.split("\\.")) {
+            if (prefix.length() > 0) {
+                prefix.append('.');
+            }
+            prefix.append(segment);
+            String candidate = module.files().get(prefix.toString());
+            if (candidate != null) {
+                found = prefix.toString();
+                file = candidate;
+            }
+        }
+        if (found == null) {
+            return null;
+        }
+        String rest = path.substring(found.length());
+        if (rest.isEmpty()) {
+            return new ModuleOwner(file, null);
+        }
+        // What is left of the path names a class of the module.
+        String attribute = rest.substring(1);
+        if (attribute.indexOf('.') >= 0) {
+            return null;
+        }
+        TypeNode type = typeOfModule(file, attribute);
+        return type == null ? null : new ModuleOwner(file, type);
+    }
+
+    /** Whether a file is the module of a package. */
+    private static boolean isPackageFile(String file) {
+        return "__init__".equals(fileNameOf(file));
+    }
+
+    /**
+     * The class of a module that has a name.
+     *
+     * @param file the file the module lives in
+     * @param name the name of the class
+     * @return the class, or null when the module holds none of that name
+     */
+    private TypeNode typeOfModule(String file, String name) {
+        for (TypeNode candidate : typesBySimpleName.getOrDefault(name, List.of())) {
+            if (file.equals(candidate.sourceFile())) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The function of a module that has a name.
+     *
+     * <p>A function of a module belongs to no class, and the file it lives in
+     * tells which module it belongs to: two modules may hold a function of
+     * the same name, and the call site says which one it means.
+     *
+     * @param file     the file the module lives in
+     * @param name     the name of the function
+     * @param argCount the number of arguments at the call site, or -1 when
+     *                 the call site does not say
+     * @return the function, or null when the module holds none of that name
+     */
+    private BehaviouralNode functionOfModule(String file, String name, int argCount) {
+        List<BehaviouralNode> candidates = new ArrayList<>();
+        for (BehaviouralNode candidate : methodsBySimpleName.getOrDefault(name, List.of())) {
+            if (candidate.owner() == null && file.equals(candidate.sourceFile())) {
+                candidates.add(candidate);
+            }
+        }
+        return pickByArity(candidates, argCount);
+    }
+
+    /**
+     * The constructor of a class.
+     *
+     * <p>A class that declares no constructor of its own is built by the
+     * constructor the language gives it, and the model holds no member for
+     * that one.
+     *
+     * @param type the class
+     * @return the constructor, or null when the class declares none
+     */
+    BehaviouralNode constructorOf(TypeNode type) {
+        if (type == null) {
+            return null;
+        }
+        for (BehaviouralNode member : type.members()) {
+            if (member.isConstructor()) {
+                return member;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The member that a call on a module names.
+     *
+     * <p>The receiver of the call is a module of the project: the member is a
+     * function of it, or a class of it that the call builds. The receiver may
+     * be a class of the module as well: the call is then made on the class,
+     * and it builds it when the member carries the name of the class.
+     *
+     * @param owner    the module the call is made on
+     * @param name     the name of the member
+     * @param argCount the number of arguments at the call site, or -1 when
+     *                 the call site does not say
+     * @return the member, and the class the call builds when there is no
+     *         member to point at
+     */
+    /**
+     * Whether a member of the project carries the name.
+     *
+     * <p>A name that a member carries is not the name of a class that the
+     * call builds: the name of a class is the name of its constructor in the
+     * language, and the model holds the constructor under the name
+     * "__init__".
+     *
+     * @param name the name of the member
+     * @return whether a member of the project carries the name
+     */
+    boolean hasMemberNamed(String name) {
+        return name != null && !methodsBySimpleName.getOrDefault(name, List.of()).isEmpty();
+    }
+
+    /**
+     * The class that a call without a receiver builds.
+     *
+     * <p>A call without a receiver reaches the module level: the name is a
+     * function of the module, or a class of the project that the call builds,
+     * as "Order(...)" is. The name of a class is the name of its constructor
+     * in the language, and the model holds the constructor.
+     *
+     * <p>The class is the one the module declares, or the one it imports:
+     * the scope of the language says that the name stands for the class
+     * all the same.
+     *
+     * @param name    the name of the call
+     * @param context the member the call stands in
+     * @return the class, or null when the name names none
+     */
+    TypeNode builtClass(String name, MethodContext context) {
+        if (name == null || context == null || context.method() == null) {
+            return null;
+        }
+        if (context.variables().containsKey(name)) {
+            // The name is a local variable: it holds an object, and not a
+            // class.
+            return null;
+        }
+        Module module = modulesByFile.get(context.method().sourceFile());
+        if (module == null) {
+            return null;
+        }
+        for (PythonFacts.ClassDef definition : module.file().classes()) {
+            if (!definition.name().equals(name)) {
+                continue;
+            }
+            PackageNode pkg = module.context();
+            TypeNode type = pkg == null
+                    ? null
+                    : builder.typeByFqn(pkg.fqn() + "." + name);
+            if (type != null) {
+                return type;
+            }
+        }
+        PythonFacts.Import imported = importOf(module.file(), name);
+        if (imported == null) {
+            return null;
+        }
+        String path = pathOfReceiver(name, module, imported);
+        if (path == null) {
+            return null;
+        }
+        ModuleOwner owner = ownerOfPath(path, module);
+        return owner == null ? null : owner.type();
+    }
+
+    ModuleMember findModuleMember(ModuleOwner owner, String name, int argCount) {
+        if (owner == null || name == null) {
+            return new ModuleMember(null, null, false);
+        }
+        if (owner.type() != null) {
+            // The receiver is a class of the module: the call is made on the
+            // class, and it builds it when the member carries the name of
+            // the class.
+            if (owner.type().simpleName().equals(name)) {
+                return new ModuleMember(constructorOf(owner.type()), owner.type(), false);
+            }
+            return new ModuleMember(findMethod(owner.type(), name, argCount), null, false);
+        }
+        // The receiver is the module itself: the member is a function of it,
+        // or a class of it that the call builds.
+        BehaviouralNode function = functionOfModule(owner.file(), name, argCount);
+        if (function != null) {
+            return new ModuleMember(function, null, false);
+        }
+        TypeNode type = typeOfModule(owner.file(), name);
+        if (type != null) {
+            return new ModuleMember(constructorOf(type), type, false);
+        }
+        // The module may bind the name to a value that holds a callable:
+        // "no_deps = partial(...)" binds a name to a value, and the call
+        // on it is a call of the project all the same.
+        return new ModuleMember(null, null, bindsValue(owner.file(), name));
+    }
+
+    /**
+     * Whether a module binds a name to a value.
+     *
+     * <p>A module may bind a name to a value, and the value may hold a
+     * callable: "no_deps = partial(...)" binds a name to a value that is
+     * called like a function. The model holds the value, so the name is
+     * not missing from it.
+     *
+     * @param file the file the module lives in
+     * @param name the name of the value
+     * @return whether the module binds the name to a value
+     */
+    private boolean bindsValue(String file, String name) {
+        Module module = modulesByFile.get(file);
+        if (module == null) {
+            return false;
+        }
+        for (PythonFacts.Global global : module.file().globals()) {
+            if (global.name().equals(name)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Records the type of an attribute of a class. */
@@ -1338,6 +1805,24 @@ final class PythonResolver {
         } else {
             candidates.addAll(methodsBySimpleName.getOrDefault(name, List.of()));
         }
+        return pickByArity(candidates, argCount);
+    }
+
+    /**
+     * The member that the number of arguments picks.
+     *
+     * <p>A name that belongs to one member is that member. A name that
+     * belongs to several is decided by the number of arguments the call
+     * passes, when that leaves exactly one candidate: two members of the
+     * same name may take the same number of arguments, and the call site
+     * cannot tell them apart then.
+     *
+     * @param candidates the members of that name
+     * @param argCount   the number of arguments at the call site, or -1 when
+     *                   the call site does not say
+     * @return the member, or null when the call does not tell which one it is
+     */
+    private BehaviouralNode pickByArity(List<BehaviouralNode> candidates, int argCount) {
         if (candidates.size() == 1) {
             return candidates.get(0);
         }

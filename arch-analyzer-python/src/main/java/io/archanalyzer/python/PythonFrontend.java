@@ -187,13 +187,19 @@ public final class PythonFrontend implements SourceFrontend {
             registerMembers(file, pkg, builder, lines, contexts);
         }
 
+        // The modules of the project: the file every module lives in, by
+        // the path it is imported under. A call may be made on a module,
+        // and the frontend has to know which module a name stands for.
+        Map<String, PythonResolver.Module> modules = modulesOf(sourced, packages);
+        resolver.addModules(modules);
+
         // The edges between the members.
         resolver.index();
         // The names that the modules bind to a type of the project. They
         // are known before the edges are linked, because a class may derive
         // from one of them.
         collectAliases(sourced, packages, resolver);
-        linkEdges(sourced, packages, builder, resolver, contexts);
+        linkEdges(sourced, packages, modules, builder, resolver, contexts);
 
         // The global variables the members read. They are looked for last,
         // because the globals of the whole project have to be known before
@@ -673,10 +679,11 @@ public final class PythonFrontend implements SourceFrontend {
 
     private void linkEdges(List<Sourced> sourced,
                            Map<String, PackageNode> packages,
+                           Map<String, PythonResolver.Module> modules,
                            PythonModelBuilder builder,
                            PythonResolver resolver,
                            List<PythonResolver.MethodContext> contexts) {
-        linkInheritance(sourced, packages, builder, resolver);
+        linkInheritance(sourced, modules, builder, resolver);
         linkFieldTypes(sourced, packages, builder, resolver);
         linkMembers(contexts, builder, resolver);
     }
@@ -762,17 +769,18 @@ public final class PythonFrontend implements SourceFrontend {
 
     /** The base classes of the classes of the project. */
     private void linkInheritance(List<Sourced> sourced,
-                                 Map<String, PackageNode> packages,
+                                 Map<String, PythonResolver.Module> modules,
                                  PythonModelBuilder builder,
                                  PythonResolver resolver) {
         // The modules of the project say which module an import names, and
         // the base class of a module may be written with that module in
         // front of it.
-        Map<Path, Map<String, String>> modules = modulePackages(sourced);
         for (Sourced file : sourced) {
-            PackageNode pkg = packages.get(file.file().path());
-            PythonResolver.Module module = new PythonResolver.Module(file.file(), pkg,
-                    modules.get(file.root()));
+            PythonResolver.Module module = modules.get(file.file().path());
+            if (module == null) {
+                continue;
+            }
+            PackageNode pkg = module.context();
             for (PythonFacts.ClassDef definition : file.file().classes()) {
                 TypeNode type = builder.typeByFqn(typeFqn(pkg, definition.name()));
                 for (String base : definition.bases()) {
@@ -1261,6 +1269,16 @@ public final class PythonFrontend implements SourceFrontend {
         String owner = call.owner();
         TypeNode ownerType = null;
         if (owner != null && !owner.isBlank()) {
+            PythonResolver.ModuleOwner moduleOwner =
+                    resolver.resolveModuleOwner(owner, context);
+            if (moduleOwner != null) {
+                // The call is made on a module of the project:
+                // "Image.new(...)" calls the function "new" of the
+                // module "Image". The model holds the members of the
+                // module, so the call is linked to the member it names.
+                recordModuleCall(context, call, builder, resolver, moduleOwner, given);
+                return;
+            }
             PythonResolver.Owner resolved = resolver.resolveOwnerOf(owner, context);
             if (resolved.isBuiltin()) {
                 // The object the call is made on belongs to the standard
@@ -1279,10 +1297,10 @@ public final class PythonFrontend implements SourceFrontend {
         BehaviouralNode target = resolver.findMethod(ownerType, call.name(), call.args());
         if (target == null) {
             if (ownerType == null) {
-                // The call has no owner, so the name may be a function of
-                // the standard library, as "len" is. The frontend cannot
-                // tell, and it did not look for the name in a type of the
-                // project: the call is not counted.
+                // The call has no receiver: the name may be a function of
+                // the standard library, as "len" is, or a class of the
+                // project that the call builds, as "Order(...)" is.
+                recordBuiltClass(context, call, builder, resolver, given);
                 return;
             }
             StructuralNode callable = resolver.findField(ownerType, call.name());
@@ -1330,6 +1348,116 @@ public final class PythonFrontend implements SourceFrontend {
             context.method().addReferencedType(declaring.fqn());
         }
         recordGivenTypes(context, call, target, resolver, given);
+    }
+
+    /**
+     * The call that builds a class of the project without a receiver.
+     *
+     * <p>A name without a receiver reaches the module level in Python: it is
+     * a function of the module, or a class of the project that the call
+     * builds. The name of a class is the name of its constructor in the
+     * language, and the model holds the constructor, so the call is linked
+     * to it.
+     *
+     * <p>A name that a member of the project carries is not the name of a
+     * class: the call was looked for among the members first, and the name
+     * was found there.
+     *
+     * @param context  the member the call stands in
+     * @param call     the call
+     * @param builder  the builder the model is written with
+     * @param resolver the resolver the names are given to
+     * @param given    the types the call sites give to the parameters
+     */
+    private void recordBuiltClass(PythonResolver.MethodContext context,
+                                  PythonFacts.Call call,
+                                  PythonModelBuilder builder,
+                                  PythonResolver resolver,
+                                  Map<String, Map<Integer, Set<String>>> given) {
+        if (resolver.hasMemberNamed(call.name())) {
+            // A member of the project carries the name: the call was not
+            // resolved because the name says nothing, and a class of the
+            // same name would be a guess.
+            return;
+        }
+        TypeNode built = resolver.builtClass(call.name(), context);
+        if (built == null) {
+            // The name may be a function of the standard library, as "len"
+            // is: the frontend cannot tell, and the call is not counted.
+            return;
+        }
+        builder.countReference(ReferenceKind.CALL, true);
+        BehaviouralNode constructor = resolver.constructorOf(built);
+        if (constructor != null) {
+            builder.recordCall(context.method(), constructor.fqn(), built.fqn());
+            recordGivenTypes(context, call, constructor, resolver, given);
+        }
+        builder.recordReference(context.method(), built);
+        context.method().addReferencedType(built.fqn());
+    }
+
+    /**
+     * The call that is made on a module of the project.
+     *
+     * <p>The receiver of the call is a module of the project, or a class of
+     * one. The model holds the functions and the classes of a module, so the
+     * call is linked to the member it names.
+     *
+     * <p>A class that the call builds and that declares no constructor of
+     * its own is held by the model all the same: the reference to it is
+     * counted, and the class is one of the types the caller depends on.
+     *
+     * @param context the member the call stands in
+     * @param call    the call
+     * @param builder the builder the model is written with
+     * @param resolver the resolver the names are given to
+     * @param owner   the module the call is made on
+     * @param given   the types the call sites give to the parameters
+     */
+    private void recordModuleCall(PythonResolver.MethodContext context,
+                                  PythonFacts.Call call,
+                                  PythonModelBuilder builder,
+                                  PythonResolver resolver,
+                                  PythonResolver.ModuleOwner owner,
+                                  Map<String, Map<Integer, Set<String>>> given) {
+        PythonResolver.ModuleMember member = resolver.findModuleMember(owner,
+                call.name(), call.args());
+        if (member.member() == null && member.type() == null) {
+            if (member.value()) {
+                // The call is made on a value that the module binds, and
+                // the value may hold a callable: the model holds the value,
+                // so the name is not missing from it. There is no member to
+                // point at, and the reference is counted all the same.
+                builder.countReference(ReferenceKind.CALL, true);
+                return;
+            }
+            // The module of the project holds no member of that name: the
+            // model is missing it, and the sample says where the name
+            // stands.
+            builder.countUnresolved(ReferenceKind.CALL,
+                    context.method().sourceFile(),
+                    call.line(),
+                    call.name());
+            return;
+        }
+        builder.countReference(ReferenceKind.CALL, true);
+        if (member.member() != null) {
+            BehaviouralNode target = member.member();
+            TypeNode declaring = target.owner();
+            builder.recordCall(context.method(), target.fqn(),
+                    declaring == null ? null : declaring.fqn());
+            if (declaring != null && declaring != context.method().owner()) {
+                builder.recordReference(context.method(), declaring);
+                context.method().addReferencedType(declaring.fqn());
+            }
+            recordGivenTypes(context, call, target, resolver, given);
+            return;
+        }
+        // The call builds a class of the project that declares no
+        // constructor: the model holds the class, and the caller depends
+        // on it all the same.
+        builder.recordReference(context.method(), member.type());
+        context.method().addReferencedType(member.type().fqn());
     }
 
     /**
@@ -1435,6 +1563,72 @@ public final class PythonFrontend implements SourceFrontend {
                 to.addIncoming(from.fqn());
             }
         }
+    }
+
+    /**
+     * The modules of the project.
+     *
+     * <p>The path of a module is the path of the file it lives in, relative
+     * to the root the file was found under, without its extension: the
+     * module "shop/models.py" is imported as "shop.models". The module of
+     * a package is the package itself, and it lives in the file of its
+     * "__init__.py".
+     *
+     * @param sourced  the modules of the project
+     * @param packages the package every module belongs to
+     * @return the modules of the project, by the file they live in
+     */
+    private Map<String, PythonResolver.Module> modulesOf(
+            List<Sourced> sourced,
+            Map<String, PackageNode> packages) {
+        Map<Path, Map<String, String>> paths = modulePackages(sourced);
+        Map<Path, Map<String, String>> files = moduleFiles(sourced);
+        Map<String, PythonResolver.Module> out = new LinkedHashMap<>();
+        for (Sourced file : sourced) {
+            out.put(file.file().path(), new PythonResolver.Module(file.file(),
+                    packages.get(file.file().path()),
+                    paths.get(file.root()),
+                    files.get(file.root())));
+        }
+        return out;
+    }
+
+    /**
+     * The files the modules of the project live in, by the path they are
+     * imported under.
+     *
+     * <p>The path of a module is the path of the file it lives in, relative
+     * to the root the file was found under, without its extension: the
+     * module "shop/models.py" is imported as "shop.models". The module of
+     * a package is the package itself, and it lives in the file of its
+     * "__init__.py".
+     *
+     * <p>A directory that holds no "__init__.py" is a namespace of the
+     * language and no module of its own, and it is no path here.
+     *
+     * @param sourced the modules of the project
+     * @return the files of the modules, by root and by path
+     */
+    private Map<Path, Map<String, String>> moduleFiles(List<Sourced> sourced) {
+        Map<Path, Map<String, String>> out = new LinkedHashMap<>();
+        for (Sourced file : sourced) {
+            Map<String, String> modules = out.computeIfAbsent(file.root(),
+                    key -> new LinkedHashMap<>());
+            String directory = relativeDirectory(file.root(), Path.of(file.file().path()));
+            String packageFqn = directory.isEmpty()
+                    ? ROOT_PACKAGE
+                    : directory.replace('/', '.');
+            String name = fileNameOf(file.file().path());
+            if ("__init__".equals(name)) {
+                // The module of a package is the package itself.
+                modules.put(packageFqn, file.file().path());
+                continue;
+            }
+            modules.put(directory.isEmpty()
+                    ? name
+                    : packageFqn + "." + name, file.file().path());
+        }
+        return out;
     }
 
     /**
