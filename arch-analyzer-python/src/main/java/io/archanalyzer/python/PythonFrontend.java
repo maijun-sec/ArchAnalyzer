@@ -1531,6 +1531,16 @@ public final class PythonFrontend implements SourceFrontend {
                         context.method().owner());
                 return;
             }
+            if (resolver.hasDynamicAttributes(ownerType)) {
+                // The class answers every name at run time: the member may
+                // be the one of another object that the class holds, and
+                // the model holds no member of it. The reference is counted
+                // and resolved, and no edge is drawn: the frontend cannot
+                // say which member the class answers with, and a wrong edge
+                // is worse than no edge.
+                builder.countReference(ReferenceKind.CALL, true);
+                return;
+            }
             if (resolver.hasMemberInSubtype(ownerType, call.name())) {
                 // The class leaves the member to the classes that derive
                 // from it: a mixin calls "self.acquire()" and the class

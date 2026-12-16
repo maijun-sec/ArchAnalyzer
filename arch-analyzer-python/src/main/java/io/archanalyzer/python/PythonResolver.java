@@ -286,7 +286,32 @@ final class PythonResolver {
             Map.entry("DefaultDict", "defaultdict"),
             Map.entry("OrderedDict", "ordereddict"),
             Map.entry("Counter", "counter"),
-            Map.entry("ChainMap", "chainmap"));
+            Map.entry("ChainMap", "chainmap"),
+            // The abstract containers of typing. They name a container of
+            // the standard library all the same, and the name in front of
+            // the type arguments names no class of the project: "Iterable"
+            // is not a class of the project, and the class that the type
+            // argument names is not what "Iterable[Requirement]" holds.
+            Map.entry("Iterable", "iterable"),
+            Map.entry("Iterator", "iterator"),
+            Map.entry("Sequence", "sequence"),
+            Map.entry("MutableSequence", "mutablesequence"),
+            Map.entry("Mapping", "mapping"),
+            Map.entry("MutableMapping", "mutablemapping"),
+            Map.entry("AbstractSet", "abstractset"),
+            Map.entry("MutableSet", "mutableset"),
+            Map.entry("Collection", "collection"),
+            Map.entry("Generator", "generator"),
+            Map.entry("Coroutine", "coroutine"),
+            Map.entry("AsyncIterable", "asynciterable"),
+            Map.entry("AsyncIterator", "asynciterator"),
+            Map.entry("AsyncGenerator", "asyncgenerator"),
+            Map.entry("ContextManager", "contextmanager"),
+            Map.entry("AsyncContextManager", "asynccontextmanager"),
+            Map.entry("ItemsView", "itemsview"),
+            Map.entry("KeysView", "keysview"),
+            Map.entry("ValuesView", "valuesview"),
+            Map.entry("MappingView", "mappingview"));
 
     private final PythonModelBuilder builder;
 
@@ -1903,6 +1928,119 @@ final class PythonResolver {
     }
 
     /**
+     * The class that the name in front of the type arguments names, when an
+     * import binds that name to a class of the project under another name.
+     *
+     * <p>"from shop.models import Order as Purchase" binds the name
+     * "Purchase" to the class "Order" of the module "models", and
+     * "Purchase[Line]" names that class - and not the class that the type
+     * argument names.
+     *
+     * @param annotation the annotation as it was written
+     * @param module     the module the name was written in
+     * @return the class, or null when the name names no class of the project
+     */
+    private TypeNode aliasedGeneric(String annotation, Module module) {
+        String outer = outerName(annotation);
+        if (outer == null || module == null) {
+            return null;
+        }
+        if (classOfModule(outer, module) != null
+                || typesBySimpleName.containsKey(outer)) {
+            // The name is a class of the project already.
+            return null;
+        }
+        PythonFacts.Import imported = importOf(module.file(), outer);
+        if (imported == null || imported.bindsModule()) {
+            // No import binds the name, or the name stands for a module:
+            // the name in front of the type arguments names no class.
+            return null;
+        }
+        String path = pathOfImportedName(imported, module);
+        if (path == null || !namesModuleOfProject(path, module)) {
+            // The name comes from a module outside the project, and that
+            // module holds no class of the project.
+            return null;
+        }
+        String source = sourceOf(imported, outer);
+        if (source == null || source.indexOf('.') >= 0) {
+            // The name stands for a name of the module and not for a class
+            // of it.
+            return null;
+        }
+        ModuleOwner owner = ownerOfPath(path, module);
+        if (owner == null) {
+            return null;
+        }
+        return classBoundByModule(owner.file(), source, new LinkedHashSet<>());
+    }
+
+    /**
+     * The path of the module that an import takes a name from.
+     *
+     * <p>A relative import takes the name from a module of the package the
+     * file lives in, and every level above that climbs one package.
+     *
+     * @param imported the import
+     * @param module   the module that holds the import
+     * @return the path of the module, or null when it is not known
+     */
+    private String pathOfImportedName(PythonFacts.Import imported, Module module) {
+        String importedModule = imported.module() == null ? "" : imported.module();
+        if (imported.level() > 0) {
+            String base = packagePath(module.context(), imported.level());
+            if (base == null) {
+                return null;
+            }
+            if (importedModule.isEmpty()) {
+                return base.isEmpty() ? null : base;
+            }
+            return base.isEmpty() ? importedModule : base + "." + importedModule;
+        }
+        return importedModule.isEmpty() ? null : importedModule;
+    }
+
+    /**
+     * The class that a module binds to a name.
+     *
+     * <p>A module may bind a name to a class that it declares, or to a
+     * class that it takes from another module: "from .resolvers import
+     * Resolver" binds the name "Resolver" to the class that the module
+     * "resolvers" declares, and the name stands for that class.
+     *
+     * @param file     the file of the module that binds the name
+     * @param name     the name the module binds
+     * @param visiting the modules that are already on the way
+     * @return the class, or null when the module binds no class of that name
+     */
+    private TypeNode classBoundByModule(String file, String name, Set<String> visiting) {
+        if (file == null || name == null || !visiting.add(file + "#" + name)) {
+            return null;
+        }
+        TypeNode declared = typeOfModule(file, name);
+        if (declared != null) {
+            return declared;
+        }
+        Module module = modulesByFile.get(file);
+        if (module == null) {
+            return null;
+        }
+        PythonFacts.Import imported = importOf(module.file(), name);
+        if (imported == null || imported.bindsModule()) {
+            return null;
+        }
+        String path = pathOfImportedName(imported, module);
+        if (path == null || !namesModuleOfProject(path, module)) {
+            return null;
+        }
+        ModuleOwner owner = ownerOfPath(path, module);
+        if (owner == null) {
+            return null;
+        }
+        return classBoundByModule(owner.file(), name, visiting);
+    }
+
+    /**
      * Whether the module that a qualified name comes from is outside the
      * project.
      *
@@ -2148,6 +2286,14 @@ final class PythonResolver {
                                      Set<String> visiting) {
         String name = genericName(annotation, module);
         if (name == null) {
+            TypeNode aliased = aliasedGeneric(annotation, module);
+            if (aliased != null) {
+                // The name in front of the type arguments is bound by an
+                // import to a class of the project under another name:
+                // "from shop.models import Order as Purchase" makes
+                // "Purchase[Line]" name the class "Order".
+                return aliased;
+            }
             name = cleanAnnotation(annotation);
         }
         if (name == null || name.isBlank()) {
@@ -2983,9 +3129,11 @@ final class PythonResolver {
         String callee = value.substring(0, open).trim();
         int dot = callee.lastIndexOf('.');
         if (dot <= 0) {
-            // The call has no receiver: it is the call of a function, and
-            // the frontend reads the value as it is written.
-            return null;
+            // The call has no receiver by name. It may have one all the
+            // same: the receiver may be the result of a call, as
+            // "Auth()(request)" calls the object that the call of "Auth"
+            // built.
+            return ownerOfCalledChain(callee, value, open, context, visiting);
         }
         String receiver = callee.substring(0, dot).trim();
         String member = callee.substring(dot + 1).trim();
@@ -3007,6 +3155,70 @@ final class PythonResolver {
         }
         TypeNode returned = builder.typeByFqn(fqn);
         return returned == null ? null : Owner.of(returned);
+    }
+
+    /**
+     * The type that a call whose receiver is the result of a call returns.
+     *
+     * <p>"Auth()(request)" calls the object that the call of "Auth" built:
+     * the receiver is the result of that call, and the member that is
+     * called on it is the one that the language writes on every object,
+     * "__call__". The value holds what that member returns.
+     *
+     * @param callee   the callee, as it was written
+     * @param value    the whole value, as it was written
+     * @param open     the place where the arguments begin
+     * @param context  the member the variable stands in
+     * @param visiting the names that are already on the way
+     * @return the owner, or null when the chain says nothing about a type
+     */
+    private Owner ownerOfCalledChain(String callee,
+                                     String value,
+                                     int open,
+                                     MethodContext context,
+                                     Set<String> visiting) {
+        if (!callee.endsWith(")")) {
+            // The call has no receiver: it is the call of a function, and
+            // the frontend reads the value as it is written.
+            return null;
+        }
+        TypeNode type = typeOfBuiltCall(callee, context);
+        if (type == null) {
+            return null;
+        }
+        BehaviouralNode target = findMethod(type, "__call__",
+                argumentCount(value, open));
+        if (target == null) {
+            return null;
+        }
+        String fqn = target.returnTypeFqn();
+        if (fqn == null || fqn.isBlank()) {
+            return null;
+        }
+        TypeNode returned = builder.typeByFqn(fqn);
+        return returned == null ? null : Owner.of(returned);
+    }
+
+    /**
+     * The class that a call builds.
+     *
+     * <p>"Auth()" builds an object of the class "Auth", and that class is
+     * what the receiver of the call that follows it is.
+     *
+     * @param callee  the callee, as it was written
+     * @param context the member the value stands in
+     * @return the class, or null when the call builds no class of the project
+     */
+    private TypeNode typeOfBuiltCall(String callee, MethodContext context) {
+        int open = callee.indexOf('(');
+        if (open <= 0) {
+            return null;
+        }
+        String name = callee.substring(0, open).trim();
+        if (name.isEmpty() || name.indexOf('.') >= 0) {
+            return null;
+        }
+        return resolveTypeName(name, context);
     }
 
     /**
@@ -3327,11 +3539,37 @@ final class PythonResolver {
             List<BehaviouralNode> level = new ArrayList<>();
             collectMethods(superType, name, level);
             if (!level.isEmpty()) {
-                out.addAll(level);
+                for (BehaviouralNode member : level) {
+                    if (!holds(out, member)) {
+                        out.add(member);
+                    }
+                }
                 return;
             }
             collectInheritedMethods(superType, name, out);
         }
+    }
+
+    /**
+     * Whether the members found so far hold the member already.
+     *
+     * <p>The same member may be reached through two paths of the
+     * inheritance: "class Cmd(Left, Right)" reaches the member of the base
+     * of both, and that member is one member and not two. The call that
+     * names it is not an ambiguity then, and the frontend may not leave it
+     * unlinked because of it.
+     *
+     * @param out    the members that were found so far
+     * @param member the member to add
+     * @return whether the members hold it already
+     */
+    private static boolean holds(List<BehaviouralNode> out, BehaviouralNode member) {
+        for (BehaviouralNode candidate : out) {
+            if (candidate.fqn().equals(member.fqn())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void collectMethods(TypeNode type, String name, List<BehaviouralNode> out) {
