@@ -723,7 +723,7 @@ public final class PythonFrontend implements SourceFrontend {
                            PythonResolver resolver,
                            List<PythonResolver.MethodContext> contexts) {
         linkInheritance(sourced, modules, builder, resolver);
-        linkFieldTypes(sourced, packages, builder, resolver);
+        linkFieldTypes(sourced, packages, modules, builder, resolver);
         linkMembers(contexts, builder, resolver);
     }
 
@@ -913,10 +913,12 @@ public final class PythonFrontend implements SourceFrontend {
      */
     private void linkFieldTypes(List<Sourced> sourced,
                                 Map<String, PackageNode> packages,
+                                Map<String, PythonResolver.Module> modules,
                                 PythonModelBuilder builder,
                                 PythonResolver resolver) {
         for (Sourced file : sourced) {
             PackageNode pkg = packages.get(file.file().path());
+            PythonResolver.Module module = modules.get(file.file().path());
             String modulePath = modulePathOf(file);
             for (PythonFacts.ClassDef definition : file.file().classes()) {
                 TypeNode type = builder.typeByFqn(typeFqn(pkg, definition.name()));
@@ -929,7 +931,7 @@ public final class PythonFrontend implements SourceFrontend {
                     if (attribute.type() == null) {
                         continue;
                     }
-                    TypeNode attributeType = resolver.resolveTypeName(attribute.type(), pkg);
+                    TypeNode attributeType = resolver.resolveProjectType(attribute.type(), pkg, module);
                     if (attributeType == null || attributeType == type) {
                         continue;
                     }
@@ -947,7 +949,7 @@ public final class PythonFrontend implements SourceFrontend {
                         continue;
                     }
                     for (PythonFacts.Param parameter : callable.params()) {
-                        TypeNode parameterType = resolver.resolveTypeName(parameter.type(), pkg);
+                        TypeNode parameterType = resolver.resolveProjectType(parameter.type(), pkg, module);
                         if (parameterType == null) {
                             // The parameter may hold an object of the
                             // standard library, as "orders: list" does. Such
@@ -1007,7 +1009,7 @@ public final class PythonFrontend implements SourceFrontend {
                 }
             }
             for (PythonFacts.Global global : file.file().globals()) {
-                TypeNode globalType = resolver.resolveTypeName(global.type(), pkg);
+                TypeNode globalType = resolver.resolveProjectType(global.type(), pkg, module);
                 if (globalType == null) {
                     continue;
                 }
@@ -1128,12 +1130,12 @@ public final class PythonFrontend implements SourceFrontend {
         // the pairs of them can be compared.
         List<String> parameterTypes = new ArrayList<>();
         for (PythonFacts.Param parameter : callable.params()) {
-            TypeNode target = resolver.resolveTypeName(parameter.type(), context);
+            TypeNode target = resolver.resolveProjectType(parameter.type(), context);
             recordTypeReference(context, target, builder);
             parameterTypes.add(target != null ? target.fqn() : parameter.type());
         }
         method.setParameterTypes(parameterTypes);
-        TypeNode returned = resolver.resolveTypeName(callable.returns(), context);
+        TypeNode returned = resolver.resolveProjectType(callable.returns(), context);
         recordTypeReference(context, returned, builder);
         if (returned != null) {
             // The type a function returns is a dependency of the member on
@@ -1142,7 +1144,7 @@ public final class PythonFrontend implements SourceFrontend {
         }
 
         for (PythonFacts.Var variable : callable.vars()) {
-            TypeNode target = resolver.resolveTypeName(variable.type(), context);
+            TypeNode target = resolver.resolveProjectType(variable.type(), context);
             recordTypeReference(context, target, builder);
         }
     }

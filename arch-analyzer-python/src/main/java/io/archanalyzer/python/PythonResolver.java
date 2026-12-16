@@ -1867,8 +1867,29 @@ final class PythonResolver {
      * @return the type, or null when the annotation names no type of the
      *         project
      */
-    private TypeNode resolveProjectType(String annotation, MethodContext context) {
+    TypeNode resolveProjectType(String annotation, MethodContext context) {
         if (isForeignAnnotation(annotation, context)) {
+            return null;
+        }
+        return resolveTypeName(annotation, context);
+    }
+
+    /**
+     * The type of the project that an annotation names.
+     *
+     * <p>An annotation that names a type of another module names no type of
+     * the project: the import that binds the name says which module the name
+     * comes from, and a module outside the project is not part of the model.
+     *
+     * @param annotation the annotation as it was written
+     * @param context    the package the name was written in
+     * @param module     the module the name was written in, null when it is
+     *                   not known
+     * @return the type, or null when the annotation names no type of the
+     *         project
+     */
+    TypeNode resolveProjectType(String annotation, PackageNode context, Module module) {
+        if (module != null && isForeignAnnotation(annotation, module)) {
             return null;
         }
         return resolveTypeName(annotation, context);
@@ -1890,15 +1911,33 @@ final class PythonResolver {
      * @return whether the annotation names a type outside the project
      */
     private boolean isForeignAnnotation(String annotation, MethodContext context) {
-        String plain = cleanAnnotation(annotation);
-        if (plain == null || plain.isBlank() || context == null
-                || context.method() == null || !isTypeName(plain)) {
-            // The name is not the name of a type: it is an expression, as
-            // "..." is, and it says nothing about a type.
+        if (context == null || context.method() == null) {
             return false;
         }
-        Module module = modulesByFile.get(context.method().sourceFile());
-        if (module == null) {
+        return isForeignAnnotation(annotation, moduleOf(context));
+    }
+
+    /**
+     * Whether the name of an annotation comes from a module outside the
+     * project.
+     *
+     * <p>A module binds a name by an import, and the import says which module
+     * the name comes from: "from typing import Any" binds the name of a type
+     * of the standard library, and the model does not hold it. A project that
+     * has a type of the same name - the module "typing_extensions" of the
+     * standard library has one - must not be taken for the type the
+     * annotation names.
+     *
+     * @param annotation the annotation as it was written
+     * @param module     the module the annotation stands in
+     * @return whether the annotation names a type outside the project
+     */
+    boolean isForeignAnnotation(String annotation, Module module) {
+        String plain = cleanAnnotation(annotation);
+        if (plain == null || plain.isBlank() || module == null
+                || !isTypeName(plain)) {
+            // The name is not the name of a type: it is an expression, as
+            // "..." is, and it says nothing about a type.
             return false;
         }
         int dot = plain.lastIndexOf('.');
@@ -1906,7 +1945,7 @@ final class PythonResolver {
             // The name carries the module it comes from: "typing.Any" is the
             // "Any" of the module "typing".
             String path = modulePath(plain.substring(0, dot), module);
-            return path != null && packageOfModule(path, module.modules()) == null;
+            return path != null && !namesModuleOfProject(path, module);
         }
         PythonFacts.Import imported = importOf(module.file(), plain);
         if (imported == null) {
@@ -1919,7 +1958,41 @@ final class PythonResolver {
             return false;
         }
         String path = pathOfModule(imported);
-        return path != null && packageOfModule(path, module.modules()) == null;
+        return path != null && !namesModuleOfProject(path, module);
+    }
+
+    /**
+     * Whether a path names a module of the project.
+     *
+     * <p>The path of a module is relative to the root the project was found
+     * under, and an import may name a module by the name it is installed
+     * under: the import "from pip._internal.req import Order" names the
+     * module "_internal.req" of the project when the project is the package
+     * "pip" itself, and the import "from rich.console import Console" names
+     * the module "_vendor.rich.console" of the project when the project
+     * vendors the package "rich". A module of the project whose path ends
+     * with the path of the import is a module of the project all the same.
+     *
+     * @param path   the path of the module, as the import names it
+     * @param module the module that holds the import
+     * @return whether the project holds such a module
+     */
+    private boolean namesModuleOfProject(String path, Module module) {
+        if (path == null || path.isEmpty() || module.modules() == null) {
+            return false;
+        }
+        for (String known : module.modules().keySet()) {
+            if (path.equals(known) || path.startsWith(known + ".")) {
+                // The path of the import is the path of the module.
+                return true;
+            }
+            if (known.endsWith("." + path) || path.endsWith("." + known)) {
+                // The module of the project is named by the name it is
+                // installed under.
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
