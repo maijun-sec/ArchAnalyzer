@@ -834,6 +834,23 @@ These are **deliberate** deviations; they are written here so that they can be a
     model from 5 978 to **6 723** and the references to the types from 3 942 to **4 995**, and the
     completeness of the model from 96.12% to **96.33%**.
     The regression test is `PythonModuleCallTest` (6 cases).
+46. **A member that a class inherits from a base class the model does not hold is not a gap of the
+    model** - a class of the project may derive from a class of the standard library or of a package
+    outside the project (`class Bag(dict)`), and the model holds the project and not the library: the
+    members of that base class are not part of it. The frontend looked for the member among the
+    members of the class alone, so `bag.get("a")` - the method `get` of the dictionary - was a name
+    the model does not hold, and the call was counted as a gap. The model does not miss that member:
+    it never held the base class.
+    The frontend marks the classes whose ancestor the model does not hold - a base class of the
+    standard library or of a package outside the project, and the classes that derive from them,
+    directly or through another class. A member that such a class does not declare is not counted at
+    all: the frontend cannot say whether the base class holds it, so it draws no edge, and it does
+    not count the reference as resolved either. A class the model holds whole is not touched by this.
+    Measured on the same project: the method calls went from 9 635 with 493 unresolved (94.88%) to
+    **9 489 with 347** (96.34%), the attribute accesses from 15 787 with 662 unresolved (95.81%) to
+    **15 543 with 418** (97.31%), the references of the model from 31 945 to **31 555** with the
+    resolved ones unchanged at 30 773, and the completeness of the model from 96.33% to **97.52%**.
+    The regression test is `PythonUnheldAncestorTest` (4 cases).
 
 ---
 
@@ -1991,6 +2008,10 @@ so that a reader of a report knows them:
   a package says what the package binds the name to: the module of that name or a name of it.
 - **A call without a receiver may build a class of the project**: `Order(...)` builds the class
   `Order` of the module, and the name of a class is the name of its constructor in the language.
+- **A member that a class inherits from a base class the model does not hold is not a gap of the
+  model**: the model holds the project and not the standard library, so the members of a base class
+  like `dict` are not part of it, and their absence from it is not a gap. A class that derives from
+  such a base class, directly or through another class, has the same members to account for.
 
 ### 19.5 The same thing has to be said again
 
