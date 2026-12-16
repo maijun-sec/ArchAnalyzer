@@ -937,6 +937,21 @@ These are **deliberate** deviations; they are written here so that they can be a
     all, because the name of the variable stood in two modules, are counted now. The two changes
     together took the completeness of the model from 98.37% to **98.43%**.
     The regression test is `PythonModuleMemberTest` (6 cases).
+53. **A read of a member of a module reaches the member the module holds** - the receiver of the read
+    named a module of the project: `helper.LIMIT` reads a global variable of the module `helper`, and
+    `helper.Widget` reads a class of it. The read was looked up among the attributes of a type, and the
+    frontend knew no type of the receiver, so the read was counted as a gap in the model - or was not
+    counted at all. A module that carries the name of a class made it worse: `PIL/ImageFile.py` declares
+    the class `ImageFile`, so `ImageFile.LOAD_TRUNCATED_IMAGES` was read as an attribute of that class,
+    and the class declares no such attribute.
+    A read of a global variable of a module is a read of global data, and a read of a class of it is a
+    reference to that type now. The module wins over the class of the same name, because the import
+    binds the name to the module.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): the completeness of the model
+    went from 98.43% to **98.74%** and the gaps from 505 to **408**; the references to the global
+    variables went from 2 700 to **2 793**, the references to the types from 3 455 to **3 594**, the
+    accesses to a global variable from 2 700 to **2 793** and the references from 5 106 to **5 157**.
+    The regression test is `PythonModuleAttributeTest` (4 cases).
 
 ---
 
@@ -2114,6 +2129,8 @@ so that a reader of a report knows them:
   a member of the same name.
 - **A call without a receiver reaches the function of the module of the caller**: the module level of
   Python comes first, and the number of arguments only decides between the functions of that module.
+- **A read of a member of a module reaches the member the module holds**: a global variable of the module
+  is read as global data, and a class of it is read as a reference to that type.
 
 ### 19.5 The same thing has to be said again
 
