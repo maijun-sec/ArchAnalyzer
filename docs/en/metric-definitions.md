@@ -1109,6 +1109,19 @@ These are **deliberate** deviations; they are written here so that they can be a
     completeness of the model went from 99.47% to 99.50% and the gaps fell from 168 to 156,
     with no new gap and no edge gone.
     The regression test is `PythonQualifierNameTest` (4 cases).
+65. **A member that a mixin reads may be the member of an ancestor of a class that
+    derives from it** -
+    A mixin names no base class at all: `class HtmlMixin` stands on its own, and the
+    classes that use it name a base class as well: `class HtmlElement(HtmlMixin,
+    etree.ElementBase)`. The members the mixin reads on the receiver are the ones of
+    that base class, and the frontend looked for them among the members of the mixin
+    alone, found none, and counted the access as a gap in the model. The model holds the
+    project and not the compiled extension, so it misses neither the base class nor the
+    member.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): the
+    completeness of the model went from 99.50% to 99.58% and the gaps fell from 156 to
+    131, with no new gap and no edge gone.
+    The regression test is `PythonMixinAncestorTest` (5 cases).
 
 ---
 
@@ -2331,6 +2344,11 @@ so that a reader of a report knows them:
   the module "types" of the package, and `import a.b as c` binds the name "c" to the
   module "a.b". The facts of an import say which form the import has, for the name of a
   module is a module and the name of a name is not.
+- **A member that a mixin reads may be the member of a base class its subclasses name**:
+  a mixin names no base class at all, and the classes that use it name one as well, so
+  the members the mixin reads on the receiver are the ones of that base class. When one
+  of the classes that derive from the mixin has an ancestor the model does not hold, the
+  access is not counted: the model holds neither the ancestor nor the member.
 
 ### 19.5 The same thing has to be said again
 
