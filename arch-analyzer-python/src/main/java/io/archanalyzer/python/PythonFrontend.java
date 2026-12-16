@@ -1349,6 +1349,14 @@ public final class PythonFrontend implements SourceFrontend {
                 // miss it. The access is not counted.
                 return;
             }
+            if (resolver.hasUnheldAncestorInSubtype(ownerType)) {
+                // The class is a mixin: the classes that derive from it
+                // name another base class as well, and the attribute may
+                // be the ancestor's. The model does not hold the ancestor,
+                // so it does not miss the attribute. The access is not
+                // counted.
+                return;
+            }
             // The owner is a type of the project, so the attribute belongs
             // to the project and the model does not hold it. The attribute
             // may be one that a library adds to the class at run time, so
@@ -1540,6 +1548,13 @@ public final class PythonFrontend implements SourceFrontend {
                 // The class has an ancestor the model does not hold: the
                 // member may be the ancestor's, and the model does not miss
                 // it. The call is not counted.
+                return;
+            }
+            if (resolver.hasUnheldAncestorInSubtype(ownerType)) {
+                // The class is a mixin: the classes that derive from it
+                // name another base class as well, and the member may be
+                // the ancestor's. The model does not hold the ancestor, so
+                // it does not miss the member. The call is not counted.
                 return;
             }
             if ("__new__".equals(call.name())) {

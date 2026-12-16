@@ -810,6 +810,31 @@ final class PythonResolver {
     }
 
     /**
+     * Whether a class that derives from the given type has an ancestor the
+     * model does not hold.
+     *
+     * <p>A class may be a mixin: the classes that derive from it name
+     * another base class as well, and the members the mixin reads on the
+     * receiver are the ones of that base class. The base class is one the
+     * model does not hold, so the model does not miss the members of it.
+     *
+     * <p>The ancestors of a class are the ones it names and the ones they
+     * name, so a class that derives from a class that derives from a class
+     * of the standard library has one too.
+     *
+     * @param type the class
+     * @return whether such a class derives from it
+     */
+    boolean hasUnheldAncestorInSubtype(TypeNode type) {
+        for (TypeNode subtype : subtypesOf(type)) {
+            if (hasUnheldAncestor(subtype)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * The class that a call without a receiver builds.
      *
      * <p>A call without a receiver reaches the module level: the name is a
