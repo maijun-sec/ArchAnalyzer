@@ -1272,6 +1272,17 @@ public final class PythonFrontend implements SourceFrontend {
                 builder.countReference(ReferenceKind.FIELD, true);
                 return;
             }
+            if (resolver.hasDynamicAttributes(ownerType)) {
+                // The class answers every attribute name: the attribute is
+                // held at run time, and the model holds no field for it.
+                // Its absence is not a gap in the model, and the dependency
+                // on the type that holds the data is real all the same, so
+                // it is recorded as one.
+                builder.countReference(ReferenceKind.FIELD, true);
+                builder.recordDataAccess(context.method(), ownerType, name,
+                        context.method().owner());
+                return;
+            }
             if (resolver.hasMemberInSubtype(ownerType, name)) {
                 // The class leaves the member to the classes that derive
                 // from it: "self._selector" is written in a base class and

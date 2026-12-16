@@ -2365,6 +2365,21 @@ final class PythonResolver {
     }
 
     /**
+     * Whether a type answers every attribute name.
+     *
+     * <p>A class that defines {@code __getattr__} answers every name that
+     * is asked of it: the attributes it holds at run time are not written
+     * down in the source, and the model holds none of them. Their absence
+     * from the model is not a gap in it.
+     *
+     * @param type the type that may answer every name
+     * @return whether the type, or one of its bases, answers every name
+     */
+    boolean hasDynamicAttributes(TypeNode type) {
+        return hasMember(type, "__getattr__");
+    }
+
+    /**
      * The types that derive from the given type.
      *
      * <p>A class may leave a member to the classes that derive from it: a
