@@ -92,7 +92,7 @@ class PythonGlobalAccessTest {
         PackageNode config = model.packageByFqn("config").orElseThrow();
         assertEquals(List.of("LIMIT"), names(config));
         StructuralNode limit = config.fields().get(0);
-        assertEquals("config.LIMIT", limit.fqn());
+        assertEquals("config.limits::LIMIT", limit.fqn());
         assertNull(limit.owner(), "a global variable belongs to no type");
         assertEquals(config, limit.owningPackage());
         assertTrue(limit.isStatic());
@@ -108,7 +108,7 @@ class PythonGlobalAccessTest {
     @DisplayName("a member that reads a global of another package is recorded")
     void aMemberThatReadsAGlobalOfAnotherPackageIsRecorded() {
         SystemModel model = model();
-        assertTrue(hasRelation(model, "shop.Order.check(0)", "config.LIMIT"),
+        assertTrue(hasRelation(model, "shop.Order.check(0)", "config.limits::LIMIT"),
                 "the edge of the global of another package is missing");
 
         MetricContext context = new MetricContext(model);
@@ -123,7 +123,7 @@ class PythonGlobalAccessTest {
     @DisplayName("a member that reads a global of its own package is recorded")
     void aMemberThatReadsAGlobalOfItsOwnPackageIsRecorded() {
         SystemModel model = model();
-        assertTrue(hasRelation(model, "shop.Budget.remaining(0)", "shop.BUDGET"),
+        assertTrue(hasRelation(model, "shop.Budget.remaining(0)", "shop.orders::BUDGET"),
                 "the edge of the global of the own package is missing");
 
         MetricContext context = new MetricContext(model);

@@ -125,7 +125,7 @@ class PythonUnheldAncestorTest {
         // The body of "use" makes two calls: one on the bag, which the
         // model does not count, and one on the plain thing, which it
         // counts as a gap.
-        BehaviouralNode caller = member(model, "use(2)");
+        BehaviouralNode caller = member(model, "data.app::use(2)");
         assertEquals(0, caller.calledMethods().size(),
                 "the calls of the body: " + caller.calledMethods());
     }

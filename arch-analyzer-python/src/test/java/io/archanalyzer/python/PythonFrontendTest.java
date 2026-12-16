@@ -173,7 +173,7 @@ class PythonFrontendTest {
         assertEquals(2, model.packageByFqn("_root").orElseThrow().members().size());
 
         BehaviouralNode build = model.packageByFqn("_root").orElseThrow().members().get(0);
-        assertEquals("build_customer(2)", build.fqn());
+        assertEquals("app::build_customer(2)", build.fqn());
         assertNull(build.owner());
         assertEquals("_root", build.owningPackage().fqn());
         assertTrue(build.isStatic());
@@ -243,9 +243,10 @@ class PythonFrontendTest {
         assertEquals(0, count(model, RelationKind.INHERIT));
 
         // The call of a function of a module.
-        assertTrue(hasRelation(model, RelationKind.CALL, "register_all(2)", "build_customer(2)"));
+        assertTrue(hasRelation(model, RelationKind.CALL, "app::register_all(2)",
+                "app::build_customer(2)"));
         // The call of a method of a class.
-        assertTrue(hasRelation(model, RelationKind.CALL, "register_all(2)",
+        assertTrue(hasRelation(model, RelationKind.CALL, "app::register_all(2)",
                 "shop.OrderService.register(2)"));
         assertTrue(hasRelation(model, RelationKind.CALL, "billing.Invoice.amount(0)",
                 "shop.Order.recalculate(0)"));

@@ -82,8 +82,8 @@ class PythonModuleCallTest {
 
         // "helpers.build_tile(name)" calls the function of the module
         // "helpers" and not a method of a class.
-        BehaviouralNode caller = member(model, "make(1)");
-        assertEquals(Set.of("build_tile(1)", "data.Tile.__init__(1)"),
+        BehaviouralNode caller = member(model, "data.app::make(1)");
+        assertEquals(Set.of("data.helpers::build_tile(1)", "data.Tile.__init__(1)"),
                 caller.calledMethods());
     }
 
@@ -94,8 +94,8 @@ class PythonModuleCallTest {
 
         // "helpers.Tile(name)" builds the class "Tile" of the module
         // "helpers", and the call reaches its constructor.
-        BehaviouralNode caller = member(model, "make(1)");
-        assertEquals(Set.of("build_tile(1)", "data.Tile.__init__(1)"),
+        BehaviouralNode caller = member(model, "data.app::make(1)");
+        assertEquals(Set.of("data.helpers::build_tile(1)", "data.Tile.__init__(1)"),
                 caller.calledMethods());
     }
 
@@ -107,8 +107,8 @@ class PythonModuleCallTest {
         // "from data import Tile" binds the class "Tile" of the module
         // "data.helpers", because the module of the package binds the name
         // to a name of that module. The call builds the class.
-        BehaviouralNode caller = member(model, "make(1)");
-        assertEquals(Set.of("build_tile(1)", "data.Tile.__init__(1)"),
+        BehaviouralNode caller = member(model, "data.app::make(1)");
+        assertEquals(Set.of("data.helpers::build_tile(1)", "data.Tile.__init__(1)"),
                 caller.calledMethods());
     }
 
@@ -119,7 +119,7 @@ class PythonModuleCallTest {
 
         // "Tile(name)" builds the class "Tile" without a receiver: the
         // name of a class is the name of its constructor in the language.
-        BehaviouralNode caller = member(model, "build_tile(1)");
+        BehaviouralNode caller = member(model, "data.helpers::build_tile(1)");
         assertEquals(Set.of("data.Tile.__init__(1)"), caller.calledMethods());
     }
 

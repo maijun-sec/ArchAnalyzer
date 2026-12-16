@@ -290,6 +290,32 @@ public final class PythonFrontend implements SourceFrontend {
                 file.file().path());
     }
 
+    /**
+     * The path of the module the file holds.
+     *
+     * <p>A module of Python is a file, and the path of the module is the
+     * path of the file without its extension: "shop/orders.py" is the module
+     * "shop.orders". The module of a package is the package itself: it
+     * lives in the file of its "__init__.py".
+     *
+     * @param file the module
+     * @return the path of the module
+     */
+    private static String modulePathOf(Sourced file) {
+        String directory = relativeDirectory(file.root(), Path.of(file.file().path()));
+        String packageFqn = directory.isEmpty()
+                ? ROOT_PACKAGE
+                : directory.replace('/', '.');
+        String name = fileNameOf(file.file().path());
+        if ("__init__".equals(name)) {
+            // The module of a package is the package itself.
+            return packageFqn;
+        }
+        return directory.isEmpty()
+                ? name
+                : packageFqn + "." + name;
+    }
+
     /** The qualified name of a class. */
     static String typeFqn(PackageNode pkg, String name) {
         return pkg.fqn() + "." + name;
@@ -300,12 +326,20 @@ public final class PythonFrontend implements SourceFrontend {
      *
      * <p>A method of a class carries the name of the class and the number of
      * its parameters, because a class may have several methods of the same
-     * name. A function of a module belongs to no class, so its name is the
-     * whole of it.
+     * name. A function of a module belongs to no class, so it carries the
+     * path of the module it lives in: two modules may hold a function of the
+     * same name and the same number of parameters, and the path tells them
+     * apart.
+     *
+     * @param callable   the member
+     * @param owner      the class the member belongs to, null for a function
+     *                   of a module
+     * @param modulePath the path of the module the member lives in
+     * @return the qualified name of the member
      */
-    static String methodFqn(PythonFacts.Callable callable, TypeNode owner) {
+    static String methodFqn(PythonFacts.Callable callable, TypeNode owner, String modulePath) {
         String name = owner == null
-                ? callable.name()
+                ? modulePath + "::" + callable.name()
                 : owner.fqn() + "." + callable.name();
         return name + "(" + callable.arity() + ")";
     }
@@ -330,6 +364,7 @@ public final class PythonFrontend implements SourceFrontend {
                                  List<String> lines,
                                  List<PythonResolver.MethodContext> contexts) {
         PythonFacts.SourceFile source = file.file();
+        String modulePath = modulePathOf(file);
 
         for (PythonFacts.ClassDef definition : source.classes()) {
             String classFqn = typeFqn(pkg, definition.name());
@@ -341,30 +376,33 @@ public final class PythonFrontend implements SourceFrontend {
                 attribute.setVisibility(visibilityOf(field.name()));
             }
             for (PythonFacts.Callable callable : definition.methods()) {
-                BehaviouralNode method = registerMethod(callable, type, pkg, source, builder, lines);
+                BehaviouralNode method = registerMethod(callable, type, pkg, source, builder, lines,
+                        modulePath);
                 contexts.add(new PythonResolver.MethodContext(method, callable, type, pkg,
                         variablesOf(callable)));
             }
         }
-
         for (PythonFacts.Callable callable : source.functions()) {
-            if (builder.methodByFqn(methodFqn(callable, null)) != null) {
-                // Two modules hold a function of the same name and the same
-                // number of parameters. The qualified name of a function of a
-                // module is its bare name, so the two cannot be told apart;
-                // the one that was registered first is kept.
+            if (builder.methodByFqn(methodFqn(callable, null, modulePath)) != null) {
+                // The module declares the function twice, or another root of
+                // the analysis holds a module of the same path. The
+                // qualified name of a function of a module carries the path
+                // of the module and the name of the function, so the two
+                // cannot be told apart; the one that was registered first is
+                // kept.
                 System.err.println("[python warning] " + source.path() + ":"
                         + callable.line() + ": the function " + callable.name()
                         + " is already known and was not registered again");
                 continue;
             }
-            BehaviouralNode method = registerMethod(callable, null, pkg, source, builder, lines);
+            BehaviouralNode method = registerMethod(callable, null, pkg, source, builder, lines,
+                    modulePath);
             contexts.add(new PythonResolver.MethodContext(method, callable, null, pkg,
                     variablesOf(callable)));
         }
 
         for (PythonFacts.Global global : source.globals()) {
-            StructuralNode variable = builder.addField(pkg.fqn() + "." + global.name(),
+            StructuralNode variable = builder.addField(modulePath + "::" + global.name(),
                     global.name(), null, pkg,
                     source.path(), global.line(), global.end(), true);
             variable.setVisibility(visibilityOf(global.name()));
@@ -405,7 +443,8 @@ public final class PythonFrontend implements SourceFrontend {
                                            PackageNode pkg,
                                            PythonFacts.SourceFile source,
                                            PythonModelBuilder builder,
-                                           List<String> lines) {
+                                           List<String> lines,
+                                           String modulePath) {
         int loc = Math.max(callable.end() - callable.line() + 1, 0);
         int nloc = SourceLines.countCodeLines(lines, callable.line(), callable.end(),
                 CommentStyle.HASH);
@@ -413,7 +452,7 @@ public final class PythonFrontend implements SourceFrontend {
         // it behaves like a static member. A function of a module is static
         // as well.
         boolean isStatic = owner == null || callable.receiver() == null;
-        BehaviouralNode method = builder.addMethod(methodFqn(callable, owner),
+        BehaviouralNode method = builder.addMethod(methodFqn(callable, owner, modulePath),
                 callable.name(), owner, pkg, source.path(), callable.line(), callable.end(),
                 complexityOf(callable), loc, nloc,
                 callable.constructorMethod(), isStatic, true);
@@ -722,8 +761,10 @@ public final class PythonFrontend implements SourceFrontend {
             return;
         }
         Map<String, List<StructuralNode>> byName = new LinkedHashMap<>();
+        Map<String, List<StructuralNode>> byFile = new LinkedHashMap<>();
         for (StructuralNode global : globals) {
             byName.computeIfAbsent(global.simpleName(), k -> new ArrayList<>()).add(global);
+            byFile.computeIfAbsent(global.sourceFile(), k -> new ArrayList<>()).add(global);
         }
         for (PythonResolver.MethodContext context : contexts) {
             BehaviouralNode method = context.method();
@@ -731,7 +772,17 @@ public final class PythonFrontend implements SourceFrontend {
             if (callable == null) {
                 continue;
             }
+            List<StructuralNode> own = byFile.getOrDefault(method.sourceFile(), List.of());
             for (String name : callable.globalReads()) {
+                // The module the body stands in binds the name first: that
+                // is what the language says. Two modules may hold a global
+                // of the same name, and the module of the body tells them
+                // apart.
+                List<StructuralNode> mine = globalsNamed(own, name);
+                if (mine.size() == 1) {
+                    builder.recordGlobalAccess(method, mine.get(0));
+                    continue;
+                }
                 List<StructuralNode> candidates = byName.get(name);
                 if (candidates == null) {
                     continue;
@@ -744,6 +795,17 @@ public final class PythonFrontend implements SourceFrontend {
                 builder.recordGlobalAccess(method, candidates.get(0));
             }
         }
+    }
+
+    /** The globals that carry a name. */
+    private static List<StructuralNode> globalsNamed(List<StructuralNode> globals, String name) {
+        List<StructuralNode> found = new ArrayList<>();
+        for (StructuralNode global : globals) {
+            if (global.simpleName().equals(name)) {
+                found.add(global);
+            }
+        }
+        return found;
     }
 
     /**
@@ -855,6 +917,7 @@ public final class PythonFrontend implements SourceFrontend {
                                 PythonResolver resolver) {
         for (Sourced file : sourced) {
             PackageNode pkg = packages.get(file.file().path());
+            String modulePath = modulePathOf(file);
             for (PythonFacts.ClassDef definition : file.file().classes()) {
                 TypeNode type = builder.typeByFqn(typeFqn(pkg, definition.name()));
                 if (type == null) {
@@ -948,7 +1011,7 @@ public final class PythonFrontend implements SourceFrontend {
                 if (globalType == null) {
                     continue;
                 }
-                StructuralNode field = builder.fieldByFqn(pkg.fqn() + "." + global.name());
+                StructuralNode field = builder.fieldByFqn(modulePath + "::" + global.name());
                 if (field != null) {
                     field.setTypeFqn(globalType.fqn());
                     builder.countReference(ReferenceKind.TYPE, true);
@@ -1309,7 +1372,12 @@ public final class PythonFrontend implements SourceFrontend {
                 return;
             }
         }
-        BehaviouralNode target = resolver.findMethod(ownerType, call.name(), call.args());
+        BehaviouralNode target = ownerType == null
+                // The call has no receiver: the name reaches the module
+                // level of Python, and the module of the caller comes
+                // first.
+                ? resolver.findModuleFunction(context, call.name(), call.args())
+                : resolver.findMethod(ownerType, call.name(), call.args());
         if (target == null) {
             if (ownerType == null) {
                 // The call has no receiver: the name may be a function of

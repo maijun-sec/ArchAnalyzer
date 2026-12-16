@@ -72,7 +72,7 @@ class PythonRootImportTest {
 
         // "from . import helper" names the module "helper" of the root
         // package, and "helper.build()" calls the function of it.
-        BehaviouralNode make = member(model, "make(0)");
-        assertEquals(Set.of("build(0)"), make.calledMethods());
+        BehaviouralNode make = member(model, "app::make(0)");
+        assertEquals(Set.of("helper::build(0)"), make.calledMethods());
     }
 }

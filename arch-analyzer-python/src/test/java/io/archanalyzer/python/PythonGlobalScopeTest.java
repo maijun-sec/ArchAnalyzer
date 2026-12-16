@@ -61,28 +61,28 @@ class PythonGlobalScopeTest {
     @Test
     @DisplayName("an attribute of the own type is not a read of the global")
     void anAttributeOfTheOwnTypeIsNotARead() {
-        assertFalse(reads("_root.Helper.add(1)", "_root.total"),
+        assertFalse(reads("_root.Helper.add(1)", "scope::total"),
                 "the attribute of the own type was counted as a read of the global");
     }
 
     @Test
     @DisplayName("the global declaration says that the name is the global")
     void theGlobalDeclarationSaysThatTheNameIsTheGlobal() {
-        assertTrue(reads("_root.Helper.bump(0)", "_root.total"),
+        assertTrue(reads("_root.Helper.bump(0)", "scope::total"),
                 "the read of the global was missed");
     }
 
     @Test
     @DisplayName("a local variable of the same name hides the global")
     void aLocalVariableHidesTheGlobal() {
-        assertFalse(reads("_root.Helper.shadow(0)", "_root.total"),
+        assertFalse(reads("_root.Helper.shadow(0)", "scope::total"),
                 "the global was counted although a local variable hides it");
     }
 
     @Test
     @DisplayName("a function of the module reads the global")
     void aFunctionOfTheModuleReadsTheGlobal() {
-        assertTrue(reads("read_global(0)", "_root.total"),
+        assertTrue(reads("scope::read_global(0)", "scope::total"),
                 "the read of the global was missed");
     }
 

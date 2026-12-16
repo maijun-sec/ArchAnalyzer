@@ -175,7 +175,7 @@ class PythonModelRoundTripTest {
         assertEquals("core.Base", member(widget, "core.Widget.to_base(0)").returnTypeFqn());
         assertEquals("core.Widget",
                 reloaded.packageByFqn("_root").orElseThrow().members().stream()
-                        .filter(candidate -> candidate.fqn().equals("build_widget(1)"))
+                        .filter(candidate -> candidate.fqn().equals("tools::build_widget(1)"))
                         .findFirst().orElseThrow()
                         .returnTypeFqn());
 
@@ -209,9 +209,9 @@ class PythonModelRoundTripTest {
         // variable of its own package, and a function of the root reads the
         // variable of the root.
         assertEquals(3, count(reloaded, RelationKind.GLOBAL_ACCESS));
-        assertEquals(List.of("GLOBAL_ACCESS|attempts(0)|_root.RETRIES",
-                        "GLOBAL_ACCESS|shop.Budget.remaining(0)|shop.BUDGET",
-                        "GLOBAL_ACCESS|shop.Order.check(0)|config.LIMIT"),
+        assertEquals(List.of("GLOBAL_ACCESS|settings::attempts(0)|settings::RETRIES",
+                        "GLOBAL_ACCESS|shop.Budget.remaining(0)|shop.orders::BUDGET",
+                        "GLOBAL_ACCESS|shop.Order.check(0)|config.limits::LIMIT"),
                 relations(reloaded).stream()
                         .filter(edge -> edge.startsWith("GLOBAL_ACCESS")).toList());
     }

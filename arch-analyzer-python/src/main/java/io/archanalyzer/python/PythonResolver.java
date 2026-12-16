@@ -1901,6 +1901,36 @@ final class PythonResolver {
     }
 
     /**
+     * The function that a call without a receiver names.
+     *
+     * <p>A name without a receiver reaches the module level of Python: it is
+     * a function of the module the call stands in. The module of the caller
+     * comes first, because that is what the language says: the name of the
+     * module is looked for before any other. When the module of the caller
+     * holds no function of that name, the functions of the project are
+     * looked at, because the name may come from an import.
+     *
+     * @param context  the member the call stands in
+     * @param name     the name of the function
+     * @param argCount the number of arguments at the call site, or -1 when
+     *                 the call site does not say
+     * @return the function, or null when the call does not tell which one it is
+     */
+    BehaviouralNode findModuleFunction(MethodContext context, String name, int argCount) {
+        if (context == null || context.method() == null) {
+            return null;
+        }
+        Module module = modulesByFile.get(context.method().sourceFile());
+        if (module != null) {
+            BehaviouralNode own = functionOfModule(module.file().path(), name, argCount);
+            if (own != null) {
+                return own;
+            }
+        }
+        return findMethod(null, name, argCount);
+    }
+
+    /**
      * The member a call names.
      *
      * <p>A name that belongs to one member of one class is that member. A
@@ -1916,7 +1946,7 @@ final class PythonResolver {
      * @param ownerType the type the call is made on, null when it is unknown
      * @param name      the name of the method
      * @param argCount  the number of arguments at the call site, or -1 when
-     *                   the call site does not say
+     *                  the call site does not say
      */
     BehaviouralNode findMethod(TypeNode ownerType, String name, int argCount) {
         List<BehaviouralNode> candidates = new ArrayList<>();
