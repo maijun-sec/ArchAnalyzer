@@ -1095,6 +1095,20 @@ These are **deliberate** deviations; they are written here so that they can be a
     completeness of the model went from 99.41% to 99.47% and the gaps fell from 186 to
     168, and the 213 edges that are gone reached the wrong classes.
     The regression test is `PythonForeignNameTest` (4 cases).
+64. **A qualified name names a class of the project only when it names a module of the
+    project** -
+    `httplib.HTTPSConnection` says which module the class comes from, and the import that
+    binds the name says which module that is. The name of a module is not a module:
+    `from .compat import httplib` binds the name "httplib", and the module that holds the
+    name says what the name stands for - the module `http.client` of the standard library,
+    in this case. The frontend took the path of the name for the path of a module and found
+    the class of the project that carries the same simple name under it: the class of
+    `distlib` was made to derive from itself, and the members it inherits from the class of
+    the standard library were counted as gaps in the model.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): the
+    completeness of the model went from 99.47% to 99.50% and the gaps fell from 168 to 156,
+    with no new gap and no edge gone.
+    The regression test is `PythonQualifierNameTest` (4 cases).
 
 ---
 
@@ -2307,6 +2321,16 @@ so that a reader of a report knows them:
   project**: the class of the project that carries the same simple name is a different
   class; a name that a module binds to a module of the project may still be the class
   of that module, and so may a name that no import binds at all.
+- **The name in front of a class names a module only when it names one**: the import
+  that binds the name says what the name stands for, and the module that holds the name
+  says what that one stands for. `from .compat import httplib` binds the name "httplib",
+  and the module `compat` binds it to the module `http.client` of the standard library:
+  `httplib.HTTPSConnection` names the class of the standard library, and not the class
+  of the project that carries the same simple name.
+- **An import binds a name to a name**: `from . import types as t` binds the name "t" to
+  the module "types" of the package, and `import a.b as c` binds the name "c" to the
+  module "a.b". The facts of an import say which form the import has, for the name of a
+  module is a module and the name of a name is not.
 
 ### 19.5 The same thing has to be said again
 
