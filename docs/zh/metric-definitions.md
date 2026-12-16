@@ -842,6 +842,20 @@ FQN 是「包 FQN + `.` + 变量名」，`owner()` 为 null。
     244 条变成 **212** 条。少掉的那 32 次读取，读的都是模块 `PIL/Image.py` 用
     `from . import _imaging as core` 绑住的那个名字 `core`。
     回归测试 `PythonModuleImportTest`（4 例）。
+55. **工程里多个类共用的名字由写下它的模块来定** —— 两个模块可以声明同名的类，`pip` 就在三个
+    模块里各声明了一个 `Requirement`。光看名字分不出是哪一个，而前端拿的是它找到的第一个类：
+    `pip/_internal/req/constructors.py` 的注解指向了 `pip._internal.resolution.resolvelib.Requirement`，
+    而 `Requirement(...)` 建出来的对象上的读取 —— `req.url`、`req.marker`、`req.extras` —— 就到那个类
+    的属性里去找，那儿一个也没有。基类也一样：`docx/oxml/text/` 里的类继承的是
+    `docx.opc.BaseOxmlElement`，而不是它们写着的 `docx.oxml.BaseOxmlElement`。
+    现在写下名字的模块说了算：模块自己声明的那个类，或者 import 把名字绑到的那个模块里的类。限定名也
+    说了算：`Image.Image` 是模块 `Image` 里的类 `Image`。说不清是哪个类的名字就不指向任何类：前端不画
+    边，也不计数这条引用 —— 错的边比没有边更糟。
+    同一语料实测（Python 3.15 的 `site-packages` 目录，626 个模块）：模型完整度从 98.84% 提到
+    **98.95%**，缺口从 376 条降到 **341** 条；模型里的边从 24 457 条变成 **24 533** 条，新增的 153 条都
+    落在 import 指明的那个类上，消失的 77 条原先都落在别的模块的类上。那 41 次不再算缺口的读取和调用，
+    落到的正是 import 指明的那个类。
+    回归测试 `PythonDuplicateNameTest`（4 例）。
 
 ---
 
@@ -1821,6 +1835,8 @@ Python 的规则集是独立的一份文件 `python-flaws.yml`，它与核心的
   参数个数只在那个模块的函数之间做决断。
 - **读模块的成员落到模块持有的那个成员上**：模块的全局变量是当全局数据读的，模块的类是对那个类型的引用。
 - **读模块层用 import 绑住的名字不是缺口**：模型装着模块的赋值和它的类，不装着它的 import 做的那些绑定。
+- **工程里多个类共用的名字由写下它的模块来定**：模块自己声明的那个类，或者 import 把名字绑到的
+  那个模块里的类；限定名也这么说。说不清是哪个类的名字，就不指向任何类。
 
 ### 19.5 同样的话还要再说一遍
 

@@ -968,6 +968,24 @@ These are **deliberate** deviations; they are written here so that they can be a
     that are gone read the name `core` that the module `PIL/Image.py` binds by the import
     `from . import _imaging as core`.
     The regression test is `PythonModuleImportTest` (4 cases).
+55. **A name that several classes of the project share is resolved by the module that writes it** -
+    two modules may declare classes of the same name, as `pip` declares `Requirement` in three of its
+    modules. The name alone does not tell them apart, and the frontend took the first class it found: the
+    annotations of `pip/_internal/req/constructors.py` pointed at
+    `pip._internal.resolution.resolvelib.Requirement`, and the reads of the object that `Requirement(...)`
+    builds - `req.url`, `req.marker`, `req.extras` - were looked up among the attributes of that class,
+    which holds none of them. The base classes were no better: the classes of `docx/oxml/text/` inherited
+    from `docx.opc.BaseOxmlElement` instead of the `docx.oxml.BaseOxmlElement` they are written with.
+    The module that writes the name says which class the name means now: the class the module declares
+    itself, or the class an import binds the name to. A qualified name says it too - `Image.Image` is the
+    class `Image` of the module `Image`. A name that says nothing about a class points at no class at
+    all: the frontend draws no edge and counts no reference, for a wrong edge is worse than no edge.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): the completeness of the model
+    went from 98.84% to **98.95%** and the gaps from 376 to **341**; the edges of the model went from
+    24 457 to **24 533**, 153 of them new and they reach the class the import names, and 77 gone and they
+    reached a class of another module. The 41 reads and calls that are no longer gaps are the ones that
+    reached the class the import names.
+    The regression test is `PythonDuplicateNameTest` (4 cases).
 
 ---
 
@@ -2149,6 +2167,9 @@ so that a reader of a report knows them:
   is read as global data, and a class of it is read as a reference to that type.
 - **A read of a name that the module level binds by an import is not a gap**: the model holds the
   assignments and the classes of a module, not the bindings that its imports make.
+- **A name that several classes of the project share is resolved by the module that writes
+  it**: the class the module declares itself, or the class an import binds the name to; a qualified name
+  says it too. A name that says nothing about a class points at no class at all.
 
 ### 19.5 The same thing has to be said again
 
