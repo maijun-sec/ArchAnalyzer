@@ -1128,12 +1128,12 @@ public final class PythonFrontend implements SourceFrontend {
         // the pairs of them can be compared.
         List<String> parameterTypes = new ArrayList<>();
         for (PythonFacts.Param parameter : callable.params()) {
-            TypeNode target = resolver.resolveTypeName(parameter.type(), context.owningPackage());
+            TypeNode target = resolver.resolveTypeName(parameter.type(), context);
             recordTypeReference(context, target, builder);
             parameterTypes.add(target != null ? target.fqn() : parameter.type());
         }
         method.setParameterTypes(parameterTypes);
-        TypeNode returned = resolver.resolveTypeName(callable.returns(), context.owningPackage());
+        TypeNode returned = resolver.resolveTypeName(callable.returns(), context);
         recordTypeReference(context, returned, builder);
         if (returned != null) {
             // The type a function returns is a dependency of the member on
@@ -1142,7 +1142,7 @@ public final class PythonFrontend implements SourceFrontend {
         }
 
         for (PythonFacts.Var variable : callable.vars()) {
-            TypeNode target = resolver.resolveTypeName(variable.type(), context.owningPackage());
+            TypeNode target = resolver.resolveTypeName(variable.type(), context);
             recordTypeReference(context, target, builder);
         }
     }

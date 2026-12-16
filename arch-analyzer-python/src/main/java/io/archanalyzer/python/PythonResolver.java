@@ -1075,6 +1075,10 @@ final class PythonResolver {
             return null;
         }
         String[] segments = qualifier.split("\\.");
+        if (segments.length == 0 || segments[0].isEmpty()) {
+            // The qualifier is nothing but dots: it names no module.
+            return null;
+        }
         String name = segments[0];
         PythonFacts.Import imported = importOf(module.file(), name);
         if (imported == null) {
@@ -1305,6 +1309,20 @@ final class PythonResolver {
     }
 
     /**
+     * The type of the objects that a container of the standard library
+     * holds, when the annotation says it.
+     *
+     * @param annotation the annotation as it was written
+     * @param context    the member the annotation stands in
+     * @return the type of the elements, or null when the annotation names no
+     *         element of the project
+     */
+    TypeNode resolveContainerElement(String annotation, MethodContext context) {
+        String argument = containerArgument(annotation);
+        return argument == null ? null : resolveTypeName(argument, context);
+    }
+
+    /**
      * The type that a base class names, when it names one of the project.
      *
      * <p>A base class may be written with the module it comes in front of
@@ -1322,13 +1340,36 @@ final class PythonResolver {
     TypeNode resolveBaseType(String base, Module module) {
         String plain = baseName(base);
         if (plain == null || !isTypeName(plain)) {
-            return resolveTypeName(base, module.context());
+            return resolveTypeName(base, module);
         }
         int dot = plain.lastIndexOf('.');
         if (dot < 0) {
             // The name is a plain one: the type of the project that has
             // that simple name.
-            return resolveTypeName(plain, module.context());
+            return resolveTypeName(plain, module);
+        }
+        return qualifiedType(plain, module);
+    }
+
+    /**
+     * The type that a qualified name names, when it names one of the
+     * project.
+     *
+     * <p>The name carries the module it comes from: {@code Image.Image} is
+     * the class {@code Image} of the module {@code Image}. The module that
+     * writes the name says which module that is, and the type of the project
+     * has to be the one of that module: a type that has the same simple name
+     * and comes from another module is a different type, and the frontend
+     * may not link the two.
+     *
+     * @param plain  the name as it was written
+     * @param module the module that writes the name
+     * @return the type, or null when the name names no type of the project
+     */
+    private TypeNode qualifiedType(String plain, Module module) {
+        int dot = plain.lastIndexOf('.');
+        if (dot < 0) {
+            return null;
         }
         String qualifier = plain.substring(0, dot);
         String simple = plain.substring(dot + 1);
@@ -1418,7 +1459,42 @@ final class PythonResolver {
      * @return the type, or null when the name is not one of the project
      */
     TypeNode resolveTypeName(String annotation, PackageNode context) {
-        return resolveTypeName(annotation, context, new LinkedHashSet<>());
+        return resolveTypeName(annotation, context, null, new LinkedHashSet<>());
+    }
+
+    /**
+     * Finds the type that a name written in a member stands for.
+     *
+     * <p>The member lives in a module, and the module says which class a
+     * name means: the one the module declares itself, or the one an import
+     * binds the name to.
+     *
+     * @param annotation the name as it was written
+     * @param context    the member the name stands in
+     * @return the type, or null when the name is not one of the project
+     */
+    TypeNode resolveTypeName(String annotation, MethodContext context) {
+        return resolveTypeName(annotation,
+                context == null ? null : context.owningPackage(),
+                moduleOf(context),
+                new LinkedHashSet<>());
+    }
+
+    /**
+     * Finds the type that a name written in a module stands for.
+     *
+     * <p>The module says which class a name means: the one it declares
+     * itself, or the one an import binds the name to.
+     *
+     * @param annotation the name as it was written
+     * @param module     the module the name was written in
+     * @return the type, or null when the name is not one of the project
+     */
+    TypeNode resolveTypeName(String annotation, Module module) {
+        return resolveTypeName(annotation,
+                module == null ? null : module.context(),
+                module,
+                new LinkedHashSet<>());
     }
 
     /**
@@ -1426,11 +1502,14 @@ final class PythonResolver {
      *
      * @param annotation the annotation as it was written
      * @param context    the package the name was written in
+     * @param module     the module the name was written in, null when it is
+     *                   not known
      * @param visiting   the names that are already on the way
      * @return the type, or null when the name is not one of the project
      */
     private TypeNode resolveTypeName(String annotation,
                                      PackageNode context,
+                                     Module module,
                                      Set<String> visiting) {
         String name = cleanAnnotation(annotation);
         if (name == null || name.isBlank()) {
@@ -1441,25 +1520,116 @@ final class PythonResolver {
             return exact;
         }
         String simple = name.substring(name.lastIndexOf('.') + 1);
+        if (module != null && name.indexOf('.') >= 0) {
+            // The name carries the module it comes from: "Image.Image" is
+            // the class "Image" of the module "Image".
+            TypeNode qualified = qualifiedType(name, module);
+            if (qualified != null) {
+                return qualified;
+            }
+        }
         List<TypeNode> candidates = typesBySimpleName.get(simple);
         if (candidates == null || candidates.isEmpty()) {
             // The name is not a type of the project. It may be an alias of
             // one: "Alias = Base" binds a name of the module to a type.
             return resolveAlias(simple, context, visiting);
         }
+        return chooseType(simple, candidates, module, context);
+    }
+
+    /**
+     * The class that a name means, when several classes have that name.
+     *
+     * <p>The module that writes the name says which class it means: the one
+     * the module declares itself, or the one an import binds the name to. A
+     * name that no import binds may name the class of the package the
+     * member belongs to.
+     *
+     * <p>A name that says nothing about a class points at no class at all:
+     * the frontend may not pick one of them at random, because a wrong edge
+     * is worse than no edge.
+     *
+     * @param simple     the name of the class, without its package
+     * @param candidates the classes of the project that have that name
+     * @param module     the module the name was written in, null when it is
+     *                   not known
+     * @param context    the package the name was written in, null when it is
+     *                   not known
+     * @return the class, or null when the name says nothing about one
+     */
+    private TypeNode chooseType(String simple,
+                                List<TypeNode> candidates,
+                                Module module,
+                                PackageNode context) {
         if (candidates.size() == 1) {
             return candidates.get(0);
         }
-        // The same name in two modules: the one of the module the name was
-        // written in wins, because that is the one the author meant.
+        if (module != null) {
+            TypeNode named = classOfModule(simple, module);
+            if (named != null) {
+                return named;
+            }
+            if (bindsName(module.file(), simple)) {
+                // The module binds the name by an import, and what the
+                // import binds is not a class of the project: the name
+                // stands for that and not for a class.
+                return null;
+            }
+        }
         if (context != null) {
+            // The name may name the class of the package the member
+            // belongs to.
             for (TypeNode candidate : candidates) {
                 if (candidate.owningPackage() == context) {
                     return candidate;
                 }
             }
         }
-        return candidates.get(0);
+        // The name says nothing about a class.
+        return null;
+    }
+
+    /**
+     * The class that a module means by a name.
+     *
+     * <p>The module declares the class itself, or an import binds the name
+     * to the class of another module of the project.
+     *
+     * @param name   the name of the class
+     * @param module the module the name was written in
+     * @return the class, or null when the module means no class by that name
+     */
+    private TypeNode classOfModule(String name, Module module) {
+        for (PythonFacts.ClassDef definition : module.file().classes()) {
+            if (!definition.name().equals(name)) {
+                continue;
+            }
+            PackageNode pkg = module.context();
+            TypeNode type = pkg == null
+                    ? null
+                    : builder.typeByFqn(pkg.fqn() + "." + name);
+            if (type != null) {
+                return type;
+            }
+        }
+        PythonFacts.Import imported = importOf(module.file(), name);
+        if (imported == null) {
+            return null;
+        }
+        String path = pathOfReceiver(name, module, imported);
+        if (path == null) {
+            return null;
+        }
+        ModuleOwner owner = ownerOfPath(path, module);
+        return owner == null ? null : owner.type();
+    }
+
+    /** The module a member lives in. */
+    private Module moduleOf(MethodContext context) {
+        if (context == null || context.method() == null) {
+            return null;
+        }
+        return modulesByFile.get(context.method().sourceFile());
     }
 
     /**
@@ -1500,7 +1670,7 @@ final class PythonResolver {
         if (target == null) {
             return null;
         }
-        TypeNode resolved = resolveTypeName(target, chosen.context(), visiting);
+        TypeNode resolved = resolveTypeName(target, chosen.context(), null, visiting);
         if (resolved != null) {
             return resolved;
         }
@@ -1652,7 +1822,7 @@ final class PythonResolver {
                 // class of the project, as in "Tally.calls": the attribute
                 // of a class is read through the name of the class, and the
                 // class is the owner of the access.
-                TypeNode named = resolveTypeName(head, context.owningPackage());
+                TypeNode named = resolveTypeName(head, context);
                 if (named == null) {
                     return Owner.unknown();
                 }
@@ -1701,7 +1871,7 @@ final class PythonResolver {
         if (isForeignAnnotation(annotation, context)) {
             return null;
         }
-        return resolveTypeName(annotation, context.owningPackage());
+        return resolveTypeName(annotation, context);
     }
 
     /**
@@ -1782,8 +1952,7 @@ final class PythonResolver {
                 // The object is a container of the standard library: the
                 // element type is what the container holds and not what the
                 // container is.
-                TypeNode element = resolveContainerElement(variable.type(),
-                        context.owningPackage());
+                TypeNode element = resolveContainerElement(variable.type(), context);
                 return Owner.container(new Container(
                         builtinAnnotation(variable.type()), element));
             }
@@ -1808,7 +1977,7 @@ final class PythonResolver {
             // was built, or the name of a function that says what it returns.
             String callee = value.substring(0, value.indexOf('(')).trim();
             // "Order(...)": the name of the class that was built.
-            TypeNode type = resolveTypeName(callee, context.owningPackage());
+            TypeNode type = resolveTypeName(callee, context);
             if (type != null) {
                 return Owner.of(type);
             }
@@ -1883,7 +2052,7 @@ final class PythonResolver {
         String value = expression.trim();
         if (value.contains("(")) {
             String callee = value.substring(0, value.indexOf('(')).trim();
-            TypeNode built = resolveTypeName(callee, context.owningPackage());
+            TypeNode built = resolveTypeName(callee, context);
             if (built != null) {
                 return built;
             }
