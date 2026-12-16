@@ -1047,6 +1047,17 @@ These are **deliberate** deviations; they are written here so that they can be a
     The name of `typing` is the name of a container only when it comes from `typing`: a project that
     declares a class of the name `List` and does not import it from `typing` says something else.
     The regression test is `PythonTypingContainerTest` (3 cases).
+60. **A read of a member of an ancestor through super is a read of that member** -
+    `super().label` reads a member of an ancestor, and the source does not name the
+    ancestor: the name is looked up among the members of the ancestors. A property is a
+    member of the class and not an attribute of it, and the frontend looked the name up
+    among the attributes alone, so every such read was a gap in the model.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): the corpus holds
+    32 reads of an ancestor through `super`, and all 32 were gaps - the `user_data_dir` of
+    the base class of `platformdirs` among them. The completeness of the model went from
+    99.19% to 99.29% and the gaps fell from 257 to 225, and no edge of the model moved: a
+    member is not data, so the read of a property is not an access of data.
+    The regression test is `PythonSuperAccessTest` (3 cases).
 
 ---
 
@@ -2244,6 +2255,9 @@ so that a reader of a report knows them:
 - **A container that typing names is a container, and not the type of what it holds**: `List[Order]`
   names the list of the standard library, the way `list[Order]` does, and the type it holds is the
   element type. A name of `typing` is the name of a container only when it comes from `typing`.
+- **A read of a member of an ancestor through super is a read of that member**: the name is
+  looked up among the members of the ancestors and not among the attributes alone, for a
+  property is a member of the class and not an attribute of it.
 
 ### 19.5 The same thing has to be said again
 
