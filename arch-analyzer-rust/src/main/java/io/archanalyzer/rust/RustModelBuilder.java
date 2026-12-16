@@ -60,6 +60,8 @@ public final class RustModelBuilder {
     private final Map<String, List<TypeNode>> typesBySimpleName = new LinkedHashMap<>();
     /** The names of the type parameters every package declares. */
     private final Map<String, Set<String>> typeParameters = new LinkedHashMap<>();
+    /** The structures that stand for a value of their own type. */
+    private final Set<String> unitStructs = new LinkedHashSet<>();
 
     public RustModelBuilder(SystemModel model) {
         this.model = model;
@@ -207,6 +209,30 @@ public final class RustModelBuilder {
             owner.addType(type);
         }
         return type;
+    }
+
+    /**
+     * Notes that a structure stands for a value of its own type.
+     *
+     * <p>A unit structure is written {@code struct Empty;} and has no
+     * field, so the name of the structure is a value of that type.
+     *
+     * @param type the structure
+     */
+    public void markUnitStruct(TypeNode type) {
+        if (type != null) {
+            unitStructs.add(type.fqn());
+        }
+    }
+
+    /**
+     * Whether a structure stands for a value of its own type.
+     *
+     * @param type the structure
+     * @return whether the name of the structure is a value of that type
+     */
+    public boolean isUnitStruct(TypeNode type) {
+        return type != null && unitStructs.contains(type.fqn());
     }
 
     /** The type of a qualified name, or null. */

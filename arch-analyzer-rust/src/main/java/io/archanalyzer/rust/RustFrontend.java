@@ -546,6 +546,11 @@ public final class RustFrontend implements SourceFrontend {
         // belongs to and to nobody else.
         type.setExported(isPublic(visibility));
         builder.declareTypeParameters(pkg, typeParameterNames(generics));
+        if (named != null && named.SEMI() != null) {
+            // The structure has no body at all: it is a unit structure, and
+            // its name is a value of its own type.
+            builder.markUnitStruct(type);
+        }
 
         if (named != null && named.structFields() != null) {
             for (RustParser.StructFieldContext field : named.structFields().structField()) {
@@ -1320,9 +1325,50 @@ public final class RustFrontend implements SourceFrontend {
                     RustTypeReader.qualifier(statement.type_()), context.packageNode(),
                     context.file().path().toString(), statement.getStart().getLine(), builder);
         }
+        if (type == null) {
+            type = unitStructType(statement.expression(), context, scope, builder);
+        }
         scope.declare(name, type);
         resolver.rememberVariable(context.member(), name,
                 type == null ? null : type.fqn());
+    }
+
+    /**
+     * The type of a binding that names a unit structure.
+     *
+     * <p>A unit structure is written {@code struct Empty;} and has no
+     * field, so its name is a value of its own type: a body that binds the
+     * name to a variable holds a value of that type, and the calls on that
+     * variable reach the members of that type. Nothing else is guessed: a
+     * binding whose value is built, called or read keeps the type the
+     * source writes down.
+     *
+     * @param expression the value the binding is given
+     * @param context    the member the binding stands in
+     * @param scope      the variables of the body
+     * @param builder    the model the builder writes
+     * @return the type of the binding, or null when it is not known
+     */
+    private TypeNode unitStructType(RustParser.ExpressionContext expression,
+                                    MemberContext context,
+                                    Scope scope,
+                                    RustModelBuilder builder) {
+        if (!(expression instanceof RustParser.PathExpression_Context path)) {
+            return null;
+        }
+        RustParser.PathInExpressionContext in = path.pathExpression().pathInExpression();
+        String name = nameOf(in);
+        if (name == null || scope.typeOf(name) != null) {
+            return null;
+        }
+        TypeNode type = resolveType(name, qualifierOfPath(in), context.packageNode(), builder);
+        if (type == null || !builder.isUnitStruct(type)) {
+            return null;
+        }
+        recordTypeReference(context.member(), name, qualifierOfPath(in),
+                context.packageNode(), context.file().path().toString(),
+                expression.getStart().getLine(), builder);
+        return type;
     }
 
     /** Records that a body builds a value of a type. */

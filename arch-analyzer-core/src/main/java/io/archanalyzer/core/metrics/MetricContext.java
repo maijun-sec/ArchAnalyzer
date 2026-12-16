@@ -91,6 +91,8 @@ public final class MetricContext {
     private Map<String, Set<Integer>> duplicatedLocalPositions;
     /** The lines of each member that belong to a block duplicated in a sibling type. */
     private Map<String, Set<Integer>> duplicatedSiblingPositions;
+    /** The lines of each member that belong to a block written twice in the system. */
+    private Map<String, Set<Integer>> duplicatedSystemPositions;
     /** The groups of parameters that travel together. */
     private List<Set<String>> parameterClumpGroups;
 
@@ -398,13 +400,21 @@ public final class MetricContext {
         return coveredLines(duplicatedSiblingPositions, type);
     }
 
-    /** The number of lines of the whole system that belong to a duplicated block. */
+    /**
+     * The number of lines of the whole system that belong to a duplicated block.
+     *
+     * <p>The free functions of the packages are part of the code of the
+     * system, so the block they write twice counts as well. The owner of a
+     * free function is its package, and a block that is written in two
+     * packages is a copy between them, the way a block that is written in
+     * two types is a copy between the types.
+     */
     public int duplicatedLinesInSystem() {
-        if (duplicatedPositions == null) {
-            buildDuplicationIndex();
+        if (duplicatedSystemPositions == null) {
+            buildSystemDuplicationIndex();
         }
         int total = 0;
-        for (Set<Integer> covered : duplicatedPositions.values()) {
+        for (Set<Integer> covered : duplicatedSystemPositions.values()) {
             total += covered.size();
         }
         return total;
@@ -504,6 +514,63 @@ public final class MetricContext {
                 }
                 if (!coveredSibling.isEmpty()) {
                     duplicatedSiblingPositions.put(member.fqn(), coveredSibling);
+                }
+            }
+        }
+    }
+
+    /**
+     * Finds the blocks of the system that are written in two owners.
+     *
+     * <p>The index of the system is not the index of the types: a free
+     * function belongs to a package and to no type, and the code it writes
+     * twice is a part of the code of the system. The owner of a free function
+     * is its package, so a block that is written in two packages counts as
+     * well as a block that is written in two types.
+     *
+     * <p>The block that is written twice inside one owner is the copy of a
+     * single type or of a single package, and it is left to the type level
+     * measures, the same way the copy inside one type is left to them.
+     */
+    private void buildSystemDuplicationIndex() {
+        int block = DUPLICATION_BLOCK;
+        Map<String, Set<String>> ownersByBlock = new LinkedHashMap<>();
+        Map<String, List<BehaviouralNode>> membersByOwner = new LinkedHashMap<>();
+        for (TypeNode type : model.types()) {
+            membersByOwner.computeIfAbsent("type " + type.fqn(), k -> new ArrayList<>())
+                    .addAll(type.members());
+        }
+        for (PackageNode pkg : model.packages()) {
+            membersByOwner.computeIfAbsent("package " + pkg.fqn(), k -> new ArrayList<>())
+                    .addAll(pkg.members());
+        }
+        for (Map.Entry<String, List<BehaviouralNode>> entry : membersByOwner.entrySet()) {
+            String owner = entry.getKey();
+            for (BehaviouralNode member : entry.getValue()) {
+                List<String> hashes = member.sourceLineHashes();
+                for (int i = 0; i + block <= hashes.size(); i++) {
+                    String key = String.join("\n", hashes.subList(i, i + block));
+                    ownersByBlock.computeIfAbsent(key, k -> new LinkedHashSet<>()).add(owner);
+                }
+            }
+        }
+        duplicatedSystemPositions = new LinkedHashMap<>();
+        for (List<BehaviouralNode> members : membersByOwner.values()) {
+            for (BehaviouralNode member : members) {
+                List<String> hashes = member.sourceLineHashes();
+                Set<Integer> covered = new LinkedHashSet<>();
+                for (int i = 0; i + block <= hashes.size(); i++) {
+                    String key = String.join("\n", hashes.subList(i, i + block));
+                    Set<String> owners = ownersByBlock.get(key);
+                    if (owners == null || owners.size() < 2) {
+                        continue;
+                    }
+                    for (int line = i; line < i + block; line++) {
+                        covered.add(line);
+                    }
+                }
+                if (!covered.isEmpty()) {
+                    duplicatedSystemPositions.put(member.fqn(), covered);
                 }
             }
         }

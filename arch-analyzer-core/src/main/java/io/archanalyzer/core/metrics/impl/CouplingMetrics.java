@@ -162,11 +162,11 @@ public final class CouplingMetrics {
         @Override
         public Integer compute(BehaviouralNode method, MetricContext ctx) {
             Set<String> callers = new HashSet<>();
-            for (TypeNode candidate : ctx.model().types()) {
-                for (BehaviouralNode member : candidate.members()) {
-                    if (member.calledMethods().contains(method.fqn())) {
-                        callers.add(member.fqn());
-                    }
+            // The free functions are behavioural entities as well, and a
+            // free function that calls a member is one of its callers.
+            for (BehaviouralNode member : ctx.allMembers()) {
+                if (member.calledMethods().contains(method.fqn())) {
+                    callers.add(member.fqn());
                 }
             }
             return callers.size();
