@@ -948,10 +948,26 @@ These are **deliberate** deviations; they are written here so that they can be a
     reference to that type now. The module wins over the class of the same name, because the import
     binds the name to the module.
     Measured on the `site-packages` directory of Python 3.15 (626 modules): the completeness of the model
-    went from 98.43% to **98.74%** and the gaps from 505 to **408**; the references to the global
-    variables went from 2 700 to **2 793**, the references to the types from 3 455 to **3 594**, the
-    accesses to a global variable from 2 700 to **2 793** and the references from 5 106 to **5 157**.
+    went from 98.43% to **98.74%** and the gaps from 505 to **408**; the reads of a global went from
+    2 700 to **2 793**, the references to the types from 3 455 to **3 594**, the accesses to the global
+    data from 2 700 to **2 793** and the edges of the model that point at a type from 5 106 to **5 157**.
     The regression test is `PythonModuleAttributeTest` (4 cases).
+54. **A read of a name that the module level binds by an import is not a gap** - the module level of
+    Python binds a name by an assignment and by an import. The model holds the assignments - the global
+    variables of the package - and the classes of the module, but not the bindings that the imports make:
+    `from . import _imaging as core` binds the name `core`, and what it binds may be a module, a class, a
+    name of the standard library or a compiled extension. The read of such a name was counted as a gap in
+    the model, and the model does not miss it: it holds no member of the module under that name, because
+    there is none.
+    Such a read is not counted now, the way the frontend does not count a member that a class inherits from
+    a base class the model does not hold. A name that the module binds by nothing is still a gap, for the
+    model does not hold it.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): the completeness of the model
+    went from 98.74% to **98.84%** and the gaps from 408 to **376**; the attribute reads went from
+    15 585 to **15 553** and the ones that were not resolved from 244 to **212**. Every one of the 32 reads
+    that are gone read the name `core` that the module `PIL/Image.py` binds by the import
+    `from . import _imaging as core`.
+    The regression test is `PythonModuleImportTest` (4 cases).
 
 ---
 
@@ -2131,6 +2147,8 @@ so that a reader of a report knows them:
   Python comes first, and the number of arguments only decides between the functions of that module.
 - **A read of a member of a module reaches the member the module holds**: a global variable of the module
   is read as global data, and a class of it is read as a reference to that type.
+- **A read of a name that the module level binds by an import is not a gap**: the model holds the
+  assignments and the classes of a module, not the bindings that its imports make.
 
 ### 19.5 The same thing has to be said again
 
