@@ -44,7 +44,7 @@ The frontend records five kinds of relation while it parses the sources; the met
 ### 0.2 What counts as an "attribute" and as an "access"
 
 * **Attribute** = a `StructuralNode` of the model: the fields of Java, the enum constants (an enum constant is an implicit static field), the member variables of C/C++, the class attributes and the `self.x` instance attributes of Python.
-* **a state that a JavaScript class puts into itself in its constructor is an attribute of the class** - a JavaScript class may declare its state as a field of the class or as an assignment to `this` in its constructor, and the second way is the ordinary one in a lot of code. The frontend reads the assignments of the bodies and records the state they put into the class, and the compiler is asked about the values: the type of the state is the type of the value. Two assignments that agree keep the type and two that do not agree leave the state without one, for nothing says which of the two it holds. It is written down in the gap list as D95.
+* **a state that a JavaScript class puts into itself in its constructor is an attribute of the class** - a JavaScript class may declare its state as a field of the class or as an assignment to `this` in its constructor, and the second way is the ordinary one in a lot of code. The frontend reads the assignments of the bodies and records the state they put into the class, and the compiler is asked about the values: the type of the state is the type of the value. Two assignments that agree keep the type and two that do not agree leave the state without one, for nothing says which of the two it holds. **Only an assignment puts a value into the state**: a comparison and a logical operation read it, so `this.ready && other` does not make a state called `ready`; an assignment that changes the state in place says that the state is there, but not what it holds. It is written down in the gap list as D95.
 * **Access** is recorded as `providerType#attribute`:
   * reading the field of another object directly → recorded as an **access to foreign data** (foreign);
   * reading the state of another object through a getter → also recorded as an access to foreign data, but a separate collection of the accesses "via an accessor" is kept as well;
@@ -1206,6 +1206,31 @@ changed):
 defects and the quality deficit did not move at all - this round changed the **visibility** and
 not the resolution. The `NPA` went from 0 to 305: the measure read a real number on JavaScript for
 the first time.
+
+**The same corpus, measured again.** The numbers of the table above are the ones of the round that
+measured them, and two of them have moved since: the completeness of the corpus is **62.73%** (726
+unresolved of 1 948 references) with the code of today, because the rounds after this one resolved
+85 of the references that this measurement left open, and the quality deficit is **142.9** (13.37
+per thousand lines), because the rule sets and the findings changed. The state of a class that
+puts it into itself in its constructor was not in the model at all (D95), and it is now:
+
+| Measure | Before the state of the class was in the model | After |
+|---|---|---|
+| the number of the attributes | 372 | **404** |
+| the `NPA` of all the types | 305 | **337** |
+| the largest `NPA` | 8 | **12** |
+| the exposed-state criterion | 29 / 82 | **30 / 82** |
+| the completeness of the model | 62.73% (726 unresolved of 1948 references) | **97.33% (52 unresolved)** |
+| the findings | 114 | **86** |
+| the quality deficit QDI | 142.9 (13.37 per thousand lines) | **96.7 (9.05 per thousand lines)** |
+
+**Twenty-eight findings less, and they are the false ones.** A class that hands its state to a
+subclass now *reads* that state, so the rule about the refused bequest stops firing on 26 of the
+31 places it fired on; a class that carries state is not a middle man any more, so that rule
+stops firing on 3 of its 7; and the rule about the shotgun surgery finds one place more, for the
+fields are in the model now and the rule can see them. The completeness of the model of a
+JavaScript project was **62.73%** and is now **97.33%**: the 697 unresolved field references were
+the reads of the fields of the classes that declare their state in their constructor.
 
 The conclusion of A2 therefore does not change, but its reason is harder: **a threshold per
 language is still needed**, and JavaScript is not "clean" - the criterion simply never came alive
