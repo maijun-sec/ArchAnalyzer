@@ -1019,6 +1019,20 @@ These are **deliberate** deviations; they are written here so that they can be a
     reached the class of the project that carries the name of a type of the standard library are
     gone, and no edge is new.
     The regression test is `PythonForeignAnnotationTypeTest` (5 cases).
+58. **Two classes of the same name in one package are two classes** -
+    a package of Python is a directory, and two modules of it may declare classes of the same name:
+    the name of the package does not tell them apart, the name of the module does. A class whose name
+    more than one class of its package carries is named by the module it is declared in -
+    "PIL.BlpImagePlugin.Format" and "PIL.FtexImagePlugin.Format" - and the classes that are alone in
+    their package keep the name they had.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): the project declares 1 489
+    classes and 10 of them are not alone in their package, so the model held 1 479 classes and the
+    measures of the one were the sum of the two - "PIL.Format" held the three attributes of the two and
+    "rich.Stack" the two members of the stack of the frames and the eight attributes of the stack of
+    the traceback. The model holds 1 489 classes now, the edges reach the class the code means, and the
+    gaps went from 272 to 273: the one that is new is an honest one, for the model knows now that the
+    element of the list is a class of the traceback and that class holds no member `append`.
+    The regression test is `PythonCollidingClassTest` (4 cases).
 
 ---
 
@@ -2206,6 +2220,9 @@ so that a reader of a report knows them:
 - **An annotation that names a type of another module names no type of the project**: the import that
   binds the name says which module the name comes from, and a module of the project that is imported
   under the name it is installed under is a module of the project all the same.
+- **Two classes of the same name in one package are two classes**: the name of the package does not
+  tell them apart, the name of the module does, and a class that is not alone in its package carries
+  the module it is declared in.
 - **A read of an attribute that a class answers at run time is a data access of that class**: a class
   that defines `__getattr__` answers every name that is asked of it, and the attributes it holds at run
   time are not written down in the source. The model holds no field for them, and their absence is not a
