@@ -583,6 +583,28 @@ final class PythonResolver {
     }
 
     /**
+     * Whether the module that lives in the file binds the name by an import.
+     *
+     * <p>The module level of Python binds a name by an assignment and by an
+     * import. The model holds the assignments - the global variables of the
+     * package - and the classes of the module, but not the bindings that the
+     * imports make: an import binds a name to a module, to a class, to a name
+     * of the standard library, or to a compiled extension, and the model
+     * holds none of them as a member of the module.
+     *
+     * @param file the file the module lives in
+     * @param name the name the module may bind
+     * @return whether the module binds the name by an import
+     */
+    boolean bindsByImport(String file, String name) {
+        if (file == null || name == null || name.isBlank()) {
+            return false;
+        }
+        Module module = modulesByFile.get(file);
+        return module != null && bindsName(module.file(), name);
+    }
+
+    /**
      * The global variable of a module that has a name.
      *
      * <p>The global variables of the modules are the fields of their

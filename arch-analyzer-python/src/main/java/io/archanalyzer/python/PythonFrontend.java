@@ -1200,9 +1200,19 @@ public final class PythonFrontend implements SourceFrontend {
         // name. The members of a module are its global variables and its
         // classes, and the model holds both.
         PythonResolver.ModuleOwner moduleOwner = resolver.resolveModuleOwner(owner, context);
-        if (moduleOwner != null && moduleOwner.type() == null
-                && recordModuleAccess(context, builder, resolver, moduleOwner, name)) {
-            return;
+        if (moduleOwner != null && moduleOwner.type() == null) {
+            if (recordModuleAccess(context, builder, resolver, moduleOwner, name)) {
+                return;
+            }
+            if (resolver.bindsByImport(moduleOwner.file(), name)) {
+                // The module binds the name by an import: the read reaches
+                // what the import binds - a module, a class, a name of the
+                // standard library, a compiled extension - and the model
+                // holds none of them as a member of the module. The read is
+                // not counted: the model cannot say what it reaches, and
+                // its absence from the model is not a gap in it.
+                return;
+            }
         }
         PythonResolver.Owner resolved = resolver.resolveOwnerOf(owner, context);
         TypeNode ownerType = resolved.type();
