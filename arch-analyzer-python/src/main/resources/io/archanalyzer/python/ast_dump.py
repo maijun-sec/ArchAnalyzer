@@ -141,6 +141,12 @@ class FileDumper(ast.NodeVisitor):
                     # "import a.b" binds the name "a", and "import a.b as c"
                     # binds the name "c".
                     "names": [alias.asname or alias.name.split(".")[0]],
+                    # The name the import binds stands for the module it
+                    # names.
+                    "sources": [alias.name],
+                    # The import binds a module: the name stands for the
+                    # module it names.
+                    "bindsModule": True,
                     "line": node.lineno,
                 })
             return
@@ -148,6 +154,13 @@ class FileDumper(ast.NodeVisitor):
             "module": node.module or "",
             "level": node.level,
             "names": [alias.asname or alias.name for alias in node.names],
+            # The name the import binds stands for the name the import
+            # takes it from: "from . import types as t" binds the name "t"
+            # to the name "types" of the package.
+            "sources": [alias.name for alias in node.names],
+            # The import binds names of a module: the name stands for what
+            # the module holds under it, and not for the module itself.
+            "bindsModule": False,
             "line": node.lineno,
         })
 

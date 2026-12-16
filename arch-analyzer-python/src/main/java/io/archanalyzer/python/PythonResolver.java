@@ -1086,14 +1086,18 @@ final class PythonResolver {
         if (dot >= 0) {
             // The name carries the module it comes from: "abc.ABC" is the
             // "ABC" of the module "abc". The import of the module says
-            // whether that module is one of the project.
-            String path = modulePath(plain.substring(0, dot), module);
-            if (path == null) {
-                // The module is not imported: the name is a name that
-                // nothing binds.
+            // which module it is, and the module says which package of the
+            // project the class comes from: a module of the project is a
+            // module the model holds, and a base class of it that the
+            // model does not hold is a gap in it.
+            Qualifier bound = qualifierOf(plain.substring(0, dot), module);
+            if (bound.path() == null) {
+                // The name names no module: it is a name that nothing
+                // binds, or a name of a module that holds no module under
+                // it.
                 return false;
             }
-            return packageOfModule(path, module.modules()) == null;
+            return packageOfModule(bound.path(), module.modules()) == null;
         }
         if (bindsName(module.file(), plain)) {
             return true;
@@ -1150,61 +1154,350 @@ final class PythonResolver {
     }
 
     /**
-     * The path of the module that a qualified name names.
+     * The module that a qualifier names.
      *
      * <p>The import that binds the name in front of the qualified name says
-     * which module it is: an import of a package binds the name of the
-     * package, and an import of a name of a package binds a name of it.
+     * which module it is: an import of a module binds the name of the
+     * module, and an import of a name binds a name of a module. The name of
+     * a module is not a module: "from .compat import httplib" binds the
+     * name "httplib", and the module that holds the name says what the name
+     * stands for - a module of the project, a module of the standard
+     * library, or a class of the project.
+     *
+     * <p>A name that no import binds stands for nothing the model holds,
+     * and a name that stands for something outside the project names no
+     * class of it: a class of the project that carries the same simple
+     * name is a different class.
      *
      * @param qualifier the name in front of the class, as it was written
      * @param module    the module that writes the base class
-     * @return the path of the module, or null when the module does not
-     *         import it
+     * @return the module the qualifier names
      */
-    private static String modulePath(String qualifier, Module module) {
-        if (qualifier == null || qualifier.isBlank()) {
-            return null;
+    private Qualifier qualifierOf(String qualifier, Module module) {
+        if (qualifier == null || qualifier.isBlank() || module == null
+                || module.file() == null) {
+            return new Qualifier(null, Binding.NONE);
         }
         String[] segments = qualifier.split("\\.");
         if (segments.length == 0 || segments[0].isEmpty()) {
             // The qualifier is nothing but dots: it names no module.
-            return null;
+            return new Qualifier(null, Binding.NONE);
         }
         String name = segments[0];
-        PythonFacts.Import imported = importOf(module.file(), name);
+        PythonFacts.Import imported = importOfAny(module.file(), name);
         if (imported == null) {
-            return null;
+            // The name is bound by no import of the module: it stands for
+            // nothing the model holds.
+            return new Qualifier(null, Binding.NONE);
         }
+        Set<String> visiting = new LinkedHashSet<>();
+        Qualifier bound = bindingOfImportedName(name, module, imported,
+                visiting);
+        for (int index = 1; index < segments.length; index++) {
+            if (bound.binding() != Binding.PROJECT) {
+                // The name stands for something else, and what is left of
+                // the qualifier says nothing about a module of the
+                // project.
+                return bound;
+            }
+            // What is left of the qualifier names a module of the module
+            // the name stands for.
+            bound = bindingOfModuleName(bound.path(), segments[index], module,
+                    visiting);
+        }
+        return bound;
+    }
+
+    /**
+     * What the name that an import binds stands for.
+     *
+     * <p>An import of a module binds the name of the module, and an import
+     * of a name binds a name of a module. The name of a module is a module,
+     * and the name of a name is not: the module that holds the name says
+     * what it stands for.
+     *
+     * @param name     the name the import binds
+     * @param module   the module that holds the import
+     * @param imported the import
+     * @param visiting the names that are already on the way
+     * @return what the name stands for
+     */
+    private Qualifier bindingOfImportedName(String name,
+                                             Module module,
+                                             PythonFacts.Import imported,
+                                             Set<String> visiting) {
         String importedModule = imported.module() == null ? "" : imported.module();
-        String path;
+        String source = sourceOf(imported, name);
         if (imported.level() > 0) {
             // A relative import names a module of the package the file
             // lives in, or of one of the packages above it.
             String base = packagePath(module.context(), imported.level());
             if (base == null) {
-                return null;
+                return new Qualifier(null, Binding.NONE);
             }
-            path = base;
-            if (!importedModule.isEmpty()) {
-                path = path.isEmpty() ? importedModule : path + "." + importedModule;
+            if (importedModule.isEmpty()) {
+                // "from . import name": the name is a name of the package.
+                return bindingOfPackageName(base, source, module, visiting);
             }
-            path = path.isEmpty() ? name : path + "." + name;
-        } else if (importedModule.isEmpty()) {
-            path = name;
-        } else if (importedModule.equals(name)
-                || importedModule.startsWith(name + ".")) {
-            // A plain import binds the name of the package: "import a.b"
-            // binds the name "a".
-            path = name;
-        } else {
-            // An import of a name binds a name of the package: "from a
-            // import b" binds the name "b".
-            path = importedModule + "." + name;
+            // "from .mod import name": the name is a name of the module.
+            return bindingOfModuleName(moduleOfPackageName(base, importedModule),
+                    source, module, visiting);
         }
-        for (int index = 1; index < segments.length; index++) {
-            path = path + "." + segments[index];
+        if (imported.bindsModule()) {
+            if (source.equals(name)) {
+                // "import name": the name is the module.
+                return moduleQualifier(name, module);
+            }
+            if (source.startsWith(name + ".")) {
+                // "import a.b": the name is the package "a".
+                return moduleQualifier(name, module);
+            }
+            // "import a.b as name": the name is the module "a.b".
+            return moduleQualifier(source, module);
         }
-        return path;
+        if (importedModule.isEmpty()) {
+            // The import binds names of no module: they stand for nothing.
+            return new Qualifier(null, Binding.NONE);
+        }
+        // "from a import name": the name is a name of the module "a".
+        return bindingOfModuleName(importedModule, source, module, visiting);
+    }
+
+    /**
+     * What the name of a module stands for.
+     *
+     * <p>The name of a module is a class, a value, or the name of something
+     * the module binds by an import. A module of the project says what it
+     * binds the name to, and a module outside the project binds it to
+     * something the model does not hold.
+     *
+     * @param modulePath the path of the module that holds the name
+     * @param name       the name
+     * @param module     the module that writes the name
+     * @param visiting   the names that are already on the way
+     * @return what the name stands for
+     */
+    private Qualifier bindingOfModuleName(String modulePath,
+                                           String name,
+                                           Module module,
+                                           Set<String> visiting) {
+        String known = modulePathOfProject(modulePath, module);
+        if (known == null) {
+            // The module is not one of the project: the name comes from
+            // outside the project.
+            return new Qualifier(modulePath, Binding.FOREIGN);
+        }
+        String file = module.files().get(known);
+        if (file == null) {
+            return new Qualifier(modulePath, Binding.FOREIGN);
+        }
+        if (isPackageFile(file)) {
+            return bindingOfPackageName(known, name, module, visiting);
+        }
+        Module holder = modulesByFile.get(file);
+        if (holder == null) {
+            return new Qualifier(modulePath, Binding.FOREIGN);
+        }
+        PythonFacts.Import imported = importOfAny(holder.file(), name);
+        if (imported == null) {
+            // The name is a class or a value of the module: it is not a
+            // module.
+            return new Qualifier(modulePath, Binding.FOREIGN);
+        }
+        if (!visiting.add(modulePath + "." + name)) {
+            // The name stands for itself: two names that stand for each
+            // other say nothing about a module.
+            return new Qualifier(modulePath, Binding.FOREIGN);
+        }
+        return bindingOfImportedName(name, holder, imported, visiting);
+    }
+
+    /**
+     * What the name of a package stands for.
+     *
+     * <p>The package may bind the name to a module of its own, and then the
+     * name is that module. A package that binds the name to nothing lets
+     * the module of that name be imported, and the name stands for that
+     * module all the same.
+     *
+     * @param packagePath the path of the package
+     * @param name        the name
+     * @param module      the module that writes the name
+     * @param visiting    the names that are already on the way
+     * @return what the name stands for
+     */
+    private Qualifier bindingOfPackageName(String packagePath,
+                                            String name,
+                                            Module module,
+                                            Set<String> visiting) {
+        Module pack = modulesByFile.get(
+                module.files().get(packagePath.isEmpty()
+                        ? PythonFrontend.ROOT_PACKAGE
+                        : packagePath));
+        if (pack == null) {
+            return new Qualifier(moduleOfPackageName(packagePath, name),
+                    Binding.FOREIGN);
+        }
+        for (PythonFacts.Import imported : pack.file().imports()) {
+            if (!imported.names().contains(name)
+                    && !imported.sources().contains(name)) {
+                continue;
+            }
+            if (imported.level() > 0) {
+                String importedModule = imported.module() == null
+                        ? ""
+                        : imported.module();
+                if (importedModule.isEmpty()) {
+                    // "from . import name": the name is the module of that
+                    // name.
+                    return moduleQualifier(moduleOfPackageName(packagePath, name),
+                            module);
+                }
+                // "from .mod import name": the name is a name of that
+                // module.
+                return bindingOfModuleName(
+                        moduleOfPackageName(packagePath, importedModule),
+                        name, module, visiting);
+            }
+            // An absolute import binds a name of another module, and what
+            // it binds is not known here.
+            return new Qualifier(moduleOfPackageName(packagePath, name),
+                    Binding.FOREIGN);
+        }
+        for (PythonFacts.Global global : pack.file().globals()) {
+            if (global.name().equals(name)) {
+                // The package binds the name to a value, and the frontend
+                // cannot tell what it is.
+                return new Qualifier(moduleOfPackageName(packagePath, name),
+                        Binding.FOREIGN);
+            }
+        }
+        // The package binds the name to nothing: the module of that name is
+        // imported, and the name stands for that module.
+        return moduleQualifier(moduleOfPackageName(packagePath, name), module);
+    }
+
+    /**
+     * The path of the module of a package that holds a name.
+     *
+     * <p>The path of a module is relative to the root the project was found
+     * under, and the modules of the root package carry no name of the root
+     * in front of them.
+     *
+     * @param packagePath the path of the package
+     * @param name        the name of the module
+     * @return the path of the module
+     */
+    private static String moduleOfPackageName(String packagePath, String name) {
+        return packagePath == null || packagePath.isEmpty()
+                ? name
+                : packagePath + "." + name;
+    }
+
+    /**
+     * The module of a path, when the project holds it.
+     *
+     * @param path   the path of the module
+     * @param module the module that writes the name
+     * @return what the path stands for
+     */
+    private Qualifier moduleQualifier(String path, Module module) {
+        String known = modulePathOfProject(path, module);
+        if (known != null) {
+            return new Qualifier(known, Binding.PROJECT);
+        }
+        return new Qualifier(path, Binding.FOREIGN);
+    }
+
+    /**
+     * The path of the module of the project that an import names.
+     *
+     * <p>The path of a module is relative to the root the project was
+     * found under, and an import may name the module by the name it is
+     * installed under: the import "from rich.console import Console" names
+     * the module "_vendor.rich.console" of a project that vendors the
+     * package "rich", and the import "from pip._vendor.requests import
+     * Session" names the module "_vendor.requests" of a project whose root
+     * is the package "pip". The longest path of the project that the path
+     * of the import ends with is the module it names.
+     *
+     * @param path   the path of the module, as the import names it
+     * @param module the module the name stands in
+     * @return the path of the module of the project, or null when the
+     *         project holds none
+     */
+    private String modulePathOfProject(String path, Module module) {
+        if (path == null || path.isEmpty() || module == null
+                || module.modules() == null) {
+            return null;
+        }
+        // A path of one segment names a module of the root of the project,
+        // and a module of the project that carries the same name in a
+        // package of its own is a different module.
+        boolean nested = path.indexOf('.') >= 0;
+        String best = null;
+        for (String known : module.modules().keySet()) {
+            if (path.equals(known) || path.endsWith("." + known)) {
+                // The path is the path of the module, or the path of the
+                // module with the name of the root of the project in front
+                // of it.
+                if (best == null || known.length() > best.length()) {
+                    best = known;
+                }
+                continue;
+            }
+            if (nested && known.endsWith("." + path)) {
+                // The module of the project is named by the name it is
+                // installed under.
+                if (best == null || known.length() > best.length()) {
+                    best = known;
+                }
+            }
+        }
+        return best;
+    }
+
+    /**
+     * Whether the class is declared in the module of that path.
+     *
+     * <p>A package may hold several classes that carry the same name, and
+     * the module that declares the class is then the one that tells them
+     * apart. A class that a module does not declare is a class of another
+     * module of the same package, and it is a different class.
+     *
+     * @param modulePath the path of the module
+     * @param type       the class
+     * @param module     the module that writes the name
+     * @return whether the module declares the class
+     */
+    private boolean declaredIn(String modulePath, TypeNode type, Module module) {
+        if (modulePath == null || type == null || module.files() == null) {
+            return false;
+        }
+        String file = module.files().get(modulePath);
+        if (file == null) {
+            file = fileOfModule(modulePath, module);
+        }
+        return file != null && file.equals(type.sourceFile());
+    }
+
+    /** What the name in front of a qualified name stands for. */
+    private enum Binding {
+        /** The name names a module of the project. */
+        PROJECT,
+        /** The name stands for something outside the project. */
+        FOREIGN,
+        /** The name stands for nothing the model holds. */
+        NONE
+    }
+
+    /**
+     * The module that a qualifier names.
+     *
+     * @param path    the path of the module, null when the name names none
+     * @param binding what the name stands for
+     */
+    private record Qualifier(String path, Binding binding) {
     }
 
     /** The import that binds the name, when the module has one. */
@@ -1215,6 +1508,58 @@ final class PythonResolver {
             }
         }
         return null;
+    }
+
+    /**
+     * The import that knows the name, when the module has one.
+     *
+     * <p>A module knows the names it binds and the names it takes from
+     * somewhere else: "from . import types as t" binds the name "t" to the
+     * name "types" of the package, and the module knows both.
+     *
+     * @param file the file that holds the imports
+     * @param name the name, as it was written
+     * @return the import, or null when the module knows no such name
+     */
+    private static PythonFacts.Import importOfAny(PythonFacts.SourceFile file,
+                                                  String name) {
+        PythonFacts.Import imported = importOf(file, name);
+        if (imported != null) {
+            return imported;
+        }
+        for (PythonFacts.Import candidate : file.imports()) {
+            if (candidate.sources().contains(name)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The name that an import binds stands for.
+     *
+     * <p>An import binds a name to a name: "from . import types as t" binds
+     * the name "t" to the name "types" of the package, and "import a.b as c"
+     * binds the name "c" to the module "a.b".
+     *
+     * @param imported the import
+     * @param name     the name, as it was written
+     * @return the name the import binds it to
+     */
+    private static String sourceOf(PythonFacts.Import imported, String name) {
+        List<String> names = imported.names();
+        List<String> sources = imported.sources();
+        for (int index = 0; index < names.size(); index++) {
+            if (names.get(index).equals(name)) {
+                return index < sources.size() ? sources.get(index) : name;
+            }
+        }
+        for (String source : sources) {
+            if (source.equals(name)) {
+                return source;
+            }
+        }
+        return name;
     }
 
     /**
@@ -1546,18 +1891,22 @@ final class PythonResolver {
         }
         String qualifier = plain.substring(0, dot);
         String simple = plain.substring(dot + 1);
-        String path = modulePath(qualifier, module);
-        if (path != null) {
+        Qualifier bound = qualifierOf(qualifier, module);
+        if (bound.binding() == Binding.PROJECT) {
+            String path = bound.path();
             // The module says which package of the project the class lives
             // in.
             String pkg = packageOfModule(path, module.modules());
             if (pkg != null) {
                 PackageNode node = builder.packageByFqn(pkg);
+                String moduleOf = moduleOfPath(path, module);
                 TypeNode type = node == null
                         ? null
-                        : builder.typeByFqn(typeFqn(node, simple,
-                                moduleOfPath(path, module)));
-                if (type != null) {
+                        : builder.typeByFqn(typeFqn(node, simple, moduleOf));
+                if (type != null && declaredIn(moduleOf, type, module)) {
+                    // The class is the one the module declares: a class of
+                    // another module of the same package that carries the
+                    // same name is a different class.
                     return type;
                 }
             }
@@ -1568,6 +1917,12 @@ final class PythonResolver {
             if (type != null) {
                 return type;
             }
+        }
+        if (bound.binding() == Binding.FOREIGN) {
+            // The name stands for something outside the project: a class of
+            // the project that carries the same simple name is a different
+            // class, and the frontend may not link the two.
+            return null;
         }
         List<TypeNode> candidates = typesBySimpleName.get(simple);
         if (candidates == null) {
@@ -1972,12 +2327,19 @@ final class PythonResolver {
         if (file != null) {
             return file;
         }
+        // The module may be named by the name it is installed under: the
+        // longest path that ends with the path of the import is the one
+        // that names it.
+        String best = null;
         for (Map.Entry<String, String> entry : module.files().entrySet()) {
-            if (entry.getKey().endsWith("." + path)) {
-                return entry.getValue();
+            if (!entry.getKey().endsWith("." + path)) {
+                continue;
+            }
+            if (best == null || entry.getKey().length() > best.length()) {
+                best = entry.getKey();
             }
         }
-        return null;
+        return best == null ? null : module.files().get(best);
     }
 
     /**
@@ -2311,9 +2673,10 @@ final class PythonResolver {
         int dot = plain.lastIndexOf('.');
         if (dot >= 0) {
             // The name carries the module it comes from: "typing.Any" is the
-            // "Any" of the module "typing".
-            String path = modulePath(plain.substring(0, dot), module);
-            return path != null && !namesModuleOfProject(path, module);
+            // "Any" of the module "typing". A name that stands for a
+            // module outside the project names no type of it.
+            Qualifier bound = qualifierOf(plain.substring(0, dot), module);
+            return bound.binding() == Binding.FOREIGN && bound.path() != null;
         }
         PythonFacts.Import imported = importOf(module.file(), plain);
         if (imported == null) {

@@ -83,15 +83,28 @@ public final class PythonFacts {
      * <p>The {@code names} component holds the names the import binds: the
      * name of a plain import is its first segment, unless the import gives
      * it another name.
+     *
+     * <p>The {@code bindsModule} component says what the names stand for: an
+     * import of a module binds the name of the module, and an import of a
+     * name binds names of a module. The two are told apart, because the name
+     * of a module is a module and the name of a name is not.
+     *
+     * <p>The {@code sources} component holds the names the bound names stand
+     * for, in the order of the {@code names} component: "from . import types
+     * as t" binds the name "t" to the name "types" of the package, and
+     * "import a.b as c" binds the name "c" to the module "a.b".
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Import(@JsonProperty("module") String module,
                          @JsonProperty("level") int level,
                          @JsonProperty("names") List<String> names,
+                         @JsonProperty("sources") List<String> sources,
+                         @JsonProperty("bindsModule") boolean bindsModule,
                          @JsonProperty("line") int line) {
 
         public Import {
             names = names == null ? List.of() : List.copyOf(names);
+            sources = sources == null ? List.of() : List.copyOf(sources);
         }
     }
 
