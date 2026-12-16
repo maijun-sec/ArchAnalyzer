@@ -917,6 +917,62 @@ final class PythonResolver {
     }
 
     /**
+     * What the name that a module binds by an import stands for.
+     *
+     * @param member  the member the name stands for, null when it stands
+     *                for none
+     * @param type    the class the name stands for, null when it stands for
+     *                no class
+     * @param foreign whether the name stands for something outside the
+     *                project
+     */
+    record ImportedMember(BehaviouralNode member, TypeNode type, boolean foreign) {
+    }
+
+    /**
+     * The member that a module of the project binds by an import.
+     *
+     * <p>A module may bind a name by an import: "from .wait import
+     * wait_for_read" binds the name "wait_for_read" to the function that
+     * the module "wait" declares. The module the import names may be a
+     * module of the project, and the call reaches the member that module
+     * declares. An import of a module outside the project binds the name to
+     * something the model holds no member of, and its absence from the
+     * model is not a gap in it.
+     *
+     * @param owner    the module the call is made on
+     * @param name     the name of the call
+     * @param argCount the number of the arguments the call passes
+     * @return what the name stands for
+     */
+    ImportedMember importedMember(ModuleOwner owner, String name, int argCount) {
+        if (owner == null || owner.file() == null || name == null) {
+            return new ImportedMember(null, null, false);
+        }
+        Module module = modulesByFile.get(owner.file());
+        if (module == null) {
+            return new ImportedMember(null, null, false);
+        }
+        PythonFacts.Import imported = importOf(module.file(), name);
+        if (imported == null) {
+            // The module binds the name by no import: the name is no member
+            // of the project.
+            return new ImportedMember(null, null, false);
+        }
+        String path = pathOfImportedModule(imported, module);
+        if (path == null) {
+            return new ImportedMember(null, null, false);
+        }
+        ModuleOwner source = ownerOfPath(path, module);
+        if (source == null) {
+            // The import names a module that the project does not hold.
+            return new ImportedMember(null, null, true);
+        }
+        ModuleMember member = findModuleMember(source, name, argCount);
+        return new ImportedMember(member.member(), member.type(), false);
+    }
+
+    /**
      * Whether a module binds a name to a value.
      *
      * <p>A module may bind a name to a value, and the value may hold a
@@ -1847,6 +1903,29 @@ final class PythonResolver {
     }
 
     /**
+     * Whether the module that a qualified name comes from is outside the
+     * project.
+     *
+     * <p>The name in front of a class says which module the class comes
+     * from: "typing.TypeVar" is the "TypeVar" of the module "typing". A
+     * module outside the project holds no class of the project, and the
+     * class of the project that carries the same simple name is a
+     * different class.
+     *
+     * @param name   the qualified name, as it was written
+     * @param module the module that writes the name
+     * @return whether the name names a module outside the project
+     */
+    private boolean namesForeignModule(String name, Module module) {
+        int dot = name.lastIndexOf('.');
+        if (dot < 0 || module == null) {
+            return false;
+        }
+        Qualifier bound = qualifierOf(name.substring(0, dot), module);
+        return bound.binding() == Binding.FOREIGN;
+    }
+
+    /**
      * The name in front of the type arguments of an annotation.
      *
      * @param annotation the annotation as it was written
@@ -2085,6 +2164,13 @@ final class PythonResolver {
             TypeNode qualified = qualifiedType(name, module);
             if (qualified != null) {
                 return qualified;
+            }
+            if (namesForeignModule(name, module)) {
+                // The module the name comes from is outside the project:
+                // "typing.TypeVar" names the type variable of the standard
+                // library, and the class of the project that carries the
+                // same simple name is a different class.
+                return null;
             }
         }
         List<TypeNode> candidates = typesBySimpleName.get(simple);

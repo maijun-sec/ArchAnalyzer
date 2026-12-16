@@ -1700,14 +1700,46 @@ public final class PythonFrontend implements SourceFrontend {
                 builder.countReference(ReferenceKind.CALL, true);
                 return;
             }
-            // The module of the project holds no member of that name: the
-            // model is missing it, and the sample says where the name
-            // stands.
-            builder.countUnresolved(ReferenceKind.CALL,
-                    context.method().sourceFile(),
-                    call.line(),
-                    call.name());
-            return;
+            if (owner.type() != null && "__new__".equals(call.name())) {
+                // "__new__" is the constructor of the class in the language:
+                // "Marker.__new__(Marker)" builds an object of the class, and
+                // the model holds the class. The model holds the constructor
+                // under the name "__init__", and the call reaches that one.
+                builder.countReference(ReferenceKind.CALL, true);
+                BehaviouralNode constructor = resolver.constructorOf(owner.type());
+                if (constructor != null) {
+                    builder.recordCall(context.method(), constructor.fqn(),
+                            owner.type().fqn());
+                    recordGivenTypes(context, call, constructor, resolver, given);
+                }
+                builder.recordReference(context.method(), owner.type());
+                context.method().addReferencedType(owner.type().fqn());
+                return;
+            }
+            // The module of the project may bind the name by an import: the
+            // name stands for what the import binds, and the module the
+            // import names may be a module of the project.
+            PythonResolver.ImportedMember imported = resolver.importedMember(
+                    owner, call.name(), call.args());
+            if (imported.foreign()) {
+                // The name stands for something outside the project: the
+                // call is not a call of the model, and its absence from the
+                // model is not a gap in it.
+                return;
+            }
+            if (imported.member() != null || imported.type() != null) {
+                member = new PythonResolver.ModuleMember(imported.member(),
+                        imported.type(), false);
+            } else {
+                // The module of the project holds no member of that name: the
+                // model is missing it, and the sample says where the name
+                // stands.
+                builder.countUnresolved(ReferenceKind.CALL,
+                        context.method().sourceFile(),
+                        call.line(),
+                        call.name());
+                return;
+            }
         }
         builder.countReference(ReferenceKind.CALL, true);
         if (member.member() != null) {
