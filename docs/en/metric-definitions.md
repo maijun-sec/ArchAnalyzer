@@ -911,6 +911,32 @@ These are **deliberate** deviations; they are written here so that they can be a
     method calls that were not resolved went from 268 to **35**, and the gaps of the model from 391 to
     **158**.
     The regression test is `PythonRootImportTest` (1 case).
+51. **The qualified name of a function of a module carries the module it lives in** - the package is the
+    directory the modules live in, and two modules of it may declare a function of the same name with
+    the same number of parameters: thirty of the modules of `PIL` declare a function `_save`. The
+    qualified name of such a function was its bare name, so the model held one of the two and not the
+    other: the one that was registered first, and the other was gone from the model. Its body was never
+    read either, so the calls and the accesses of that body were not in the model.
+    The qualified name of a function of a module carries the path of the module now
+    (`PIL.ImageFile::_save(4)`), the model holds every one of them, and a call without a receiver
+    reaches the function of the module of the caller: the module level of Python comes first.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): the free functions of the
+    model went from 1 737 to **1 875**, the method calls from 9 318 to **9 537**, the attribute accesses
+    from 15 391 to **15 682** and the references to the types from 3 389 to **3 455**.
+    The regression test is `PythonModuleMemberTest` (6 cases).
+52. **The qualified name of a global variable carries the module it lives in** - the global variables of
+    the modules are the fields of their package, and the qualified name of one of them was the name of
+    the package and the name of the variable. Two modules of the same package that declare a variable of
+    the same name shared one name, so the model held one of them, and the name of a variable of a module
+    collided with the name of a class of the same package as well.
+    The qualified name of a global variable carries the path of the module now
+    (`typing_extensions::Protocol`), the model holds every one of them, and a body reads the global
+    variable of its own module.
+    Measured on the same project: the global variables of the model went from 1 894 to **2 228**, and the
+    reads of a global from 2 314 to **2 576** with this change alone - the ones that were not counted at
+    all, because the name of the variable stood in two modules, are counted now. The two changes
+    together took the completeness of the model from 98.37% to **98.43%**.
+    The regression test is `PythonModuleMemberTest` (6 cases).
 
 ---
 
@@ -2083,6 +2109,11 @@ so that a reader of a report knows them:
   holds the one that initializes the object under the name `__init__`.
 - **A relative import in the root package names a module of it**: the root package is a package like any
   other, and the modules of a project that is a package of its own stand next to its `__init__.py`.
+- **The members that a module holds carry the module in their qualified name**: a free function is named
+  `module::name(arity)` and a global variable `module::name`, because two modules of a package may hold
+  a member of the same name.
+- **A call without a receiver reaches the function of the module of the caller**: the module level of
+  Python comes first, and the number of arguments only decides between the functions of that module.
 
 ### 19.5 The same thing has to be said again
 
