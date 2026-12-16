@@ -2732,8 +2732,19 @@ final class PythonResolver {
         }
         Owner current;
         String head = segments[0];
-        if ("self".equals(head) || "cls".equals(head)) {
+        if ("self".equals(head)) {
             current = Owner.of(context.enclosingType());
+        } else if ("cls".equals(head)) {
+            // "cls" is the class of the method in a class method, and the
+            // parameter of the method when the method takes one: the
+            // parameter shadows the class, and its annotation says what it
+            // is.
+            PythonFacts.Var parameter = context.variables().get("cls");
+            if (parameter == null || parameter.type() == null) {
+                current = Owner.of(context.enclosingType());
+            } else {
+                current = ownerOfVariable(parameter, context, visiting);
+            }
         } else {
             PythonFacts.Var variable = context.variables().get(head);
             if (variable == null) {
