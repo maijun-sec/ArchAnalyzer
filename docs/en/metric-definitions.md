@@ -1033,6 +1033,20 @@ These are **deliberate** deviations; they are written here so that they can be a
     gaps went from 272 to 273: the one that is new is an honest one, for the model knows now that the
     element of the list is a class of the traceback and that class holds no member `append`.
     The regression test is `PythonCollidingClassTest` (4 cases).
+59. **A container that typing names is a container, and not the type of what it holds** -
+    Python writes a container in two ways: `list[Order]` names the list of the language, and
+    `List[Order]` names the same list through the module `typing`. The frontend knew the first way and
+    not the second: it took what stood in the bracket for the type of the annotation, so the variable
+    that holds the list was taken for the object of an order, and the members of the container were
+    looked up in that object.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules): 16 reads and calls were
+    such gaps - 12 calls and 4 reads - and every one of them in the package `pip` that vendors
+    `rich`, the `append` of the table of `rich/table.py` among them. The completeness of the model
+    went from 99.14% to 99.19% and the gaps fell from 273 to 257, and the 48 edges that reached a class
+    the annotation named only as the element of a container are gone.
+    The name of `typing` is the name of a container only when it comes from `typing`: a project that
+    declares a class of the name `List` and does not import it from `typing` says something else.
+    The regression test is `PythonTypingContainerTest` (3 cases).
 
 ---
 
@@ -2227,6 +2241,9 @@ so that a reader of a report knows them:
   that defines `__getattr__` answers every name that is asked of it, and the attributes it holds at run
   time are not written down in the source. The model holds no field for them, and their absence is not a
   gap in the model.
+- **A container that typing names is a container, and not the type of what it holds**: `List[Order]`
+  names the list of the standard library, the way `list[Order]` does, and the type it holds is the
+  element type. A name of `typing` is the name of a container only when it comes from `typing`.
 
 ### 19.5 The same thing has to be said again
 
