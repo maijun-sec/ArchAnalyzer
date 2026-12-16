@@ -1172,8 +1172,7 @@ final class PythonResolver {
             if (!imported.names().contains(name)) {
                 continue;
             }
-            String path = pathOfImportedModule(imported, module);
-            return path == null || !namesModuleOfProject(path, module);
+            return !namesProjectModule(imported, module);
         }
         return false;
     }
@@ -2710,11 +2709,47 @@ final class PythonResolver {
         }
         if (imported.level() > 0) {
             // A relative import names a module of the package the file lives
-            // in, and that package is a part of the project.
-            return false;
+            // in, and the package may hold a module that is no source: a
+            // compiled extension of it. The name such an import binds
+            // stands for that module, and the model holds no member of it.
+            return !namesProjectModule(imported, module);
         }
         String path = pathOfModule(imported);
         return path != null && !namesModuleOfProject(path, module);
+    }
+
+    /**
+     * Whether the module that an import names is a module of the project.
+     *
+     * <p>An import names a module, and the model holds the project: the
+     * name it binds stands for that module and for nothing else. A
+     * relative import names a module of the package the file lives in, and
+     * the package is a part of the project - but the package may hold a
+     * module that is no source: a compiled extension of it. "from
+     * ._imagingft import Font" names the class of the extension
+     * "PIL._imagingft", and the project holds no member of it. The path of
+     * a relative import is therefore looked for among the modules the
+     * project holds, and not taken for a module of the package.
+     *
+     * @param imported the import
+     * @param module  the module that holds the import
+     * @return whether the project holds the module the import names
+     */
+    private boolean namesProjectModule(PythonFacts.Import imported, Module module) {
+        if (imported == null || module == null) {
+            return false;
+        }
+        String path = pathOfImportedModule(imported, module);
+        if (path == null || path.isEmpty()) {
+            return false;
+        }
+        if (imported.level() > 0) {
+            // The path of a relative import is the path of the module
+            // inside the package the file lives in: the project holds it
+            // when it holds a module of that path.
+            return modulePathOfProject(path, module) != null;
+        }
+        return namesModuleOfProject(path, module);
     }
 
     /**
