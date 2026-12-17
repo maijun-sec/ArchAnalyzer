@@ -372,6 +372,8 @@ final class PythonResolver {
     private final Set<String> enumTypes = new LinkedHashSet<>();
     /** The types that have an ancestor the model does not hold. */
     private final Set<String> unheldAncestors = new LinkedHashSet<>();
+    /** The classes that hold attributes that are created at run time. */
+    private final Set<String> dynamicTypes = new LinkedHashSet<>();
     /** The modules of the project, by the file they live in. */
     private final Map<String, Module> modulesByFile = new LinkedHashMap<>();
     /** The classes that more than one class of their package carries. */
@@ -1319,7 +1321,12 @@ final class PythonResolver {
             // The import names a module that the project does not hold.
             return new ImportedMember(null, null, true);
         }
-        ModuleMember member = findModuleMember(source, name, argCount);
+        // The import may bind the name under another name: "from ._queues
+        // import create as create_queue" binds the name "create_queue" to
+        // the member "create" of the module it names, and the member is
+        // looked up under the name it is bound to.
+        String bound = imported.bindsModule() ? name : sourceOf(imported, name);
+        ModuleMember member = findModuleMember(source, bound, argCount);
         if (member.member() != null || member.type() != null || member.value()) {
             // The module the import names holds the name: the call reaches
             // the member it declares.
@@ -1335,7 +1342,7 @@ final class PythonResolver {
             // to each other say nothing about a member.
             return new ImportedMember(null, null, false);
         }
-        return importedMember(source, name, argCount, visiting);
+        return importedMember(source, bound, argCount, visiting);
     }
 
     /**
@@ -2012,10 +2019,29 @@ final class PythonResolver {
      * @param module the module that holds the import
      * @return whether the name stands for something outside the project
      */
+    private boolean bindsForeignName(String name, MethodContext context) {
+        Module module = moduleOf(context);
+        if (module == null) {
+            return false;
+        }
+        if (context.callable() != null) {
+            for (PythonFacts.Import imported : context.callable().imports()) {
+                if (imported.names().contains(name)) {
+                    return !namesProjectModule(imported, module);
+                }
+            }
+        }
+        return bindsForeignName(module.file(), name, module);
+    }
+
     private boolean bindsForeignName(PythonFacts.SourceFile file, String name,
                                      Module module) {
         for (PythonFacts.Import imported : file.imports()) {
-            if (!imported.names().contains(name)) {
+            if (!imported.names().contains(name)
+                    && !imported.names().contains("*")) {
+                // A star import binds the names of the module it names, and
+                // the source does not write them down. Every name the
+                // module binds stands for the one the import binds.
                 continue;
             }
             return !namesProjectModule(imported, module);
@@ -2408,8 +2434,31 @@ final class PythonResolver {
         PythonFacts.Import found = null;
         for (PythonFacts.Import imported : context.callable().imports()) {
             if (imported.names().contains(name)) {
-                found = imported;
+                found = later(found, imported);
             }
+        }
+        return found;
+    }
+
+    /**
+     * The import that binds a name, when two of them bind it.
+     *
+     * <p>The last import wins: "from _thread import _local as local" binds
+     * the name "local", and the "from _threading_local import local" that
+     * follows binds it again. An import in the arm of an "except" clause
+     * is a fallback: it binds the name only when the import before it
+     * failed, and it does not take the name away from it.
+     *
+     * @param found    the import that was found before
+     * @param imported the import that was found now
+     * @return the import that binds the name
+     */
+    private static PythonFacts.Import later(PythonFacts.Import found,
+                                            PythonFacts.Import imported) {
+        if (found == null
+                || found.fallback() == imported.fallback()
+                || found.fallback()) {
+            return imported;
         }
         return found;
     }
@@ -2432,7 +2481,7 @@ final class PythonResolver {
         PythonFacts.Import found = null;
         for (PythonFacts.Import imported : file.imports()) {
             if (imported.names().contains(name)) {
-                found = imported;
+                found = later(found, imported);
             }
         }
         return found;
@@ -3312,6 +3361,14 @@ final class PythonResolver {
                 // same simple name is a different class.
                 return null;
             }
+            if (module.file().runtimeClasses().contains(simple)) {
+                // The module binds the name to a class that it creates at
+                // run time: "_IntFlag._convert_('Options', __name__, ...)"
+                // binds the name "Options" to a class of the machinery of
+                // the enum. A class of the project that carries the same
+                // simple name is a different class.
+                return null;
+            }
         }
         if (candidates.size() == 1) {
             // The module says nothing about the name, and one class of the
@@ -3945,10 +4002,15 @@ final class PythonResolver {
             // parameter shadows the class, and its annotation says what it
             // is.
             PythonFacts.Var parameter = context.variables().get("cls");
-            if (parameter == null || parameter.type() == null) {
-                current = Owner.of(context.enclosingType());
-            } else {
+            if (parameter != null && parameter.type() != null) {
                 current = ownerOfVariable(parameter, context, visiting);
+            } else if (isDescriptorAccessor(context)) {
+                // The "cls" of a descriptor is the class that holds the
+                // descriptor, and not the class that declares it: the
+                // model does not know which class holds it.
+                current = Owner.unknown();
+            } else {
+                current = Owner.of(context.enclosingType());
             }
         } else if (head.indexOf('(') >= 0) {
             // The head of the chain is a call: "a().b()" holds what the
@@ -3980,9 +4042,17 @@ final class PythonResolver {
                     // class of the project, as in "Tally.calls": the attribute
                     // of a class is read through the name of the class, and the
                     // class is the owner of the access.
-                    TypeNode named = binding.bound()
-                            ? binding.type()
-                            : resolveTypeName(head, context);
+                    TypeNode named;
+                    if (binding.bound()) {
+                        named = binding.type();
+                    } else if (bindsForeignName(head, context)) {
+                        // The name stands for something outside the
+                        // project: it is not the class of the project that
+                        // carries the same simple name.
+                        return Owner.unknown();
+                    } else {
+                        named = resolveTypeName(head, context);
+                    }
                     if (named == null) {
                         // The name may be bound by an import to a value of a
                         // module of the project: "from shop.tokens import
@@ -4086,6 +4156,15 @@ final class PythonResolver {
      * @param context    the member the guard stands in
      * @return the owner, or null when the guard names no type at all
      */
+    private boolean isDescriptorAccessor(MethodContext context) {
+        if (context == null || context.method() == null) {
+            return false;
+        }
+        String name = context.method().simpleName();
+        return "__get__".equals(name) || "__set__".equals(name)
+                || "__delete__".equals(name);
+    }
+
     private Owner narrowedOwner(String annotation, MethodContext context) {
         if (annotation == null || annotation.isBlank()) {
             return null;
@@ -4191,6 +4270,29 @@ final class PythonResolver {
      * @return the type, or null when the annotation names no type of the
      *         project
      */
+    /**
+     * Whether a name carries the module it comes from.
+     *
+     * <p>A name with a dot in it names a class of a module: "lzma.LZMACompressor"
+     * names the class "LZMACompressor" of the module "lzma". A class of the
+     * project that carries the same simple name is a different class, and
+     * the frontend may not take it for the one the name names.
+     *
+     * @param name the name as it was written
+     * @return whether the name names a class of a module
+     */
+    private static boolean isQualifiedName(String name) {
+        if (name == null) {
+            return false;
+        }
+        String value = name.trim();
+        if (value.isEmpty() || value.indexOf('[') >= 0) {
+            // A name that takes type arguments names no module.
+            return false;
+        }
+        return value.indexOf('.') > 0 && isTypeName(value);
+    }
+
     TypeNode resolveProjectType(String annotation, PackageNode context, Module module) {
         if (containerName(annotation, module) != null) {
             // The annotation names a container of the standard library: the
@@ -4200,6 +4302,14 @@ final class PythonResolver {
         }
         if (module != null && isForeignAnnotation(annotation, module)) {
             return null;
+        }
+        if (module != null && isQualifiedName(annotation)) {
+            // The name carries the module it comes from: "lzma.LZMACompressor"
+            // names the class of the module "lzma", and not the class of the
+            // project that carries the same simple name. The module says
+            // which class that is, and the resolver needs it to say so.
+            return resolveTypeName(annotation, context, module,
+                    new LinkedHashSet<>());
         }
         return resolveTypeName(annotation, context);
     }
@@ -5134,7 +5244,12 @@ final class PythonResolver {
      * raised with, and no class of a project has to declare it.
      */
     private static final Set<String> EXCEPTION_ATTRIBUTES = Set.of(
-            "args", "with_traceback", "add_note");
+            "args", "with_traceback", "add_note",
+            // The attributes that the language writes on an exception when
+            // it is raised: the traceback of it, the exception it was
+            // raised from and the one it was raised in the context of.
+            "__traceback__", "__cause__", "__context__",
+            "__suppress_context__");
 
     /**
      * Whether an attribute belongs to the language and not to the project.
@@ -5251,6 +5366,30 @@ final class PythonResolver {
      * @param name the name of the member
      * @return whether the type, or one of its bases, holds the member
      */
+    /**
+     * Whether a class inherits a member of a name from one of its bases.
+     *
+     * <p>A call of "super()" reaches a member of a base class: "super().init(...)"
+     * reaches the "init" of the base. When the bases that the source names
+     * declare no member of that name, the call reaches an ancestor that
+     * the model does not hold.
+     *
+     * @param type the class that calls
+     * @param name the name of the member
+     * @return whether one of the bases declares the member
+     */
+    boolean inheritsMember(TypeNode type, String name) {
+        if (type == null || name == null) {
+            return false;
+        }
+        for (TypeNode superType : builder.superTypesOf(type)) {
+            if (hasMember(superType, name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     boolean hasMember(TypeNode type, String name) {
         if (type == null || name == null) {
             return false;
@@ -5280,7 +5419,28 @@ final class PythonResolver {
      * @return whether the type, or one of its bases, answers every name
      */
     boolean hasDynamicAttributes(TypeNode type) {
+        if (type == null) {
+            return false;
+        }
+        if (dynamicTypes.contains(type.fqn())) {
+            return true;
+        }
         return hasMember(type, "__getattr__");
+    }
+
+    /**
+     * Records that a class holds attributes that are created at run time.
+     *
+     * <p>A decorator may give the object attributes at run time: the model
+     * holds no field for them, and their absence from it is not a gap in
+     * it.
+     *
+     * @param type the class
+     */
+    void markDynamicAttributes(TypeNode type) {
+        if (type != null) {
+            dynamicTypes.add(type.fqn());
+        }
     }
 
     /**

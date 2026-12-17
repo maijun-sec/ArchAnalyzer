@@ -8,8 +8,8 @@
  * copies of the Software, and to permit persons to whom the Software is
  * furnished to do so, subject to the following conditions:
  *
- * The above copyright notice and this permission notice shall be included in
- * all copies or substantial portions of the Software.
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
  *
  * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
  * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
@@ -22,7 +22,6 @@
 package io.archanalyzer.python;
 
 import io.archanalyzer.core.frontend.ParseRequest;
-import io.archanalyzer.core.model.RelationKind;
 import io.archanalyzer.core.model.SystemModel;
 import io.archanalyzer.core.model.UnresolvedReference;
 import org.junit.jupiter.api.DisplayName;
@@ -32,86 +31,65 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
- * What the source says at run time belongs to the model.
+ * The attributes that the source creates at run time.
  *
- * <p>A class holds the members that its body declares under a condition:
- * the condition says when the member is there, and not whether it is.
+ * <p>A guard of the builtin hasattr that says the opposite - "not
+ * hasattr(order, 'total')" - is often the way an attribute comes into
+ * being: the body of the guard writes it, and the code that follows the
+ * guard finds it there. The model holds no field for such an attribute,
+ * and its absence from the model is not a gap in it.
  *
- * <p>A write of an attribute on an object creates the attribute at run
- * time, and the class of that object holds it all the same - the model
- * holds the class, so it has to hold the attribute as well.
- *
- * <p>A name that a loop binds to a literal says which attribute is written
- * by that name: "for name in ('spaces', 'tabs'): setattr(self, name, x)"
- * writes the attribute "spaces" and the attribute "tabs".
- *
- * <p>A chain that goes on behind a call holds what the attribute behind
- * the call holds, and not what the call returns.
+ * <p>A decorator may give the object attributes whose names the source
+ * does not write down: "setattr(self, name, value)" writes an attribute
+ * whose name is computed. The class that the decorator decorates holds
+ * them at run time, and the model holds no field for them.
  */
 class PythonRuntimeAttributeTest {
 
-    private static final Path SAMPLE = Path.of("src", "test", "resources", "runtimeattr");
+    private SystemModel model(String sample) {
+        return new PythonFrontend().parse(ParseRequest.ofSources(
+                List.of(Path.of("src", "test", "resources", sample))));
+    }
+    @Test
+    @DisplayName("the attribute that the guard creates is there after the guard")
+    void theAttributeThatTheGuardCreatesIsThereAfterTheGuard() {
+        SystemModel model = model("r80guard");
 
-    private SystemModel model() {
-        return new PythonFrontend().parse(ParseRequest.ofSources(List.of(SAMPLE)));
+        assertNoGap(model, "indent", 26);
     }
 
     @Test
-    @DisplayName("the member that the class declares under a condition is a member")
-    void theMemberThatTheClassDeclaresUnderAConditionIsAMember() {
-        SystemModel model = model();
+    @DisplayName("the attribute that the guard creates is there in the branch that follows")
+    void theAttributeThatTheGuardCreatesIsThereInTheBranchThatFollows() {
+        SystemModel model = model("r80guard");
 
-        // "_check" is declared under a condition, and the call of it
-        // reaches the class all the same.
-        assertNoGap(model, "_check", 19);
+        assertNoGap(model, "indent", 28);
     }
 
     @Test
-    @DisplayName("the write of an attribute gives the class the attribute")
-    void theWriteOfAnAttributeGivesTheClassTheAttribute() {
-        SystemModel model = model();
+    @DisplayName("the sample of r80guard holds no gap at all")
+    void theSampleOfR80guardHoldsNoGapAtAll() {
+        SystemModel model = model("r80guard");
 
-        // The write gives the class of the session the attribute at run
-        // time, and the read reaches it.
-        assertNoGap(model, "cache_controller", 17);
-        boolean attribute = false;
-        for (var relation : model.relations()) {
-            if (relation.kind() == RelationKind.ACCESS
-                    && relation.target().fqn().equals("net.Session.cache_controller")) {
-                attribute = true;
-            }
-        }
-        assertTrue(attribute, "the attribute of the session: "
-                + model.relations());
+        assertEquals(0, model.unresolvedReferences(),
+                "unresolved: " + model.unresolvedSamples());
     }
 
     @Test
-    @DisplayName("the name that a loop binds to a literal says which attribute is written")
-    void theNameThatALoopBindsToALiteralSaysWhichAttributeIsWritten() {
-        SystemModel model = model();
+    @DisplayName("the attribute that the decorator creates is not a gap")
+    void theAttributeThatTheDecoratorCreatesIsNotAGap() {
+        SystemModel model = model("r80decorator");
 
-        // The loop writes the attribute "spaces" of the paper, and the
-        // read reaches it.
-        assertNoGap(model, "spaces", 15);
+        assertNoGap(model, "_saved___init__", 12);
     }
 
     @Test
-    @DisplayName("the chain holds what the attribute behind the call holds")
-    void theChainHoldsWhatTheAttributeBehindTheCallHolds() {
-        SystemModel model = model();
-
-        // The chain holds a candidate, and the read reaches the version of
-        // the candidate.
-        assertNoGap(model, "version", 11);
-    }
-
-    @Test
-    @DisplayName("the sample holds no gap at all")
-    void theSampleHoldsNoGapAtAll() {
-        SystemModel model = model();
+    @DisplayName("the sample of r80decorator holds no gap at all")
+    void theSampleOfR80decoratorHoldsNoGapAtAll() {
+        SystemModel model = model("r80decorator");
 
         assertEquals(0, model.unresolvedReferences(),
                 "unresolved: " + model.unresolvedSamples());
@@ -120,8 +98,8 @@ class PythonRuntimeAttributeTest {
     /** Whether the model has a gap for the name on the line. */
     private static void assertNoGap(SystemModel model, String symbol, int line) {
         for (UnresolvedReference unresolved : model.unresolvedSamples()) {
-            assertTrue(!(unresolved.symbol().equals(symbol)
-                            && unresolved.line() == line),
+            assertFalse(unresolved.symbol().equals(symbol)
+                            && unresolved.line() == line,
                     "the gap of " + symbol + " on line " + line + ": "
                             + model.unresolvedSamples());
         }

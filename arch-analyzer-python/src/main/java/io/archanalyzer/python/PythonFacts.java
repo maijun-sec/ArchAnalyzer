@@ -63,7 +63,8 @@ public final class PythonFacts {
                               @JsonProperty("functions") List<Callable> functions,
                               @JsonProperty("globals") List<Global> globals,
                               @JsonProperty("imports") List<Import> imports,
-                              @JsonProperty("reexports") List<Reexport> reexports) {
+                              @JsonProperty("reexports") List<Reexport> reexports,
+                              @JsonProperty("runtimeClasses") List<String> runtimeClasses) {
 
         public SourceFile {
             classes = classes == null ? List.of() : List.copyOf(classes);
@@ -71,6 +72,7 @@ public final class PythonFacts {
             globals = globals == null ? List.of() : List.copyOf(globals);
             imports = imports == null ? List.of() : List.copyOf(imports);
             reexports = reexports == null ? List.of() : List.copyOf(reexports);
+            runtimeClasses = runtimeClasses == null ? List.of() : List.copyOf(runtimeClasses);
         }
     }
 
@@ -115,6 +117,7 @@ public final class PythonFacts {
                          @JsonProperty("names") List<String> names,
                          @JsonProperty("sources") List<String> sources,
                          @JsonProperty("bindsModule") boolean bindsModule,
+                         @JsonProperty("fallback") boolean fallback,
                          @JsonProperty("line") int line) {
 
         public Import {
@@ -190,6 +193,7 @@ public final class PythonFacts {
                            @JsonProperty("constructor") boolean constructorMethod,
                            @JsonProperty("accessor") boolean accessorMethod,
                            @JsonProperty("decorators") List<String> decorators,
+                           @JsonProperty("dynamicAttributes") boolean dynamicAttributes,
                            @JsonProperty("receiver") String receiver,
                            @JsonProperty("params") List<Param> params,
                            @JsonProperty("returns") String returns,

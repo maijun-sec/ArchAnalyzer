@@ -145,6 +145,41 @@ def dotted_name_of(node):
     return ".".join(reversed(parts))
 
 
+def settle_field_types(fields):
+    """The type of an attribute that the source writes in several places.
+
+    An attribute that the source writes once holds the value it is given
+    there, and the type of that value is the type of the attribute. An
+    attribute that the source writes in several places holds one of the
+    values, and the model holds no type for it: the type of one of the
+    values is not the type of the attribute, and the absence of a member
+    of that type is no gap in the model.
+
+    An annotation says what the attribute holds, and it says so whatever
+    the other writes of the attribute say.
+    """
+    by_name = {}
+    for field in fields:
+        by_name.setdefault(field.get("name"), []).append(field)
+    for entries in by_name.values():
+        if len(entries) < 2:
+            continue
+        declared = [entry for entry in entries if entry.get("declared")]
+        if declared:
+            for entry in entries:
+                if entry is not declared[0]:
+                    entry["type"] = None
+            continue
+        first = entries[0].get("type")
+        for entry in entries:
+            if entry.get("type") != first:
+                first = None
+                break
+        if first is None:
+            for entry in entries:
+                entry["type"] = None
+
+
 class FileDumper(ast.NodeVisitor):
     """Collects the facts of one module."""
 
@@ -154,6 +189,9 @@ class FileDumper(ast.NodeVisitor):
         self.classes = []
         self.functions = []
         self.globals = []
+        # The names that the module binds to a class that it creates at run
+        # time.
+        self.runtime_classes = []
         self.imports = []
         # The attributes that the module gives to the classes of its own.
         self.class_fields = []
@@ -180,14 +218,47 @@ class FileDumper(ast.NodeVisitor):
 
     # ---- module level -------------------------------------------------
 
-    def collect_import(self, node):
+    def collect_runtime_classes(self, tree):
+        """The names that the module binds to a class it creates at run time.
+
+        The machinery of the enum creates a class and binds it in the module
+        that asks for it: "_IntFlag._convert_('Options', __name__, ...)"
+        binds the name "Options" to a class that the source does not write
+        down. A class of the project that carries the same simple name is a
+        different class.
+        """
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            function = node.func
+            if not isinstance(function, ast.Attribute):
+                continue
+            if function.attr != "_convert_":
+                continue
+            if len(node.args) < 2:
+                continue
+            name = node.args[0]
+            module = node.args[1]
+            if not isinstance(name, ast.Constant):
+                continue
+            if not isinstance(name.value, str):
+                continue
+            if not isinstance(module, ast.Name) or module.id != "__name__":
+                continue
+            if name.value not in self.runtime_classes:
+                self.runtime_classes.append(name.value)
+
+    def collect_import(self, node, fallback=False):
         """Records an import statement of the module.
 
         Only the imports of the module itself are recorded. An import inside
         a function is a local one: it binds a name in the body of that
         function, and it is not a dependency of the module on another one.
+
+        An import in the arm of an "except" clause is a fallback: it binds
+        the name only when the import before it failed.
         """
-        self.imports.extend(import_records(node))
+        self.imports.extend(import_records(node, fallback))
 
     def visit_ClassDef(self, node):
         self.dump_class(node)
@@ -551,6 +622,15 @@ class FileDumper(ast.NodeVisitor):
             for definition in byName.get(holder, []):
                 definition["fields"].append(field)
 
+    def apply_field_types(self):
+        """Settles the type of the attributes that the classes hold.
+
+        An attribute that the source writes in several places holds one of
+        the values, and the model holds no type for it.
+        """
+        for definition in self.classes:
+            settle_field_types(definition["fields"])
+
     # ---- classes -------------------------------------------------------
 
     def class_body(self, body):
@@ -690,6 +770,7 @@ class FileDumper(ast.NodeVisitor):
                             "static": True,
                             # The value is the only clue to the type of a
                             # class attribute that carries no annotation.
+                            "declared": False,
                             "type": self.text_of(statement.value),
                             # The value may also say that the attribute holds
                             # an object of the standard library.
@@ -722,8 +803,24 @@ class FileDumper(ast.NodeVisitor):
                     fields.append({
                         "name": statement.target.id,
                         "static": True,
+                        "declared": True,
                         "type": self.text_of(statement.annotation),
                         "builtin": infer_builtin(statement.value),
+                        "line": statement.lineno,
+                        "end": getattr(statement, "end_lineno", statement.lineno),
+                    })
+            elif isinstance(statement, (ast.Import, ast.ImportFrom)):
+                # An import in the body of a class binds a name in the
+                # class: "from email.iterators import walk" makes the
+                # class hold the name "walk", and the call of it reaches
+                # the member of the module the import names.
+                for imported in imported_names(statement):
+                    fields.append({
+                        "name": imported,
+                        "static": True,
+                        "declared": False,
+                        "type": None,
+                        "builtin": None,
                         "line": statement.lineno,
                         "end": getattr(statement, "end_lineno", statement.lineno),
                     })
@@ -732,7 +829,9 @@ class FileDumper(ast.NodeVisitor):
         literals = self.class_literals_of(node)
         for statement in self.class_body(node.body):
             if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                method = self.dump_callable(statement, static=False, literals=literals)
+                method = self.dump_callable(statement, static=False,
+                                            literals=literals,
+                                            class_name=node.name)
                 # The attributes that the methods write on the receiver are
                 # the instance attributes of the class.
                 for attribute in method.pop("selfFields"):
@@ -800,6 +899,31 @@ class FileDumper(ast.NodeVisitor):
             self.dump_class(child, name)
         return definition
 
+    def creates_attributes(self, node):
+        """Whether the body creates attributes whose names it does not write.
+
+        A decorator may give the object attributes at run time:
+        "setattr(self, name, value)" writes an attribute whose name the
+        source computes. The model holds no field for such an attribute,
+        and its absence is not a gap in the model.
+        """
+        for child in ast.walk(node):
+            if not isinstance(child, ast.Call):
+                continue
+            function = child.func
+            if not isinstance(function, ast.Name):
+                continue
+            if function.id not in ("setattr", "delattr"):
+                continue
+            if len(child.args) < 2:
+                continue
+            name = child.args[1]
+            if isinstance(name, ast.Constant) and isinstance(name.value, str):
+                # The name is written down, and the model holds it.
+                continue
+            return True
+        return False
+
     def metaclass_name(self, node):
         """The name of the metaclass of a class, as it was written.
 
@@ -839,8 +963,11 @@ class FileDumper(ast.NodeVisitor):
 
     # ---- callables -----------------------------------------------------
 
-    def dump_callable(self, node, static, literals=None):
+    def dump_callable(self, node, static, literals=None, class_name=None):
         collector = BodyCollector()
+        # The class the callable belongs to: the receiver of the body is an
+        # object of that class.
+        collector.class_name = class_name
         # The annotations of the parameters say what the parameters hold,
         # and a guard of the body says what they hold after the guard.
         collector.parameter_types = self.parameter_types_of(node)
@@ -908,6 +1035,9 @@ class FileDumper(ast.NodeVisitor):
             "constructor": node.name == "__init__",
             "accessor": any(d in ACCESSOR_DECORATORS for d in decorators),
             "decorators": decorators,
+            # The body may create attributes whose names it does not write
+            # down, as a decorator does.
+            "dynamicAttributes": self.creates_attributes(node),
             "receiver": receiver,
             "params": parameters,
             "returns": self.text_of(node.returns),
@@ -1002,6 +1132,11 @@ class BodyCollector:
         self.excluded = {}
         # The guards that say that an object has an attribute at run time.
         self.hasattr_guards = []
+        # The class the body belongs to: the receiver of the body is an
+        # object of that class.
+        self.class_name = None
+        # The types of the elements that the local variables hold, by name.
+        self.local_elements = {}
         # The annotations of the parameters of the callable.
         self.parameter_types = {}
         # The types that the body gives the local variables.
@@ -1042,7 +1177,10 @@ class BodyCollector:
         # body is walked as well: the attribute that the body writes on
         # them may be written before the assignment that builds them.
         self.instance_locals = self.instance_locals_of(function)
+        # The guards of the body do not reach beyond it.
+        mark = len(self.hasattr_guards)
         self.walk_body(function.body)
+        del self.hasattr_guards[mark:]
 
     def walk_body(self, statements, in_elif=False):
         """Walks the statements of a block.
@@ -1145,6 +1283,17 @@ class BodyCollector:
                 # An except clause is an alternative to the body of the try,
                 # not something nested inside it.
                 self.decisions.append({"kind": "except", "line": handler.lineno})
+                if handler.name:
+                    # The name of the clause holds the exception that was
+                    # caught: "except ValueError as error" binds the name
+                    # "error" to an exception of that type.
+                    self.variables.append({
+                        "name": handler.name,
+                        "type": self.text_of(handler.type),
+                        "value": None,
+                        "builtin": None,
+                        "line": handler.lineno,
+                    })
                 for statement in handler.body:
                     self.walk(statement)
             for statement in node.orelse:
@@ -1251,6 +1400,25 @@ class BodyCollector:
                     value_type = self.type_text_of_value(node.value)
                     if value_type is not None:
                         self.assignment_scopes[-1][target.id] = value_type
+                    # The elements of a list or a tuple are written down,
+                    # and the name that takes one of them out of the
+                    # container holds that element.
+                    self.record_elements(target.id, node.value)
+                elif isinstance(target, ast.Tuple):
+                    # The assignment binds several names at once: "te, e =
+                    # queue.pop()" binds the name "te" to the first element
+                    # of the tuple and the name "e" to the second one.
+                    types = self.element_types(node.value)
+                    for index, element in enumerate(target.elts):
+                        if not isinstance(element, ast.Name):
+                            continue
+                        self.variables.append({
+                            "name": element.id,
+                            "type": types[index] if index < len(types) else None,
+                            "value": None,
+                            "builtin": None,
+                            "line": node.lineno,
+                        })
                 elif self.is_receiver_attribute(target) \
                         and id(target) not in self.recorded_receiver_fields:
                     # The attribute of the receiver that the body writes is
@@ -1260,6 +1428,8 @@ class BodyCollector:
                     self.receiver_writes.append({
                         "name": target.attr,
                         "static": False,
+                        "declared": False,
+                        "type": self.receiver_write_type(node.value),
                         "builtin": infer_builtin(node.value),
                         # The names that the value may be one of: the
                         # parameter that the constructor gives the
@@ -1303,6 +1473,7 @@ class BodyCollector:
                     self.receiver_writes.append({
                         "name": node.target.attr,
                         "static": False,
+                        "declared": True,
                         "type": self.text_of(node.annotation),
                         # The names that the value may be one of: the
                         # parameter that the constructor gives the
@@ -1391,15 +1562,116 @@ class BodyCollector:
         if attribute["negated"]:
             # The body runs when the object does not have the attribute,
             # and the "else" runs when it has it.
+            written = len(self.writes)
             self.walk_body(node.body)
+            made = self.creates_attribute(attribute, written)
             del self.hasattr_guards[mark:]
             self.hasattr_guards.append(attribute)
             self.walk_scoped(node.orelse, True)
             del self.hasattr_guards[mark:]
+            if made:
+                # The body gave the object the attribute, so the code that
+                # follows the "if" finds it there. The attribute is one
+                # that the source creates at run time, and the model holds
+                # no field for it: its absence is not a gap in the model.
+                self.hasattr_guards.append({"name": attribute["name"],
+                                            "attribute": attribute["attribute"],
+                                            "negated": False})
             return
         self.walk_body(node.body)
         del self.hasattr_guards[mark:]
         self.walk_scoped(node.orelse, True)
+
+    def creates_attribute(self, attribute, written):
+        """Whether the statements of a block gave the object the attribute.
+
+        A guard of the builtin hasattr that says the opposite - "not
+        hasattr(order, 'total')" - is often the way an attribute comes
+        into being: the body of the guard writes it, and the code that
+        follows the guard finds it there.
+        """
+        for write in self.writes[written:]:
+            if write.get("name") == attribute["attribute"] \
+                    and write.get("owner") == attribute["name"]:
+                return True
+        return False
+
+    def record_elements(self, name, value):
+        """Records the types of the elements that a container holds.
+
+        A list or a tuple holds elements, and the elements of a literal are
+        written down: "queue = [(self, exc_value)]" holds a tuple of the
+        receiver and of the exception. The name that takes one of them out
+        of the container holds that element.
+        """
+        if not isinstance(value, (ast.List, ast.Tuple)):
+            return
+        types = self.types_of_elements(value.elts)
+        if types:
+            self.local_elements[name] = types
+
+    def element_types(self, value):
+        """The types of the elements that a value holds, as far as known."""
+        if isinstance(value, ast.Name):
+            return self.local_elements.get(value.id, [])
+        if isinstance(value, ast.Call):
+            function = value.func
+            if isinstance(function, ast.Attribute) \
+                    and function.attr in ("pop", "popitem") \
+                    and isinstance(function.value, ast.Name):
+                return self.local_elements.get(function.value.id, [])
+            return []
+        if isinstance(value, (ast.List, ast.Tuple)):
+            return self.types_of_elements(value.elts)
+        return []
+
+    def types_of_elements(self, elements):
+        """The types of the elements of a literal, as far as they are known."""
+        if len(elements) == 1 and isinstance(elements[0], ast.Tuple):
+            # The literal holds a tuple, and the elements of the tuple are
+            # the ones that the name holds when it takes one of them out.
+            return self.types_of_elements(elements[0].elts)
+        return [self.type_of_expression(element) for element in elements]
+
+    def type_of_expression(self, node):
+        """The type that an expression names, when it names one."""
+        if isinstance(node, ast.Name):
+            if node.id == "self":
+                return self.class_name
+            return self.type_of_name(node.id)
+        if isinstance(node, ast.Call):
+            function = node.func
+            if isinstance(function, ast.Name):
+                return function.id
+            if isinstance(function, ast.Attribute):
+                return dotted_name_of(function)
+        return None
+
+    def type_of_name(self, name):
+        """The type that a name holds, when the source says what it holds."""
+        declared = self.parameter_types.get(name)
+        if declared:
+            return declared
+        for variable in reversed(self.variables):
+            if variable["name"] == name and variable.get("type"):
+                return variable["type"]
+        return None
+
+    def receiver_write_type(self, value):
+        """The type that a value gives to the attribute it is written to.
+
+        A value that names a class gives an object of that class: "self.x =
+        Order()" gives an order. A choice of values gives what one of them
+        gives: "self.policy = policy or DefaultCookiePolicy()" gives a
+        policy of the default kind.
+        """
+        if isinstance(value, ast.BoolOp):
+            for element in value.values:
+                found = self.receiver_write_type(element)
+                if found is not None:
+                    return found
+            return None
+        return self.type_text_of_value(value)
 
     def narrowed_statements(self, statements, name, narrowed, in_elif=False):
         """Walks the statements of a block with a narrowing in force.
@@ -2386,28 +2658,53 @@ def module_imports(tree):
     """
     found = []
 
-    def walk(node):
+    def walk(node, fallback=False):
         for child in ast.iter_child_nodes(node):
             if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 # A scope of its own: an import inside it binds a name of
                 # that scope, and not a name of the module.
                 continue
             if isinstance(child, (ast.Import, ast.ImportFrom)):
-                found.append(child)
+                found.append((child, fallback))
                 continue
-            walk(child)
+            # The arm of an "except" clause is a fallback: the import
+            # there binds the name only when the import before it failed.
+            walk(child, fallback or isinstance(child, ast.ExceptHandler))
 
     walk(tree)
     return found
 
 
-def import_records(node):
+def imported_names(node):
+    """The names that an import binds.
+
+    An import binds a name in the scope it stands in: "import shop" binds
+    the name "shop", and "from shop.models import Order as Purchase" binds
+    the name "Purchase". A star import binds every name of the module,
+    and the source does not write them down.
+    """
+    out = []
+    for alias in node.names:
+        if alias.name == "*":
+            continue
+        if isinstance(node, ast.Import):
+            out.append(alias.asname or alias.name.split(".")[0])
+        else:
+            out.append(alias.asname or alias.name)
+    return out
+
+
+def import_records(node, fallback=False):
     """The facts of an import statement.
 
     The name of the module that is imported is the dotted path of the
     module, and the level says how many dots the import had in front of
     it: a level of zero is an absolute import, and a level of one is an
     import of the package the module lives in.
+
+    An import in the arm of an "except" clause is a fallback: it binds
+    the name only when the import before it failed, and it does not
+    override the import that came first.
     """
     if isinstance(node, ast.Import):
         out = []
@@ -2424,6 +2721,7 @@ def import_records(node):
                 # The import binds a module: the name stands for the
                 # module it names.
                 "bindsModule": True,
+                "fallback": fallback,
                 "line": node.lineno,
             })
         return out
@@ -2438,6 +2736,7 @@ def import_records(node):
         # The import binds names of a module: the name stands for what
         # the module holds under it, and not for the module itself.
         "bindsModule": False,
+        "fallback": fallback,
         "line": node.lineno,
     }]
 
@@ -2457,23 +2756,28 @@ def dump_file(path):
     dumper.collect_module_names(tree)
     dumper.collect_tuple_aliases(tree)
     dumper.collect_global_names(tree)
+    dumper.collect_runtime_classes(tree)
     dumper.collect_typing_names(tree)
     for statement in tree.body:
         dumper.visit(statement)
     # The imports of the module are read apart: an import inside a function
     # is a local one, and the visitor would not tell the two apart.
-    for statement in module_imports(tree):
-        dumper.collect_import(statement)
+    for statement, fallback in module_imports(tree):
+        dumper.collect_import(statement, fallback)
     # The attributes that the module gives to the classes of its own belong
     # to the classes, and they are read after the walk: the class may be
     # declared before or after the assignment.
     dumper.apply_class_fields()
+    dumper.apply_field_types()
     return {
         "path": path,
         "classes": dumper.classes,
         "functions": dumper.functions,
         "globals": dumper.globals,
         "imports": dumper.imports,
+        # The names that the module binds to a class that it creates at run
+        # time.
+        "runtimeClasses": dumper.runtime_classes,
         # The objects whose members the module hands on to itself.
         "reexports": dumper.reexports,
         # The calls that the module itself makes.

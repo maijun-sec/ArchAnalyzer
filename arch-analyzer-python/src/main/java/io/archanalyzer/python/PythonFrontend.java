@@ -1375,6 +1375,13 @@ public final class PythonFrontend implements SourceFrontend {
     private void linkMembers(List<PythonResolver.MethodContext> contexts,
                              PythonModelBuilder builder,
                              PythonResolver resolver) {
+        // The classes that rely on an ancestor the model does not hold are
+        // known before the bodies are read: the members of such an ancestor
+        // are not part of the model, and their absence from it is not a gap.
+        markUnheldAncestors(contexts, resolver);
+        // The classes that a decorator gives attributes to are known before
+        // the bodies are read as well.
+        markDynamicClasses(contexts, resolver);
         // The signature of every member is linked first. A body may read
         // what a function that is written further down returns, so the
         // return types of the whole project have to be known before the
@@ -1409,6 +1416,93 @@ public final class PythonFrontend implements SourceFrontend {
         // to the type of that object, and the read of it is looked up after
         // the write has created it.
         linkAccesses(contexts, builder, resolver);
+    }
+
+    /**
+     * The classes that rely on an ancestor the model does not hold.
+     *
+     * <p>A class may call a method of its ancestor: "super().init(...)"
+     * calls the method of the base class. When the base class is one the
+     * model holds, the call reaches it. When the source names no base class
+     * at all, or when the base classes it names declare no method of that
+     * name, the call reaches an ancestor that the model does not hold: the
+     * class is a mixin that is put together with another class at run time,
+     * and the members of that class are the ones the call reaches.
+     *
+     * <p>The members of an ancestor the model does not hold are not part of
+     * the model, and their absence from it is not a gap in it.
+     *
+     * @param contexts the members of the project
+     * @param resolver the resolver that holds the classes
+     */
+    private void markUnheldAncestors(List<PythonResolver.MethodContext> contexts,
+                                     PythonResolver resolver) {
+        for (PythonResolver.MethodContext context : contexts) {
+            PythonFacts.Callable callable = context.callable();
+            if (callable == null) {
+                continue;
+            }
+            TypeNode owner = context.method().owner();
+            if (owner == null) {
+                continue;
+            }
+            for (PythonFacts.Call call : callable.calls()) {
+                if (!"super()".equals(call.owner())) {
+                    continue;
+                }
+                String name = call.name();
+                if (name == null || name.isBlank()
+                        || PythonResolver.isBuiltinAttribute(name)) {
+                    // The method is one of the language: "super().__init__()"
+                    // calls the constructor that every class has.
+                    continue;
+                }
+                if (!resolver.inheritsMember(owner, name)) {
+                    resolver.markUnheldAncestor(owner);
+                }
+            }
+        }
+    }
+
+    /**
+     * The classes that a decorator gives attributes to at run time.
+     *
+     * <p>A decorator of the project may give the object attributes whose
+     * names the source does not write down: "setattr(self, name, value)"
+     * writes an attribute whose name is computed. The model holds no field
+     * for such an attribute, and its absence from the model is not a gap in
+     * it.
+     *
+     * @param contexts the members of the project
+     * @param resolver the resolver that holds the classes
+     */
+    private void markDynamicClasses(List<PythonResolver.MethodContext> contexts,
+                                    PythonResolver resolver) {
+        Set<String> creators = new LinkedHashSet<>();
+        for (PythonResolver.MethodContext context : contexts) {
+            PythonFacts.Callable callable = context.callable();
+            if (callable != null && callable.dynamicAttributes()) {
+                creators.add(callable.name());
+            }
+        }
+        if (creators.isEmpty()) {
+            return;
+        }
+        for (PythonResolver.MethodContext context : contexts) {
+            PythonFacts.Callable callable = context.callable();
+            if (callable == null) {
+                continue;
+            }
+            TypeNode owner = context.method().owner();
+            if (owner == null) {
+                continue;
+            }
+            for (String decorator : callable.decorators()) {
+                if (creators.contains(decorator)) {
+                    resolver.markDynamicAttributes(owner);
+                }
+            }
+        }
     }
 
     /**
