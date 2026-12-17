@@ -958,6 +958,15 @@ public final class PythonFrontend implements SourceFrontend {
                             resolver.markUnheldAncestor(type);
                             continue;
                         }
+                        if (resolver.bindsValueOfModule(module, base)) {
+                            // The name is a global of the module: the class it
+                            // stands for is built at run time, as
+                            // "BaseListProxy = MakeProxyType(...)" builds one,
+                            // and the model holds no name for it. Its absence
+                            // from the model is not a gap in it.
+                            resolver.markUnheldAncestor(type);
+                            continue;
+                        }
                         // The name of a base class that the model does not
                         // hold and that the module does not import belongs
                         // to a class that the model is missing. The sample

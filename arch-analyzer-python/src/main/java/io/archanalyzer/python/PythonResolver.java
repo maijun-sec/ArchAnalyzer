@@ -352,6 +352,10 @@ final class PythonResolver {
     private final Map<String, List<BehaviouralNode>> methodsBySimpleName = new LinkedHashMap<>();
     /** The type of every known attribute, by the class that holds it. */
     private final Map<String, Map<String, TypeNode>> fieldTypes = new LinkedHashMap<>();
+    /** The classes that are descriptors, and the ones that are not. */
+    private final Map<String, Boolean> descriptorTypes = new LinkedHashMap<>();
+    /** The globals of the modules, by the file the modules live in. */
+    private final Map<String, Set<String>> globalsByFile = new LinkedHashMap<>();
     /** The aliases of the project, by the name they bind. */
     private final Map<String, List<TypeAlias>> aliasesByName = new LinkedHashMap<>();
     /** The builtin type of every known attribute, by the class that holds it. */
@@ -1327,12 +1331,35 @@ final class PythonResolver {
         if (module == null) {
             return false;
         }
-        for (PythonFacts.Global global : module.file().globals()) {
-            if (global.name().equals(name)) {
-                return true;
+        Set<String> names = globalsByFile.get(file);
+        if (names == null) {
+            names = new LinkedHashSet<>();
+            for (PythonFacts.Global global : module.file().globals()) {
+                names.add(global.name());
             }
+            globalsByFile.put(file, names);
         }
-        return false;
+        return names.contains(name);
+    }
+
+    /**
+     * Whether a module binds a name to a value of its own.
+     *
+     * <p>A module may bind a name to a value that it computes at run time:
+     * {@code BaseListProxy = MakeProxyType("BaseListProxy", (...))} binds the
+     * name to a class that the model holds no name for. A base class of that
+     * name is not a class of the project, and its absence from the model is
+     * not a gap in it.
+     *
+     * @param module the module that may bind the name
+     * @param name   the name the module may bind
+     * @return whether the module binds the name to a value
+     */
+    boolean bindsValueOfModule(Module module, String name) {
+        if (module == null || name == null) {
+            return false;
+        }
+        return bindsValue(module.file().path(), name);
     }
 
     /** Records the type of an attribute of a class. */
@@ -1346,6 +1373,20 @@ final class PythonResolver {
 
     /** The type of an attribute of a class, inherited attributes included. */
     TypeNode fieldType(TypeNode type, String fieldName) {
+        TypeNode found = rawFieldType(type, fieldName);
+        if (found != null && isDescriptor(found)) {
+            // The attribute holds a descriptor, and the value of the
+            // attribute is whatever the "__get__" of the descriptor returns:
+            // "pattern = _TemplatePattern" makes the attribute hold the
+            // pattern that the descriptor compiles, and not the descriptor.
+            // The model holds no type for that value.
+            return null;
+        }
+        return found;
+    }
+
+    /** The type an attribute of a class was declared with. */
+    private TypeNode rawFieldType(TypeNode type, String fieldName) {
         if (type == null || fieldName == null) {
             return null;
         }
@@ -1360,6 +1401,29 @@ final class PythonResolver {
             }
         }
         return null;
+    }
+
+    /**
+     * Whether a class is a descriptor.
+     *
+     * <p>A class that declares "__get__" is a descriptor: the value of an
+     * attribute that holds a descriptor is whatever the "__get__" of the
+     * descriptor returns, and the model holds no type for that value.
+     *
+     * @param type the class that may be a descriptor
+     * @return whether the class, or one of its bases, declares "__get__"
+     */
+    boolean isDescriptor(TypeNode type) {
+        if (type == null) {
+            return false;
+        }
+        Boolean known = descriptorTypes.get(type.fqn());
+        if (known != null) {
+            return known;
+        }
+        boolean descriptor = hasMember(type, "__get__");
+        descriptorTypes.put(type.fqn(), descriptor);
+        return descriptor;
     }
 
     /**
@@ -3322,6 +3386,51 @@ final class PythonResolver {
         return typeOfValue(value.global(), value.module());
     }
 
+    /**
+     * The binding of the module that writes a name.
+     *
+     * <p>The binding of a module comes before the class of the project that
+     * carries the same simple name: "Flags = re.compile(...)" binds the name
+     * to a value of the module, and the class "Flags" of another module is a
+     * different class. The name of a class that the module declares itself,
+     * or that an import of the module binds it to, is the name of that class.
+     *
+     * @param name    the name the module may bind
+     * @param context the member the name was written in
+     * @return what the name stands for, and whether the module binds it at all
+     */
+    ModuleBinding moduleBinding(String name, MethodContext context) {
+        Module module = moduleOf(context);
+        if (module == null || name == null) {
+            return new ModuleBinding(null, false);
+        }
+        String file = context.method().sourceFile();
+        // The module declares the class itself, or binds the name to the
+        // class of another module of the project.
+        TypeNode declared = classOfModule(name, module);
+        if (declared != null) {
+            return new ModuleBinding(declared, true);
+        }
+        // The module binds the name to a value: the value is what the name
+        // stands for, and the model holds a type for it only when the value
+        // names a class of the project.
+        if (bindsValue(file, name)) {
+            return new ModuleBinding(resolveAlias(name, module.context(), file,
+                    new LinkedHashSet<>()), true);
+        }
+        return new ModuleBinding(null, false);
+    }
+
+    /**
+     * What the name that a module binds stands for.
+     *
+     * @param type  the class the name stands for, null when it stands for no
+     *              class of the project
+     * @param bound whether the module binds the name at all
+     */
+    record ModuleBinding(TypeNode type, boolean bound) {
+    }
+
     /** The module a member lives in. */
     private Module moduleOf(MethodContext context) {
         if (context == null || context.method() == null) {
@@ -3741,11 +3850,19 @@ final class PythonResolver {
             } else {
                 PythonFacts.Var variable = context.variables().get(head);
                 if (variable == null) {
-                    // The name is not a local variable. It may be the name of a
+                    // The name is not a local variable. The binding of the
+                    // module that writes it comes first: the module may bind
+                    // the name to a global of its own, and the class of the
+                    // project that carries the same simple name is a
+                    // different class.
+                    ModuleBinding binding = moduleBinding(head, context);
+                    // It may be the name of a
                     // class of the project, as in "Tally.calls": the attribute
                     // of a class is read through the name of the class, and the
                     // class is the owner of the access.
-                    TypeNode named = resolveTypeName(head, context);
+                    TypeNode named = binding.bound()
+                            ? binding.type()
+                            : resolveTypeName(head, context);
                     if (named == null) {
                         // The name may be bound by an import to a value of a
                         // module of the project: "from shop.tokens import
