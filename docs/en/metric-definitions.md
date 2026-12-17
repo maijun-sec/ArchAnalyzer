@@ -1991,6 +1991,42 @@ These are **deliberate** deviations; they are written here so that they can be a
     the call is not counted and no edge is drawn. The 4 gaps are gone
     and no edge is new.
     The regression test is `PythonUnheldBaseCallTest` (2 cases).
+129. **The binding of a module was looked for among the classes of the project alone** -
+    a module binds names of its own: `Flags = re.compile(...)` binds the name
+    `Flags` to the pattern of the standard library, and `Assist = Helper()` binds
+    it to the object of the class `Helper`. The frontend did not look at that
+    binding, and it took the class of the project that carries the same simple
+    name - a different class, whose members the call does not reach.
+    Measured on the standard library of Python 3.15 (1384 modules): 6 gaps are of
+    this kind - the call of `Flags.match(resp)` in `imaplib.py`, the call of
+    `help.help(arg, is_cli=True)` in `pydoc.py`, and the four bases
+    `BaseListProxy`, `_BaseDictProxy`, `_BaseSetProxy` and `BasePoolProxy` of
+    the classes of `multiprocessing/managers.py`, which the module builds at run
+    time with `MakeProxyType`.
+    The binding of the module comes first, and a name that the module binds to a
+    value the model holds no type for stands outside the model. A base class of
+    that name is a class the model does not hold. The 6 gaps are gone, the
+    completeness ratio goes from 0.9993 to 0.9995 and the edges go from 40 479 to
+    40 481 - the two edges that are new are right ones: the call of
+    `help.help(...)` reaches the method `help` of the class `Helper` of the
+    module `pydoc`. No edge is gone. On the same corpus as the `site-packages`
+    directory: the gaps stay at 14 and the edges go from 22 926 to 22 951, the 25
+    edges that are new being right ones.
+    The regression test is `PythonModuleBindingTest` (3 cases).
+130. **The value of a descriptor was taken for the descriptor itself** -
+    a class may keep a descriptor as the value of one of its attributes:
+    `pattern = _TemplatePattern` makes the attribute hold the pattern that the
+    `__get__` of the descriptor builds, and not the descriptor. The frontend took
+    the type of the attribute for the type of its value, and the call on the
+    attribute was a call of a member that the descriptor does not have.
+    Measured on the standard library of Python 3.15 (1384 modules): 5 gaps are of
+    this kind - the calls of `self.pattern.sub(...)` and of
+    `self.pattern.finditer(...)` in `string/__init__.py` and the call of
+    `pattern.finditer(self._fmt)` in `logging/__init__.py`.
+    The value of an attribute that holds a descriptor is whatever the `__get__` of
+    the descriptor returns, and the model holds no type for it. The 5 gaps are
+    gone, no edge is gone and no edge is new.
+    The regression test is `PythonDescriptorTest` (2 cases).
 ---
 
 ## 12. Threshold calibration record
@@ -3406,6 +3442,16 @@ so that a reader of a report knows them:
 - **A call on the class of another module may be a call on a member the model does not
   hold**: a class that has an ancestor the model does not hold holds the members of
   that ancestor, and the model does not miss them.
+- **The binding of a module comes before the class of the project that carries the
+  same name**: a module binds a name of its own - `Flags = re.compile(...)` binds
+  it to a value of the standard library - and the class of the project that carries
+  the same simple name is a different class. A name that the module binds to a
+  value the model holds no type for stands outside the model, and a base class of
+  that name is a class the model does not hold.
+- **The value of an attribute that holds a descriptor is what the descriptor
+  builds**: a class that declares `__get__` is a descriptor, and the value of the
+  attribute is whatever its `__get__` returns. The model holds no type for that
+  value, and the call on it says nothing about the model.
 ### 19.5 The same thing has to be said again
 
 This layer still covers the **direction of the precision**: a criterion that holds does
