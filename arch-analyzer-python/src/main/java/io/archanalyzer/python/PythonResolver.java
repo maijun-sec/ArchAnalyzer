@@ -3611,8 +3611,10 @@ final class PythonResolver {
             }
         } else if (head.indexOf('(') >= 0) {
             // The head of the chain is a call: "a().b()" holds what the
-            // call of "a" returns.
-            Owner chained = ownerOfChain(path, context, visiting);
+            // call of "a" returns. The call alone is what the chain starts
+            // from: the segments that follow it are walked by the loop
+            // below, and the call must not be walked a second time.
+            Owner chained = ownerOfChain(head, context, visiting);
             if (chained == null) {
                 return Owner.unknown();
             }
@@ -4160,7 +4162,19 @@ final class PythonResolver {
             // same: the receiver may be the result of a call, as
             // "Auth()(request)" calls the object that the call of "Auth"
             // built.
-            return ownerOfCalledChain(callee, value, open, context, visiting);
+            Owner called = ownerOfCalledChain(callee, value, open,
+                    context, visiting);
+            if (called == null) {
+                // The call is the call of a function of the project: the
+                // value holds what the function returns.
+                called = ownerOfPlainCall(callee, context, visiting);
+            }
+            if (called == null || called.type() == null) {
+                return called;
+            }
+            // The chain may go on behind the call: "get_theme(...).difflib"
+            // holds what the attribute behind the call holds.
+            return ownerOfChainTail(value, open, called.type());
         }
         String receiver = callee.substring(0, dot).trim();
         String member = callee.substring(dot + 1).trim();
@@ -4296,6 +4310,37 @@ final class PythonResolver {
         }
         TypeNode returned = builder.typeByFqn(fqn);
         return returned == null ? null : Owner.of(returned);
+    }
+
+    /**
+     * The owner that the call of a function holds.
+     *
+     * <p>A call of a function of the project holds what the function
+     * returns: {@code get_theme(...)} holds a {@code Theme} when the
+     * function says that it returns one. A call of a class builds an object
+     * of that class, and a call of a builtin of the standard library holds
+     * an object of the standard library.
+     *
+     * @param callee   the name of the callee, as it was written
+     * @param context  the member the value stands in
+     * @param visiting the names that are already on the way
+     * @return the owner, or null when the call says nothing about a type
+     */
+    private Owner ownerOfPlainCall(String callee,
+                                   MethodContext context,
+                                   Set<String> visiting) {
+        if (callee.indexOf('(') >= 0 || callee.indexOf('.') >= 0) {
+            return null;
+        }
+        TypeNode built = resolveTypeName(callee, context);
+        if (built != null) {
+            return Owner.of(built);
+        }
+        String builtin = builtinName(callee);
+        if (builtin != null) {
+            return Owner.builtin(builtin);
+        }
+        return ownerFromReturnType(callee, context, visiting);
     }
 
     /**

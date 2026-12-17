@@ -269,6 +269,27 @@ class FileDumper(ast.NodeVisitor):
             out.append(statement)
         return out
 
+    def class_literals_of(self, node):
+        """The literals that the body of a class holds.
+
+        A class may hold the names it works with in a literal:
+        "ATTRS = ['action', 'type']" holds the names of the attributes
+        that the class gives to its instances. A loop of a method may go
+        over that literal, and the names it binds are then the names the
+        literal holds.
+        """
+        found = {}
+        for statement in self.class_body(node.body):
+            if isinstance(statement, ast.Assign):
+                for target in statement.targets:
+                    if isinstance(target, ast.Name):
+                        found[target.id] = statement.value
+            elif isinstance(statement, ast.AnnAssign):
+                if isinstance(statement.target, ast.Name):
+                    found[statement.target.id] = statement.value
+        return {name: value for name, value in found.items()
+                if isinstance(value, (ast.List, ast.Tuple, ast.Set))}
+
     def slots_of(self, value, statement):
         """The attributes that the slots of a class declare.
 
@@ -333,9 +354,10 @@ class FileDumper(ast.NodeVisitor):
                     })
 
         methods = []
+        literals = self.class_literals_of(node)
         for statement in self.class_body(node.body):
             if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                method = self.dump_callable(statement, static=False)
+                method = self.dump_callable(statement, static=False, literals=literals)
                 # The attributes that the methods write on the receiver are
                 # the instance attributes of the class.
                 for attribute in method.pop("selfFields"):
@@ -391,11 +413,15 @@ class FileDumper(ast.NodeVisitor):
 
     # ---- callables -----------------------------------------------------
 
-    def dump_callable(self, node, static):
+    def dump_callable(self, node, static, literals=None):
         collector = BodyCollector()
         # The annotations of the parameters say what the parameters hold,
         # and a guard of the body says what they hold after the guard.
         collector.parameter_types = self.parameter_types_of(node)
+        # The literals that the class of the method holds. A loop of the
+        # body may go over one of them, and the names it binds are then
+        # the names the literal holds.
+        collector.class_literals = literals or {}
         collector.collect(node)
         # The names the body reads that belong to the module. They are found
         # with the scope rules of the language and not with a scan of the
@@ -550,6 +576,12 @@ class BodyCollector:
         self.assignment_scopes = [{}]
         # The names that a loop binds to a literal, and the literals.
         self.loop_literals = {}
+        # The names of the locals that hold an instance of the class of the
+        # callable.
+        self.instance_locals = set()
+        # The literals that the class of the callable holds. A loop of the
+        # body may go over one of them.
+        self.class_literals = {}
         # The imports of the body. They bind a name in the body of the
         # callable, and the name may stand for a module or a class of the
         # project.
@@ -560,6 +592,10 @@ class BodyCollector:
         # is walked: the attribute that the body writes by such a name may
         # be written before the loop that binds the name is reached.
         self.loop_literals = self.loop_literals_of(function.body)
+        # The locals that hold an instance of the class are known before the
+        # body is walked as well: the attribute that the body writes on
+        # them may be written before the assignment that builds them.
+        self.instance_locals = self.instance_locals_of(function)
         self.walk_body(function.body)
 
     def walk_body(self, statements, in_elif=False):
@@ -1242,7 +1278,9 @@ class BodyCollector:
         """
         values = node.iter
         if not isinstance(values, (ast.List, ast.Tuple, ast.Set)):
-            return {}
+            values = self.literal_of_class_attribute(values)
+            if values is None:
+                return {}
         names = []
         if isinstance(node.target, ast.Name):
             names = [(node.target.id, 0)]
@@ -1265,6 +1303,84 @@ class BodyCollector:
                 if index < len(literals):
                     found.setdefault(name, set()).add(literals[index])
         return found
+
+    def literal_of_class_attribute(self, node):
+        """The literal that the class holds under the name of the attribute.
+
+        A loop may go over a literal that the class holds:
+        "for attr in self.ATTRS:" goes over the names of the attributes
+        that the class gives to its instances. The source writes the names
+        down in the literal, and the loop binds a name to every one of
+        them.
+        """
+        if not isinstance(node, ast.Attribute):
+            return None
+        if not isinstance(node.value, ast.Name):
+            return None
+        if node.value.id not in ("self", "cls"):
+            return None
+        return self.class_literals.get(node.attr)
+
+    def instance_locals_of(self, function):
+        """The names of the locals that hold an instance of the class.
+
+        A method may build the instance of the class and keep it in a
+        local: "obj = super().__new__(cls)" builds an object of the class,
+        and the attributes that the body writes on it are the instance
+        attributes of the class. The method "__new__" builds the object
+        that it hands back, and that object is an instance of the class.
+        """
+        found = set()
+        statements = self.statements_of(function.body)
+        for node in statements:
+            if isinstance(node, ast.Assign) and self.builds_an_instance(node.value):
+                for target in node.targets:
+                    if isinstance(target, ast.Name):
+                        found.add(target.id)
+        if function.name == "__new__":
+            # The object that the method hands back is an instance of the
+            # class: that is what the method is for.
+            for node in statements:
+                if isinstance(node, ast.Return) and isinstance(node.value, ast.Name):
+                    found.add(node.value.id)
+        return found
+
+    def statements_of(self, body):
+        """The statements of a body, the ones of the scopes within it left out.
+
+        A nested definition is a scope of its own: the statements of its
+        body are not the statements of the body around it.
+        """
+        found = []
+
+        def walk(statements):
+            for statement in statements:
+                if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                          ast.ClassDef)):
+                    continue
+                found.append(statement)
+                for child in ast.iter_child_nodes(statement):
+                    if isinstance(child, ast.stmt):
+                        walk([child])
+
+        walk(body)
+        return found
+
+    def builds_an_instance(self, value):
+        """Whether a value builds an instance of the class of the method.
+
+        "super().__new__(cls)" builds an object of the class of the
+        method: the class is the one that the method belongs to, and the
+        object is an instance of it.
+        """
+        if not isinstance(value, ast.Call):
+            return False
+        function = value.func
+        if not isinstance(function, ast.Attribute):
+            return False
+        if function.attr != "__new__":
+            return False
+        return self.is_super_call(function.value)
 
     def record_dynamic_attribute(self, node, builtin):
         """Records the attribute that a builtin writes or reads by its name.
@@ -1394,10 +1510,18 @@ class BodyCollector:
             self.reads.append(entry)
 
     def is_receiver_attribute(self, node):
-        """Whether a node is an attribute written on the receiver."""
-        return (isinstance(node, ast.Attribute)
-                and isinstance(node.value, ast.Name)
-                and node.value.id in ("self", "cls"))
+        """Whether a node is an attribute written on the receiver.
+
+        The receiver is the receiver of the method, and it may be a local
+        that holds an instance of the class: "obj = super().__new__(cls)"
+        builds an object of the class, and the attributes written on it are
+        the instance attributes of the class all the same.
+        """
+        if not (isinstance(node, ast.Attribute)
+                and isinstance(node.value, ast.Name)):
+            return False
+        return (node.value.id in ("self", "cls")
+                or node.value.id in self.instance_locals)
 
     def record_subscript(self, node):
         """Records the reach into the container of a subscript.
