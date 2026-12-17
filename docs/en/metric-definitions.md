@@ -1475,6 +1475,24 @@ These are **deliberate** deviations; they are written here so that they can be a
     of another module, and the base class is known to be outside the project
     before the frontend looks for it.
     The regression test is `PythonForeignBaseTest` (5 cases).
+93. **The type that a guard gives the object was not the type of the value
+    that was written to an attribute** -
+    a guard says what the object it tests is: "isinstance(image, Dib)" says
+    that the image is a bitmap. The frontend looked for the type of the
+    attribute in the parameter of the constructor, and the parameter may
+    hold more than one type - "image: Image.Image | Dib" is an image or a
+    bitmap, and the frontend took the first of them. The call of a member
+    that only the bitmap has was then counted as a gap in the model, and the
+    model does not miss it: the attribute holds what the value holds.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules):
+    one call is a gap of that kind, the `draw` that the window of the
+    images of `PIL` calls on its image.
+    This one is fixed: the type that the guard gives the object is the type
+    of the value that is written to the attribute, and the guard reaches
+    the code that follows the "if" when the two branches agree - the body
+    of the "if" gives the name a value of the narrowed type, and the "else"
+    gives it the narrowed type.
+    The regression test is `PythonNarrowedWriteTest` (3 cases).
 ---
 
 ## 12. Threshold calibration record
@@ -2785,6 +2803,9 @@ so that a reader of a report knows them:
 - **The metaclass of a class is a class as well**: "type(X)" is the metaclass
   of the class X, and the metaclass of a class of another module is a class
   of another module.
+- **The type that a guard gives the object is the type of the value that is
+  written to an attribute**: the attribute holds what the value holds, and
+  the guard says what the value is.
 
 ### 19.5 The same thing has to be said again
 
