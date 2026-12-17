@@ -1948,6 +1948,49 @@ These are **deliberate** deviations; they are written here so that they can be a
     The 1396 edges are gone and no edge is new; the gaps stay at 48 and the
     completeness ratio stays at 0.9991.
     The regression test is `PythonBuiltinGlobalTest` (2 cases).
+126. **The deque of the standard library was not a container of the language** -
+    the tool knew the list and the dictionary of the standard library, and not
+    the deque: the annotation `deque[Event]` named the class `Event` of the
+    project, and the calls on the deque were calls of a member that the class
+    does not have.
+    Measured on the standard library of Python 3.15 (1384 modules): 2 gaps
+    are of this kind - the call of `self.events.popleft()` and the call of
+    `self.events.append(event)` in `_pyrepl/base_eventqueue.py`.
+    The deque is a container of the standard library, and `deque[Event]` names the
+    deque and not the class `Event`. The 2 gaps are gone, and the edge that
+    is gone is a wrong one - the reference of the queue of the events to the
+    class `Event`, which the queue does not hold. No edge is new and no gap is
+    new.
+    The regression test is `PythonDequeContainerTest` (2 cases).
+127. **A star import that hands the name on was not followed** -
+    `from sqlite3.dbapi2 import *` binds every name of the module
+    `sqlite3.dbapi2`, and that module binds them by a star import of its own -
+    `from _sqlite3 import *`. The tool followed one link of the chain only.
+    Measured on the standard library of Python 3.15 (1384 modules): 3 gaps
+    are of this kind - the call of `sqlite3.complete_statement(source)` and the
+    call of `sqlite3.connect(args.filename, isolation_level=None)` in
+    `sqlite3/__main__.py` and the call of
+    `sqlite3.connect(uri, autocommit=True, uri=True)` in `dbm/sqlite3.py`.
+    A star import hands the name on to the star imports of the module it names,
+    and a name that the chain binds outside the project is not a member of the
+    model. The 3 gaps are gone and no edge is new.
+    The regression test is `PythonStarImportTest` (2 cases).
+128. **A class that has an ancestor the model does not hold was missing the
+    members of that ancestor** -
+    the class `RawIOBase` of the module `io` derives from the type
+    `_io._RawIOBase` of the standard library, and the members it does not
+    declare are the members of that ancestor. The rule that says so was applied
+    to the calls that a body makes on its own class, and not to the calls that
+    it makes on the class of another module.
+    Measured on the standard library of Python 3.15 (1384 modules): 4 gaps
+    are of this kind - the call of `io.RawIOBase.__init__(self)` and the call of
+    `io.RawIOBase.close(self)` in `socket.py`, the call of
+    `io.BufferedIOBase.readline(self, limit)` in `zipfile/__init__.py` and the
+    call of `_streams.BaseStream.writelines(self, seq)` in `bz2.py`.
+    The member may be the one of the ancestor, and the model does not miss it:
+    the call is not counted and no edge is drawn. The 4 gaps are gone
+    and no edge is new.
+    The regression test is `PythonUnheldBaseCallTest` (2 cases).
 ---
 
 ## 12. Threshold calibration record
@@ -3354,6 +3397,15 @@ so that a reader of a report knows them:
 - **A name of the builtins of the language is not a global of another module**: the rule that reads a
   global across the modules draws no edge when the name is one of the builtins of Python and the module
   of the body does not bind it by an import.
+- **The deque of the standard library is a container, and not the type of what it holds**:
+  `deque[Event]` names the deque of the standard library, the way `list[Order]`
+  does, and the type it holds is the element type.
+- **A star import hands the name on to the star imports of the module it names**: the
+  name stands for what the import at the end of the chain binds, and a name that
+  the chain binds outside the project is not a member of the model.
+- **A call on the class of another module may be a call on a member the model does not
+  hold**: a class that has an ancestor the model does not hold holds the members of
+  that ancestor, and the model does not miss them.
 ### 19.5 The same thing has to be said again
 
 This layer still covers the **direction of the precision**: a criterion that holds does

@@ -1532,6 +1532,39 @@ FQN 是「包 FQN + `.` + 变量名」，`owner()` 为 null。
     导入绑定了那个名字。那 1396 条边没了，也没有新增边；缺口仍然是 48 条，
     完整度仍然是 0.9991。
     回归测试是 `PythonBuiltinGlobalTest`（2 例）。
+126. **标准库的双端队列不是语言的容器** ——
+    工具知道标准库的列表与字典，却不知道双端队列：注解 `deque[Event]` 点的是
+    工程里的类 `Event`，而双端队列上的那些调用成了调用一个那个类没有的成员。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 2 条 ——
+    `_pyrepl/base_eventqueue.py` 里 `self.events.popleft()` 的调用与
+    `self.events.append(event)` 的调用。
+    双端队列是标准库的容器，`deque[Event]` 点的是那个双端队列而不是类 `Event`。
+    那 2 条缺口没了，而消失的那条边是错边 —— 事件队列对类 `Event` 的引用，
+    队列并不持有它。没有新增边，也没有新增缺口。
+    回归测试是 `PythonDequeContainerTest`（2 例）。
+127. **转手把名字交出去的星号导入，没有跟着走下去** ——
+    `from sqlite3.dbapi2 import *` 绑定模块 `sqlite3.dbapi2` 的每一个名字，
+    而那个模块又是用它自己的星号导入绑定的 —— `from _sqlite3 import *`。
+    工具只跟着这条链走了一步。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 3 条 ——
+    `sqlite3/__main__.py` 里 `sqlite3.complete_statement(source)` 的调用与
+    `sqlite3.connect(args.filename, isolation_level=None)` 的调用，以及
+    `dbm/sqlite3.py` 里 `sqlite3.connect(uri, autocommit=True, uri=True)` 的调用。
+    星号导入把名字交给它点名的那个模块的星号导入，而这条链在工程之外绑定的
+    名字不是模型的成员。那 3 条缺口没了，也没有新增边。
+    回归测试是 `PythonStarImportTest`（2 例）。
+128. **有一个模型不持有的祖先的类，缺了那个祖先的成员** ——
+    模块 `io` 的类 `RawIOBase` 派生自标准库的类型 `_io._RawIOBase`，它自己没有
+    声明的那些成员就是那个祖先的成员。说清这件事的规矩只用在身体对自己那个
+    类的调用上，没有用在身体对别的模块的类的调用上。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 4 条 ——
+    `socket.py` 里 `io.RawIOBase.__init__(self)` 的调用与
+    `io.RawIOBase.close(self)` 的调用，`zipfile/__init__.py` 里
+    `io.BufferedIOBase.readline(self, limit)` 的调用，以及 `bz2.py` 里
+    `_streams.BaseStream.writelines(self, seq)` 的调用。
+    那个成员可能是祖先的，而模型并不缺它：这次调用不计数，也不画边。那
+    4 条缺口没了，也没有新增边。
+    回归测试是 `PythonUnheldBaseCallTest`（2 例）。
 ---
 
 ## 12. 阈值标定记录
@@ -2663,6 +2696,12 @@ Python 的规则集是独立的一份文件 `python-flaws.yml`，它与核心的
   名字属于语言，不属于工程。
 - **语言内建的名字不是别的模块的全局变量**：跨模块读全局变量的那条规矩在名字是 Python 的内建、
   而身体所在的模块没有用导入绑定它的时候不画边。
+- **标准库的双端队列是容器，而不是它装着的东西的类型**：`deque[Event]` 点的是标准库的
+  双端队列，与 `list[Order]` 一样，而它装着的那个类型是元素类型。
+- **星号导入把名字交给它点名的那个模块的星号导入**：那个名字代表这条链尽头那次导入
+  绑定的东西，而这条链在工程之外绑定的名字不是模型的成员。
+- **对别的模块的类的调用，可能是对模型没有持有的成员的调用**：有一个模型不持有的祖先的
+  类拿住那个祖先的成员，而模型并不缺它们。
 ### 19.5 同样的话还要再说一遍
 
 这一层仍然管的是**查准方向** —— 判据成立时它确实会报，证据里的数确实是对的。
