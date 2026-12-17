@@ -1151,10 +1151,41 @@ final class PythonResolver {
         if (type != null) {
             return new ModuleMember(constructorOf(type), type, false);
         }
+        // The module may bind the name to another name of a class of it:
+        // "Pen = Turtle" makes "Pen" another name of the class "Turtle",
+        // and the call on it builds that class.
+        TypeNode aliased = aliasedType(owner, name);
+        if (aliased != null) {
+            return new ModuleMember(constructorOf(aliased), aliased, false);
+        }
         // The module may bind the name to a value that holds a callable:
         // "no_deps = partial(...)" binds a name to a value, and the call
         // on it is a call of the project all the same.
         return new ModuleMember(null, null, bindsValue(owner.file(), name));
+    }
+
+    /**
+     * The class that a name of a module stands for when the module binds it
+     * to another name of a class of itself.
+     *
+     * <p>A module may bind a name to a class of itself: {@code Pen = Turtle}
+     * makes {@code Pen} another name of the class {@code Turtle}. The name
+     * stands for the class, and the frontend has to follow the name to find
+     * it: a class that derives from the alias derives from the class behind
+     * it, and a call on it builds that class.
+     *
+     * @param owner the module that binds the name
+     * @param name  the name of the member
+     * @return the class the name stands for, or null when the name stands
+     *         for no class of the project
+     */
+    private TypeNode aliasedType(ModuleOwner owner, String name) {
+        Module module = modulesByFile.get(owner.file());
+        if (module == null) {
+            return null;
+        }
+        return resolveAlias(name, module.context(), owner.file(),
+                new LinkedHashSet<>());
     }
 
     /**
