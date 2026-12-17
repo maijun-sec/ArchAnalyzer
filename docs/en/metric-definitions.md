@@ -1438,6 +1438,43 @@ These are **deliberate** deviations; they are written here so that they can be a
     metaclass holds the members of the class object and not the members of
     its instances.
     The regression test is `PythonLocalScopeTest` (3 cases).
+90. **The base class that stands for a class of the language was not known** -
+    a module may bind a name to a class of the language: "UnpackValueError =
+    ValueError" binds the name to the exception of the language, and a class
+    that derives from the alias derives from it. The frontend looked for the
+    name among the types of the project, did not find it there, and counted
+    the base class as a gap in the model.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules):
+    one inheritance reference is a gap of that kind, the `UnpackValueError`
+    of the exceptions of `msgpack`.
+    This one is fixed: the frontend follows the name that the module binds, and
+    a base class that stands for a class of the language is neither counted
+    nor recorded as a gap.
+    The regression test is `PythonForeignBaseTest` (5 cases).
+91. **The base class that a factory of another module builds was not known** -
+    a base class may be built by a call: "namedtuple(\"Row\", \"name count\")"
+    is the class that the call returns. The frontend looked for the base among
+    the types of the project, did not find it there, and counted it as a gap
+    in the model - and the class comes from a module that is not part of the
+    project.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules):
+    two inheritance references are gaps of that kind, the
+    `namedtuple('ExtType', 'code data')` of `msgpack` and the
+    `typing.NamedTuple('Url', ...)` of `urllib3`.
+    This one is fixed: the callee says where the class comes from, and a
+    callee of another module builds a class of that module.
+    The regression test is `PythonForeignBaseTest` (5 cases).
+92. **The metaclass of a class of another module was not known** -
+    the metaclass of a class is a class as well: "type(X)" is the metaclass
+    of the class X. The frontend looked for the base among the types of the
+    project, did not find it there, and counted it as a gap in the model.
+    Measured on the `site-packages` directory of Python 3.15 (626 modules):
+    one inheritance reference is a gap of that kind, the
+    `type(typing.Protocol)` of `typing_extensions`.
+    This one is fixed: the metaclass of a class of another module is a class
+    of another module, and the base class is known to be outside the project
+    before the frontend looks for it.
+    The regression test is `PythonForeignBaseTest` (5 cases).
 ---
 
 ## 12. Threshold calibration record
@@ -2741,6 +2778,13 @@ so that a reader of a report knows them:
   what the import binds, and not for the class that carries the same name.
 - **The metaclass of a class is a base of the class**: the attributes that
   the methods of the metaclass write on the class belong to the class.
+- **A base class may stand for a class of the language**: the module binds
+  the name to it, and the class that derives from the alias derives from it.
+- **A base class may be built by a call**: the callee says where the class
+  comes from, and a callee of another module builds a class of that module.
+- **The metaclass of a class is a class as well**: "type(X)" is the metaclass
+  of the class X, and the metaclass of a class of another module is a class
+  of another module.
 
 ### 19.5 The same thing has to be said again
 
