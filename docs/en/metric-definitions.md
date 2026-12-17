@@ -2027,6 +2027,28 @@ These are **deliberate** deviations; they are written here so that they can be a
     the descriptor returns, and the model holds no type for it. The 5 gaps are
     gone, no edge is gone and no edge is new.
     The regression test is `PythonDescriptorTest` (2 cases).
+129. **The members that a module hands on to itself were not in the model** -
+    a module may hand the members of an object on to its own namespace:
+    `globals().update((name, getattr(context._default_context, name)) for name
+    in __all__)` binds the name of every member of the default context to the
+    package `multiprocessing`. The frontend looked for the name among the
+    members that the module declares alone, found none, and counted the call
+    as a gap in the model.
+    Measured on the standard library of Python 3.15 (1384 modules): 5 gaps are
+    of this kind - the calls of `multiprocessing.get_start_method()` and of
+    `multiprocessing.get_context('forkserver')` in `compileall.py`, and the
+    calls of `mp.Pipe(duplex=False)`, of `mp.get_context("spawn")` and of
+    `mp.get_context()` in `concurrent/futures/process.py`.
+    The module holds the members it hands on, and the call of such a name
+    reaches the member of the object. The 5 gaps are gone, the completeness
+    ratio goes from 0.9995 to 0.9996 and the edges go from 40 481 to 40 488 -
+    the seven edges that are new are right ones: the calls of
+    `get_start_method` and of `get_context` reach the methods of the class
+    `DefaultContext` of the module `multiprocessing.context`, the call of
+    `Pipe` reaches the method of the class `BaseContext`, and the three
+    callers depend on those classes. No edge is gone. On the same corpus as the
+    `site-packages` directory: the gaps stay at 14 and the edges stay at 22 951.
+    The regression test is `PythonReexportMemberTest` (2 cases).
 ---
 
 ## 12. Threshold calibration record
@@ -3452,6 +3474,10 @@ so that a reader of a report knows them:
   builds**: a class that declares `__get__` is a descriptor, and the value of the
   attribute is whatever its `__get__` returns. The model holds no type for that
   value, and the call on it says nothing about the model.
+- **The members that a module hands on to itself are members of the module**: a module
+  may hand the members of an object on to its own namespace - "globals().update((name,
+  getattr(context._default_context, name)) for name in __all__)" - and the call of such a
+  name reaches the member of the object.
 ### 19.5 The same thing has to be said again
 
 This layer still covers the **direction of the precision**: a criterion that holds does

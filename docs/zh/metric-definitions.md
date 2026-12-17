@@ -1594,6 +1594,25 @@ FQN 是「包 FQN + `.` + 变量名」，`owner()` 为 null。
     拿住描述符的那个属性的值是描述符的 `__get__` 返回的东西，而模型没有那个值
     的类型。那 5 条缺口没了，没有边消失，也没有新增边。
     回归测试是 `PythonDescriptorTest`（2 例）。
+129. **模块交给自己的那些成员没有进模型** ——
+    模块可以把一个对象的成员交给自己的命名空间：
+    `globals().update((name, getattr(context._default_context, name)) for name
+    in __all__)` 把默认上下文每一个成员的名字绑定到包 `multiprocessing` 上。
+    前端在模块自己声明的那些成员里找那个名字，没有找到，于是把那次调用算成了
+    模型里的缺口。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 5 条 ——
+    `compileall.py` 里 `multiprocessing.get_start_method()` 与
+    `multiprocessing.get_context('forkserver')` 的调用，以及
+    `concurrent/futures/process.py` 里 `mp.Pipe(duplex=False)`、
+    `mp.get_context("spawn")` 与 `mp.get_context()` 的调用。
+    模块拿住它交出去的那些成员，而那样的名字的调用走到了那个对象的成员上。
+    那 5 条缺口没了，完整度从 0.9995 变成 0.9996，边从 40 481 条变成
+    40 488 条 —— 新增的那七条边都是对的：`get_start_method` 与
+    `get_context` 的调用走到了模块 `multiprocessing.context` 的类
+    `DefaultContext` 的方法上，`Pipe` 的调用走到了类 `BaseContext` 的方法上，
+    而那三个调用者依赖那两个类。没有边消失。同一份语料当成 `site-packages`
+    目录来看：缺口仍然是 14 条，边仍然是 22 951 条。
+    回归测试是 `PythonReexportMemberTest`（2 例）。
 ---
 
 ## 12. 阈值标定记录
@@ -2738,6 +2757,9 @@ Python 的规则集是独立的一份文件 `python-flaws.yml`，它与核心的
 - **拿住描述符的那个属性的值是描述符造出来的**：声明了 `__get__` 的类是描述符，
   而那个属性的值是它的 `__get__` 返回的东西。模型没有那个值的类型，而在它上面
   的调用对模型什么也没说。
+- **模块交给自己的那些成员就是模块的成员**：模块可以把一个对象的成员交给自己的
+  命名空间 —— "globals().update((name, getattr(context._default_context, name)) for
+  name in __all__)" —— 而那样的名字的调用走到了那个对象的成员上。
 ### 19.5 同样的话还要再说一遍
 
 这一层仍然管的是**查准方向** —— 判据成立时它确实会报，证据里的数确实是对的。

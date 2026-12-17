@@ -22,11 +22,11 @@
 | A. 模型与记录下来的事实 | 1 (A2) | 0 | 1 (A1) |
 | B. 规则与坏味道 | 0 | 1 (B5) | 4 (B1, B2, B3, B6) |
 | C. 度量及其出处 | 0 | 0 | 5 (C1, C2, C3, C4, C5) |
-| D. 各语言的前端 | 4 (D9, D11, D162, D174) | 3 (D4, D6, D10) | 176 (D1, D2, D3, D5, D7, D8, D12, D13, D14, D15, D16, D17 to D173, D175 to D183) |
+| D. 各语言的前端 | 4 (D9, D11, D162, D174) | 3 (D4, D6, D10) | 177 (D1, D2, D3, D5, D7, D8, D12, D13, D14, D15, D16, D17 to D173, D175 to D184) |
 | E. 引擎、命令行与产品面 | 2 (E6, E7) | 0 | 5 (E1, E2, E3, E4, E5) |
 | F. 测试与验证 | 1 (F3) | 0 | 12 (F1, F2, F4, F5, F6, F7, F8, F9, F10, F11, F12, F13) |
 | G. 文档一致性 | 0 | 0 | 26 |
-| **合计** | **8 未决** | **4 部分修复** | **229 已修** |
+| **合计** | **8 未决** | **4 部分修复** | **230 已修** |
 
 > **三种状态**：*未决*表示这个缺口整个还在；*部分修复*表示本轮能关掉的那部分已经关掉，剩下的写在
 > 这一行里；*已修*表示这一行已经关掉。表里的数字是从下面各行数出来的，不是先有数字再凑行。
@@ -265,6 +265,7 @@ Java 上「系统全局变量的个数」被判成完整——Java 没有全局�
 | **D181** | Python | **有一个模型不持有的祖先的类，缺了那个祖先的成员。** 模块 `io` 的类 `RawIOBase` 派生自标准库的类型 `_io._RawIOBase`，它自己没有声明的那些成员就是那个祖先的成员。说清这件事的规矩只用在身体对自己那个类的调用上，没有用在身体对别的模块的类的调用上。**真实工程实测**（Python 3.15 的标准库，1384 个模块）：**这一类的缺口有 4 条**：`socket.py` 里 `io.RawIOBase.__init__(self)` 的调用与 `io.RawIOBase.close(self)` 的调用，`zipfile/__init__.py` 里 `io.BufferedIOBase.readline(self, limit)` 的调用，以及 `bz2.py` 里 `_streams.BaseStream.writelines(self, seq)` 的调用。 | **本轮已修。** 那个成员可能是祖先的，而模型并不缺它：这次调用不计数，也不画边。**同一份语料再测一遍**：那 4 条缺口没了，也没有新增边 —— 边从 40 480 条变成 **40 479** 条。同一份语料当成 `site-packages` 目录来看：缺口仍然是 **14** 条。回归测试是 `PythonUnheldBaseCallTest`（2 例）。 |
 | **D182** | Python | **模块的绑定只在工程的类里找。** 模块自己绑定名字：`Flags = re.compile(...)` 把名字 `Flags` 绑到标准库的那个模式上，`Assist = Helper()` 把它绑到类 `Helper` 的对象上。前端没有看这个绑定，而是拿了工程里带着同样简名的那个类 —— 那是另一个类，那次调用到不了它的成员。**真实工程实测**（Python 3.15 的标准库，1384 个模块）：**这一类的缺口有 6 条**：`imaplib.py` 里 `Flags.match(resp)` 的调用、`pydoc.py` 里 `help.help(arg, is_cli=True)` 的调用，以及 `multiprocessing/managers.py` 里那些类的四个基类 `BaseListProxy`、`_BaseDictProxy`、`_BaseSetProxy` 与 `BasePoolProxy` —— 那个模块用 `MakeProxyType` 在运行时把它们造出来。 | **本轮已修。** 模块的绑定排在前面：那个名字代表模块绑定它时绑的东西，而模块绑到模型没有类型的值上的名字代表模型之外的东西 —— 模型并不缺它。那样的基类是模型不持有的类，而它的成员也不是模型里的缺口。**同一份语料再测一遍**：那 6 条缺口没了，完整度从 0.9993 变成 **0.9995**，边从 40 479 条变成 **40 481** 条 —— 新增的那两条边都是对的：`help.help(...)` 的调用走到了模块 `pydoc` 的类 `Helper` 的方法 `help`，而调用者依赖那个类。没有边消失。同一份语料当成 `site-packages` 目录来看：缺口仍然是 **14** 条，边从 22 926 条变成 **22 951** 条，新增的那 25 条边也都是对的 —— 那些模块通过一次把名字绑成另一个名字的导入，读到了 `docx/opc/constants.py` 里那些枚举的成员。回归测试是 `PythonModuleBindingTest`（3 例）。 |
 | **D183** | Python | **描述符的值被当成了描述符本身。** 一个类可以把一个描述符拿住当成自己某个属性的值：`pattern = _TemplatePattern` 让那个属性拿住描述符的 `__get__` 造出来的模式，而不是描述符。前端把属性的类型当成了它那个值的类型，于是属性上的那次调用 —— `self.pattern.sub(convert, self.template)` —— 成了调用一个那个描述符没有的成员。**真实工程实测**（Python 3.15 的标准库，1384 个模块）：**这一类的缺口有 5 条**：`string/__init__.py` 里 `self.pattern.sub(...)` 与 `self.pattern.finditer(...)` 的调用，以及 `logging/__init__.py` 里 `pattern.finditer(self._fmt)` 的调用。 | **本轮已修。** 拿住描述符的那个属性的值是描述符的 `__get__` 返回的东西，而模型没有那个值的类型：那次调用是对模型不持有的东西的调用，而模型并不缺它。**同一份语料再测一遍**：那 5 条缺口没了，没有边消失，也没有新增边 —— 边从 40 479 条变成 **40 481** 条，而新增的那两条边属于 D182。同一份语料当成 `site-packages` 目录来看：缺口仍然是 **14** 条。回归测试是 `PythonDescriptorTest`（2 例）。 |
+| **D184** | Python | **模块交给自己的那些成员没有进模型。** 模块可以把一个对象的成员交给自己的命名空间：`globals().update((name, getattr(context._default_context, name)) for name in __all__)` 把默认上下文每一个成员的名字绑定到包 `multiprocessing` 上。前端在模块自己声明的那些成员里找那个名字，没有找到，于是把那次调用算成了模型里的缺口 —— 而模型并不缺它：模型拿住那个模块交出来的对象的成员。**真实工程实测**（Python 3.15 的标准库，1384 个模块）：**这一类的缺口有 5 条**：`compileall.py` 里 `multiprocessing.get_start_method()` 与 `multiprocessing.get_context('forkserver')` 的调用，以及 `concurrent/futures/process.py` 里 `mp.Pipe(duplex=False)`、`mp.get_context("spawn")` 与 `mp.get_context()` 的调用。 | **本轮已修。** 模块拿住它交出去的那些成员，而那样的名字的调用走到了那个对象的成员上。**同一份语料再测一遍**：那 5 条缺口没了，完整度从 0.9995 变成 **0.9996**，边从 40 481 条变成 **40 488** 条 —— 新增的那七条边都是对的：`get_start_method` 与 `get_context` 的调用走到了模块 `multiprocessing.context` 的类 `DefaultContext` 的方法上，`Pipe` 的调用走到了类 `BaseContext` 的方法上，而那三个调用者依赖那两个类。没有边消失。同一份语料当成 `site-packages` 目录来看：缺口仍然是 **14** 条，边仍然是 **22 951** 条。回归测试是 `PythonReexportMemberTest`（2 例）。 |
 ## E. 引擎、命令行与产品面
 
 | ID | 缺口 | 状态 |
