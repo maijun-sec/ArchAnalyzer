@@ -1757,6 +1757,35 @@ These are **deliberate** deviations; they are written here so that they can be a
     and the attributes written on it are the instance attributes of the
     class.
     The regression test is `PythonChainAttributeTest` (7 cases).
+113. **A helper of the module gives an attribute to a class of the module at
+    run time, and the model held no field for it** -
+    a module may hand a class of its own to a helper that gives the class
+    an attribute: "xml/dom/minidom.py" writes
+    "defproperty(Attr, \"localName\", doc=...)", and the helper does
+    "setattr(cls, name, property(getter, setter, doc=doc))". The attribute
+    is a class attribute, and the class holds it all the same.
+    Measured on the standard library of Python 3.15 (1384 modules): 10 gaps
+    are of this kind - the 8 reads of "self.localName" and the 2 reads of
+    "attr.isId" in "xml/dom/minidom.py".
+    A helper that gives an attribute to one of its parameters says which
+    parameter is the class and which one names the attribute, and a call of
+    that helper with a class of the module and with the name of the
+    attribute gives the class the attribute. The helper may live in another
+    module of the project.
+    The regression test is `PythonHelperAttributeTest` (4 cases).
+114. **A class that takes its constructor from a function of the module holds
+    the attributes that the function writes on the object it builds** -
+    a class may take its constructor from a function of the module:
+    "functools.py" writes "partialmethod.__new__ = _partial_new", and the
+    function does "self = object.__new__(cls)" and then "self.func = func".
+    Those attributes are the instance attributes of the class.
+    Measured on the standard library of Python 3.15 (1384 modules): 8 gaps
+    are of this kind - 5 in "functools.py", 2 in "inspect.py" and one in
+    "asyncio/format_helpers.py".
+    The function that a class takes as its constructor builds the object of
+    that class, and the attributes that it writes on the object are the
+    instance attributes of the class.
+    The regression test is `PythonHelperAttributeTest` (4 cases).
 ---
 
 ## 12. Threshold calibration record
@@ -3125,7 +3154,14 @@ so that a reader of a report knows them:
 - **A local that holds an instance of the class holds the attributes written on it**: "obj =
   super().__new__(cls)" builds an object of the class, and the method "__new__" hands back the
   object it built, so the attributes written on that local are instance attributes of the class.
-
+- **A helper of the module may give an attribute to a class of the module**:
+  "defproperty(cls, name, doc)" gives the attribute "name" to the class
+  "cls", and the module calls it with a class of its own and with the name
+  of the attribute.
+- **A class may take its constructor from a function of the module**:
+  "partialmethod.__new__ = _partial_new" makes that function the
+  constructor of the class, and the attributes that it writes on the object
+  it builds are the instance attributes of the class.
 ### 19.5 The same thing has to be said again
 
 This layer still covers the **direction of the precision**: a criterion that holds does
