@@ -1493,6 +1493,70 @@ These are **deliberate** deviations; they are written here so that they can be a
     of the "if" gives the name a value of the narrowed type, and the "else"
     gives it the narrowed type.
     The regression test is `PythonNarrowedWriteTest` (3 cases).
+94. **A call without a receiver reached a method of a class** -
+    a name without a receiver reaches the module level in Python: a method of
+    a class needs its receiver, and a builtin of the language shares its name
+    with a method of the project often enough. The frontend looked for the
+    name among the members of the project and took every member that carried
+    it, the methods of the classes among them.
+    Measured on the standard library of Python 3.15 (1384 modules): 2056
+    wrong edges are gone - the call of "main(0)" of "__hello__" reached the
+    method "print" of "TracebackException", and the call of "_osx_support"
+    reached the method "list" of "POP3" - and 226 right ones are new, the
+    calls that are made on the result of another call.
+    This one is fixed: a call without a receiver reaches the module level of
+    Python, and the receiver of a call that is made on the result of another
+    call is kept and walked.
+    The regression test is `PythonReceiverScopeTest` (6 cases).
+95. **An alias of one module was taken for a name of another** -
+    a module may bind a name to a type, and the frontend followed the name
+    when it looked for a type. It looked among the modules of the package the
+    name was written in when the module that writes the name was not known,
+    and every module of the top level of Python shares the package "_root".
+    Measured on the standard library of Python 3.15 (1384 modules): the local
+    "a" of "cmd.py" and of "pdb.py" became the class "POP3" of "poplib.py",
+    13 gaps are gone and 17 inheritance edges are new.
+    This one is fixed: the module that binds the name says what the name
+    stands for, and a name that the module does not bind stands for nothing.
+    The regression test is `PythonReceiverScopeTest` (6 cases).
+96. **A star import was looked up as the name "*"** -
+    "from posix import *" binds every name of the module "posix", and the
+    fact extractor recorded the import as an import of the name "*". The
+    frontend looked for the name the code writes in the module and did not
+    find it there, and counted the call as a gap of the model.
+    Measured on the standard library of Python 3.15 (1384 modules): 80
+    modules hold such an import, and the gaps fell from 1548 to 390.
+    This one is fixed: the star import binds every name of the module it
+    names, and a module outside the project binds the name to something the
+    model holds no member of - the same principle as the base class of
+    another module.
+    The regression test is `PythonReceiverScopeTest` (6 cases).
+97. **A qualified name reached the class that carries the text behind its
+    last dot** -
+    a name may carry the module it comes from in front of it, and the
+    frontend looked for the class among the types of the project by the
+    simple name of the last segment. So "io.BytesIO" - the class of the C
+    module "_io" - reached the class "BytesIO" of the module "_pyio", the
+    pure-Python implementation of another module.
+    Measured on the standard library of Python 3.15 (1384 modules): 78 wrong
+    edges are gone and one right edge is new, the read of the "root" of the
+    class "Path" of "zipfile._path".
+    This one is fixed: the name resolves through the module it names - the
+    class that module declares, or the class that module imports and hands
+    on - and a name that is no name of a type names no type.
+    The regression test is `PythonReceiverScopeTest` (6 cases).
+98. **The first import that binds a name was taken for the one that holds
+    it** -
+    a module may bind the same name by two imports, and the last one holds
+    it at run time. The frontend took the first one: the module "warnings"
+    imports the pure-Python implementation of the warnings first and the C
+    one afterwards, and every call of "warnings.warn" was linked to the
+    pure-Python one, which is a different function.
+    Measured on the standard library of Python 3.15 (1384 modules): 110
+    wrong edges are gone and 6 right ones are new.
+    This one is fixed: the last import that binds the name is the one that
+    holds it.
+    The regression test is `PythonReceiverScopeTest` (6 cases).
 ---
 
 ## 12. Threshold calibration record
@@ -2806,6 +2870,19 @@ so that a reader of a report knows them:
 - **The type that a guard gives the object is the type of the value that is
   written to an attribute**: the attribute holds what the value holds, and
   the guard says what the value is.
+- **A call without a receiver reaches the module level of Python**: a method
+  of a class needs its receiver, and a builtin of the language - "list",
+  "print", "stat" - shares its name with a method of the project often
+  enough; the name reaches the functions of the modules and not the methods
+  of the classes.
+- **A module may bind the same name by two imports, and the last one holds
+  it**: the module "warnings" of the standard library imports the
+  pure-Python implementation of the warnings first and the C one afterwards,
+  so "warnings.warn" is the function of the C module at run time.
+- **A star import binds every name of the module it names**: "from posix
+  import *" binds the names of the module "posix", and the name that the
+  code writes after it is one of them - the model holds no member of the
+  module "posix", and the absence of the name is not a gap in the model.
 
 ### 19.5 The same thing has to be said again
 
