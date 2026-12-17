@@ -2049,6 +2049,188 @@ These are **deliberate** deviations; they are written here so that they can be a
     callers depend on those classes. No edge is gone. On the same corpus as the
     `site-packages` directory: the gaps stay at 14 and the edges stay at 22 951.
     The regression test is `PythonReexportMemberTest` (2 cases).
+131. **The attribute that a guard of `hasattr` creates was not in the model** -
+    a guard of the builtin `hasattr` that says the opposite is often the way an
+    attribute comes into being: the body of the guard writes it, and the code
+    that follows the guard finds it there.
+    Measured on the standard library of Python 3.15 (1384 modules): 3 gaps are
+    of this kind - the reads of `obj.indent` in `pyclbr.py` (lines 304, 308
+    and 310).
+    The guard that says the opposite creates the attribute, and the model holds
+    no field for it: its absence from the model is not a gap in it. The 3 gaps
+    are gone.
+    The regression test is `PythonRuntimeAttributeTest` (5 cases).
+132. **A class that called a method of an ancestor it did not name was a gap of
+    the model** -
+    "super().init(...)" calls the method of the base class, and when the source
+    names no base class at all, the call reaches an ancestor that the model does
+    not hold: the class is a mixin that is put together with another class at
+    run time.
+    Measured on the standard library of Python 3.15 (1384 modules): 5 gaps are
+    of this kind - the read of `self.name` in `email/headerregistry.py` (line
+    391) and the four reads of `self._parse_tree` in the same module (lines
+    472, 473, 494 and 516).
+    The members of an ancestor the model does not hold are not part of the
+    model, and their absence from it is not a gap in it. The 5 gaps are gone.
+    The regression test is `PythonUnheldMixinTest` (2 cases).
+133. **An import in the body of a class was not a member of the class** -
+    "from email.iterators import walk" binds the name "walk" in the class, and
+    the call of it reaches the member of the module the import names.
+    Measured on the standard library of Python 3.15 (1384 modules): 1 gap is of
+    this kind - the call of `self.walk()` in `email/message.py` (line 971).
+    The class holds the name as an attribute of its own. The 1 gap is gone.
+    The regression test is `PythonClassImportTest` (2 cases).
+134. **A name that a star import binds was taken for a class of the project** -
+    "from _lzma import *" binds the name "LZMADecompressor" in the module
+    "lzma", and the class it stands for is a class of the C module "_lzma"; the
+    class "LZMADecompressor" of the module "zipfile" is a different class.
+    Measured on the standard library of Python 3.15 (1384 modules): 1 gap is of
+    this kind - the read of `decomp.unused_data` in `lzma.py` (line 361).
+    Every name a star import binds stands for the member of the module it
+    names, and a module outside the project holds none of them. The 1 gap is
+    gone.
+    The regression test is `PythonForeignBindingTest` (6 cases).
+135. **The import of a fallback replaced the import that holds the name** -
+    "try: from a import X except ImportError: from b import X" binds the name
+    only from the second import when the first one fails.
+    Measured on the standard library of Python 3.15 (1384 modules): 1 gap is of
+    this kind - the read of `self.STATEMENT_FAILED` in `asyncio/__main__.py`
+    (line 84), where the class of the console comes from the import of the try
+    branch and the model looked for the attribute in the class of the fallback.
+    The import of the try branch is the one that holds the name, and the
+    fallback stands behind it. The 1 gap is gone.
+136. **The name of an except clause held nothing** -
+    "except ValueError as error" binds the name "error" to an exception of that
+    type, and the frontend gave the name the type of the value it was given
+    afterwards.
+    Measured on the standard library of Python 3.15 (1384 modules): 1 gap is of
+    this kind - the read of `e.__traceback__` in `multiprocessing/pool.py`
+    (line 128).
+    The name of an except clause holds the exception of the clause, and the
+    exception of the language is not part of the model. The 1 gap is gone.
+    The regression test is `PythonExceptionBindingTest` (3 cases).
+137. **The `cls` of a descriptor was taken for the class that declares it** -
+    the `cls` of the `__get__` of a descriptor is the class that holds the
+    descriptor, and the model does not know which class it is.
+    Measured on the standard library of Python 3.15 (1384 modules): 1 gap is of
+    this kind - the call of `cls._compile_pattern()` in `string/__init__.py`
+    (line 60).
+    The call reaches a member of a class the model does not hold, and the model
+    does not miss it. The 1 gap is gone.
+    The regression test is `PythonDescriptorHolderTest` (4 cases).
+138. **The name that took an element out of a container held nothing** -
+    "te, e = queue.pop()" binds the name "te" to the first element of the tuple
+    and the name "e" to the second one.
+    Measured on the standard library of Python 3.15 (1384 modules): 2 gaps are
+    of this kind - the reads of `self.exceptions` in `traceback.py` (lines
+    1412 and 1413).
+    The elements of a literal are written down, and the name that takes one of
+    them out of the container holds it. The 2 gaps are gone.
+    The regression test is `PythonDescriptorHolderTest` (4 cases).
+139. **An attribute that a decorator creates at run time was a gap of the
+    model** -
+    "setattr(self, '_saved_' + method.__name__, args)" writes an attribute whose
+    name the source does not write down, and the class that the decorator
+    decorates holds it at run time.
+    Measured on the standard library of Python 3.15 (1384 modules): 2 gaps are
+    of this kind - the reads of `self._saved___init__` in
+    `zipfile/_path/__init__.py` (line 94).
+    The model holds no field for an attribute that is created at run time, and
+    its absence from the model is not a gap in it. The 2 gaps are gone.
+    The regression test is `PythonRuntimeAttributeTest` (5 cases).
+140. **A class that the machinery of the enum creates was taken for a class
+    of the project** -
+    "_IntFlag._convert_('Options', __name__, ...)" binds the name "Options" to
+    a class that the source does not write down.
+    Measured on the standard library of Python 3.15 (1384 modules): 1 gap is of
+    this kind - the read of `Options.OP_NO_SSLv3` in `ssl.py` (line 558).
+    The class that the machinery creates is bound in the module that asks for
+    it, and the class of the project that carries the same simple name is a
+    different class. The 1 gap is gone.
+    The regression test is `PythonForeignBindingTest` (6 cases).
+141. **A name that an import binds to a module outside the project was taken
+    for a class of the project** -
+    an import of a module that the project does not hold binds a name to that
+    module, and not to a class of the project that carries the same simple
+    name.
+    Measured on the standard library of Python 3.15 (1384 modules): 1 gap is of
+    this kind - the call of `time.time()` in `urllib/robotparser.py` (line
+    55).
+    The import says which module the name comes from, and a module outside the
+    project is not part of the model. The 1 gap is gone.
+    The regression test is `PythonForeignBindingTest` (6 cases).
+142. **The type of an attribute is the type of the value it is written with** -
+    an attribute takes the type of the value that is written into it, and a
+    name that carries a module is resolved through the module it names.
+    Measured on the standard library of Python 3.15 (1384 modules): 12 gaps
+    are of this kind - the four in `tarfile.py` (the calls of
+    `self.cmp.decompress(...)` and the reads of `self.cmp.unconsumed_tail`
+    and `self.cmp.needs_input`) and the eight in `zipfile/__init__.py` (the
+    calls of `self.fp.seek(...)` and of `self.fp.truncate(...)` and the read
+    of `self.fp.seekable`).
+    The attribute takes the type of the value it is written with, the name
+    that carries a module is resolved through that module, and an attribute
+    that several places write with values of different types has no type at
+    all. The 12 gaps are gone.
+    The regression tests are `PythonWriteTypeTest` (2 cases),
+    `PythonQualifiedNameTest` (2 cases) and `PythonFieldTypeTest` (2 cases).
+143. **The attributes that the language writes on an exception are the ones
+    of the language** -
+    the language writes the traceback of an exception on it when it is
+    raised, and the exception it was raised from and the one it was raised
+    in the context of: `__traceback__`, `__cause__`, `__context__` and
+    `__suppress_context__`. They come from `BaseException` and not from the
+    project, so no class of a project has to declare them.
+    The frontend reads them from the exception they are read on, and the
+    read is a reference to that exception. With the rule off, the four reads
+    of the sample are not counted at all.
+    The regression test is `PythonExceptionLanguageAttributeTest` (2 cases).
+144. **The name that an import binds under another name is the member it
+    binds** -
+    "from ._queues import create as create_queue" binds the name
+    "create_queue" to the member "create" of the module it names.
+    Measured on the standard library of Python 3.15 (1384 modules): 1 gap is
+    of this kind - the call of `interpreters.create_queue(maxsize)` in
+    `concurrent/futures/interpreter.py` (line 64).
+    The member is looked up under the name the import binds it to. The 1 gap
+    is gone.
+    The regression test is `PythonAliasedImportTest` (2 cases).
+145. **A chain of calls that says nothing about a type keeps the type of
+    the class it stands in** -
+    "history = self.get_reader().history" holds what the attribute of the
+    result of the call holds, and the source does not say what the call
+    returns. The frontend keeps the type it had before the chain, and the
+    member the chain reaches is looked up in the class the method stands in.
+    Measured on the standard library of Python 3.15 (1384 modules): 1 gap is
+    of this kind - the call of `history.append(line)` in
+    `_pyrepl/readline.py` (line 472).
+    **This is still open**: the rule has to be measured on its own, because
+    the chains that fall back to the type of the class they stand in are
+    many, and every edge that is drawn on them has to be looked at one by
+    one.
+146. **A class attribute that the derived classes replace keeps the type
+    of the first assignment** -
+    `_BaseNetwork._constants = _BaseConstants` gives the class the class of
+    the constants, and the classes that derive from it put a class of their
+    own there. The member the base class reads belongs to the class of the
+    derived one.
+    Measured on the standard library of Python 3.15 (1384 modules): 1 gap is
+    of this kind - the read of
+    `self._constants._private_networks_exceptions` in `ipaddress.py` (line
+    1084).
+    **This is still open**: the type of the attribute has to be settled by
+    the classes that derive from the class that holds it.
+147. **A write through a receiver is not written down on the type of the
+    receiver** -
+    "self._policy._now = self._now = int(time.time())" writes the attribute
+    on the object that "self._policy" holds, and the frontend writes the
+    plain target down and not the one that names the receiver.
+    Measured on the standard library of Python 3.15 (1384 modules): 1 gap is
+    of this kind - the read of `self._now` in `http/cookiejar.py` (line
+    1146).
+    **This is still open**: the write through a receiver is a fact about
+    another class, and the frontend writes the fields of a class down while
+    it reads the body of that class.
 ---
 
 ## 12. Threshold calibration record

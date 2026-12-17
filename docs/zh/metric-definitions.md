@@ -1613,6 +1613,142 @@ FQN 是「包 FQN + `.` + 变量名」，`owner()` 为 null。
     而那三个调用者依赖那两个类。没有边消失。同一份语料当成 `site-packages`
     目录来看：缺口仍然是 14 条，边仍然是 22 951 条。
     回归测试是 `PythonReexportMemberTest`（2 例）。
+131. **hasattr 守卫造出来的那个属性没进模型** ——
+    说反话的 `hasattr` 守卫常常正是那个属性诞生的方式：守卫的身体把它写出来，
+    守卫之后的代码就把它找着了。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 3 条 ——
+    `pyclbr.py` 里对 `obj.indent` 的读（第 304、308、310 行）。
+    说反话的守卫造出那个属性，而模型没有为它留字段：模型里没有它并不是模型里的
+    缺口。那 3 条缺口没了。
+    回归测试是 `PythonRuntimeAttributeTest`（5 例）。
+132. **调用了没有写出来的祖先的方法的类，被算成了模型里的缺口** ——
+    "super().init(...)" 调的是基类的方法；源码一个基类都没写的时候，那次调用到
+    的是模型不持有的祖先，这个类是一个在运行时跟另一个类拼起来的 mixin。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 5 条 ——
+    `email/headerregistry.py` 里对 `self.name` 的读（第 391 行）与同一模块里
+    对 `self._parse_tree` 的四次读（第 472、473、494、516 行）。
+    模型不持有的祖先的成员不在模型里，而模型里没有它们并不是模型里的缺口。那 5 条
+    缺口没了。
+    回归测试是 `PythonUnheldMixinTest`（2 例）。
+133. **类体里的导入没有算成类的成员** ——
+    "from email.iterators import walk" 把名字 "walk" 绑在类上，对它的调用到的是
+    那次导入点名的模块的成员。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 1 条 ——
+    `email/message.py` 里 `self.walk()` 的调用（第 971 行）。
+    这个类把那个名字当成自己的属性拿住。那 1 条缺口没了。
+    回归测试是 `PythonClassImportTest`（2 例）。
+134. **星号导入绑定的名字被当成了工程里的类** ——
+    "from _lzma import *" 在模块 "lzma" 里绑上名字 "LZMADecompressor"，它代表的
+    是 C 模块 "_lzma" 的一个类；模块 "zipfile" 的类 "LZMADecompressor" 是另一个
+    类。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 1 条 ——
+    `lzma.py` 里对 `decomp.unused_data` 的读（第 361 行）。
+    星号导入绑的每一个名字都代表它点名的模块的成员，而工程之外的模块一个成员也
+    没有。那 1 条缺口没了。
+    回归测试是 `PythonForeignBindingTest`（6 例）。
+135. **兜底的那次导入顶掉了真正持有名字的那次导入** ——
+    "try: from a import X except ImportError: from b import X" 里，第二次导入只
+    在前一次失败的时候才持有那个名字。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 1 条 ——
+    `asyncio/__main__.py` 里对 `self.STATEMENT_FAILED` 的读（第 84 行）：那个
+    控制台类来自 try 分支的那次导入，而模型到兜底的那个类里去找那个属性。
+    持有名字的是 try 分支的那次导入，兜底的那次站在它后面。那 1 条缺口没了。
+136. **except 子句的名字什么都没有** ——
+    "except ValueError as error" 把名字 "error" 绑到那种类型的异常上，而前端给
+    这个名字的是后来给它的那个值的类型。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 1 条 ——
+    `multiprocessing/pool.py` 里对 `e.__traceback__` 的读（第 128 行）。
+    except 子句的名字拿住子句的那个异常，而语言的异常不在模型里。那 1 条缺口没了。
+    回归测试是 `PythonExceptionBindingTest`（3 例）。
+137. **描述符的 `cls` 被当成了声明它的那个类** ——
+    描述符的 `__get__` 里的 `cls` 是拿住这个描述符的那个类，模型不知道它是哪
+    个。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 1 条 ——
+    `string/__init__.py` 里 `cls._compile_pattern()` 的调用（第 60 行）。
+    那次调用到的是模型不持有的一个类的成员，而模型并不缺它。那 1 条缺口没了。
+    回归测试是 `PythonDescriptorHolderTest`（4 例）。
+138. **从容器里取出元素的那个名字什么都没有** ——
+    "te, e = queue.pop()" 把名字 "te" 绑到元组的第一个元素上，把名字 "e" 绑到第
+    二个上。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 2 条 ——
+    `traceback.py` 里对 `self.exceptions` 的读（第 1412、1413 行）。
+    字面量的元素是写下来的，而从容器里取出其中一个的那个名字拿住它。那 2 条缺口
+    没了。
+    回归测试是 `PythonDescriptorHolderTest`（4 例）。
+139. **装饰器在运行时造出来的属性成了模型里的缺口** ——
+    "setattr(self, '_saved_' + method.__name__, args)" 写下一个名字是算出来的属
+    性，被装饰的那个类在运行时拿住它。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 2 条 ——
+    `zipfile/_path/__init__.py` 里对 `self._saved___init__` 的读（第 94 行）。
+    模型没有为运行时造出来的属性留字段，而模型里没有它并不是模型里的缺口。那 2 条
+    缺口没了。
+    回归测试是 `PythonRuntimeAttributeTest`（5 例）。
+140. **枚举机制造出来的那个类被当成了工程里的类** ——
+    "_IntFlag._convert_('Options', __name__, ...)" 把名字 "Options" 绑到一个源码
+    没有写下来的类上。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 1 条 ——
+    `ssl.py` 里对 `Options.OP_NO_SSLv3` 的读（第 558 行）。
+    机制造出来的那个类绑在要它的那个模块上，而工程里带着同样简名的那个类是另一个
+    类。那 1 条缺口没了。
+    回归测试是 `PythonForeignBindingTest`（6 例）。
+141. **导入绑到工程之外的模块上的那个名字，被当成了工程里的类** ——
+    一次导入工程并不持有的模块，把名字绑到那个模块上，而不是绑到工程里带着同样
+    简名的那个类上。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 1 条 ——
+    `urllib/robotparser.py` 里 `time.time()` 的调用（第 55 行）。
+    导入说明那个名字来自哪个模块，而工程之外的模块不在模型里。那 1 条缺口没了。
+    回归测试是 `PythonForeignBindingTest`（6 例）。
+142. **属性的类型就是写进它的那个值的类型** ——
+    属性拿住写进它的那个值的类型，而带着模块的名字顺着它点名的那个模块解析。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 12 条 ——
+    `tarfile.py` 里的 4 条（`self.cmp.decompress(...)` 的调用与对
+    `self.cmp.unconsumed_tail`、`self.cmp.needs_input` 的读）与
+    `zipfile/__init__.py` 里的 8 条（`self.fp.seek(...)` 与
+    `self.fp.truncate(...)` 的调用与对 `self.fp.seekable` 的读）。
+    属性拿住写进它的那个值的类型，带着模块的名字顺着那个模块解析，而几处
+    写进的值类型不一样的属性根本没有类型。那 12 条缺口没了。
+    回归测试是 `PythonWriteTypeTest`（2 例）、`PythonQualifiedNameTest`
+    （2 例）与 `PythonFieldTypeTest`（2 例）。
+143. **语言写在异常上的那些属性是语言自己的** ——
+    语言在异常被抛出的时候把它的 traceback 写在它上面，还把它是从哪个
+    异常抛出来的、在哪个异常的上下文里抛出来的写上去：`__traceback__`、
+    `__cause__`、`__context__` 与 `__suppress_context__`。它们来自
+    `BaseException` 而不是工程，工程里没有一个类需要声明它们。
+    前端从被读的那个异常上读它们，而那次读是对那个异常的一次引用。把这条
+    规矩关掉，样例里的那四次读根本不被计数。
+    回归测试是 `PythonExceptionLanguageAttributeTest`（2 例）。
+144. **导入绑成另一个名字的那个名字就是它绑的那个成员** ——
+    "from ._queues import create as create_queue" 把名字 "create_queue"
+    绑到它点名的那个模块的成员 "create" 上。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 1 条 ——
+    `concurrent/futures/interpreter.py` 里 `interpreters.create_queue(maxsize)`
+    的调用（第 64 行）。
+    那个成员按导入绑它的那个名字去找。那 1 条缺口没了。
+    回归测试是 `PythonAliasedImportTest`（2 例）。
+145. **说不出类型的调用链，留下了它所在的那个类的类型** ——
+    "history = self.get_reader().history" 拿住那次调用的结果上的那个属性，
+    而源码没有说那次调用返回什么。前端留住链之前的那个类型，而链到的那个
+    成员就到方法所在的那个类里去找。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 1 条 ——
+    `_pyrepl/readline.py` 里 `history.append(line)` 的调用（第 472 行）。
+    **这一条还开着**：这条规矩得单独量一次，因为那种退回到它所在的那个
+    类的类型的链有很多，而画在它们上面的每一条边都得一条一条看。
+146. **派生类换掉了的类属性，留着第一次赋值时的类型** ——
+    `_BaseNetwork._constants = _BaseConstants` 让这个类拿住那些常量的那个
+    类，而派生它的那些类在那里放上自己那个类。基类读的那个成员属于派生
+    那个的类。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 1 条 ——
+    `ipaddress.py` 里对 `self._constants._private_networks_exceptions` 的读
+    （第 1084 行）。
+    **这一条还开着**：那个属性的类型得由派生自那个拿着它的类的那些类来定。
+147. **经过接收者的写，没有写在接收者的类型上** ——
+    "self._policy._now = self._now = int(time.time())" 把属性写在
+    "self._policy" 拿住的那个对象上，而前端写下的是那个直接的目标，不是
+    那个指出接收者的目标。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 1 条 ——
+    `http/cookiejar.py` 里对 `self._now` 的读（第 1146 行）。
+    **这一条还开着**：经过接收者的写是关于另一个类的事实，而前端是在读
+    那个类的身体的时候写下它的字段的。
 ---
 
 ## 12. 阈值标定记录
