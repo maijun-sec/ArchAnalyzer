@@ -1412,8 +1412,6 @@ class BodyCollector:
     def owner_of(self, node):
         if isinstance(node, ast.Name):
             return node.id
-        if isinstance(node, ast.Call):
-            return None
         if isinstance(node, ast.Subscript):
             # The owner of a subscripted expression is the chain that leads
             # to the container: the expression reads an element of it, and

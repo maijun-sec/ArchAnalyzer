@@ -720,7 +720,17 @@ final class PythonResolver {
             return false;
         }
         Module module = modulesByFile.get(file);
-        return module != null && bindsName(module.file(), name);
+        if (module == null) {
+            return false;
+        }
+        if (bindsName(module.file(), name)) {
+            return true;
+        }
+        // A star import binds every name of the module it names, and the
+        // model holds no member of that module for the name: the read
+        // reaches what the import binds, and its absence from the model is
+        // not a gap in it.
+        return !starImports(module).isEmpty();
     }
 
     /**
@@ -1008,6 +1018,12 @@ final class PythonResolver {
         }
         PythonFacts.Import imported = importOf(module.file(), name);
         if (imported == null) {
+            // The module may bind the name by a star import: "from posix
+            // import *" binds every name of the module it names.
+            ImportedMember starred = starredMember(module, name, argCount);
+            if (starred != null) {
+                return starred;
+            }
             // The module binds the name by no import: the name is no member
             // of the project.
             return new ImportedMember(null, null, false);
@@ -1023,6 +1039,71 @@ final class PythonResolver {
         }
         ModuleMember member = findModuleMember(source, name, argCount);
         return new ImportedMember(member.member(), member.type(), false);
+    }
+
+    /**
+     * What the name that a star import binds stands for.
+     *
+     * <p>A star import binds every name of the module it names: "from posix
+     * import *" binds every name of the module "posix". The module the
+     * import names may be a module of the project, and the call then
+     * reaches the member that module declares - "asyncio.current_task"
+     * reaches the function of the module "asyncio.tasks" that the star
+     * import of the package binds. An import of a module outside the
+     * project binds the name to something the model holds no member of,
+     * and its absence from the model is not a gap in it.
+     *
+     * @param module   the module that holds the import
+     * @param name     the name of the call
+     * @param argCount the number of the arguments the call passes
+     * @return what the name stands for, or null when the module binds the
+     *         name by no star import
+     */
+    private ImportedMember starredMember(Module module, String name, int argCount) {
+        boolean foreign = false;
+        for (PythonFacts.Import star : starImports(module)) {
+            String path = pathOfImportedModule(star, module);
+            ModuleOwner source = path == null ? null : ownerOfPath(path, module);
+            if (source == null) {
+                // The import names a module that the project does not hold:
+                // the name may stand for something outside the project.
+                foreign = true;
+                continue;
+            }
+            ModuleMember member = findModuleMember(source, name, argCount);
+            if (member.member() != null || member.type() != null || member.value()) {
+                // The module the import names holds the name: the call
+                // reaches the member it declares.
+                return new ImportedMember(member.member(), member.type(), false);
+            }
+        }
+        if (foreign) {
+            // No module of the project holds the name, and an import of a
+            // module outside the project may: the name stands for
+            // something outside the project.
+            return new ImportedMember(null, null, true);
+        }
+        // The name may be bound by another import.
+        return null;
+    }
+
+    /**
+     * The imports that bind every name of the module they name.
+     *
+     * @param module the module that holds the imports
+     * @return the imports, empty when the module holds none of that kind
+     */
+    private List<PythonFacts.Import> starImports(Module module) {
+        List<PythonFacts.Import> stars = new ArrayList<>();
+        if (module == null || module.file() == null) {
+            return stars;
+        }
+        for (PythonFacts.Import imported : module.file().imports()) {
+            if (imported.names() != null && imported.names().contains("*")) {
+                stars.add(imported);
+            }
+        }
+        return stars;
     }
 
     /**
@@ -1869,22 +1950,37 @@ final class PythonResolver {
         if (context == null || context.callable() == null) {
             return null;
         }
+        PythonFacts.Import found = null;
         for (PythonFacts.Import imported : context.callable().imports()) {
             if (imported.names().contains(name)) {
-                return imported;
+                found = imported;
             }
         }
-        return null;
+        return found;
     }
 
-    /** The import that binds the name, when the module has one. */
+    /**
+     * The import that binds the name, when the module has one.
+     *
+     * <p>A module may bind the same name by two imports, and the last one
+     * wins: "from _thread import _local as local" binds the name "local",
+     * and the "from _threading_local import local" that follows binds it
+     * again - to the class of the module "_threading_local" and not to the
+     * one of the module "_thread".
+     *
+     * @param file the file that holds the imports
+     * @param name the name, as it was written
+     * @return the import, or null when the module binds the name by no
+     *         import
+     */
     private static PythonFacts.Import importOf(PythonFacts.SourceFile file, String name) {
+        PythonFacts.Import found = null;
         for (PythonFacts.Import imported : file.imports()) {
             if (imported.names().contains(name)) {
-                return imported;
+                found = imported;
             }
         }
-        return null;
+        return found;
     }
 
     /**
@@ -1904,12 +2000,13 @@ final class PythonResolver {
         if (imported != null) {
             return imported;
         }
+        PythonFacts.Import found = null;
         for (PythonFacts.Import candidate : file.imports()) {
             if (candidate.sources().contains(name)) {
-                return candidate;
+                found = candidate;
             }
         }
-        return null;
+        return found;
     }
 
     /**
@@ -2571,6 +2668,13 @@ final class PythonResolver {
         if (name == null || name.isBlank()) {
             return null;
         }
+        if (!isTypeName(name)) {
+            // The name is not a name of a type: it is an expression that
+            // the source wrote, as "rest[m.end" is. The text behind its
+            // last dot names nothing, and a class of the project that
+            // carries that name is a different class.
+            return null;
+        }
         TypeNode exact = builder.typeByFqn(name);
         if (exact != null) {
             return exact;
@@ -2590,6 +2694,17 @@ final class PythonResolver {
                 // same simple name is a different class.
                 return null;
             }
+            // The module the name comes from may bind the name by an
+            // import: "importlib.machinery.SourceFileLoader" is the class
+            // that the module "importlib.machinery" imports.
+            TypeNode imported = typeOfQualifiedImport(name, module);
+            if (imported != null) {
+                return imported;
+            }
+            // The name carries a module in front of it, and that module
+            // holds no class of that name: the class of the project that
+            // carries the same simple name is a different class.
+            return null;
         }
         List<TypeNode> candidates = typesBySimpleName.get(simple);
         if (candidates == null || candidates.isEmpty()) {
@@ -2598,6 +2713,37 @@ final class PythonResolver {
             return resolveAlias(simple, context, bindingFile(simple, module), visiting);
         }
         return chooseType(simple, candidates, module, context);
+    }
+
+    /**
+     * The class that a qualified name names, when the module it comes from
+     * binds the name by an import.
+     *
+     * <p>A module may hand on a class of another module of the project:
+     * {@code importlib.machinery} imports {@code SourceFileLoader} from
+     * {@code importlib._bootstrap_external}, and the name
+     * {@code importlib.machinery.SourceFileLoader} is the class of the
+     * module {@code importlib._bootstrap_external}. The module in front of
+     * the name says which module the class comes from.
+     *
+     * @param name   the qualified name, as it was written
+     * @param module the module that writes the name
+     * @return the class, or null when the module binds the name by no
+     *         import of a module of the project
+     */
+    private TypeNode typeOfQualifiedImport(String name, Module module) {
+        int dot = name.lastIndexOf('.');
+        if (dot < 0) {
+            return null;
+        }
+        String qualifier = name.substring(0, dot);
+        String simple = name.substring(dot + 1);
+        ModuleOwner source = ownerOfPath(qualifier, module);
+        if (source == null || source.type() != null) {
+            return null;
+        }
+        ImportedMember member = importedMember(source, simple, -1);
+        return member.type();
     }
 
     /**
@@ -2895,14 +3041,17 @@ final class PythonResolver {
                     chosen.add(candidate);
                 }
             }
-            if (!chosen.isEmpty()) {
-                return chosen;
-            }
+            // The module that binds the name says what the name stands
+            // for. A name that this module does not bind stands for
+            // nothing: the alias of another module says nothing about it,
+            // and a package holds many modules that may bind the same
+            // name.
+            return chosen;
         }
         if (context != null) {
-            // The same name in two modules of one package: the one of the
-            // package the name was written in wins, because that is the one
-            // the author meant.
+            // The module the name was written in is not known: the alias of
+            // the package the name was written in is the best that is
+            // left.
             for (TypeAlias candidate : candidates) {
                 if (candidate.context() == context) {
                     chosen.add(candidate);
@@ -3198,6 +3347,14 @@ final class PythonResolver {
             } else {
                 current = ownerOfVariable(parameter, context, visiting);
             }
+        } else if (head.indexOf('(') >= 0) {
+            // The head of the chain is a call: "a().b()" holds what the
+            // call of "a" returns.
+            Owner chained = ownerOfChain(path, context, visiting);
+            if (chained == null) {
+                return Owner.unknown();
+            }
+            current = chained;
         } else {
             Owner narrowed = narrowedOwner(headType, context);
             if (narrowed != null
@@ -3243,6 +3400,14 @@ final class PythonResolver {
                 current = Owner.of(next);
                 continue;
             }
+            TypeNode called = typeOfCallSegment(currentType, segments[i], context,
+                    visiting);
+            if (called != null) {
+                // The segment is a call: "self.to_base().describe()" holds
+                // what the call returns.
+                current = Owner.of(called);
+                continue;
+            }
             Container container = builtinFieldType(currentType, segments[i]);
             if (container != null) {
                 current = Owner.container(container);
@@ -3251,6 +3416,48 @@ final class PythonResolver {
             return Owner.unknown();
         }
         return current;
+    }
+
+    /**
+     * The type that a call made on a type returns.
+     *
+     * <p>A chain may call a member on the result of another call:
+     * {@code self.to_base().describe()} calls {@code describe} on what
+     * {@code to_base} returns. The segment of the chain is then the call
+     * itself, and the type of the segment is the type that the call
+     * returns.
+     *
+     * @param type     the type the call is made on
+     * @param segment  the segment of the chain, as it was written
+     * @param context  the member the chain stands in
+     * @param visiting the names that are already on the way
+     * @return the type the call returns, or null when the call says
+     *         nothing about one
+     */
+    private TypeNode typeOfCallSegment(TypeNode type, String segment,
+                                       MethodContext context, Set<String> visiting) {
+        int open = segment.indexOf('(');
+        if (open <= 0) {
+            return null;
+        }
+        String name = segment.substring(0, open).trim();
+        if (name.isEmpty()) {
+            return null;
+        }
+        if (name.indexOf('.') >= 0) {
+            // The call is made on the result of another call: "a().b()".
+            Owner chained = ownerOfChain(segment, context, visiting);
+            return chained == null ? null : chained.type();
+        }
+        BehaviouralNode target = findMethod(type, name, -1);
+        if (target == null) {
+            return null;
+        }
+        String fqn = target.returnTypeFqn();
+        if (fqn == null || fqn.isBlank()) {
+            return null;
+        }
+        return builder.typeByFqn(fqn);
     }
 
     /**
@@ -4118,7 +4325,18 @@ final class PythonResolver {
                 collectInheritedMethods(ownerType, name, candidates);
             }
         } else {
-            candidates.addAll(methodsBySimpleName.getOrDefault(name, List.of()));
+            // A name without a receiver reaches the module level of Python:
+            // a method of a class needs its receiver, so the methods of the
+            // classes are no candidates here. A builtin of the language that
+            // shares its name with a method of the project - "list" and
+            // "stat" are such names - is a call of the language and not a
+            // call of that method.
+            for (BehaviouralNode candidate
+                    : methodsBySimpleName.getOrDefault(name, List.of())) {
+                if (candidate.owner() == null) {
+                    candidates.add(candidate);
+                }
+            }
         }
         return pickByArity(candidates, argCount);
     }
