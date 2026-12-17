@@ -1301,6 +1301,54 @@ FQN 是「包 FQN + `.` + 变量名」，`owner()` 为 null。
     Windows 的事件循环策略，以及 `imaplib.py` 里两个分支各绑一个类的那个名字。
     这一条已修：一个模块用好几个类绑定的名字什么类也不指，而前端不能随手挑一个。
     回归测试是 `PythonBaseScopeTest`（8 例）。
+106. **导入绑定的那个名字被当成了它写出来的那个名字** ——
+    导入可以把一个名字绑到另一个名字上：`from email import
+    _header_value_parser as parser` 把名字 `parser` 绑到模块 `email` 的名字
+    `_header_value_parser` 上，`import parser_mod as parser` 把名字 `parser` 绑到
+    模块 `parser_mod` 上。前端按写出来的那个名字去找，于是那个名字指的成员没找到，
+    调用哪儿也没到。
+    接收者的模块也只由导入给出：接收者的其余部分是那个模块的成员，整个接收者的
+    路径不能当成路径去查 —— `sys.platform` 指的是模块 `sys` 的成员 `platform`，
+    而不是工程里的模块 `platform`。
+    在 Python 3.15 的标准库（1384 个模块）上实测：30 条缺口没了 ——
+    `email/headerregistry.py` 里的 13 处调用、6 个模块里 11 处
+    `sys.platform.startswith(...)` 的调用，以及 3 个模块里 6 处 `timezone.utc`
+    的读取 —— 新增 115 条对边。
+    这一条已修：导入绑定的那个名字指的是导入给它的那个名字，而调用的接收者先指一个
+    模块，再指那个模块的成员。
+    回归测试是 `PythonImportAliasTest`（7 例）。
+107. **模块可以给自己的类一个属性，而那个属性不在模型里** ——
+    模块可以写 `IPv4Address._constants = _IPv4Constants`，从那一刻起属性
+    `_constants` 就属于类 `IPv4Address`。事实提取器没有读这条赋值，于是每一次
+    `self._constants` 的读取都是模型里的缺口。
+    在 Python 3.15 的标准库（1384 个模块）上实测：16 条属性缺口没了 ——
+    `ipaddress.py` 里那些 `self._constants` 的读取 —— 新增 33 条对边。
+    这一条已修：模块的赋值把属性给它自己的类，而赋值的那个值说的是属性装着什么。
+    仍然留着：基类的方法读的是派生类的属性 —— 类 `_BaseAddress` 读
+    `self._constants`，而声明这个属性的是类 `IPv4Address` —— 模型读的是基类的
+    属性，于是 `ipaddress.py` 里 `self._constants._private_networks_exceptions`
+    的读取是模型里的缺口。
+    回归测试是 `PythonImportAliasTest`（7 例）。
+108. **模型没有持有的祖先的成员被当成了模型里的缺口** ——
+    `super().minimum_version` 读的是基类的成员，而那个基类是模型没有持有的 ——
+    标准库的编译扩展。模型并没有漏掉那个成员，可那次读取还是被当成了缺口。
+    在 Python 3.15 的标准库（1384 个模块）上实测：17 条缺口没了 ——
+    `ssl.py` 里的 14 条、`socket.py` 里的 2 条，以及
+    `importlib/metadata/_collections.py` 里的一条。
+    这一条已修：模型没有持有的祖先的类把那个名字留给那个祖先，于是那个名字不被
+    当成缺口 —— 与别的模块的基类（D96）和类从模型没有持有的基类继承来的成员
+    （D99）是同一条原则。
+    回归测试是 `PythonImportAliasTest`（7 例）。
+109. **模块在运行期把另一个模块的名字抄到自己身上，而模型看不见** ——
+    模块 `multiprocessing` 写的是
+    `globals().update((name, getattr(context._default_context, name)) for name in __all__)`，
+    于是模块的名字 `Pipe` 在运行期是模块 `multiprocessing/context.py` 的类
+    `DefaultContext` 的成员 `Pipe`。模型拿着模块的赋值，却拿不到它抄过来的那些
+    名字，于是 `mp.Pipe(...)` 的调用哪儿也没到。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的调用缺口有 3 条 ——
+    `concurrent/futures/process.py` 里 `mp.Pipe(duplex=False)` 的调用，以及
+    `mp.get_context(...)` 的两处调用。
+    这一条还没修。
 ---
 
 ## 12. 阈值标定记录
@@ -2389,6 +2437,17 @@ Python 的规则集是独立的一份文件 `python-flaws.yml`，它与核心的
 - **一个模块用好几个类绑定的名字什么类也不指**：模块 `selectors` 把名字
   `DefaultSelector` 绑到平台那个选择器的类上，而前端不能随手挑一个 —— 错边比
   没有边更糟。
+- **导入绑定的那个名字指的是导入给它的那个名字**：`from email import
+  _header_value_parser as parser` 把名字 `parser` 绑到模块 `email` 的名字
+  `_header_value_parser` 上，而那个名字指的成员是那个名字的成员，不是写出来的
+  那个名字的成员。
+- **接收者的模块只由导入给出**：接收者的其余部分是那个模块的成员，整个接收者的
+  路径不是一条路径 —— `sys.platform` 指的是模块 `sys` 的成员 `platform`，
+  不是工程里的模块 `platform`。
+- **模块可以给自己的类一个属性**：`IPv4Address._constants = _IPv4Constants` 把
+  属性 `_constants` 给类 `IPv4Address`，而赋值的那个值说的是属性装着什么。
+- **模型没有持有的祖先的类把那个名字留给那个祖先**：`super().minimum_version`
+  可能是模型没有持有的那个编译扩展的成员，而模型并没有漏掉它。
 
 ### 19.5 同样的话还要再说一遍
 

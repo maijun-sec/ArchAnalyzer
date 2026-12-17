@@ -1642,6 +1642,75 @@ These are **deliberate** deviations; they are written here so that they can be a
     nothing about a class, and the frontend may not pick one of them at
     random.
     The regression test is `PythonBaseScopeTest` (8 cases).
+106. **The name that an import binds was taken for the name it was written
+    with** -
+    an import may bind a name to another name: "from email import
+    _header_value_parser as parser" binds the name "parser" to the name
+    "_header_value_parser" of the module "email", and "import parser_mod as
+    parser" binds the name "parser" to the module "parser_mod". The
+    frontend looked the name up by the name it was written with, so the
+    member the name stands for was not found and the call reached nothing
+    at all.
+    The module of a receiver comes from the import alone, too: the rest of
+    the receiver names the members of that module, and the path of the
+    whole receiver must not be looked up as a path - "sys.platform" names
+    the member "platform" of the module "sys", and not the module
+    "platform" of the project.
+    Measured on the standard library of Python 3.15 (1384 modules): 30
+    gaps are gone - 13 calls of `email/headerregistry.py`, 11 calls of
+    `sys.platform.startswith(...)` in 6 modules and 6 reads of
+    `timezone.utc` in 3 modules - and 115 right edges are new.
+    This one is fixed: the name an import binds stands for the name the
+    import gives it, and the receiver of a call names a module and then
+    the members of that module.
+    The regression test is `PythonImportAliasTest` (7 cases).
+107. **A module may give an attribute to a class of its own, and the
+    attribute was not in the model** -
+    a module may write "IPv4Address._constants = _IPv4Constants", and the
+    attribute "_constants" belongs to the class "IPv4Address" from that
+    moment on. The fact extractor did not read the assignment, so every
+    read of "self._constants" was a gap of the model.
+    Measured on the standard library of Python 3.15 (1384 modules): 16
+    attribute gaps are gone - the reads of "self._constants" in
+    `ipaddress.py` - and 33 right edges are new.
+    This one is fixed: the assignment of the module gives the attribute to
+    the class of its own, and the value of the assignment says what the
+    attribute holds.
+    What stays: a method of a base class reads the attribute of the class
+    that derives from it - the class "_BaseAddress" reads "self._constants"
+    and the class "IPv4Address" is the one that declares the attribute -
+    and the model reads the attribute of the base class, so the read of
+    "self._constants._private_networks_exceptions" in `ipaddress.py` is
+    a gap of the model.
+    The regression test is `PythonImportAliasTest` (7 cases).
+108. **A member of an ancestor the model does not hold was a gap of the
+    model** -
+    "super().minimum_version" reads a member of the base class, and the
+    base class is one the model does not hold - the compiled extension of
+    the standard library. The model does not miss the member, and the read
+    was counted as a gap all the same.
+    Measured on the standard library of Python 3.15 (1384 modules): 17
+    gaps are gone - 14 in `ssl.py`, 2 in `socket.py` and one in
+    `importlib/metadata/_collections.py`.
+    This one is fixed: a class that has an ancestor the model does not
+    hold leaves the name to that ancestor, so the name is not counted as a
+    gap - the same principle as the base class of another module (D96) and
+    as the member a class inherits from a base class the model does not
+    hold (D99).
+    The regression test is `PythonImportAliasTest` (7 cases).
+109. **A module that copies the names of another module into itself at run
+    time hands them on, and the model does not see it** -
+    the module "multiprocessing" writes "globals().update((name,
+    getattr(context._default_context, name)) for name in __all__)", so the
+    name "Pipe" of the module is the member "Pipe" of the class
+    "DefaultContext" of the module "multiprocessing/context.py" at run
+    time. The model holds the assignment of the module and not the names it
+    copies, so the call of "mp.Pipe(...)" reaches nothing.
+    Measured on the standard library of Python 3.15 (1384 modules): 3 call
+    gaps are of this kind - the call of "mp.Pipe(duplex=False)" and the
+    two calls of "mp.get_context(...)" in
+    `concurrent/futures/process.py`.
+    This one is not fixed yet.
 ---
 
 ## 12. Threshold calibration record
@@ -2986,6 +3055,20 @@ so that a reader of a report knows them:
   module "selectors" binds the name "DefaultSelector" to the class of the selector
   of the platform, and the frontend may not pick one of them at random - a wrong
   edge is worse than no edge.
+- **The name an import binds stands for the name the import gives it**: "from email
+  import _header_value_parser as parser" binds the name "parser" to the name
+  "_header_value_parser" of the module "email", and the member the name names is
+  the one of that name and not the one of the name as it was written.
+- **The module of a receiver comes from the import alone**: the rest of the receiver
+  names the members of that module, and the path of the whole receiver is not a
+  path - "sys.platform" names the member "platform" of the module "sys", and not
+  the module "platform" of the project.
+- **A module may give an attribute to a class of its own**: "IPv4Address._constants =
+  _IPv4Constants" gives the attribute "_constants" to the class "IPv4Address", and
+  the value of the assignment says what the attribute holds.
+- **A class that has an ancestor the model does not hold leaves the name to that
+  ancestor**: "super().minimum_version" may be the member of the compiled extension
+  that the model does not hold, and the model does not miss it.
 
 ### 19.5 The same thing has to be said again
 
