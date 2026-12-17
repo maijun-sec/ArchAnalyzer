@@ -1930,6 +1930,24 @@ These are **deliberate** deviations; they are written here so that they can be a
     The name belongs to the language, and the model does not miss it. The 2
     gaps are gone and no edge is new.
     The regression test is `PythonObjectStateTest` (2 cases).
+125. **A name of the builtins of the language was read as the global variable
+    of another module** -
+    the tool reads a global that the module of the body does not hold as the
+    one global of that name in the whole project. When the name is one of the
+    builtins of the language - "repr", "dict", "str", "list" - the body
+    reads the builtin and not the global variable of another module.
+    Measured on the standard library of Python 3.15 (1384 modules): 1396
+    wrong edges - the global "str" of "curses/textpad.py" (658 of them), the
+    global "list" and the global "dict" of
+    "multiprocessing/dummy/__init__.py" (302 and 148), the global "repr" of
+    "reprlib.py" (148), the global "open" of "tarfile.py" (108) and the
+    global "BlockingIOError" of "_pyio.py" (30) were the only globals of
+    those names in the corpus.
+    A name of the builtins of the language is never the global variable of
+    another module, unless the module of the body binds the name by an import.
+    The 1396 edges are gone and no edge is new; the gaps stay at 48 and the
+    completeness ratio stays at 0.9991.
+    The regression test is `PythonBuiltinGlobalTest` (2 cases).
 ---
 
 ## 12. Threshold calibration record
@@ -3333,6 +3351,9 @@ so that a reader of a report knows them:
   class that derives from `tuple` and holds the attributes that its body declares.
 - **Every object holds a state of its own**: `self.__getstate__()` is a call of the language, and the
   name of it belongs to the language and not to the project.
+- **A name of the builtins of the language is not a global of another module**: the rule that reads a
+  global across the modules draws no edge when the name is one of the builtins of Python and the module
+  of the body does not bind it by an import.
 ### 19.5 The same thing has to be said again
 
 This layer still covers the **direction of the precision**: a criterion that holds does
