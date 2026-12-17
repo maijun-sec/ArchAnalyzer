@@ -1711,6 +1711,52 @@ These are **deliberate** deviations; they are written here so that they can be a
     two calls of "mp.get_context(...)" in
     `concurrent/futures/process.py`.
     This one is not fixed yet.
+110. **The attribute behind a call was lost, and the variable was given the
+    type of the call** -
+    a value may reach an attribute of the result of a call:
+    "t = get_theme(force_color=True).difflib" holds what the attribute
+    "difflib" of the theme holds, and not what the call returns. The
+    frontend took the name in front of the parenthesis, asked what the
+    call returns and gave the variable the type of the theme - so the read
+    of "t.reset" was looked up in the theme, which does not hold it.
+    Measured on the standard library of Python 3.15 (1384 modules): 46
+    gaps are of this kind - 16 in "unittest/runner.py", 14 in
+    "pickletools.py", 12 in "difflib.py" and 4 in "asyncio/__main__.py".
+    The chain of a call holds what the attribute behind the call holds:
+    the call is resolved as the call of a function of the project, and
+    the attribute behind it is read on what it returns.
+    The regression test is `PythonChainAttributeTest` (7 cases).
+111. **A loop over the literal of a class writes attributes whose names the
+    source writes down, and the model held no field for them** -
+    a class may hold the names it works with in a literal -
+    "ATTRS = ['action', 'type', 'const']" - and a method may go over that
+    literal: "for attr in self.ATTRS: setattr(self, attr, attrs[attr])".
+    The frontend followed a literal only when it stood in the loop itself,
+    so the model held no field for "const" or "callback" and every read of
+    one of them was a gap of the model.
+    Measured on the standard library of Python 3.15 (1384 modules): 31
+    gaps are of this kind - 23 in "optparse.py" and 8 in
+    "profiling/sampling/gecko_collector.py".
+    A loop over the literal that the class holds binds a name to every one
+    of the names the literal holds, and the attribute that the body writes
+    by that name is an attribute of the class.
+    The regression test is `PythonChainAttributeTest` (7 cases).
+112. **The instance that a factory method builds holds the attributes that
+    are written on it, and the model held no field for them** -
+    a method may build the instance of its class and keep it in a local:
+    "obj = super().__new__(cls)" builds an object of the class, and
+    "obj._key = key" writes an attribute of that object. The method
+    "__new__" builds the object that it hands back, and that object is an
+    instance of the class as well. The frontend recorded the attributes
+    written on "self" and on "cls" only.
+    Measured on the standard library of Python 3.15 (1384 modules): 8 gaps
+    are of this kind - the reads of "self._key", "self._file_repr" and
+    "self._from_cache" in "zoneinfo/_zoneinfo.py".
+    A local that holds an instance of the class holds it by a call of
+    "super().__new__(...)" or because the method "__new__" hands it back,
+    and the attributes written on it are the instance attributes of the
+    class.
+    The regression test is `PythonChainAttributeTest` (7 cases).
 ---
 
 ## 12. Threshold calibration record
@@ -3069,6 +3115,16 @@ so that a reader of a report knows them:
 - **A class that has an ancestor the model does not hold leaves the name to that
   ancestor**: "super().minimum_version" may be the member of the compiled extension
   that the model does not hold, and the model does not miss it.
+- **The chain of a call holds what the attribute behind the call holds**: "t = get_theme(...).
+  difflib" holds the attribute "difflib" of the theme and not what the call returns, and a
+  chain that is read in place ("Codec().decode") reads the attribute of the object that the
+  call builds.
+- **A loop over the literal of a class binds a name to every name the literal holds**: "for attr
+  in self.ATTRS: setattr(self, attr, value)" writes the attributes that the literal of the class
+  names, and the source writes those names down.
+- **A local that holds an instance of the class holds the attributes written on it**: "obj =
+  super().__new__(cls)" builds an object of the class, and the method "__new__" hands back the
+  object it built, so the attributes written on that local are instance attributes of the class.
 
 ### 19.5 The same thing has to be said again
 

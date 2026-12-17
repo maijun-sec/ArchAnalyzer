@@ -1349,6 +1349,43 @@ FQN 是「包 FQN + `.` + 变量名」，`owner()` 为 null。
     `concurrent/futures/process.py` 里 `mp.Pipe(duplex=False)` 的调用，以及
     `mp.get_context(...)` 的两处调用。
     这一条还没修。
+110. **调用后面的属性丢了，变量拿到的是调用的类型** ——
+    一个值可以取到一次调用的结果的属性：
+    `t = get_theme(force_color=True).difflib` 拿住的是主题的 `difflib`
+    属性，而不是这次调用返回的东西。前端取走括号前面的名字，问它返回
+    什么，然后把变量判成主题的类型 —— 于是 `t.reset` 的读取在主题里找，
+    主题并没有这个属性。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 46 条
+    —— `unittest/runner.py` 里的 16 条、`pickletools.py` 里的 14 条、
+    `difflib.py` 里的 12 条、`asyncio/__main__.py` 里的 4 条。
+    一条调用的链拿住的是调用后面那个属性所拿住的东西：那次调用按工程里
+    的函数来解析，它后面的属性在它返回的东西上读。
+    回归测试是 `PythonChainAttributeTest`（7 例）。
+111. **类上的字面量被循环走过，写下的属性模型里却没有** ——
+    类可以把它用的名字放在一个字面量里 —— `ATTRS = ['action', 'type',
+    'const']` —— 方法可以走过那个字面量：
+    `for attr in self.ATTRS: setattr(self, attr, attrs[attr])`。前端只在
+    字面量本身写在循环里的时候才跟着它走，于是模型里没有 `const` 与
+    `callback` 的字段，每一次读它们都是模型里的缺口。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 31 条
+    —— `optparse.py` 里的 23 条、`profiling/sampling/gecko_collector.py`
+    里的 8 条。
+    走过类上那个字面量的循环，把一个名字绑到字面量里的每一个名字上，
+    于是身体按那个名字写的属性就是类的属性。
+    回归测试是 `PythonChainAttributeTest`（7 例）。
+112. **工厂方法造出的实例拿住写在它上面的属性，模型里却没有那些字段** ——
+    方法可以造出自己那个类的实例并把它放在一个局部变量里：
+    `obj = super().__new__(cls)` 造出的是这个类的对象，而
+    `obj._key = key` 写的是那个对象的一个属性。方法 `__new__` 造的是它
+    交出去的那个对象，那个对象同样是这个类的实例。前端只记下写在
+    `self` 与 `cls` 上的属性。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 8 条
+    —— `zoneinfo/_zoneinfo.py` 里 `self._key`、`self._file_repr` 与
+    `self._from_cache` 的读取。
+    拿住实例的局部变量，是靠 `super().__new__(...)` 那次调用拿住它的，
+    或者靠方法 `__new__` 把它交出来 —— 写在它上面的属性就是这个类的
+    实例属性。
+    回归测试是 `PythonChainAttributeTest`（7 例）。
 ---
 
 ## 12. 阈值标定记录
@@ -2448,6 +2485,15 @@ Python 的规则集是独立的一份文件 `python-flaws.yml`，它与核心的
   属性 `_constants` 给类 `IPv4Address`，而赋值的那个值说的是属性装着什么。
 - **模型没有持有的祖先的类把那个名字留给那个祖先**：`super().minimum_version`
   可能是模型没有持有的那个编译扩展的成员，而模型并没有漏掉它。
+- **一条调用的链拿住的是调用后面那个属性所拿住的东西**：`t = get_theme(...).difflib` 拿住的是
+  主题的 `difflib` 属性，而不是这次调用返回的东西；就地读的链（`Codec().decode`）读的是
+  那次调用造出的对象的属性。
+- **走过类上那个字面量的循环，把一个名字绑到字面量里的每一个名字上**：
+  `for attr in self.ATTRS: setattr(self, attr, value)` 写的是类上那个字面量点名的那些
+  属性，而源码把那些名字写下来了。
+- **拿住实例的局部变量拿住写在它上面的那些属性**：`obj = super().__new__(cls)` 造出的是
+  这个类的对象，而方法 `__new__` 交出去的是它造出的那个对象，于是写在那个局部变量上的
+  属性就是这个类的实例属性。
 
 ### 19.5 同样的话还要再说一遍
 
