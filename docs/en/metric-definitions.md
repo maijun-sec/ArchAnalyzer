@@ -1557,6 +1557,91 @@ These are **deliberate** deviations; they are written here so that they can be a
     This one is fixed: the last import that binds the name is the one that
     holds it.
     The regression test is `PythonReceiverScopeTest` (6 cases).
+99. **A class that names its attributes in its slots held none of them** -
+    a class may declare its attributes in `__slots__`, and the names of
+    the slots are the attributes it holds. The fact extractor recorded the
+    assignment as an attribute of the class under the name `__slots__`, and
+    the names of the slots were attributes of no class at all, so every
+    read of a slot was a gap of the model.
+    Measured on the standard library of Python 3.15 (1384 modules): 34
+    attribute gaps are gone, 31 of them in `uuid.py` alone.
+    This one is fixed: the slots of a class are the attributes it holds, and
+    the slots the interpreter adds itself - `__dict__` and `__weakref__` -
+    are no attributes of the class.
+    The regression test is `PythonBaseScopeTest` (8 cases).
+100. **A base class that a star import binds was looked up by its simple
+    name** -
+    a star import binds every name of the module it names, and a base class
+    that one of those names stands for is a class of that module. The
+    frontend looked for the name among the classes of the project, found
+    none, and counted the base class as a gap.
+    Measured on the standard library of Python 3.15 (1384 modules): 5 gaps
+    are gone and 2 wrong edges are gone - the inheritance of `_Traces` and
+    of `Traceback` of `tracemalloc.py` reached the class `Sequence` of
+    another module.
+    This one is fixed: the base class is the class of the module the star
+    import names, and a class of a module outside the project is no class of
+    the project.
+    The regression test is `PythonBaseScopeTest` (8 cases).
+101. **A base class written with its module in front of it reached no class
+    at all** -
+    a name may carry the module it comes from in front of it, and the class
+    it names is the class of that module - the class the module declares,
+    the class the module imports and hands on, or the class the module binds
+    the name to under another name.
+    Measured on the standard library of Python 3.15 (1384 modules): 26 gaps
+    are gone and 5 right edges are new.
+    This one is fixed: the name resolves through the module it names, and a
+    class of a module outside the project is no class of the project.
+    The regression test is `PythonBaseScopeTest` (8 cases).
+102. **A member that a mixin leaves to the class that uses it was a gap of
+    the model** -
+    a class may get a member from a base class it names, and the class that
+    uses a mixin names another base class as well. The frontend looked for
+    the member in the class that reads it and in the classes that derive
+    from it, but not in the other base class those classes name.
+    Measured on the standard library of Python 3.15 (1384 modules): 71 gaps
+    are gone - 45 attribute reads and 26 calls.
+    This one is fixed: the members of a class are the members it declares
+    and the members its bases declare.
+    The regression test is `PythonBaseScopeTest` (8 cases).
+103. **Eight exceptions of the language were no exceptions of the
+    language** -
+    the list of the exceptions of Python that the frontend holds was the one
+    of an older version of it, and `IndexError`, `KeyboardInterrupt`,
+    `SystemExit`, `GeneratorExit`, `EncodingWarning`,
+    `ImportCycleError`, `PythonFinalizationError` and `WindowsError`
+    were not in it. A class that derives from one of them derives from a
+    type that no model of a project holds, and the frontend counted the
+    base class as a gap.
+    Measured on the standard library of Python 3.15 (1384 modules): the gap
+    of `IllegalMonthError` of `calendar.py` is gone.
+    This one is fixed: the list holds every exception of the language.
+    The regression test is `PythonBaseScopeTest` (8 cases).
+104. **A qualified name that names an alias of a class reached no class at
+    all** -
+    a module may bind a name to a class of its own, and the name is then
+    another name of that class. The frontend looked for the class the
+    qualified name names among the classes of the project and found none.
+    Measured on the standard library of Python 3.15 (1384 modules): the gap
+    of `futures._PyFuture` is gone and 16 right edges are new.
+    This one is fixed: the qualified name resolves through the module it
+    names, and the module may bind the name to a class of the project under
+    another name.
+    The regression test is `PythonBaseScopeTest` (8 cases).
+105. **A name that a module binds to several classes was taken for one of
+    them** -
+    a module may bind a name to a class in a branch that the platform
+    decides, and the frontend took the first class it found. The model
+    linked the code to a class that does not run on the platform of the
+    analysis.
+    Measured on the standard library of Python 3.15 (1384 modules): 10
+    wrong edges are gone - the selector of macOS, the event loop policy of
+    Windows and the class of `imaplib.py` that two branches bind.
+    This one is fixed: a name that a module binds to several classes says
+    nothing about a class, and the frontend may not pick one of them at
+    random.
+    The regression test is `PythonBaseScopeTest` (8 cases).
 ---
 
 ## 12. Threshold calibration record
@@ -2883,6 +2968,24 @@ so that a reader of a report knows them:
   import *" binds the names of the module "posix", and the name that the
   code writes after it is one of them - the model holds no member of the
   module "posix", and the absence of the name is not a gap in the model.
+- **The slots of a class are the attributes it holds**: a class may declare its
+  attributes in `__slots__`, and every name of the slots is an attribute of the
+  class; the slots the interpreter adds itself - `__dict__` and `__weakref__` - are
+  no attributes of the class.
+- **A base class is the class the name of the base class stands for**: a star import
+  binds every name of the module it names, and a qualified name resolves through
+  the module it names - the class that module declares, the class that module
+  imports and hands on, and the class that module binds the name to under another
+  name. A class of a module outside the project is no class of the project, and
+  its absence from the model is not a gap in it.
+- **The members of a class are the members it declares and the members its bases
+  declare**: a mixin leaves the member to the class that uses it, and that class
+  names another base class as well - the attribute the mixin reads on the receiver
+  is the one of that base class.
+- **A name that a module binds to several classes says nothing about a class**: the
+  module "selectors" binds the name "DefaultSelector" to the class of the selector
+  of the platform, and the frontend may not pick one of them at random - a wrong
+  edge is worse than no edge.
 
 ### 19.5 The same thing has to be said again
 
