@@ -65,6 +65,13 @@ BUILTIN_TYPES = {
     "str", "int", "float", "bool", "bytes",
 }
 
+# The bases of the "enum" module of the standard library. A class that
+# derives from one of them is an enum, and the machinery of the module
+# gives it the attributes of an enum.
+ENUM_BASES = frozenset({
+    "Enum", "IntEnum", "StrEnum", "Flag", "IntFlag", "ReprEnum",
+})
+
 
 def infer_builtin(node):
     """The name of the builtin type an expression builds, or None.
@@ -520,6 +527,37 @@ class FileDumper(ast.NodeVisitor):
             })
         return out
 
+    def simple_name(self, node):
+        """The name of a type as it was written, without its module.
+
+        "IntEnum" and "enum.IntEnum" name the same class of the standard
+        library, and the frontend only needs the name of it.
+        """
+        if isinstance(node, ast.Name):
+            return node.id
+        if isinstance(node, ast.Attribute):
+            return node.attr
+        return None
+
+    def is_enum_class(self, node):
+        """Whether the class is an enum of the standard library.
+
+        An enum is a class that derives from one of the bases of the
+        "enum" module, as "class Status(IntEnum)" is, or one that a
+        decorator builds as one: "@_simple_enum(StrEnum)".
+        """
+        for base in node.bases:
+            if self.simple_name(base) in ENUM_BASES:
+                return True
+        for decorator in node.decorator_list:
+            if isinstance(decorator, ast.Call):
+                for argument in decorator.args:
+                    if self.simple_name(argument) in ENUM_BASES:
+                        return True
+            elif self.simple_name(decorator) in ENUM_BASES:
+                return True
+        return False
+
     def dump_class(self, node):
         fields = []
         for statement in self.class_body(node.body):
@@ -543,6 +581,21 @@ class FileDumper(ast.NodeVisitor):
                             # holds: "__slots__ = ('int', 'is_safe')"
                             # declares the attributes "int" and "is_safe".
                             fields.extend(self.slots_of(statement.value, statement))
+                    elif isinstance(target, ast.Tuple):
+                        # The assignment binds several names at once:
+                        # "S, T = ' \t'" declares the attributes "S" and "T".
+                        for element in target.elts:
+                            if isinstance(element, ast.Name):
+                                fields.append({
+                                    "name": element.id,
+                                    "static": True,
+                                    # The value of one name of the assignment
+                                    # says nothing about the type of another.
+                                    "type": None,
+                                    "builtin": None,
+                                    "line": statement.lineno,
+                                    "end": getattr(statement, "end_lineno", statement.lineno),
+                                })
             elif isinstance(statement, ast.AnnAssign):
                 if isinstance(statement.target, ast.Name):
                     fields.append({
@@ -597,6 +650,10 @@ class FileDumper(ast.NodeVisitor):
 
         return {
             "name": node.name,
+            # An enum of the standard library gets the attributes of an enum
+            # from the machinery of the module, and the frontend has to know
+            # that to read them.
+            "enum": self.is_enum_class(node),
             "bases": bases,
             "metaclass": self.metaclass_name(node),
             "line": node.lineno,

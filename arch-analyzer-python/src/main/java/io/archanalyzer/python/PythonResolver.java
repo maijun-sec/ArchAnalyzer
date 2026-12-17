@@ -338,6 +338,8 @@ final class PythonResolver {
     private boolean subtypesIndexed;
     /** The types of the project that derive from an exception of the language. */
     private final Set<String> exceptionTypes = new LinkedHashSet<>();
+    /** The types of the project that are enums of the standard library. */
+    private final Set<String> enumTypes = new LinkedHashSet<>();
     /** The types that have an ancestor the model does not hold. */
     private final Set<String> unheldAncestors = new LinkedHashSet<>();
     /** The modules of the project, by the file they live in. */
@@ -4776,6 +4778,20 @@ final class PythonResolver {
     }
 
     /**
+     * The attributes that the machinery of the enum gives to an enum.
+     *
+     * <p>An enum of the standard library gets them at run time, and the
+     * source does not write them down: the name of a member and the
+     * value of it are properties of the machinery, and the maps that
+     * hold the members are class attributes of it.
+     */
+    private static final Set<String> ENUM_ATTRIBUTES = Set.of(
+            "name", "value", "_name_", "_value_", "_member_map_",
+            "_value2member_map_", "_member_names_", "_missing_",
+            "_generate_next_value_", "_order_", "_boundary_",
+            "_numeric_repr_", "_ignore_");
+
+    /**
      * The attributes that every exception of the language holds.
      *
      * <p>They come from {@code BaseException} and not from the project:
@@ -4801,7 +4817,50 @@ final class PythonResolver {
         if (isBuiltinAttribute(name)) {
             return true;
         }
-        return EXCEPTION_ATTRIBUTES.contains(name) && isExceptionType(type);
+        if (EXCEPTION_ATTRIBUTES.contains(name) && isExceptionType(type)) {
+            return true;
+        }
+        return ENUM_ATTRIBUTES.contains(name) && isEnumType(type);
+    }
+
+    /**
+     * Records that a type of the project is an enum of the standard library.
+     *
+     * @param type the type that is an enum
+     */
+    void markEnumType(TypeNode type) {
+        if (type != null) {
+            enumTypes.add(type.fqn());
+        }
+    }
+
+    /**
+     * Whether a type of the project is an enum of the standard library.
+     *
+     * <p>The enum may be reached through the classes of the project: a
+     * class that derives from a class that is an enum is an enum all the
+     * same.
+     *
+     * @param type the type to look at
+     * @return whether the type is an enum
+     */
+    boolean isEnumType(TypeNode type) {
+        return isEnumType(type, new LinkedHashSet<>());
+    }
+
+    private boolean isEnumType(TypeNode type, Set<String> visiting) {
+        if (type == null || !visiting.add(type.fqn())) {
+            return false;
+        }
+        if (enumTypes.contains(type.fqn())) {
+            return true;
+        }
+        for (TypeNode superType : builder.superTypesOf(type)) {
+            if (isEnumType(superType, visiting)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

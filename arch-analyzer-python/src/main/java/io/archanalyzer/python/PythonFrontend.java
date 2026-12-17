@@ -889,6 +889,13 @@ public final class PythonFrontend implements SourceFrontend {
             for (PythonFacts.ClassDef definition : file.file().classes()) {
                 TypeNode type = builder.typeByFqn(resolver.typeFqn(pkg,
                             definition.name(), module.path()));
+                if (definition.enumClass()) {
+                    // An enum of the standard library gets the
+                    // attributes of an enum from the machinery of the
+                    // module, and the frontend has to know that to read
+                    // them.
+                    resolver.markEnumType(type);
+                }
                 for (String base : definition.bases()) {
                     if (base == null || base.isBlank()) {
                         continue;

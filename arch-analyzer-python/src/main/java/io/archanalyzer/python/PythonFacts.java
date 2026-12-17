@@ -122,6 +122,7 @@ public final class PythonFacts {
     public record ClassDef(@JsonProperty("name") String name,
                             @JsonProperty("bases") List<String> bases,
                             @JsonProperty("metaclass") String metaclass,
+                            @JsonProperty("enum") boolean enumClass,
                             @JsonProperty("line") int line,
                             @JsonProperty("end") int end,
                             @JsonProperty("fields") List<Field> fields,
