@@ -1488,6 +1488,36 @@ FQN 是「包 FQN + `.` + 变量名」，`owner()` 为 null。
     东西的边上：`ast.py` 里对 `dump` 的读取会到 `pickle.py` 的全局变量
     `dump`，而那里 `dump` 是一个函数。错边比没有边更糟，所以那些赋值的
     全局变量还没有进模型。
+122. **一个类里面声明的另一个类没有进模型** ——
+    一个类可以在自己的里面声明另一个类：`class Order: class Line: ...`
+    让 `Line` 成为工程的类，而那个类的名字带着声明它的那个类的名字。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 6 条 ——
+    `asyncio/events.py` 里 `self._Local()` 的调用、同一模块里
+    `_BaseDefaultEventLoopPolicy._Local()` 的调用、`profile.py` 里
+    `self.fake_code(...)` 与 `self.fake_frame(...)` 的调用以及
+    `Profile.fake_frame` 的读取，以及 `weakref.py` 里 `self._Info()` 的调用。
+    一个类里面声明的另一个类是工程的类；类体看得见它自己声明的那些类，
+    于是 `class BulkLine(Line)` 派生自 `Order` 的类体声明的那个类 `Line`。
+    那 6 条缺口没了，边从 41 757 条变成 41 876 条，新增 119 条正确的边 ——
+    那些嵌套类与它们的成员，其中就有 `IMAP4.abort` 与 `IMAP4.readonly` 的
+    继承。没有边消失。
+    回归测试是 `PythonNestedClassTest`（4 例）。
+123. **派生自 typing 的具名元组的那个类，模型里没有它的基类** ——
+    `class Pair(typing.NamedTuple):` 造出一个派生自 `tuple`、并拿住类体声明的
+    那些属性的类。前端把那个基类读成模块 `typing` 的一个类的名字，而模型里
+    没有这样的类。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 1 条 ——
+    `importlib/metadata/_collections.py` 里类 `Pair` 的基类 `typing.NamedTuple`。
+    是 typing 的具名元组的那个基类就是语言里的元组。那 1 条缺口没了，也
+    没有新增边 —— 元组是语言的类型，不是工程的类型。
+    回归测试是 `PythonNamedTupleBaseTest`（2 例）。
+124. **每个对象都拿住一份它自己的状态，而模型里没有它的成员** ——
+    Python 3.11 给每个对象一份状态，语言在封送它的时候读的就是那份状态，
+    而它的名字 —— `__getstate__` —— 属于语言，不属于工程。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 2 条 ——
+    `_pydatetime.py` 与 `_weakrefset.py` 里 `self.__getstate__()` 的调用。
+    那个名字属于语言，模型并没有漏掉它。那 2 条缺口没了，也没有新增边。
+    回归测试是 `PythonObjectStateTest`（2 例）。
 ---
 
 ## 12. 阈值标定记录
@@ -2609,6 +2639,14 @@ Python 的规则集是独立的一份文件 `python-flaws.yml`，它与核心的
 - **一次绑定好几个名字的赋值把每一个名字都声明了**：`S, T = ' \t'` 把名字 "S" 与 "T" 绑上，而写着那次赋值的类为每一个名字持有一个属性。
 - **标准库的枚举拿住枚举机制给它的那些属性**：`member.value`、`member.name` 与 `self._name_` 是 `enum` 模块的机制写下的、不是源码写下的，而前端在枚举那个类上读它们。
 - **一次绑定好几个名字的赋值的那些全局变量还没有进模型**：跨模块读全局变量的那条规矩会画到那些名字其实指的是别的模块的一个成员的边上，而错边比没有边更糟。
+- **一个类里面声明的另一个类是工程的类**：`class Order: class Line: ...` 让 `Line`
+  成为一个类，而那个类的名字带着声明它的那个类的名字。
+- **类体看得见它自己声明的那些类**：`class BulkLine(Line)` 派生自 `Order` 的类体
+  声明的那个类 `Line`。
+- **typing 的具名元组就是语言里的元组**：`class Pair(typing.NamedTuple):` 造出一个
+  派生自 `tuple`、并拿住类体声明的那些属性的类。
+- **每个对象都拿住一份它自己的状态**：`self.__getstate__()` 是语言的调用，而那个
+  名字属于语言，不属于工程。
 ### 19.5 同样的话还要再说一遍
 
 这一层仍然管的是**查准方向** —— 判据成立时它确实会报，证据里的数确实是对的。

@@ -1889,6 +1889,47 @@ These are **deliberate** deviations; they are written here so that they can be a
     the global "dump" of "pickle.py", where "dump" is a function. A wrong
     edge is worse than no edge, so the globals of those assignments are not
     in the model yet.
+122. **A class that another class declares was not in the model** -
+    a class may declare another class inside it: "class Order: class
+    Line: ..." makes "Line" a class of the project, and the name of the
+    class carries the name of the class that declares it.
+    Measured on the standard library of Python 3.15 (1384 modules): 6 gaps
+    are of this kind - the calls of "self._Local()" in
+    "asyncio/events.py", of "_BaseDefaultEventLoopPolicy._Local()" in the
+    same module, of "self.fake_code(...)" and of "self.fake_frame(...)" and
+    the read of "Profile.fake_frame" in "profile.py", and of
+    "self._Info()" in "weakref.py".
+    A class that another class declares is a class of the project, and the
+    body of a class sees the classes it declares, so "class BulkLine(Line)"
+    derives from the class "Line" that the body of "Order" declares. The 6
+    gaps are gone, the edges go from 41 757 to 41 876 and 119 right edges are
+    new - the nested classes with their members, and the inheritance of
+    "IMAP4.abort" and of "IMAP4.readonly" among them. No edge is gone.
+    The regression test is `PythonNestedClassTest` (4 cases).
+123. **A class that derives from the named tuple of typing had no base in
+    the model** -
+    "class Pair(typing.NamedTuple):" builds a class that derives from
+    "tuple" and holds the attributes that the body of the class declares.
+    The frontend read the base as the name of a class of the module
+    "typing", and the model holds no such class.
+    Measured on the standard library of Python 3.15 (1384 modules): 1 gap is
+    of this kind - the base "typing.NamedTuple" of the class "Pair" in
+    "importlib/metadata/_collections.py".
+    A base that is the named tuple of typing is the tuple of the language. The
+    1 gap is gone and no edge is new: the tuple is a type of the language and
+    not a type of the project.
+    The regression test is `PythonNamedTupleBaseTest` (2 cases).
+124. **Every object holds a state of its own, and the model held no member
+    for it** -
+    Python 3.11 gave every object a state that the language reads when it
+    pickles it, and the name of it - "__getstate__" - belongs to the
+    language and not to the project.
+    Measured on the standard library of Python 3.15 (1384 modules): 2 gaps
+    are of this kind - the calls of "self.__getstate__()" in
+    "_pydatetime.py" and in "_weakrefset.py".
+    The name belongs to the language, and the model does not miss it. The 2
+    gaps are gone and no edge is new.
+    The regression test is `PythonObjectStateTest` (2 cases).
 ---
 
 ## 12. Threshold calibration record
@@ -3284,6 +3325,14 @@ so that a reader of a report knows them:
 - **The globals of an assignment that binds several names at once are not in the model yet**: the
   rule that reads a global across the modules would draw edges to the names that stand for a member
   of another module, and a wrong edge is worse than no edge.
+- **A class that another class declares is a class of the project**: `class Order: class Line: ...`
+  makes `Line` a class, and the name of the class carries the name of the class that declares it.
+- **The body of a class sees the classes it declares**: `class BulkLine(Line)` derives from the class
+  `Line` that the body of `Order` declares.
+- **The named tuple of typing is the tuple of the language**: `class Pair(typing.NamedTuple):` builds a
+  class that derives from `tuple` and holds the attributes that its body declares.
+- **Every object holds a state of its own**: `self.__getstate__()` is a call of the language, and the
+  name of it belongs to the language and not to the project.
 ### 19.5 The same thing has to be said again
 
 This layer still covers the **direction of the precision**: a criterion that holds does
