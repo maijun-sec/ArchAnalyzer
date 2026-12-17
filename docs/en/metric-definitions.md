@@ -2231,6 +2231,19 @@ These are **deliberate** deviations; they are written here so that they can be a
     **This is still open**: the write through a receiver is a fact about
     another class, and the frontend writes the fields of a class down while
     it reads the body of that class.
+148. **A base class that a star import binds to another name of a class was not
+    resolved** -
+    a module may bind a name to a class of itself: "Pen = Turtle" makes "Pen" another
+    name of the class "Turtle", and a star import binds every name of the module it
+    names. The frontend looked among the classes that the module declares, found
+    none, and counted the base class as a gap of the model.
+    Measured on the standard library of Python 3.15 with the directories idlelib,
+    tkinter, turtledemo, ensurepip and pydoc_data: 1 gap is of this kind - the base
+    class "Pen" of "class CurvesTurtle(Pen)" in "turtledemo/fractalcurves.py"
+    (line 14).
+    The name is followed to the class behind it, and the base class is recorded as
+    the class it names.
+    The regression test is `PythonAliasedBaseTest` (3 cases).
 ---
 
 ## 12. Threshold calibration record

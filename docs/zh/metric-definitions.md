@@ -1749,6 +1749,15 @@ FQN 是「包 FQN + `.` + 变量名」，`owner()` 为 null。
     `http/cookiejar.py` 里对 `self._now` 的读（第 1146 行）。
     **这一条还开着**：经过接收者的写是关于另一个类的事实，而前端是在读
     那个类的身体的时候写下它的字段的。
+148. **星号导入绑到的、另一个名字所指的类，那个基类没有被解析出来** ——
+    一个模块可以把自己的一个类绑到另一个名字上："Pen = Turtle" 让 "Pen" 成为类
+    "Turtle" 的另一个名字，而星号导入把它点名的模块的每一个名字都绑上。前端在那个
+    模块自己声明的那些类里找，没有找到，于是把那个基类算成了模型里的缺口。
+    在 Python 3.15 的标准库上实测（加上 idlelib、tkinter、turtledemo、ensurepip 与
+    pydoc_data 这几个目录）：这一类的缺口有 1 条 —— "turtledemo/fractalcurves.py" 里
+    "class CurvesTurtle(Pen)" 的基类 "Pen"（第 14 行）。
+    那个名字跟到它背后的类上，而那个基类记成它指名的那个类。
+    回归测试是 `PythonAliasedBaseTest`（3 例）。
 ---
 
 ## 12. 阈值标定记录

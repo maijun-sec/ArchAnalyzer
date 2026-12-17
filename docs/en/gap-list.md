@@ -23,11 +23,11 @@
 | A. Model and recorded facts | 1 (A2) | 0 | 1 (A1) |
 | B. Rules and bad smells | 0 | 1 (B5) | 4 (B1, B2, B3, B6) |
 | C. Metrics and their provenance | 0 | 0 | 5 (C1, C2, C3, C4, C5) |
-| D. Frontends, per language | 7 (D9, D11, D162, D174, D198 to D200) | 3 (D4, D6, D10) | 190 (D1, D2, D3, D5, D7, D8, D12, D13, D14, D15, D16, D17 to D173, D175 to D197) |
+| D. Frontends, per language | 7 (D9, D11, D162, D174, D198 to D200) | 3 (D4, D6, D10) | 191 (D1, D2, D3, D5, D7, D8, D12, D13, D14, D15, D16, D17 to D173, D175 to D197, D201) |
 | E. Engine, CLI and product surface | 2 (E6, E7) | 0 | 5 (E1, E2, E3, E4, E5) |
 | F. Tests and verification | 1 (F3) | 0 | 12 (F1, F2, F4, F5, F6, F7, F8, F9, F10, F11, F12, F13) |
 | G. Documentation consistency | 0 | 0 | 26 |
-| **Total** | **11 open** | **4 partly fixed** | **243 fixed** |
+| **Total** | **11 open** | **4 partly fixed** | **244 fixed** |
 
 > **The three states**: *open* means the gap is still there in full; *partly fixed* means that the part
 > that could be closed in this round was closed and that what is left is written down in the row itself;
@@ -98,11 +98,20 @@ global variable at all. D93 is the defect that the third run read and did not cl
 the one it read in the accessor of Rust. D95 comes from the truth of the state of JavaScript: a
 class that puts its state into itself in its constructor held no attribute at all.
 
-The thirteen rows D185 to D197 were closed this round, and the three rows D198 to D200 are still
-open. **Measured on the standard library of Python 3.15 (1384 modules)**: the gaps fell from
-**23** to **3**, the completeness ratio went from **0.9996** to **0.9999** and the edges of the
-model went from **40 488** to **41 202**. The same corpus as the `site-packages` directory: the
-gaps stay at **14** and the edges go from **22 951** to **23 312**.
+The thirteen rows D185 to D197 and the row D201 were closed this round, and the three rows
+D198 to D200 are still open. **Measured on the standard library of Python 3.15 (1384
+modules)**: the gaps fell from **23** to **3**, the completeness ratio went from **0.9996** to
+**0.9999** and the edges of the model went from **40 488** to **41 202**. The wider corpus of
+this round - the same library with the directories that were left out before (`idlelib`,
+`tkinter`, `turtledemo`, `ensurepip` and `pydoc_data`) - holds **11** gaps before the fix
+of this round and **10** after it, and the edges of the model go from **49 609** to
+**49 649**. The same corpus as the `site-packages` directory: the gaps stay at **14** and
+the edges go from **22 951** to **23 312**. The thirteen gaps of that corpus are the base
+classes that the model does not hold - `etree.ElementBase` and the classes beside it, which
+come from the compiled extension `lxml.etree` - and they are reported on purpose: the model
+does not hold those classes, and the sample says where each of them stands. The fourteenth
+gap is a true one: the vendored copy of pygments calls `format_unencoded`, and no class of
+that copy declares it.
 
 | ID | Language | Gap | What it takes |
 |---|---|---|---|
@@ -315,6 +324,7 @@ gaps stay at **14** and the edges go from **22 951** to **23 312**.
 | **D198** | Python | **A chain of calls that says nothing about a type kept the type of the class it stands in.** A name may hold the result of a call: `history = self.get_reader().history` holds what the attribute of the result of the call holds. When the source does not say what the call returns, the frontend kept the type it had before the chain - the class the method stands in - and the member the chain reaches was looked up in that class. **Measured on a real project** - the standard library of Python 3.15, 1384 modules - **1 gap of this kind**: the call of `history.append(line)` in `_pyrepl/readline.py` (line 472), where the name holds the history of the reader of the standard library. | The frontend has to give the type up when the chain says nothing about it: a name that holds the result of a call whose return type the source does not name holds nothing, and the call made on it is a call of something the model does not hold. **Why it does not yet**: the rule has to be measured on its own. The chains that fall back to the type of the class they stand in are many, and every edge that is drawn on them has to be looked at one by one - a wrong edge is worse than no edge. |
 | **D199** | Python | **A class attribute that the derived classes replace with a class of their own kept the type of the first assignment.** A class may hold a class as one of its attributes: `_BaseNetwork._constants = _BaseConstants` gives the class the class of the constants, and the classes that derive from it put a class of their own there. The member the base class reads - `self._constants._private_networks_exceptions` - belongs to the class of the derived one, and the model looked for it in the class of the first assignment, which does not hold it. **Measured on a real project** - the standard library of Python 3.15, 1384 modules - **1 gap of this kind**: the read of `self._constants._private_networks_exceptions` in `ipaddress.py` (line 1084), where the class `_IPv4Constants` holds the member and the class `_BaseConstants` does not. | The frontend has to know that the attribute of the base class is the one of the derived one: the class that derives from the class the attribute stands in replaces it with a class of its own, and the member the base class reads is the one that class holds. **Why it does not yet**: the type of the attribute has to be settled by the classes that derive from the class that holds it, and the type of an attribute that several classes write is not settled anywhere in the model yet (D196). |
 | **D200** | Python | **A write through a receiver was not written down on the type of the receiver.** A write may name the object it writes on by an attribute: `self._policy._now = self._now = int(time.time())` writes the attribute `_now` on the object that `self._policy` holds. The frontend wrote the plain target down and not the one that names the receiver, so the class of the policy holds no attribute `_now` - and the class that reads it reads an attribute the model does not hold. **Measured on a real project** - the standard library of Python 3.15, 1384 modules - **1 gap of this kind**: the read of `self._now` in `http/cookiejar.py` (line 1146), where the class `DefaultCookiePolicy` reads the attribute that the class `CookieJar` writes on the policy it holds. | The frontend has to write the attribute down on the type of the receiver: the write names the object it writes on, and the type of that object is the type of the attribute that holds it. **Why it does not yet**: the write through a receiver is a fact about another class, and the frontend writes the fields of a class down while it reads the body of that class - the fact has to travel to the class that holds the receiver, and the receiver may be a chain whose type the source does not give (D198). |
+| **D201** | Python | **A base class that a star import binds to another name of a class was not resolved.** A module may bind a name to a class of itself: `Pen = Turtle` makes `Pen` another name of the class `Turtle`. A star import binds every name of the module it names, and the base class of a class that derives from the alias is the class behind the alias. The frontend looked among the classes that the module declares, did not find one there, and counted the base class as a gap of the model. **Measured on a real project** - the standard library of Python 3.15 with the directories that were left out before (`idlelib`, `tkinter`, `turtledemo`, `ensurepip` and `pydoc_data`) - **1 gap of this kind**: the base class `Pen` of `class CurvesTurtle(Pen)` in `turtledemo/fractalcurves.py` (line 14), where the module `turtle.py` binds the name `Pen` to the class `Turtle` of the same module. | **Fixed this round.** The name that a module binds to another name of a class of itself is followed to the class behind it, and the base class is recorded as the class it names. **Measured on the same project**: the 1 gap of this row is gone, the gaps of the corpus fall from **11** to **10** and the edges of the model go from **49 609** to **49 649**. The regression test is `PythonAliasedBaseTest` (3 cases). |
 Recorded in: the language design report, the known-limits section of the metric definitions document
 (items 1 to 21 and items 30 and 31), the roadmap section 7.2, and the frontend capability audit
 (`frontend-capability-audit.md`, the per-language gap tables of section 3). D19 to D54, D56 and D57
@@ -357,8 +367,8 @@ that an import binds to a value of a module, D132 the first link of a chain of c
 parameter of a constructor, taken for the type of the attribute that the constructor gives
 something else to, D134 the type of a variable, not narrowed by the isinstance check, D135 the
 attribute that a hasattr check says the object has, and D136 the module that an import names
-when the project is the package itself. D185 to D200 come from the analysis of the
-standard library of Python 3.15 of this round: D185 to D197 are the gaps that were closed, and
+when the project is the package itself. D185 to D201 come from the analysis of the
+standard library of Python 3.15 of this round: D185 to D197 and D201 are the gaps that were closed, and
 D198 to D200 are the ones that are still open.
 
 
