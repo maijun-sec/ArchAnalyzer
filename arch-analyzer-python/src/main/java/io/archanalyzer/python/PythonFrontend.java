@@ -893,13 +893,15 @@ public final class PythonFrontend implements SourceFrontend {
                     if (base == null || base.isBlank()) {
                         continue;
                     }
-                    if (PythonResolver.isBuiltinBase(base, file.file())) {
+                    String builtin = resolver.builtinBase(base, module);
+                    if (builtin != null) {
                         // A base class of Python itself is not part of the
                         // model of the project, and the frontend did not
                         // look for it in the project: it is neither counted
-                        // nor recorded.
-                        if (PythonResolver.BUILTIN_EXCEPTIONS.contains(
-                                PythonResolver.baseName(base))) {
+                        // nor recorded. The base class may name a class of
+                        // the language through a name that the module binds
+                        // to one, as "UnpackValueError = ValueError" does.
+                        if (PythonResolver.BUILTIN_EXCEPTIONS.contains(builtin)) {
                             // The class is an exception of the project, and
                             // it holds the attributes that every exception
                             // holds. The frontend has to know that to tell

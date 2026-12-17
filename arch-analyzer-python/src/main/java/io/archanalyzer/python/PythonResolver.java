@@ -1173,6 +1173,141 @@ final class PythonResolver {
     }
 
     /**
+     * The class of the language a base class names, when it names one.
+     *
+     * <p>A base class may name a class of the language directly, as
+     * {@code Exception} does, or through a name that the module binds to
+     * one: {@code UnpackValueError = ValueError} binds the name to the
+     * exception of the language, and a class that derives from the alias
+     * derives from it. The class of the language is not part of the model,
+     * and the frontend knows it before it looks.
+     *
+     * @param base   the name of the base class as it was written
+     * @param module the module that writes the base class
+     * @return the name of the class of the language, or null when the base
+     *         class names none
+     */
+    String builtinBase(String base, Module module) {
+        if (base == null || module == null || module.file() == null) {
+            return null;
+        }
+        return builtinBase(base, module, new LinkedHashSet<>());
+    }
+
+    /**
+     * The class of the language a base class names, when it names one.
+     *
+     * @param base     the name of the base class as it was written
+     * @param module   the module that writes the base class
+     * @param visiting the names that are already on the way
+     * @return the name of the class of the language, or null when the base
+     *         class names none
+     */
+    private String builtinBase(String base, Module module,
+                               Set<String> visiting) {
+        String plain = baseName(base);
+        if (plain == null || !isTypeName(plain)) {
+            return null;
+        }
+        if (isBuiltinBase(plain, module.file())) {
+            return plain;
+        }
+        if (!visiting.add(plain)) {
+            // The name stands for itself: two names that stand for each
+            // other say nothing about a class.
+            return null;
+        }
+        for (String target : aliasTargets(plain, module.context(), module)) {
+            String builtin = builtinBase(target, module, visiting);
+            if (builtin != null) {
+                return builtin;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The name of the function a base class expression calls.
+     *
+     * <p>A base class may be built by a call: {@code namedtuple("Row", "a
+     * b")} is the class that the call returns, and {@code type(X)} is the
+     * metaclass of the class X.
+     *
+     * @param expression the base class as it was written
+     * @return the name of the callee, or null when the base class is not a
+     *         call
+     */
+    static String callCallee(String expression) {
+        if (expression == null) {
+            return null;
+        }
+        String value = expression.trim();
+        int open = value.indexOf('(');
+        if (open <= 0 || !value.endsWith(")") || !balanced(value)) {
+            return null;
+        }
+        String callee = value.substring(0, open).trim();
+        if (!callee.matches("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*")) {
+            return null;
+        }
+        return callee;
+    }
+
+    /**
+     * The argument a base class expression passes to the call.
+     *
+     * @param expression the base class as it was written
+     * @return the text of the argument, or null when the base class is not
+     *         a call
+     */
+    static String callArgument(String expression) {
+        if (expression == null) {
+            return null;
+        }
+        String value = expression.trim();
+        int open = value.indexOf('(');
+        if (open <= 0 || !value.endsWith(")") || !balanced(value)) {
+            return null;
+        }
+        return value.substring(open + 1, value.length() - 1).trim();
+    }
+
+    /**
+     * Whether the parentheses of the text match.
+     *
+     * @param value the text
+     * @return whether the text opens and closes every parenthesis it opens
+     */
+    private static boolean balanced(String value) {
+        int depth = 0;
+        boolean quoted = false;
+        char quote = 0;
+        for (int index = 0; index < value.length(); index++) {
+            char current = value.charAt(index);
+            if (quoted) {
+                if (current == quote) {
+                    quoted = false;
+                }
+                continue;
+            }
+            if (current == '\'' || current == '"') {
+                quoted = true;
+                quote = current;
+                continue;
+            }
+            if (current == '(') {
+                depth++;
+            } else if (current == ')') {
+                depth--;
+                if (depth < 0) {
+                    return false;
+                }
+            }
+        }
+        return depth == 0;
+    }
+
+    /**
      * Whether a base class comes from another module.
      *
      * <p>Python has no resolver that names the types of the libraries, so
@@ -1209,6 +1344,13 @@ final class PythonResolver {
                                    Set<String> visiting) {
         if (name == null || module == null || module.file() == null) {
             return false;
+        }
+        String callee = callCallee(name);
+        if (callee != null) {
+            // The base class is built by a call: the class it names is the
+            // one the call returns, and the callee says where that class
+            // comes from.
+            return isForeignCallee(callee, callArgument(name), module);
         }
         String plain = baseName(name);
         if (plain == null || !isTypeName(plain)) {
@@ -1250,6 +1392,83 @@ final class PythonResolver {
             }
         }
         return false;
+    }
+
+    /**
+     * Whether a call builds a class that is not one of the project.
+     *
+     * <p>A base class may be built by a call: "namedtuple(\"Row\", \"a
+     * b\")" is the class that the call returns, and "type(X)" is the
+     * metaclass of the class X. The callee says where the class comes
+     * from: a callee of another module builds a class of that module, and
+     * the metaclass of a class of another module is a class of another
+     * module as well.
+     *
+     * @param callee   the name of the callee
+     * @param argument the argument of the call
+     * @param module   the module that writes the base class
+     * @return whether the class the call builds is not one of the project
+     */
+    private boolean isForeignCallee(String callee, String argument,
+                                    Module module) {
+        int dot = callee.lastIndexOf('.');
+        if (dot >= 0) {
+            // The name carries the module it comes from: "typing.NamedTuple"
+            // is a name of the module "typing".
+            Qualifier bound = qualifierOf(callee.substring(0, dot), module);
+            if (bound.path() == null) {
+                // The name names no module: it is a name that nothing
+                // binds.
+                return false;
+            }
+            return packageOfModule(bound.path(), module.modules()) == null;
+        }
+        if ("type".equals(callee) && isBuiltinBase(callee, module.file())) {
+            // "type(X)" is the metaclass of the class X, and the metaclass
+            // of a class of another module is a class of another module.
+            return isForeignClassName(argument, module);
+        }
+        // The callee is a name of another module: "from collections import
+        // namedtuple" binds the name to the module of the standard
+        // library, and the class it builds is a class of that module.
+        return bindsForeignName(module.file(), callee, module);
+    }
+
+    /**
+     * Whether a name names a class that is not one of the project.
+     *
+     * <p>A name may carry the module it comes from, as "typing.Protocol"
+     * does, and the module says whether it is a module of the project. A
+     * plain name is a name of the standard library when the module imports
+     * it from there, and a name of the language is a name of the language
+     * all the same.
+     *
+     * @param name   the name of the class as it was written
+     * @param module the module that writes the name
+     * @return whether the name names a class that is not one of the project
+     */
+    private boolean isForeignClassName(String name, Module module) {
+        if (name == null || module == null || module.file() == null) {
+            return false;
+        }
+        String plain = baseName(name);
+        if (plain == null || !isTypeName(plain)) {
+            return false;
+        }
+        int dot = plain.lastIndexOf('.');
+        if (dot >= 0) {
+            Qualifier bound = qualifierOf(plain.substring(0, dot), module);
+            if (bound.path() == null) {
+                return false;
+            }
+            return packageOfModule(bound.path(), module.modules()) == null;
+        }
+        if (isBuiltinBase(plain, module.file())) {
+            // A class of the language: "int" is a class of the standard
+            // library.
+            return true;
+        }
+        return bindsForeignName(module.file(), plain, module);
     }
 
     /** Whether the module binds the name by an import. */
