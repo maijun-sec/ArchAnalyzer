@@ -722,6 +722,8 @@ public final class PythonFrontend implements SourceFrontend {
                 resolver.addAlias(global.name(), global.value(), pkg,
                         file.file().path());
             }
+            // The objects whose members the module hands on to itself.
+            resolver.addReexports(file.file().path(), file.file().reexports());
         }
     }
 
@@ -2139,14 +2141,23 @@ public final class PythonFrontend implements SourceFrontend {
                 member = new PythonResolver.ModuleMember(imported.member(),
                         imported.type(), false);
             } else {
-                // The module of the project holds no member of that name: the
-                // model is missing it, and the sample says where the name
-                // stands.
-                builder.countUnresolved(ReferenceKind.CALL,
-                        context.method().sourceFile(),
-                        call.line(),
-                        call.name());
-                return;
+                // The module may hand the members of an object on to its own
+                // namespace: the call of such a name reaches the member of
+                // that object.
+                PythonResolver.ModuleMember reexported = resolver.findReexportedMember(
+                        owner, call.name(), call.args());
+                if (reexported.member() != null || reexported.type() != null) {
+                    member = reexported;
+                } else {
+                    // The module of the project holds no member of that name: the
+                    // model is missing it, and the sample says where the name
+                    // stands.
+                    builder.countUnresolved(ReferenceKind.CALL,
+                            context.method().sourceFile(),
+                            call.line(),
+                            call.name());
+                    return;
+                }
             }
         }
         builder.countReference(ReferenceKind.CALL, true);

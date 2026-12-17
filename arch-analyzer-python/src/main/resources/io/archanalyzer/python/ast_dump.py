@@ -174,6 +174,9 @@ class FileDumper(ast.NodeVisitor):
         self.global_names = {}
         # The names that the module binds by an import of typing.
         self.typing_names = set()
+        # The objects whose members the module hands on to its own
+        # namespace.
+        self.reexports = []
 
     # ---- module level -------------------------------------------------
 
@@ -188,6 +191,77 @@ class FileDumper(ast.NodeVisitor):
 
     def visit_ClassDef(self, node):
         self.dump_class(node)
+
+    def visit_Expr(self, node):
+        """Records the object whose members the module hands on.
+
+        A module may hand the members of an object on to its own namespace:
+        "globals().update((name, getattr(context._default_context, name)) for
+        name in __all__)" binds the name of every member of the context to
+        the module. The object is what the module re-exports, and the model
+        has to know it to find the members behind the names.
+        """
+        source = self.reexport_source(node)
+        if source is not None:
+            self.reexports.append({
+                "source": source,
+                "line": node.lineno,
+            })
+        self.generic_visit(node)
+
+    def reexport_source(self, node):
+        """The object whose members the module hands on to itself.
+
+        The module hands the members on with a call of the globals of the
+        module: "globals().update(...)" binds every name of the pairs it is
+        handed. The pairs name the object whose members they are: "(name,
+        getattr(context._default_context, name))" names the members of the
+        context.
+        """
+        if not isinstance(node, ast.Expr):
+            return None
+        value = node.value
+        if not isinstance(value, ast.Call):
+            return None
+        function = value.func
+        if not isinstance(function, ast.Attribute) or function.attr != "update":
+            return None
+        container = function.value
+        if not isinstance(container, ast.Call):
+            return None
+        if not isinstance(container.func, ast.Name) \
+                or container.func.id != "globals":
+            return None
+        if len(value.args) != 1:
+            return None
+        held = self.reexported_object(value.args[0])
+        if held is None:
+            return None
+        return self.text_of(held)
+
+    def reexported_object(self, argument):
+        """The object that the pairs of the re-export name.
+
+        The pairs are the elements of a generator or of a list, and every
+        pair names the object whose member it binds: "(name,
+        getattr(context._default_context, name))" names the context.
+        """
+        if isinstance(argument, ast.GeneratorExp):
+            element = argument.elt
+        elif isinstance(argument, ast.List):
+            element = argument.elts[0] if argument.elts else None
+        else:
+            return None
+        if not isinstance(element, ast.Tuple) or len(element.elts) != 2:
+            return None
+        value = element.elts[1]
+        if not isinstance(value, ast.Call):
+            return None
+        if not isinstance(value.func, ast.Name) or value.func.id != "getattr":
+            return None
+        if not value.args:
+            return None
+        return value.args[0]
 
     def visit_FunctionDef(self, node):
         self.functions.append(self.dump_callable(node, static=False))
@@ -2400,6 +2474,8 @@ def dump_file(path):
         "functions": dumper.functions,
         "globals": dumper.globals,
         "imports": dumper.imports,
+        # The objects whose members the module hands on to itself.
+        "reexports": dumper.reexports,
         # The calls that the module itself makes.
         "helperCalls": dumper.helper_calls,
         # The functions that the classes of the module take as their

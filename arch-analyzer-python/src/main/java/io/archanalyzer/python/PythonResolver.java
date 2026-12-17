@@ -356,6 +356,8 @@ final class PythonResolver {
     private final Map<String, Boolean> descriptorTypes = new LinkedHashMap<>();
     /** The globals of the modules, by the file the modules live in. */
     private final Map<String, Set<String>> globalsByFile = new LinkedHashMap<>();
+    /** The objects whose members the modules re-export, by their file. */
+    private final Map<String, List<String>> reexportsByFile = new LinkedHashMap<>();
     /** The aliases of the project, by the name they bind. */
     private final Map<String, List<TypeAlias>> aliasesByName = new LinkedHashMap<>();
     /** The builtin type of every known attribute, by the class that holds it. */
@@ -434,6 +436,32 @@ final class PythonResolver {
      */
     void addModules(Map<String, Module> modules) {
         modulesByFile.putAll(modules);
+    }
+
+    /**
+     * Records the objects whose members a module hands on to itself.
+     *
+     * <p>A module may hand the members of an object on to its own namespace:
+     * "globals().update((name, getattr(context._default_context, name)) for
+     * name in __all__)" binds the name of every member of the context to the
+     * module. The call of such a name reaches the member of the object.
+     *
+     * @param file      the file the module lives in
+     * @param reexports the objects the module hands on
+     */
+    void addReexports(String file, List<PythonFacts.Reexport> reexports) {
+        if (file == null || reexports == null || reexports.isEmpty()) {
+            return;
+        }
+        List<String> sources = new ArrayList<>();
+        for (PythonFacts.Reexport reexport : reexports) {
+            if (reexport.source() != null && !reexport.source().isBlank()) {
+                sources.add(reexport.source().trim());
+            }
+        }
+        if (!sources.isEmpty()) {
+            reexportsByFile.put(file, sources);
+        }
     }
 
     /**
@@ -1125,6 +1153,98 @@ final class PythonResolver {
         // "no_deps = partial(...)" binds a name to a value, and the call
         // on it is a call of the project all the same.
         return new ModuleMember(null, null, bindsValue(owner.file(), name));
+    }
+
+    /**
+     * The member that a module re-exports.
+     *
+     * <p>A module may hand the members of an object on to its own namespace:
+     * "globals().update((name, getattr(context._default_context, name)) for
+     * name in __all__)" binds the name of every member of the context to the
+     * module. The call of such a name reaches the member of the object.
+     *
+     * @param owner    the module the call is made on
+     * @param name     the name of the call
+     * @param argCount the number of the arguments the call passes
+     * @return the member the name stands for
+     */
+    ModuleMember findReexportedMember(ModuleOwner owner, String name, int argCount) {
+        Module module = owner == null ? null : modulesByFile.get(owner.file());
+        if (module == null || name == null) {
+            return new ModuleMember(null, null, false);
+        }
+        for (String source : reexportsByFile.getOrDefault(owner.file(), List.of())) {
+            TypeNode type = typeOfReexportSource(module, source);
+            if (type == null) {
+                continue;
+            }
+            BehaviouralNode member = findMethod(type, name, argCount);
+            if (member != null) {
+                return new ModuleMember(member, null, false);
+            }
+        }
+        return new ModuleMember(null, null, false);
+    }
+
+    /**
+     * The type of the object that a module re-exports.
+     *
+     * <p>The source is the expression that names the object, as it was
+     * written: "context._default_context" names the default context of the
+     * module "context". The name in front of it is a module of the project
+     * that the module imports, and the name behind it is a global of that
+     * module.
+     *
+     * @param module the module that re-exports the object
+     * @param source the expression that names the object
+     * @return the type of the object, or null when it is not known
+     */
+    private TypeNode typeOfReexportSource(Module module, String source) {
+        int dot = source.indexOf('.');
+        if (dot <= 0 || dot == source.length() - 1) {
+            return null;
+        }
+        String qualifier = source.substring(0, dot).trim();
+        String attribute = source.substring(dot + 1).trim();
+        ModuleOwner owner = moduleOfQualifier(qualifier, module);
+        if (owner == null || owner.type() != null) {
+            return null;
+        }
+        Module holder = modulesByFile.get(owner.file());
+        if (holder == null) {
+            return null;
+        }
+        TypeNode type = typeOfModule(owner.file(), attribute);
+        if (type != null) {
+            return type;
+        }
+        if (!bindsValue(owner.file(), attribute)) {
+            return null;
+        }
+        return resolveAlias(attribute, holder.context(), owner.file(),
+                new LinkedHashSet<>());
+    }
+
+    /**
+     * The module that the name in front of a re-export names.
+     *
+     * @param qualifier the name in front of the object
+     * @param module    the module that re-exports the object
+     * @return the module the name stands for, or null when it stands for none
+     */
+    private ModuleOwner moduleOfQualifier(String qualifier, Module module) {
+        ModuleOwner source = ownerOfPath(qualifier, module);
+        if (source != null) {
+            return source;
+        }
+        // The name may name a module that the import that binds it names:
+        // "from . import context" binds the name "context" to the module
+        // "multiprocessing.context" of the package.
+        Qualifier bound = qualifierOf(qualifier, module);
+        if (bound.binding() != Binding.PROJECT) {
+            return null;
+        }
+        return ownerOfPath(bound.path(), module);
     }
 
     /**

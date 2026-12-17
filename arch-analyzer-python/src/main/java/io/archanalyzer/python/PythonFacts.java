@@ -62,14 +62,29 @@ public final class PythonFacts {
                               @JsonProperty("classes") List<ClassDef> classes,
                               @JsonProperty("functions") List<Callable> functions,
                               @JsonProperty("globals") List<Global> globals,
-                              @JsonProperty("imports") List<Import> imports) {
+                              @JsonProperty("imports") List<Import> imports,
+                              @JsonProperty("reexports") List<Reexport> reexports) {
 
         public SourceFile {
             classes = classes == null ? List.of() : List.copyOf(classes);
             functions = functions == null ? List.of() : List.copyOf(functions);
             globals = globals == null ? List.of() : List.copyOf(globals);
             imports = imports == null ? List.of() : List.copyOf(imports);
+            reexports = reexports == null ? List.of() : List.copyOf(reexports);
         }
+    }
+
+    /**
+     * The object whose members a module hands on to its own namespace.
+     *
+     * <p>The {@code source} component is the expression that names the object,
+     * as it was written: "globals().update((name,
+     * getattr(context._default_context, name)) for name in __all__)" hands the
+     * members of "context._default_context" on to the module.
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Reexport(@JsonProperty("source") String source,
+                            @JsonProperty("line") int line) {
     }
 
     /**
