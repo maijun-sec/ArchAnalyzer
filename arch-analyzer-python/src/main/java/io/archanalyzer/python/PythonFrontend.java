@@ -916,6 +916,18 @@ public final class PythonFrontend implements SourceFrontend {
                     }
                     TypeNode superType = resolver.resolveBaseType(base, module);
                     if (superType == null) {
+                        if (!PythonResolver.isPlainBase(base)) {
+                            // The base class is written as an expression:
+                            // "type(Structure)" or "A if flag else B". The
+                            // model holds no name for it, and the absence of
+                            // the class from the model is not a gap in it.
+                            // The class has an ancestor the model does not
+                            // hold all the same: the members of that
+                            // ancestor are not part of the model, and their
+                            // absence from it is not a gap in it.
+                            resolver.markUnheldAncestor(type);
+                            continue;
+                        }
                         if (resolver.isImportedBase(base, module)) {
                             // The name comes from another module. A module
                             // outside the project is not part of the model,

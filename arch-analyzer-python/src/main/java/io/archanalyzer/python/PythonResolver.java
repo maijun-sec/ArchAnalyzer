@@ -2347,6 +2347,21 @@ final class PythonResolver {
     }
 
     /**
+     * Whether a base class is written as a plain name.
+     *
+     * <p>A base class may be written as an expression: "type(Structure)"
+     * or "A if flag else B". The model holds no name for such a base, and
+     * the absence of the class from the model is not a gap in it: the
+     * model never held a class of that name.
+     *
+     * @param base the name of the base class as it was written
+     * @return whether the base class is a plain name
+     */
+    static boolean isPlainBase(String base) {
+        return base != null && isTypeName(baseName(base));
+    }
+
+    /**
      * The builtin type an annotation names, when it names one.
      *
      * <p>The annotation is stripped of the wrappers Python puts around a
@@ -4982,9 +4997,36 @@ final class PythonResolver {
         }
     }
 
-    /** The attribute of a class, inherited attributes included. */
+    /**
+     * The attribute of a class, inherited attributes included.
+     *
+     * <p>A class inherits the attributes of its ancestors, and not only
+     * the ones of its direct base: the class {@code Leaf} of a hierarchy
+     * of three levels holds the attribute that the class at the bottom
+     * declares. The walk goes up the whole chain of the bases.
+     *
+     * @param type  the class that may hold the attribute
+     * @param name  the name of the attribute
+     * @return the attribute, or null when no class of the chain holds it
+     */
     StructuralNode findField(TypeNode type, String name) {
-        if (type == null || name == null) {
+        return findField(type, name, new LinkedHashSet<>());
+    }
+
+    /**
+     * The attribute of a class, inherited attributes included.
+     *
+     * @param type     the class that may hold the attribute
+     * @param name     the name of the attribute
+     * @param visiting the classes that are already on the way
+     * @return the attribute, or null when no class of the chain holds it
+     */
+    private StructuralNode findField(TypeNode type, String name,
+                                     Set<String> visiting) {
+        if (type == null || name == null || !visiting.add(type.fqn())) {
+            // The class stands for itself: two classes that derive from
+            // each other say nothing about an attribute, so the walk ends
+            // here.
             return null;
         }
         for (StructuralNode field : type.fields()) {
@@ -4993,10 +5035,9 @@ final class PythonResolver {
             }
         }
         for (TypeNode superType : builder.superTypesOf(type)) {
-            for (StructuralNode field : superType.fields()) {
-                if (field.simpleName().equals(name)) {
-                    return field;
-                }
+            StructuralNode found = findField(superType, name, visiting);
+            if (found != null) {
+                return found;
             }
         }
         return null;

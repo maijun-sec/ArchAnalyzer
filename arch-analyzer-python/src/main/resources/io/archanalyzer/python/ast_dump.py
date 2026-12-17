@@ -143,6 +143,15 @@ class FileDumper(ast.NodeVisitor):
         # The functions that the classes of the module take as their
         # constructor, and the classes that take them.
         self.constructors = {}
+        # The names that the module declares itself. A call to a name that
+        # the module declares is not the call of the standard library.
+        self.module_names = set()
+        # The classes that the module builds with the factory of the
+        # standard library, by the name they are bound to.
+        self.tuple_aliases = {}
+        # The names that the module binds to its globals by a loop that
+        # goes over a literal of names.
+        self.global_names = {}
 
     # ---- module level -------------------------------------------------
 
@@ -188,6 +197,146 @@ class FileDumper(ast.NodeVisitor):
                     self.constructors.setdefault(
                         inner.value.id, []).append(statement.name)
 
+    def collect_module_names(self, tree):
+        """Records the names that the module declares itself.
+
+        A module may declare a name that the standard library declares
+        too: "def namedtuple(...)" is a function of the module, and not
+        the factory of the standard library.
+        """
+        for statement in tree.body:
+            if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                self.module_names.add(statement.name)
+            elif isinstance(statement, ast.ClassDef):
+                self.module_names.add(statement.name)
+
+    def collect_tuple_aliases(self, tree):
+        """Records the classes that the module builds with the factory.
+
+        A module may build a class with the factory of the standard
+        library and bind it to a name: "Point = namedtuple('Point', 'x y')".
+        The class derives from "tuple" and holds one attribute for every
+        name that the factory is given.
+        """
+        for statement in tree.body:
+            if not isinstance(statement, ast.Assign):
+                continue
+            names = self.named_tuple_fields(statement.value)
+            if names is None:
+                continue
+            for target in statement.targets:
+                if isinstance(target, ast.Name):
+                    self.tuple_aliases[target.id] = names
+
+    def named_tuple_fields(self, node):
+        """The attributes that the factory of the standard library gives.
+
+        The factory builds a class that derives from "tuple" and holds one
+        attribute for every name that it is given: "namedtuple('Point',
+        'x y')" holds the attributes "x" and "y". The names may be
+        written down in a string or in a literal of strings.
+
+        The factory that the module declares itself is not the one of the
+        standard library, and the call builds no class of the standard
+        library at all.
+
+        :param node: the expression that may build the class
+        :return: the names of the attributes, or None when the expression
+                 builds no class with the factory
+        """
+        if not isinstance(node, ast.Call):
+            return None
+        function = node.func
+        if isinstance(function, ast.Name):
+            if function.id != "namedtuple" or function.id in self.module_names:
+                return None
+        elif isinstance(function, ast.Attribute):
+            if function.attr != "namedtuple":
+                return None
+        else:
+            return None
+        if len(node.args) < 2:
+            return None
+        return self.names_of_literal(node.args[1])
+
+    def names_of_literal(self, node):
+        """The names that a literal holds.
+
+        A literal of strings holds one name per string: "('x', 'y')" holds
+        the names "x" and "y". A string holds the names that stand
+        between its spaces: "'x y'" holds the names "x" and "y".
+        """
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return [part for part in node.value.replace(",", " ").split() if part]
+        if isinstance(node, (ast.List, ast.Tuple)):
+            names = []
+            for element in node.elts:
+                if isinstance(element, ast.Constant) \
+                        and isinstance(element.value, str):
+                    names.append(element.value)
+            return names
+        return []
+
+    def collect_global_names(self, tree):
+        """Records the names that the module binds to its globals.
+
+        A module may bind its globals by name: "globals()[name] = value"
+        binds the global that stands for the name. The names are written
+        down in a literal that a loop of the module goes over, and the
+        module holds a global for every one of them.
+        """
+        literals = {}
+        for statement in tree.body:
+            if not isinstance(statement, ast.Assign):
+                continue
+            names = self.names_of_literal(statement.value)
+            if not names:
+                continue
+            for target in statement.targets:
+                if isinstance(target, ast.Name):
+                    literals[target.id] = names
+        for statement in tree.body:
+            if not isinstance(statement, ast.For):
+                continue
+            target = statement.target
+            if not isinstance(target, ast.Name):
+                continue
+            iterated = statement.iter
+            if not isinstance(iterated, ast.Name):
+                continue
+            names = literals.get(iterated.id)
+            if names:
+                self.global_names[target.id] = names
+
+    def global_by_name(self, target, node):
+        """The global that the module binds under a name of a literal.
+
+        A module may bind its globals by name: "globals()[name] = value"
+        binds the global that stands for the name. The name is one of the
+        names that a literal holds, and the module holds a global for
+        every one of them.
+        """
+        container = target.value
+        if not isinstance(container, ast.Call):
+            return
+        function = container.func
+        if not isinstance(function, ast.Name) or function.id != "globals":
+            return
+        key = target.slice
+        if not isinstance(key, ast.Name):
+            return
+        names = self.global_names.get(key.id)
+        if not names:
+            return
+        for name in names:
+            self.globals.append({
+                "name": name,
+                "type": None,
+                "value": None,
+                "line": node.lineno,
+                "end": getattr(node, "end_lineno", node.lineno),
+            })
+
     def visit_Call(self, node):
         """Records a call that the module itself makes.
 
@@ -220,6 +369,10 @@ class FileDumper(ast.NodeVisitor):
                 })
             elif isinstance(target, ast.Attribute):
                 self.class_fields.append(self.class_field(target, node))
+            elif isinstance(target, ast.Subscript):
+                # The module may bind its globals by name:
+                # "globals()[name] = value".
+                self.global_by_name(target, node)
         self.generic_visit(node)
 
     def class_field(self, target, node):
@@ -412,9 +565,39 @@ class FileDumper(ast.NodeVisitor):
                     fields.append(attribute)
                 methods.append(method)
 
+        bases = []
+        tuple_fields = []
+        for base in node.bases:
+            names = self.named_tuple_fields(base)
+            if names is None and isinstance(base, ast.Name):
+                # The base may be a name that the module binds to a class
+                # that the factory of the standard library builds.
+                names = self.tuple_aliases.get(base.id)
+            if names is None:
+                bases.append(self.base_name(base))
+                continue
+            # The base is a class that the factory of the standard library
+            # builds: it derives from "tuple" and holds the attributes
+            # that the factory names.
+            bases.append("tuple")
+            tuple_fields.extend(names)
+
+        for name in tuple_fields:
+            # The attributes that the factory names are the attributes of
+            # the instances of the class, and the class holds them all the
+            # same.
+            fields.append({
+                "name": name,
+                "static": False,
+                "type": None,
+                "builtin": None,
+                "line": node.lineno,
+                "end": getattr(node, "end_lineno", node.lineno),
+            })
+
         return {
             "name": node.name,
-            "bases": [self.base_name(base) for base in node.bases],
+            "bases": bases,
             "metaclass": self.metaclass_name(node),
             "line": node.lineno,
             "end": getattr(node, "end_lineno", node.lineno),
@@ -2073,6 +2256,12 @@ def dump_file(path):
     # function that a class takes as its constructor builds the object of
     # that class.
     dumper.collect_constructors(tree)
+    # The names that the module declares, the classes that it builds with
+    # the factory of the standard library and the globals that it binds
+    # by name are known before the walk as well.
+    dumper.collect_module_names(tree)
+    dumper.collect_tuple_aliases(tree)
+    dumper.collect_global_names(tree)
     for statement in tree.body:
         dumper.visit(statement)
     # The imports of the module are read apart: an import inside a function
