@@ -496,7 +496,7 @@ final class PythonResolver {
         if (path == null) {
             return null;
         }
-        return ownerOfPath(path, module);
+        return ownerOfReceiver(path, receiver, module);
     }
 
     /**
@@ -508,6 +508,12 @@ final class PythonResolver {
      * the name is taken from, with the name in front of it, unless the module
      * of a package binds the name to the module of that name.
      *
+     * <p>The path is the path of the module alone: the rest of the receiver
+     * names the members of the module, and the module is looked up by the
+     * path the import gives it and not by the path of the whole receiver.
+     * The path "sys.platform" names the module "sys" and the member
+     * "platform" of it, and not the module "platform" of the project.
+     *
      * @param receiver the name of the receiver, as it was written
      * @param module   the module the call stands in
      * @param imported the import that binds the name of the receiver
@@ -518,6 +524,12 @@ final class PythonResolver {
                                   PythonFacts.Import imported) {
         String[] segments = receiver.split("\\.");
         String name = segments[0];
+        // The import may bind the name to another name: "from email import
+        // _header_value_parser as parser" binds the name "parser" to the
+        // name "_header_value_parser" of the module "email". The name the
+        // receiver stands for is the name the import gives it, and not the
+        // name it was written with.
+        String source = sourceOf(imported, name);
         String importedModule = imported.module() == null ? "" : imported.module();
         String path;
         if (imported.level() > 0) {
@@ -531,28 +543,116 @@ final class PythonResolver {
             if (!importedModule.isEmpty()) {
                 path = path.isEmpty() ? importedModule : path + "." + importedModule;
             }
-            path = path.isEmpty() ? name : path + "." + name;
+            path = path.isEmpty() ? source : path + "." + source;
         } else if (importedModule.isEmpty()) {
             // "import shop": the name is the package itself.
-            path = name;
-        } else if (importedModule.equals(name)
-                || importedModule.startsWith(name + ".")) {
-            // "import shop.models": the name is the package "shop".
-            path = name;
+            path = source;
+        } else if (imported.bindsModule()) {
+            // "import shop.models" binds the name "shop" to the package
+            // "shop", and "import shop.models as shop_models" binds the
+            // name "shop_models" to the module "shop.models".
+            path = source.equals(name) || source.startsWith(name + ".")
+                    ? name
+                    : source;
+        } else if (importedModule.equals(source)
+                || importedModule.startsWith(source + ".")) {
+            // "from shop.models import shop": the name is the module the
+            // import names.
+            path = source;
         } else {
             // "from shop.models import Order": the name is a name of the
             // module "shop.models". The module of a package may bind the
             // name to the module of that name, and then the name is the
             // module and not a name of it.
-            path = boundByPackage(importedModule, name, module);
+            path = boundByPackage(importedModule, source, module);
             if (path == null) {
                 return null;
             }
         }
-        for (int index = 1; index < segments.length; index++) {
-            path = path + "." + segments[index];
-        }
         return path;
+    }
+
+    /**
+     * The module that a receiver names, and the class of it that the
+     * receiver names as well.
+     *
+     * <p>The import that binds the name of the receiver says which module
+     * the receiver names, and the rest of the receiver names the members of
+     * that module: "shop.models.Order" names the class "Order" of the module
+     * "shop.models", and the import that binds the name "shop" names the
+     * package "shop".
+     *
+     * <p>The module is looked up by the path the import gives it. The
+     * project may hold the module under the name it is installed under, and
+     * the path of the import is then the end of the path of the module.
+     *
+     * @param modulePath the path of the module, as the import gives it
+     * @param receiver   the name of the receiver, as it was written
+     * @param module     the module the call stands in
+     * @return the module and the class of it, or null when the receiver
+     *         names none
+     */
+    private ModuleOwner ownerOfReceiver(String modulePath,
+                                        String receiver,
+                                        Module module) {
+        String[] segments = receiver.split("\\.");
+        String path = modulePath;
+        String file = module.files().get(path);
+        if (file == null) {
+            String known = modulePathOfProject(path, module);
+            if (known != null) {
+                path = known;
+                file = module.files().get(known);
+            }
+        }
+        if (file == null) {
+            // The path may name a class of a module: the import binds a
+            // class, and the path is the module and the name of the class.
+            ModuleOwner owner = ownerOfPath(path, module);
+            if (owner == null || owner.type() == null) {
+                return owner;
+            }
+            // The class is the head of the receiver when the import binds
+            // the name to it: "Thing.LIMIT" names an attribute of the class
+            // "Thing", and the member that follows the attribute belongs to
+            // the attribute and not to the class.
+            if (segments.length > 1
+                    && owner.type().simpleName().equals(segments[0])) {
+                return null;
+            }
+            return owner;
+        }
+        // The segments after the first may name a module of the project:
+        // the import binds a package, and the receiver names a module of
+        // it.
+        int last = 1;
+        for (int index = 1; index < segments.length; index++) {
+            String extended = path + "." + segments[index];
+            String extendedFile = module.files().get(extended);
+            if (extendedFile == null) {
+                break;
+            }
+            path = extended;
+            file = extendedFile;
+            last = index + 1;
+        }
+        if (last == segments.length) {
+            return new ModuleOwner(file, null);
+        }
+        // What is left of the receiver names a class of the module.
+        StringBuilder rest = new StringBuilder();
+        for (int index = last; index < segments.length; index++) {
+            if (rest.length() > 0) {
+                rest.append('.');
+            }
+            rest.append(segments[index]);
+        }
+        String attribute = rest.toString();
+        if (attribute.indexOf('.') >= 0) {
+            return null;
+        }
+        TypeNode type = typeOfModule(file, attribute);
+        return type == null ? null : new ModuleOwner(file, type);
     }
 
     /**
@@ -2361,7 +2461,7 @@ final class PythonResolver {
         if (outer == null || module == null || !isTypeName(outer)) {
             return null;
         }
-        if (classOfModule(outer, module) != null) {
+        if (declaredByModule(outer, module) != null) {
             // The module declares the class itself.
             return outer;
         }
@@ -2397,7 +2497,7 @@ final class PythonResolver {
         if (outer == null || module == null) {
             return null;
         }
-        if (classOfModule(outer, module) != null
+        if (declaredByModule(outer, module) != null
                 || typesBySimpleName.containsKey(outer)) {
             // The name is a class of the project already.
             return null;
@@ -2952,6 +3052,37 @@ final class PythonResolver {
      * @return the class, or null when the module means no class by that name
      */
     private TypeNode classOfModule(String name, Module module) {
+        TypeNode declared = declaredByModule(name, module);
+        if (declared != null) {
+            return declared;
+        }
+        PythonFacts.Import imported = importOf(module.file(), name);
+        if (imported == null) {
+            return null;
+        }
+        String path = pathOfReceiver(name, module, imported);
+        if (path == null) {
+            return null;
+        }
+        ModuleOwner owner = ownerOfPath(path, module);
+        return owner == null ? null : owner.type();
+    }
+
+    /**
+     * The class that a module declares itself.
+     *
+     * <p>A module declares the classes of its own: the class "Order" of the
+     * module "shop.models" is declared by that module, and the name of the
+     * class is the name the module writes it under. A class that an import
+     * binds the name to is declared by another module, and the name may be
+     * another name of it.
+     *
+     * @param name   the name of the class
+     * @param module the module the name was written in
+     * @return the class, or null when the module declares no class of that
+     *         name
+     */
+    private TypeNode declaredByModule(String name, Module module) {
         for (PythonFacts.ClassDef definition : module.file().classes()) {
             if (!definition.name().equals(name)) {
                 continue;
@@ -2964,16 +3095,7 @@ final class PythonResolver {
                 return type;
             }
         }
-        PythonFacts.Import imported = importOf(module.file(), name);
-        if (imported == null) {
-            return null;
-        }
-        String path = pathOfReceiver(name, module, imported);
-        if (path == null) {
-            return null;
-        }
-        ModuleOwner owner = ownerOfPath(path, module);
-        return owner == null ? null : owner.type();
+        return null;
     }
 
     /**

@@ -135,6 +135,8 @@ class FileDumper(ast.NodeVisitor):
         self.functions = []
         self.globals = []
         self.imports = []
+        # The attributes that the module gives to the classes of its own.
+        self.class_fields = []
 
     # ---- module level -------------------------------------------------
 
@@ -168,7 +170,34 @@ class FileDumper(ast.NodeVisitor):
                     "line": node.lineno,
                     "end": getattr(node, "end_lineno", node.lineno),
                 })
+            elif isinstance(target, ast.Attribute):
+                self.class_fields.append(self.class_field(target, node))
         self.generic_visit(node)
+
+    def class_field(self, target, node):
+        """The attribute that a module gives to a class.
+
+        A module may give an attribute to a class of its own:
+        "IPv4Address._constants = _IPv4Constants" gives the attribute
+        "_constants" to the class "IPv4Address". The attribute is a class
+        attribute, and the class holds it all the same.
+
+        The target must be the plain name of a class and an attribute of
+        it: "a.b.attr = value" gives the attribute to an object of the
+        code, and not to a class of the module, and the module declares no
+        class of that name.
+        """
+        if not isinstance(target.value, ast.Name):
+            return None
+        return (target.value.id, {
+            "name": target.attr,
+            "static": True,
+            # The value may name a type, as "Alias = Base" does.
+            "type": self.text_of(node.value),
+            "builtin": infer_builtin(node.value),
+            "line": node.lineno,
+            "end": getattr(node, "end_lineno", node.lineno),
+        })
 
     def visit_AnnAssign(self, node):
         if isinstance(node.target, ast.Name):
@@ -181,7 +210,31 @@ class FileDumper(ast.NodeVisitor):
                 "line": node.lineno,
                 "end": getattr(node, "end_lineno", node.lineno),
             })
+        elif isinstance(node.target, ast.Attribute):
+            self.class_fields.append(self.class_field(node.target, node))
         self.generic_visit(node)
+
+    def apply_class_fields(self):
+        """Gives the attributes that the module gives to its classes.
+
+        A module may give an attribute to a class of its own:
+        "IPv4Address._constants = _IPv4Constants" gives the attribute
+        "_constants" to the class "IPv4Address". The attribute belongs to
+        the class, and the class holds it all the same.
+        """
+        if not self.class_fields:
+            return
+        byName = {}
+        for definition in self.classes:
+            byName.setdefault(definition["name"], []).append(definition)
+        for entry in self.class_fields:
+            if entry is None:
+                # The target is not the name of a class and an attribute
+                # of it, and the attribute belongs to no class.
+                continue
+            holder, field = entry
+            for definition in byName.get(holder, []):
+                definition["fields"].append(field)
 
     # ---- classes -------------------------------------------------------
 
@@ -1789,6 +1842,10 @@ def dump_file(path):
     # is a local one, and the visitor would not tell the two apart.
     for statement in module_imports(tree):
         dumper.collect_import(statement)
+    # The attributes that the module gives to the classes of its own belong
+    # to the classes, and they are read after the walk: the class may be
+    # declared before or after the assignment.
+    dumper.apply_class_fields()
     return {
         "path": path,
         "classes": dumper.classes,

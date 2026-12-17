@@ -1752,6 +1752,12 @@ public final class PythonFrontend implements SourceFrontend {
             builder.recordAccess(context.method(), field, context.method().owner());
             return;
         }
+        if (resolver.hasUnheldAncestor(type)) {
+            // The class has an ancestor the model does not hold: the name
+            // may be the ancestor's, and the model does not miss it. The
+            // access is not counted.
+            return;
+        }
         // No ancestor of the class holds the name. The name belongs to the
         // project and the model does not hold it, so the sample says where
         // the name stands.
