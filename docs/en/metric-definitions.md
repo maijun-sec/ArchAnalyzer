@@ -1846,6 +1846,49 @@ These are **deliberate** deviations; they are written here so that they can be a
     that ancestor are not part of the model, so their absence from it is not
     a gap in it. The 10 gaps are gone and no edge is new.
     The regression test is `PythonExpressionBaseTest` (2 cases).
+119. **An assignment that binds several names at once declared none of them** -
+    an assignment may bind more than one name: "S, T = ' \t'" binds the names
+    "S" and "T", and the class that holds the assignment holds an attribute
+    for each of them.
+    Measured on the standard library of Python 3.15 (1384 modules): 2 gaps are
+    of this kind - the reads of "Whitespace.S" and "Whitespace.T" in
+    "tabnanny.py".
+    An assignment that binds several names at once declares each of them, and
+    the class holds an attribute for each. The 2 gaps are gone and 2 right
+    edges are new - the reads of the two attributes. No edge is gone.
+    The regression test is `PythonTupleAssignTest` (2 cases).
+120. **An enum of the standard library holds the attributes that the
+    machinery of the enum gives it** -
+    the machinery of the "enum" module gives every enum the name and the
+    value of its members, and it gives the class the maps that hold them:
+    "member.value", "member.name", "self._name_" and
+    "cls._value2member_map_". The source does not write those names down.
+    Measured on the standard library of Python 3.15 (1384 modules): 6 gaps are
+    of this kind - the reads of "flags.value" in "re/__init__.py", of
+    "code.value" in "http/server.py", of "self._name_" in "http/__init__.py"
+    and of "cls._value2member_map_" and "word.value" in "pstats.py".
+    A class is an enum when it derives from one of the bases of the "enum"
+    module, as "class Status(IntEnum)" does, or when a decorator builds it as
+    one, as "@simple(IntEnum)" does. The 6 gaps are gone and no edge is new:
+    the machinery writes those attributes at run time, so the model counts
+    the reference and draws no edge.
+    The regression test is `PythonEnumAttributeTest` (2 cases).
+121. **An assignment that binds several names at once declares no global
+    variable of the module** -
+    the module level of Python binds the globals of the module, and an
+    assignment that binds several names at once declares each of them:
+    "KEEP, CONFORM, STRICT = 0, 1, 2" in "enum.py" declares three globals of
+    the module.
+    Measured on the standard library of Python 3.15 (1384 modules): the model
+    holds 46 globals less than it should, and the reads of them are not
+    counted.
+    This one is not fixed yet. The tool reads a global that the module of the
+    body does not hold as the one global of that name in the whole project,
+    and the globals of those assignments make that rule draw edges to names
+    that stand for something else: the read of "dump" in "ast.py" would reach
+    the global "dump" of "pickle.py", where "dump" is a function. A wrong
+    edge is worse than no edge, so the globals of those assignments are not
+    in the model yet.
 ---
 
 ## 12. Threshold calibration record
@@ -3233,6 +3276,14 @@ so that a reader of a report knows them:
 - **A base class that is written as an expression is an ancestor the model does not hold**: the
   model holds no name for "type(Meta)" or for "Meta if flag else object", and the absence of
   such a class from the model is not a gap in it.
+- **An assignment that binds several names at once declares each of them**: "S, T = ' \t'" binds
+  the names "S" and "T", and the class that holds the assignment holds an attribute for each.
+- **An enum of the standard library holds the attributes that the machinery of the enum gives
+  it**: "member.value", "member.name" and "self._name_" are written down by the machinery of the
+  "enum" module and not by the source, and the frontend reads them on a class that is an enum.
+- **The globals of an assignment that binds several names at once are not in the model yet**: the
+  rule that reads a global across the modules would draw edges to the names that stand for a member
+  of another module, and a wrong edge is worse than no edge.
 ### 19.5 The same thing has to be said again
 
 This layer still covers the **direction of the precision**: a criterion that holds does
