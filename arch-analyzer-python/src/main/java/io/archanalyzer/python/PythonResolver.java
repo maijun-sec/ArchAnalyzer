@@ -441,6 +441,17 @@ final class PythonResolver {
         if (pkg == null) {
             return null;
         }
+        int dot = name == null ? -1 : name.indexOf('.');
+        if (dot > 0) {
+            // The class is declared inside another class: the name of the
+            // class that declares it comes first, and the qualified name of
+            // the class that declares it says which class it is.
+            String holder = typeFqn(pkg, name.substring(0, dot), modulePath);
+            if (holder == null) {
+                return null;
+            }
+            return holder + "." + name.substring(dot + 1);
+        }
         if (ambiguousTypes.contains(pkg.fqn() + "." + name)
                 && modulePath != null && !modulePath.isBlank()) {
             return modulePath + "." + name;
@@ -2900,6 +2911,15 @@ final class PythonResolver {
         if (exact != null) {
             return exact;
         }
+        if (name.indexOf('.') >= 0) {
+            // The name may name a class that another class declares inside
+            // it: "Outer.Inner" names the class "Inner" of the class
+            // "Outer".
+            TypeNode nested = resolveNestedType(name, context, module, visiting);
+            if (nested != null) {
+                return nested;
+            }
+        }
         String simple = name.substring(name.lastIndexOf('.') + 1);
         if (module != null && name.indexOf('.') >= 0) {
             // The name carries the module it comes from: "Image.Image" is
@@ -4770,7 +4790,10 @@ final class PythonResolver {
             "__le__", "__lt__", "__ne__", "__new__", "__reduce__", "__reduce_ex__",
             "__repr__", "__setattr__", "__sizeof__", "__str__", "__subclasshook__",
             "__mro__", "__bases__", "__subclasses__", "__qualname__", "__module__",
-            "__name__");
+            "__name__",
+            // Python 3.11 gave every object a state of its own, and the
+            // name of it belongs to the language and not to the project.
+            "__getstate__");
 
     /** Whether the attribute belongs to every object and not to the project. */
     public static boolean isBuiltinAttribute(String name) {
@@ -5070,6 +5093,111 @@ final class PythonResolver {
      */
     StructuralNode findField(TypeNode type, String name) {
         return findField(type, name, new LinkedHashSet<>());
+    }
+
+    /**
+     * The class that another class declares inside it.
+     *
+     * <p>A class may declare another class inside it: "class Outer: class
+     * Inner: ..." makes "Inner" a class of the project, and the class
+     * "Outer" holds it under its name. The name of the inner class carries
+     * the name of the class that holds it, as "Outer.Inner" does.
+     *
+     * @param name     the name of the inner class, as it was written
+     * @param context  the package the name was written in
+     * @param module   the module the name was written in
+     * @param visiting the names that are already on the way
+     * @return the class, or null when the name names no class of the project
+     */
+    private TypeNode resolveNestedType(String name,
+                                       PackageNode context,
+                                       Module module,
+                                       Set<String> visiting) {
+        int dot = name.indexOf('.');
+        if (dot <= 0 || dot == name.length() - 1) {
+            return null;
+        }
+        String outer = name.substring(0, dot);
+        String inner = name.substring(dot + 1);
+        if (inner.indexOf('.') >= 0) {
+            // Only a class that another class declares directly is named
+            // this way: the name of a class of a class of a class carries
+            // two names in front of it.
+            return null;
+        }
+        TypeNode holder = resolveTypeName(outer, context, module, visiting);
+        if (holder == null) {
+            return null;
+        }
+        return builder.typeByFqn(holder.fqn() + "." + inner);
+    }
+
+    /**
+     * The class that another class declares inside it.
+     *
+     * <p>A class may declare another class inside it: "class Outer: class
+     * Inner: ..." makes "Inner" a class of the project, and the name of
+     * the class carries the name of the class that declares it. The model
+     * holds the class under that name, and the class that declares it holds
+     * it under its own name as well.
+     *
+     * @param owner the class that declares the other one
+     * @param name  the name of the inner class
+     * @return the class, or null when the owner declares no class of that
+     *         name
+     */
+    TypeNode nestedTypeOf(TypeNode owner, String name) {
+        if (owner == null || name == null || name.isEmpty()) {
+            return null;
+        }
+        return builder.typeByFqn(owner.fqn() + "." + name);
+    }
+
+    /**
+     * The class that a base class names in the body of a class.
+     *
+     * <p>The body of a class sees the names that the class declares: "class
+     * Outer: class Inner: ...; class Other(Inner): ..." derives "Other"
+     * from the class "Inner" that "Outer" declares. The name is a plain
+     * one, and the model holds the class under the name of the class that
+     * declares it.
+     *
+     * <p>The name of a class that is declared inside another one is looked
+     * for in the class that declares it and in the classes that declare
+     * that one: the body of a class is nested in the body of the class that
+     * holds it.
+     *
+     * @param holder the class the base class belongs to
+     * @param base   the name of the base class, as it was written
+     * @return the class, or null when the name names no class of the body
+     */
+    TypeNode resolveNestedBase(TypeNode holder, String base) {
+        if (holder == null || base == null) {
+            return null;
+        }
+        String name = baseName(base);
+        if (name == null || !isTypeName(name) || name.indexOf('.') >= 0) {
+            // Only a plain name can name a class of the body of a class.
+            return null;
+        }
+        String scope = holder.fqn();
+        PackageNode pkg = holder.owningPackage();
+        while (true) {
+            int dot = scope.lastIndexOf('.');
+            if (dot < 0) {
+                return null;
+            }
+            scope = scope.substring(0, dot);
+            if (pkg != null && !scope.startsWith(pkg.fqn())) {
+                // The scope has left the package of the class: the body of
+                // a package holds no class.
+                return null;
+            }
+            TypeNode found = builder.typeByFqn(scope + "." + name);
+            if (found != null) {
+                return found;
+            }
+        }
     }
 
     /**

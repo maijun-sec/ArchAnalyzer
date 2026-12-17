@@ -159,6 +159,8 @@ class FileDumper(ast.NodeVisitor):
         # The names that the module binds to its globals by a loop that
         # goes over a literal of names.
         self.global_names = {}
+        # The names that the module binds by an import of typing.
+        self.typing_names = set()
 
     # ---- module level -------------------------------------------------
 
@@ -172,7 +174,7 @@ class FileDumper(ast.NodeVisitor):
         self.imports.extend(import_records(node))
 
     def visit_ClassDef(self, node):
-        self.classes.append(self.dump_class(node))
+        self.dump_class(node)
 
     def visit_FunctionDef(self, node):
         self.functions.append(self.dump_callable(node, static=False))
@@ -216,6 +218,9 @@ class FileDumper(ast.NodeVisitor):
                 self.module_names.add(statement.name)
             elif isinstance(statement, ast.ClassDef):
                 self.module_names.add(statement.name)
+                for inner in statement.body:
+                    if isinstance(inner, ast.ClassDef):
+                        self.module_names.add(inner.name)
 
     def collect_tuple_aliases(self, tree):
         """Records the classes that the module builds with the factory.
@@ -283,6 +288,21 @@ class FileDumper(ast.NodeVisitor):
                     names.append(element.value)
             return names
         return []
+
+    def collect_typing_names(self, tree):
+        """Records the names that the module binds by an import of typing.
+
+        A class may derive from the named tuple of typing, and the module
+        may bind the name of it by an import: "from typing import
+        NamedTuple" binds the name "NamedTuple" to the named tuple.
+        """
+        for statement in tree.body:
+            if not isinstance(statement, ast.ImportFrom):
+                continue
+            if statement.module != "typing":
+                continue
+            for alias in statement.names:
+                self.typing_names.add(alias.asname or alias.name)
 
     def collect_global_names(self, tree):
         """Records the names that the module binds to its globals.
@@ -558,7 +578,21 @@ class FileDumper(ast.NodeVisitor):
                 return True
         return False
 
-    def dump_class(self, node):
+    def is_named_tuple_base(self, node):
+        """Whether the base is the named tuple of typing.
+
+        A class may derive from the named tuple of typing: "class
+        Pair(typing.NamedTuple):" builds a class that derives from "tuple"
+        and holds the attributes that the body of the class declares.
+        """
+        if isinstance(node, ast.Attribute):
+            return node.attr == "NamedTuple" \
+                and self.dotted_name(node) == "typing.NamedTuple"
+        if isinstance(node, ast.Name):
+            return node.id == "NamedTuple" and node.id in self.typing_names
+        return False
+
+    def dump_class(self, node, outer=None):
         fields = []
         for statement in self.class_body(node.body):
             if isinstance(statement, ast.Assign):
@@ -626,6 +660,12 @@ class FileDumper(ast.NodeVisitor):
                 # The base may be a name that the module binds to a class
                 # that the factory of the standard library builds.
                 names = self.tuple_aliases.get(base.id)
+            if names is None and self.is_named_tuple_base(base):
+                # The class derives from the named tuple of typing: the
+                # class it builds derives from "tuple" and holds the
+                # attributes that the body of the class declares.
+                bases.append("tuple")
+                continue
             if names is None:
                 bases.append(self.base_name(base))
                 continue
@@ -648,8 +688,15 @@ class FileDumper(ast.NodeVisitor):
                 "end": getattr(node, "end_lineno", node.lineno),
             })
 
-        return {
-            "name": node.name,
+        # The classes that the body of the class declares are classes of
+        # the project as well, and the name of such a class carries the name
+        # of the class that declares it.
+        nested = [statement for statement in self.class_body(node.body)
+                  if isinstance(statement, ast.ClassDef)]
+        name = node.name if outer is None else outer + "." + node.name
+
+        definition = {
+            "name": name,
             # An enum of the standard library gets the attributes of an enum
             # from the machinery of the module, and the frontend has to know
             # that to read them.
@@ -661,6 +708,10 @@ class FileDumper(ast.NodeVisitor):
             "fields": fields,
             "methods": methods,
         }
+        self.classes.append(definition)
+        for child in nested:
+            self.dump_class(child, name)
+        return definition
 
     def metaclass_name(self, node):
         """The name of the metaclass of a class, as it was written.
@@ -2319,6 +2370,7 @@ def dump_file(path):
     dumper.collect_module_names(tree)
     dumper.collect_tuple_aliases(tree)
     dumper.collect_global_names(tree)
+    dumper.collect_typing_names(tree)
     for statement in tree.body:
         dumper.visit(statement)
     # The imports of the module are read apart: an import inside a function

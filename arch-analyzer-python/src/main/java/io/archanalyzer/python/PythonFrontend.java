@@ -923,6 +923,12 @@ public final class PythonFrontend implements SourceFrontend {
                     }
                     TypeNode superType = resolver.resolveBaseType(base, module);
                     if (superType == null) {
+                        // The base class may name a class that the body of
+                        // the class declares: "class Outer: class Inner: ...;
+                        // class Other(Inner): ...".
+                        superType = resolver.resolveNestedBase(type, base);
+                    }
+                    if (superType == null) {
                         if (!PythonResolver.isPlainBase(base)) {
                             // The base class is written as an expression:
                             // "type(Structure)" or "A if flag else B". The
@@ -1590,6 +1596,17 @@ public final class PythonFrontend implements SourceFrontend {
         }
         StructuralNode field = resolver.findField(ownerType, name);
         if (field == null) {
+            TypeNode nested = resolver.nestedTypeOf(ownerType, name);
+            if (nested != null) {
+                // The name is a class that the owner declares inside it:
+                // "Order.Line" is the class "Line" of the class
+                // "Order". The model holds the class, and the read reaches
+                // it.
+                builder.countReference(ReferenceKind.FIELD, true);
+                builder.recordReference(context.method(), nested);
+                context.method().addReferencedType(nested.fqn());
+                return;
+            }
             if (access.throughSubscript() || access.dynamicAttribute()
                     || access.guardedByHasattr()
                     || resolver.isBuiltinAttributeOf(ownerType, name)) {
@@ -1846,6 +1863,23 @@ public final class PythonFrontend implements SourceFrontend {
                 return;
             }
             StructuralNode callable = resolver.findField(ownerType, call.name());
+            if (callable == null) {
+                TypeNode nested = resolver.nestedTypeOf(ownerType, call.name());
+                if (nested != null) {
+                    // The call builds an object of a class that the owner
+                    // declares inside it: "self.Line(...)" builds a line.
+                    // The model holds the class, and the call reaches it.
+                    builder.countReference(ReferenceKind.CALL, true);
+                    BehaviouralNode constructor = resolver.constructorOf(nested);
+                    if (constructor != null) {
+                        builder.recordCall(context.method(), constructor.fqn(),
+                                nested.fqn());
+                    }
+                    builder.recordReference(context.method(), nested);
+                    context.method().addReferencedType(nested.fqn());
+                    return;
+                }
+            }
             if (callable != null) {
                 // The call is made on an attribute that holds a callable:
                 // "self.callback()" is one of the commonest shapes of
