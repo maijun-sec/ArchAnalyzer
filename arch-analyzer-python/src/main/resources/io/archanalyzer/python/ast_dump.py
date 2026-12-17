@@ -65,6 +65,13 @@ BUILTIN_TYPES = {
     "str", "int", "float", "bool", "bytes",
 }
 
+# The types of the standard library that a module of their own holds. The
+# call "collections.deque()" builds the deque of the standard library, and
+# the model of a project holds no class of that name.
+BUILTIN_DOTTED_TYPES = {
+    "collections.deque",
+}
+
 # The bases of the "enum" module of the standard library. A class that
 # derives from one of them is an enum, and the machinery of the module
 # gives it the attributes of an enum.
@@ -112,6 +119,12 @@ def infer_builtin(node):
         function = node.func
         if isinstance(function, ast.Name) and function.id in BUILTIN_TYPES:
             return function.id
+        if isinstance(function, ast.Attribute):
+            # A type of the standard library that a module of its own holds:
+            # "collections.deque()" builds the deque of the standard library.
+            dotted = dotted_name_of(function)
+            if dotted is not None and dotted in BUILTIN_DOTTED_TYPES:
+                return dotted.rsplit(".", 1)[-1]
     return None
 
 

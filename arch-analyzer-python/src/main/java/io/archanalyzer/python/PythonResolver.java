@@ -294,7 +294,8 @@ final class PythonResolver {
      * {@code List<Order>} as a list and not as an order.
      */
     static final Set<String> BUILTIN_CONTAINERS = Set.of(
-            "list", "dict", "set", "frozenset", "tuple", "bytearray");
+            "list", "dict", "set", "frozenset", "tuple", "bytearray",
+            "deque");
 
     /**
      * The names of typing that name a container of the standard library.
@@ -1232,6 +1233,27 @@ final class PythonResolver {
      *         name by no star import
      */
     private ImportedMember starredMember(Module module, String name, int argCount) {
+        return starredMember(module, name, argCount, new LinkedHashSet<>());
+    }
+
+    /**
+     * What the name that a star import binds stands for.
+     *
+     * <p>A star import binds every name of the module it names, and the
+     * module it names may hand the name on itself: "from sqlite3.dbapi2
+     * import *" binds every name of the module "sqlite3.dbapi2", and that
+     * module binds them by a star import of its own. The name stands for
+     * what the import at the end of the chain binds.
+     *
+     * @param module   the module that holds the import
+     * @param name     the name of the call
+     * @param argCount the number of the arguments the call passes
+     * @param visiting the modules that are already on the way
+     * @return what the name stands for, or null when the module binds the
+     *         name by no star import
+     */
+    private ImportedMember starredMember(Module module, String name,
+                                          int argCount, Set<String> visiting) {
         boolean foreign = false;
         for (PythonFacts.Import star : starImports(module)) {
             String path = pathOfImportedModule(star, module);
@@ -1247,6 +1269,16 @@ final class PythonResolver {
                 // The module the import names holds the name: the call
                 // reaches the member it declares.
                 return new ImportedMember(member.member(), member.type(), false);
+            }
+            // The module hands the name on: it binds the name by a star
+            // import of its own, and the name stands for what that import
+            // binds.
+            Module handed = modulesByFile.get(source.file());
+            if (handed != null && visiting.add(handed.path())) {
+                ImportedMember on = starredMember(handed, name, argCount, visiting);
+                if (on != null) {
+                    return on;
+                }
             }
         }
         if (foreign) {
@@ -1378,7 +1410,8 @@ final class PythonResolver {
             return null;
         }
         String name = spelling.trim();
-        return BUILTIN_TYPES.contains(name) ? name : null;
+        return BUILTIN_TYPES.contains(name) || BUILTIN_CONTAINERS.contains(name)
+                ? name : null;
     }
 
     /**

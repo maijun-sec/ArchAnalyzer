@@ -2093,6 +2093,12 @@ public final class PythonFrontend implements SourceFrontend {
                 builder.countReference(ReferenceKind.CALL, true);
                 return;
             }
+            if (owner.type() != null && resolver.hasUnheldAncestor(owner.type())) {
+                // The call is made on a class that has an ancestor the model
+                // does not hold: the member may be the ancestor's, and the
+                // model does not miss it. The call is not counted.
+                return;
+            }
             if (owner.type() != null && "__new__".equals(call.name())) {
                 // "__new__" is the constructor of the class in the language:
                 // "Marker.__new__(Marker)" builds an object of the class, and
