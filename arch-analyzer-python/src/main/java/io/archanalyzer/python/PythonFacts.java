@@ -159,6 +159,7 @@ public final class PythonFacts {
                         @JsonProperty("type") String type,
                         @JsonProperty("builtin") String builtin,
                         @JsonProperty("values") List<String> values,
+                        @JsonProperty("narrowed") String narrowed,
                         @JsonProperty("line") int line,
                         @JsonProperty("end") int end) {
     }

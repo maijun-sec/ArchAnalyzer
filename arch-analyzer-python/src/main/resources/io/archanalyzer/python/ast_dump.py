@@ -108,6 +108,23 @@ def infer_builtin(node):
     return None
 
 
+def dotted_name_of(node):
+    """The name of an attribute with the names in front of it.
+
+    The name is None when the attribute is not a plain path of names,
+    as the one of "type(typing.Protocol)" is not.
+    """
+    parts = []
+    current = node
+    while isinstance(current, ast.Attribute):
+        parts.append(current.attr)
+        current = current.value
+    if not isinstance(current, ast.Name):
+        return None
+    parts.append(current.id)
+    return ".".join(reversed(parts))
+
+
 class FileDumper(ast.NodeVisitor):
     """Collects the facts of one module."""
 
@@ -283,15 +300,7 @@ class FileDumper(ast.NodeVisitor):
         The name is None when the attribute is not a plain path of names,
         as the one of "type(typing.Protocol)" is not.
         """
-        parts = []
-        current = node
-        while isinstance(current, ast.Attribute):
-            parts.append(current.attr)
-            current = current.value
-        if not isinstance(current, ast.Name):
-            return None
-        parts.append(current.id)
-        return ".".join(reversed(parts))
+        return dotted_name_of(node)
 
     # ---- callables -----------------------------------------------------
 
@@ -446,6 +455,12 @@ class BodyCollector:
         self.parameter_types = {}
         # The types that the body gives the local variables.
         self.assigned_types = {}
+        # The types that the values of the assignments name. A value
+        # that builds an object says what it builds, and a guard that
+        # says the opposite of what the body says tells the two of them
+        # apart. The blocks are a stack: a block holds the assignments
+        # of its own statements and not the ones of the code around it.
+        self.assignment_scopes = [{}]
         # The names that a loop binds to a literal, and the literals.
         self.loop_literals = {}
         # The imports of the body. They bind a name in the body of the
@@ -465,10 +480,26 @@ class BodyCollector:
 
         The narrowings that a guard of the block says do not reach beyond
         it: they are the truth of the block and not of the code around it.
+        The types that the assignments of the block give to the names are
+        the truth of the block as well, and they are returned.
         """
         mark = len(self.narrowings)
-        self.walk_statements(statements, in_elif)
+        scope = self.walk_scoped(statements, in_elif)
         del self.narrowings[mark:]
+        return scope
+
+    def walk_scoped(self, statements, in_elif=False):
+        """Walks the statements of a block of their own.
+
+        The types that the assignments of the block give to the names
+        belong to the block and not to the code around it, and the block
+        holds them.
+        """
+        scope = {}
+        self.assignment_scopes.append(scope)
+        self.walk_statements(statements, in_elif)
+        self.assignment_scopes.pop()
+        return scope
 
     def walk_statements(self, statements, in_elif=False):
         for statement in statements:
@@ -648,6 +679,9 @@ class BodyCollector:
                         "builtin": infer_builtin(node.value),
                         "line": node.lineno,
                     })
+                    value_type = self.type_text_of_value(node.value)
+                    if value_type is not None:
+                        self.assignment_scopes[-1][target.id] = value_type
                 elif self.is_receiver_attribute(target) \
                         and id(target) not in self.recorded_receiver_fields:
                     # The attribute of the receiver that the body writes is
@@ -663,6 +697,12 @@ class BodyCollector:
                         # attribute is one of them, and a value that
                         # names no parameter is something else.
                         "values": self.names_of(node.value),
+                        # A guard that says what the value is says it
+                        # here as well: the attribute holds what the
+                        # value holds. Only a value that is a name says
+                        # that: the value "version._epoch" is an
+                        # attribute of the version and not the version.
+                        "narrowed": self.narrowed_value(node.value),
                         "line": target.lineno,
                     })
             self.generic_children(node)
@@ -675,6 +715,9 @@ class BodyCollector:
                 # guard of the body says what it holds after the guard.
                 self.assigned_types.setdefault(node.target.id,
                                                self.text_of(node.annotation))
+                annotation = self.text_of(node.annotation)
+                if annotation:
+                    self.assignment_scopes[-1][node.target.id] = annotation
                 self.variables.append({
                     "name": node.target.id,
                     "type": self.text_of(node.annotation),
@@ -725,13 +768,20 @@ class BodyCollector:
         if guard["negated"]:
             # The body of the "if" runs when the object is not of the
             # narrowed type, and the "else" runs when it is.
-            self.walk_body(node.body)
+            body_scope = self.walk_body(node.body)
+            else_scope = self.narrowed_statements(node.orelse, name,
+                                                 narrowed, True)
             if self.exits(node.body):
                 # The body leaves the function, so the code that follows
                 # the "if" is reached only when the object is of the
                 # narrowed type.
                 self.narrowings.append({"name": name, "type": narrowed})
-            self.narrowed_statements(node.orelse, name, narrowed, True)
+            elif body_scope.get(name) == narrowed \
+                    and else_scope.get(name) in (None, narrowed):
+                # The body gives the name a value of the narrowed type,
+                # and the "else" gives it the narrowed type: the code
+                # that follows the "if" sees the name of that type.
+                self.narrowings.append({"name": name, "type": narrowed})
             return
         # The body of the "if" runs when the object is of the narrowed
         # type, and the "else" runs when it is not.
@@ -745,7 +795,7 @@ class BodyCollector:
             else:
                 complement = self.complement_of(name)
                 if complement is None:
-                    self.walk_statements(node.orelse, True)
+                    self.walk_scoped(node.orelse, True)
                 else:
                     self.narrowed_statements(node.orelse, name, complement, True)
         finally:
@@ -765,7 +815,7 @@ class BodyCollector:
             # The "orelse" of an if is an elif when it is another if, and
             # a plain else otherwise. An elif is a decision but not a
             # deeper level.
-            self.walk_statements(node.orelse, True)
+            self.walk_scoped(node.orelse, True)
             return
         mark = len(self.hasattr_guards)
         self.hasattr_guards.append(attribute)
@@ -775,19 +825,24 @@ class BodyCollector:
             self.walk_body(node.body)
             del self.hasattr_guards[mark:]
             self.hasattr_guards.append(attribute)
-            self.walk_statements(node.orelse, True)
+            self.walk_scoped(node.orelse, True)
             del self.hasattr_guards[mark:]
             return
         self.walk_body(node.body)
         del self.hasattr_guards[mark:]
-        self.walk_statements(node.orelse, True)
+        self.walk_scoped(node.orelse, True)
 
     def narrowed_statements(self, statements, name, narrowed, in_elif=False):
-        """Walks the statements of a block with a narrowing in force."""
+        """Walks the statements of a block with a narrowing in force.
+
+        The types that the assignments of the block give to the names are
+        the truth of the block, and the block holds them.
+        """
         mark = len(self.narrowings)
         self.narrowings.append({"name": name, "type": narrowed})
-        self.walk_statements(statements, in_elif)
+        scope = self.walk_scoped(statements, in_elif)
         del self.narrowings[mark:]
+        return scope
 
     def guard_of(self, test):
         """The narrowing that the guard of an "if" says, or None.
@@ -919,6 +974,34 @@ class BodyCollector:
         if declared:
             return declared
         return self.parameter_types.get(name)
+
+    def narrowed_value(self, node):
+        """The type that a guard gives the value of an assignment.
+
+        A guard says what the object it tests is, and the value of an
+        assignment is that object when it is a name: "self.x = image" is
+        an image that the guard says is a dib. A value that reads an
+        attribute is that attribute and not the object it is read on.
+        """
+        if not isinstance(node, ast.Name):
+            return None
+        return self.narrowed_type(node.id)
+
+    def type_text_of_value(self, node):
+        """The type that a value names, when it names one.
+
+        A value that builds an object says what it builds: "Dib(image)" is
+        a dib, and the name of the class that is built is the type. A
+        value that says nothing about a type names none.
+        """
+        if not isinstance(node, ast.Call):
+            return None
+        function = node.func
+        if isinstance(function, ast.Name):
+            return function.id
+        if isinstance(function, ast.Attribute):
+            return dotted_name_of(function)
+        return None
 
     def narrowed_type(self, owner):
         """The type that a guard gives the owner of an access, or None.

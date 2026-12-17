@@ -1041,6 +1041,28 @@ public final class PythonFrontend implements SourceFrontend {
                     if (!callable.constructorMethod()) {
                         continue;
                     }
+                    // A guard says what the value that is written is, and
+                    // the attribute holds what the value holds: the guard
+                    // is more precise than the parameter of the constructor.
+                    for (String name : narrowedAttributes(definition, callable)) {
+                        StructuralNode guarded = resolver.findField(type, name);
+                        if (guarded == null || guarded.typeFqn() != null) {
+                            // The attribute already knows its type, and the
+                            // declaration is worth more than the guard.
+                            continue;
+                        }
+                        TypeNode narrowed = narrowedType(definition, callable,
+                                name, pkg, module, resolver);
+                        if (narrowed == null) {
+                            continue;
+                        }
+                        guarded.setTypeFqn(narrowed.fqn());
+                        resolver.setFieldType(type, name, narrowed);
+                        if (narrowed != type) {
+                            builder.countReference(ReferenceKind.TYPE, true);
+                            builder.recordReference(type, narrowed);
+                        }
+                    }
                     for (PythonFacts.Param parameter : callable.params()) {
                         for (String name : attributesHeld(definition, callable, parameter)) {
                             TypeNode parameterType = resolver.resolveProjectType(parameter.type(), pkg, module);
@@ -1115,6 +1137,79 @@ public final class PythonFrontend implements SourceFrontend {
                 }
             }
         }
+    }
+
+    /**
+     * The names of the attributes whose value a guard says what it is.
+     *
+     * @param definition  the class the constructor belongs to
+     * @param constructor the constructor of the class
+     * @return the names of the attributes
+     */
+    private static List<String> narrowedAttributes(PythonFacts.ClassDef definition,
+                                                   PythonFacts.Callable constructor) {
+        List<String> names = new ArrayList<>();
+        for (PythonFacts.Field attribute : definition.fields()) {
+            if (attribute.narrowed() == null) {
+                continue;
+            }
+            if (attribute.line() < constructor.line()
+                    || attribute.line() > constructor.end()) {
+                // Another method writes the attribute, and the constructor
+                // says nothing about it.
+                continue;
+            }
+            if (!names.contains(attribute.name())) {
+                names.add(attribute.name());
+            }
+        }
+        return names;
+    }
+
+    /**
+     * The type that a guard gives the value that is written to an
+     * attribute.
+     *
+     * <p>A guard says what the object it tests is: "isinstance(image, Dib)"
+     * says that the image is a dib, and the attribute that the image is
+     * written to holds a dib. Two writes that say different things say
+     * nothing about the type, and the type of the language is no type of
+     * the project.
+     *
+     * @param definition  the class the attribute belongs to
+     * @param constructor the constructor that writes the attribute
+     * @param name        the name of the attribute
+     * @param pkg         the package of the class
+     * @param module      the module that writes the attribute
+     * @param resolver    the resolver of the project
+     * @return the type of the value, or null when no guard says what it is
+     */
+    private static TypeNode narrowedType(PythonFacts.ClassDef definition,
+                                          PythonFacts.Callable constructor,
+                                          String name, PackageNode pkg,
+                                          PythonResolver.Module module,
+                                          PythonResolver resolver) {
+        String narrowed = null;
+        for (PythonFacts.Field attribute : definition.fields()) {
+            if (!attribute.name().equals(name) || attribute.narrowed() == null) {
+                continue;
+            }
+            if (attribute.line() < constructor.line()
+                    || attribute.line() > constructor.end()) {
+                // Another method writes the attribute, and the constructor
+                // says nothing about it.
+                continue;
+            }
+            if (narrowed != null && !narrowed.equals(attribute.narrowed())) {
+                // Two writes that disagree say nothing about the type.
+                return null;
+            }
+            narrowed = attribute.narrowed();
+        }
+        if (narrowed == null) {
+            return null;
+        }
+        return resolver.resolveProjectType(narrowed, pkg, module);
     }
 
     /**
