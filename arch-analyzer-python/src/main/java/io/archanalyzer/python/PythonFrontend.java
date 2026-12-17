@@ -212,7 +212,7 @@ public final class PythonFrontend implements SourceFrontend {
         // The global variables the members read. They are looked for last,
         // because the globals of the whole project have to be known before
         // a single body is read.
-        linkGlobalAccesses(model, builder, contexts);
+        linkGlobalAccesses(model, builder, resolver, contexts);
 
         // The dependencies that the imports of the modules state.
         linkImportDependencies(sourced, packages, builder, resolver);
@@ -798,6 +798,7 @@ public final class PythonFrontend implements SourceFrontend {
      */
     private void linkGlobalAccesses(SystemModel model,
                                     PythonModelBuilder builder,
+                                    PythonResolver resolver,
                                     List<PythonResolver.MethodContext> contexts) {
         List<StructuralNode> globals = globalsOf(model);
         if (globals.isEmpty()) {
@@ -833,6 +834,14 @@ public final class PythonFrontend implements SourceFrontend {
                 if (candidates.size() > 1) {
                     // Two globals of the same name cannot be told apart: the
                     // tool never guesses which one the body reads.
+                    continue;
+                }
+                if (resolver.isBuiltinName(name)
+                        && !resolver.bindsByImport(method.sourceFile(), name)) {
+                    // The name is one of the builtins of the language, and
+                    // the module of the body does not bind it by an import:
+                    // the body reads the builtin and not the global variable
+                    // of another module.
                     continue;
                 }
                 builder.recordGlobalAccess(method, candidates.get(0));

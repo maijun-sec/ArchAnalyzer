@@ -262,6 +262,29 @@ final class PythonResolver {
     }
 
     /**
+     * The names of the builtins of the language that are not types.
+     *
+     * <p>Python writes its builtins into the interpreter: there is no
+     * Python source for {@code repr} or {@code dict}. A body that reads such
+     * a name reads the builtin of the language and not the global variable
+     * of another module.
+     */
+    private static final Set<String> BUILTIN_NAMES = Set.of(
+            "abs", "aiter", "all", "anext", "any", "ascii", "bin",
+            "breakpoint", "callable", "chr", "compile", "copyright",
+            "credits", "delattr", "dir", "divmod", "eval", "exec", "exit",
+            "format", "frozendict", "getattr", "globals", "hasattr",
+            "hash", "help", "hex", "id", "input", "isinstance",
+            "issubclass", "iter", "len", "license", "locals", "map",
+            "max", "min", "next", "oct", "open", "ord", "pow", "print",
+            "quit", "repr", "reversed", "round", "sentinel", "setattr",
+            "sorted", "sum", "vars",
+            "Ellipsis", "NotImplemented", "None", "True", "False",
+            "__build_class__", "__debug__", "__doc__", "__import__",
+            "__lazy_import__", "__loader__", "__name__", "__package__",
+            "__spec__");
+
+    /**
      * The builtin containers, the ones that take a type argument.
      *
      * <p>{@code list[Order]} names the list of the standard library: the
@@ -1356,6 +1379,25 @@ final class PythonResolver {
         }
         String name = spelling.trim();
         return BUILTIN_TYPES.contains(name) ? name : null;
+    }
+
+    /**
+     * Whether the name is a name of the language itself.
+     *
+     * <p>The builtins of Python are written into the interpreter: there is
+     * no Python source for {@code repr} or {@code dict}. A body that reads
+     * such a name reads the builtin of the language and not the global
+     * variable of another module.
+     *
+     * @param name the name, as it was written
+     * @return whether the name belongs to the language
+     */
+    boolean isBuiltinName(String name) {
+        if (name == null) {
+            return false;
+        }
+        String trimmed = name.trim();
+        return BUILTIN_TYPES.contains(trimmed) || BUILTIN_NAMES.contains(trimmed);
     }
 
     /**
