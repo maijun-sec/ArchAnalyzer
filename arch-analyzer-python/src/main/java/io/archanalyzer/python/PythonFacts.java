@@ -185,7 +185,8 @@ public final class PythonFacts {
                            @JsonProperty("writes") List<Access> writes,
                            @JsonProperty("vars") List<Var> vars,
                            @JsonProperty("globalReads") List<String> globalReads,
-                           @JsonProperty("imports") List<Import> imports) {
+                           @JsonProperty("imports") List<Import> imports,
+                           @JsonProperty("givesAttributes") List<List<Integer>> givesAttributes) {
 
         public Callable {
             decorators = decorators == null ? List.of() : List.copyOf(decorators);
@@ -199,6 +200,9 @@ public final class PythonFacts {
             vars = vars == null ? List.of() : List.copyOf(vars);
             globalReads = globalReads == null ? List.of() : List.copyOf(globalReads);
             imports = imports == null ? List.of() : List.copyOf(imports);
+            givesAttributes = givesAttributes == null
+                    ? List.of()
+                    : List.copyOf(givesAttributes);
         }
 
         /** The number of parameters, the receiver excluded. */

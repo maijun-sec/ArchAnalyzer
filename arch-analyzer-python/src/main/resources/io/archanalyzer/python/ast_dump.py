@@ -137,6 +137,12 @@ class FileDumper(ast.NodeVisitor):
         self.imports = []
         # The attributes that the module gives to the classes of its own.
         self.class_fields = []
+        # The calls that the module itself makes. A call may hand a class
+        # of the module to a helper that gives the class an attribute.
+        self.helper_calls = []
+        # The functions that the classes of the module take as their
+        # constructor, and the classes that take them.
+        self.constructors = {}
 
     # ---- module level -------------------------------------------------
 
@@ -157,6 +163,48 @@ class FileDumper(ast.NodeVisitor):
 
     def visit_AsyncFunctionDef(self, node):
         self.functions.append(self.dump_callable(node, static=True))
+
+    def collect_constructors(self, tree):
+        """Records the functions that the classes take as their constructor.
+
+        A class may take its constructor from a function of the module:
+        "partialmethod.__new__ = _partial_new". The function builds the
+        object of the class, and the attributes that it writes on the
+        object are the instance attributes of the class.
+        """
+        for statement in tree.body:
+            if not isinstance(statement, ast.ClassDef):
+                continue
+            for inner in statement.body:
+                if not isinstance(inner, ast.Assign):
+                    continue
+                if not isinstance(inner.value, ast.Name):
+                    continue
+                for target in inner.targets:
+                    if not isinstance(target, ast.Name):
+                        continue
+                    if target.id not in ("__new__", "__init__"):
+                        continue
+                    self.constructors.setdefault(
+                        inner.value.id, []).append(statement.name)
+
+    def visit_Call(self, node):
+        """Records a call that the module itself makes.
+
+        A module may hand a class of its own to a helper that gives the
+        class an attribute at run time: "defproperty(Node, 'localName')"
+        gives the attribute "localName" to the class "Node". The calls of
+        the bodies of the classes and of the functions are not the calls of
+        the module, and the visitor does not reach them.
+        """
+        if isinstance(node.func, ast.Name):
+            self.helper_calls.append({
+                "name": node.func.id,
+                "arguments": [self.text_of(argument)
+                              for argument in node.args],
+                "line": node.lineno,
+            })
+        self.generic_visit(node)
 
     def visit_Assign(self, node):
         for target in node.targets:
@@ -422,6 +470,15 @@ class FileDumper(ast.NodeVisitor):
         # body may go over one of them, and the names it binds are then
         # the names the literal holds.
         collector.class_literals = literals or {}
+        # The names of the parameters say which one of them the body gives
+        # an attribute to.
+        collector.parameter_names = [
+            argument.arg
+            for argument in list(getattr(node.args, "posonlyargs", []))
+            + list(node.args.args)
+        ]
+        # The function may be the constructor of a class of the module.
+        collector.is_constructor = node.name in self.constructors
         collector.collect(node)
         # The names the body reads that belong to the module. They are found
         # with the scope rules of the language and not with a scan of the
@@ -485,6 +542,9 @@ class FileDumper(ast.NodeVisitor):
             "vars": collector.variables,
             "globalReads": sorted(global_reads),
             "selfFields": collector.receiver_writes,
+            # The parameters that the body gives an attribute to, and the
+            # parameter that names the attribute.
+            "givesAttributes": collector.given_attributes,
             # The imports of the body. They bind a name in the body of the
             # callable, and the frontend looks the name up there.
             "imports": collector.imports,
@@ -579,6 +639,14 @@ class BodyCollector:
         # The names of the locals that hold an instance of the class of the
         # callable.
         self.instance_locals = set()
+        # The names of the parameters of the callable, in the order they
+        # stand for.
+        self.parameter_names = []
+        # The parameters that the body gives an attribute to, and the
+        # parameter that names the attribute.
+        self.given_attributes = []
+        # Whether the callable is the constructor of a class of the module.
+        self.is_constructor = False
         # The literals that the class of the callable holds. A loop of the
         # body may go over one of them.
         self.class_literals = {}
@@ -1198,6 +1266,9 @@ class BodyCollector:
             # "setattr(order, 'total', 3)" writes an attribute that the
             # source never writes as an attribute.
             self.record_dynamic_attribute(node, function.id)
+            # "setattr(cls, name, value)" gives an attribute to the class
+            # the helper is handed.
+            self.record_given_attribute(node, function.id)
             return
         if isinstance(function, ast.Attribute):
             owner = self.owner_of(function.value)
@@ -1372,6 +1443,10 @@ class BodyCollector:
         "super().__new__(cls)" builds an object of the class of the
         method: the class is the one that the method belongs to, and the
         object is an instance of it.
+
+        "object.__new__(cls)" builds an object of the class as well, when
+        the function is the constructor of a class: the parameter that
+        stands for the class says which one it is.
         """
         if not isinstance(value, ast.Call):
             return False
@@ -1380,7 +1455,18 @@ class BodyCollector:
             return False
         if function.attr != "__new__":
             return False
-        return self.is_super_call(function.value)
+        if self.is_super_call(function.value):
+            return True
+        if not self.is_constructor:
+            return False
+        if len(value.args) != 1:
+            return False
+        argument = value.args[0]
+        if not isinstance(argument, ast.Name):
+            return False
+        if not self.parameter_names:
+            return False
+        return argument.id == self.parameter_names[0]
 
     def record_dynamic_attribute(self, node, builtin):
         """Records the attribute that a builtin writes or reads by its name.
@@ -1407,6 +1493,29 @@ class BodyCollector:
             return
         for name in names:
             self.record_attribute_by_name(node, builtin, target, owner, name)
+
+    def record_given_attribute(self, node, builtin):
+        """Records that the body gives an attribute to one of its parameters.
+
+        A helper may give an attribute to the class it is handed:
+        "setattr(cls, name, value)" gives the attribute "name" to the
+        class "cls". The names of the parameters say which one is the
+        class and which one names the attribute.
+        """
+        if builtin != "setattr" or len(node.args) < 2:
+            return
+        target = node.args[0]
+        name = node.args[1]
+        if not isinstance(target, ast.Name) or not isinstance(name, ast.Name):
+            return
+        if target.id not in self.parameter_names:
+            return
+        if name.id not in self.parameter_names:
+            return
+        given = [self.parameter_names.index(target.id) + 1,
+                 self.parameter_names.index(name.id) + 1]
+        if given not in self.given_attributes:
+            self.given_attributes.append(given)
 
     def attribute_names(self, attribute):
         """The names that the attribute of a builtin stands for.
@@ -1960,6 +2069,10 @@ def dump_file(path):
         source = handle.read()
     tree = ast.parse(source, filename=path)
     dumper = FileDumper(path, source)
+    # The constructors of the classes are known before the walk: a
+    # function that a class takes as its constructor builds the object of
+    # that class.
+    dumper.collect_constructors(tree)
     for statement in tree.body:
         dumper.visit(statement)
     # The imports of the module are read apart: an import inside a function
@@ -1976,7 +2089,152 @@ def dump_file(path):
         "functions": dumper.functions,
         "globals": dumper.globals,
         "imports": dumper.imports,
+        # The calls that the module itself makes.
+        "helperCalls": dumper.helper_calls,
+        # The functions that the classes of the module take as their
+        # constructor.
+        "constructors": dumper.constructors,
     }
+
+
+def module_path_of(root, path):
+    """The path of the module that a file holds, as it is imported under.
+
+    "xml/dom/minicompat.py" is the module "xml.dom.minicompat", and
+    "xml/dom/__init__.py" is the package "xml.dom".
+    """
+    relative = os.path.relpath(path, root)
+    if relative.endswith(".py"):
+        relative = relative[:-3]
+    parts = relative.split(os.sep)
+    if parts and parts[-1] == "__init__":
+        parts = parts[:-1]
+    return ".".join(parts)
+
+
+def literal_of(text):
+    """The name that a literal of a string holds, or None.
+
+    A literal of a string is written with its quotes, and the name it
+    holds is what stands between them. A name that is not a literal
+    holds no name at all.
+    """
+    if len(text) < 2:
+        return None
+    quote = text[0]
+    if quote not in ("'", '"'):
+        return None
+    if text[-1] != quote:
+        return None
+    return text[1:-1]
+
+
+def helpers_of(facts, modules):
+    """The helpers that the module may call, and what they give.
+
+    A helper may be a function of the module itself, and it may be a
+    function of another module of the project: the module
+    "xml/dom/minidom.py" takes the helper "defproperty" from the module
+    "xml/dom/minicompat.py" with a star import.
+    """
+    found = {}
+    for function in facts["functions"]:
+        given = function.get("givesAttributes")
+        if given:
+            found[function["name"]] = given
+    for imported in facts["imports"]:
+        if imported.get("level"):
+            # A relative import names a module of the package, and the
+            # path of that module is not written down.
+            continue
+        target = modules.get(imported.get("module"))
+        if target is None:
+            continue
+        names = imported.get("names") or []
+        for function in target["functions"]:
+            given = function.get("givesAttributes")
+            if not given:
+                continue
+            if "*" in names or function["name"] in names:
+                found.setdefault(function["name"], given)
+    return found
+
+
+def apply_helper_calls(root, files):
+    """Gives the attributes that the helpers give to the classes.
+
+    A helper may give an attribute to the class it is handed:
+    "defproperty(cls, name, doc)" gives the attribute "name" to the class
+    "cls", and the module calls it with a class of its own and with the
+    name of the attribute. The attribute is a class attribute, and the
+    class holds it all the same.
+    """
+    modules = {}
+    for facts in files:
+        modules[module_path_of(root, facts["path"])] = facts
+    for facts in files:
+        helpers = helpers_of(facts, modules)
+        if not helpers:
+            continue
+        classes = {}
+        for definition in facts["classes"]:
+            classes.setdefault(definition["name"], []).append(definition)
+        for call in facts.get("helperCalls") or []:
+            given = helpers.get(call["name"])
+            if not given:
+                continue
+            arguments = call.get("arguments") or []
+            for holder, name in given:
+                if len(arguments) < max(holder, name):
+                    continue
+                target = arguments[holder - 1]
+                attribute = arguments[name - 1]
+                if not target.isidentifier():
+                    continue
+                held = literal_of(attribute)
+                if held is None:
+                    continue
+                for definition in classes.get(target, []):
+                    definition["fields"].append({
+                        "name": held,
+                        "static": True,
+                        "type": None,
+                        "builtin": None,
+                        "line": call["line"],
+                        "end": call["line"],
+                    })
+
+
+def apply_constructor_fields(files):
+    """Gives the attributes that the constructor of a class writes.
+
+    A class may take its constructor from a function of the module:
+    "partialmethod.__new__ = _partial_new". The function builds the object
+    of the class, and the attributes that it writes on the object are the
+    instance attributes of the class.
+    """
+    for facts in files:
+        constructors = facts.get("constructors") or {}
+        if not constructors:
+            continue
+        classes = {}
+        for definition in facts["classes"]:
+            classes.setdefault(definition["name"], []).append(definition)
+        for function in facts["functions"]:
+            names = constructors.get(function["name"])
+            if not names:
+                continue
+            for attribute in function.get("selfFields") or []:
+                for class_name in names:
+                    for definition in classes.get(class_name, []):
+                        held = any(field["name"] == attribute["name"]
+                                   for field in definition["fields"])
+                        if held:
+                            continue
+                        field = dict(attribute)
+                        field["type"] = None
+                        field["end"] = attribute.get("line")
+                        definition["fields"].append(field)
 
 
 def main(argv):
@@ -2004,6 +2262,11 @@ def main(argv):
                 "message": str(error),
             })
 
+    # The helpers of the project are known once every module is read:
+    # a helper of another module may give an attribute to a class of this
+    # one.
+    apply_helper_calls(root, files)
+    apply_constructor_fields(files)
     with open(output, "w", encoding="utf-8") as handle:
         json.dump({"files": files, "errors": errors}, handle, ensure_ascii=False)
     return 0
