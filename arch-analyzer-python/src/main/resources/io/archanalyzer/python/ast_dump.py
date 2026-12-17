@@ -216,6 +216,35 @@ class FileDumper(ast.NodeVisitor):
             out.append(statement)
         return out
 
+    def slots_of(self, value, statement):
+        """The attributes that the slots of a class declare.
+
+        A class that declares its slots holds an attribute for every name
+        of them: "__slots__ = ('int', 'is_safe')" declares the attributes
+        "int" and "is_safe". The slots that the interpreter adds itself
+        are no attributes of the class.
+        """
+        out = []
+        names = []
+        if isinstance(value, (ast.Tuple, ast.List)):
+            names = [element.value for element in value.elts
+                     if isinstance(element, ast.Constant)
+                     and isinstance(element.value, str)]
+        elif isinstance(value, ast.Constant) and isinstance(value.value, str):
+            names = [value.value]
+        for name in names:
+            if name in ("__dict__", "__weakref__"):
+                continue
+            out.append({
+                "name": name,
+                "static": False,
+                "type": None,
+                "builtin": None,
+                "line": statement.lineno,
+                "end": getattr(statement, "end_lineno", statement.lineno),
+            })
+        return out
+
     def dump_class(self, node):
         fields = []
         for statement in self.class_body(node.body):
@@ -234,6 +263,11 @@ class FileDumper(ast.NodeVisitor):
                             "line": statement.lineno,
                             "end": getattr(statement, "end_lineno", statement.lineno),
                         })
+                        if target.id == "__slots__":
+                            # The slots of a class are the attributes it
+                            # holds: "__slots__ = ('int', 'is_safe')"
+                            # declares the attributes "int" and "is_safe".
+                            fields.extend(self.slots_of(statement.value, statement))
             elif isinstance(statement, ast.AnnAssign):
                 if isinstance(statement.target, ast.Name):
                     fields.append({

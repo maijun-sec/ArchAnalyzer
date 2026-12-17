@@ -232,7 +232,14 @@ final class PythonResolver {
             "TimeoutError", "TypeError", "UnboundLocalError",
             "UnicodeDecodeError", "UnicodeEncodeError", "UnicodeError",
             "UnicodeTranslateError", "UnicodeWarning", "UserWarning",
-            "ValueError", "Warning", "ZeroDivisionError");
+            "ValueError", "Warning", "ZeroDivisionError",
+            // The exceptions of the language that the list above does not
+            // hold yet. They are exceptions of the language all the same,
+            // and a class that derives from one of them derives from a
+            // type that no model of a project holds.
+            "EncodingWarning", "GeneratorExit", "ImportCycleError",
+            "IndexError", "KeyboardInterrupt", "PythonFinalizationError",
+            "SystemExit", "WindowsError");
 
     /**
      * The types of the standard library, which no model of a project holds.
@@ -1009,6 +1016,20 @@ final class PythonResolver {
      * @return what the name stands for
      */
     ImportedMember importedMember(ModuleOwner owner, String name, int argCount) {
+        return importedMember(owner, name, argCount, new LinkedHashSet<>());
+    }
+
+    /**
+     * What the name that a module binds by an import stands for.
+     *
+     * @param owner    the module the call is made on
+     * @param name     the name of the call
+     * @param argCount the number of the arguments the call passes
+     * @param visiting the names that are already on the way
+     * @return what the name stands for
+     */
+    private ImportedMember importedMember(ModuleOwner owner, String name,
+                                           int argCount, Set<String> visiting) {
         if (owner == null || owner.file() == null || name == null) {
             return new ImportedMember(null, null, false);
         }
@@ -1038,7 +1059,22 @@ final class PythonResolver {
             return new ImportedMember(null, null, true);
         }
         ModuleMember member = findModuleMember(source, name, argCount);
-        return new ImportedMember(member.member(), member.type(), false);
+        if (member.member() != null || member.type() != null || member.value()) {
+            // The module the import names holds the name: the call reaches
+            // the member it declares.
+            return new ImportedMember(member.member(), member.type(), false);
+        }
+        // The module hands the name on: the module "host" imports the name
+        // "Base" from the module "native", and that module imports it from
+        // another one. The name stands for what the module that holds it
+        // says it stands for.
+        if (source.type() != null
+                || !visiting.add(module.file().path() + "." + name)) {
+            // The name stands for itself: two modules that hand the name
+            // to each other say nothing about a member.
+            return new ImportedMember(null, null, false);
+        }
+        return importedMember(source, name, argCount, visiting);
     }
 
     /**
@@ -1454,9 +1490,38 @@ final class PythonResolver {
                 // it.
                 return false;
             }
-            return packageOfModule(bound.path(), module.modules()) == null;
+            if (packageOfModule(bound.path(), module.modules()) == null) {
+                // The module is outside the project: the base class is a
+                // class of that module, and its absence from the model is
+                // not a gap in it.
+                return true;
+            }
+            // The module may hand on the class of another module: the
+            // module "ctypes" holds the class "Structure" of the module
+            // "_ctypes", and the name "ctypes.Structure" names that
+            // class. A class of a module outside the project is no class
+            // of the project, and its absence from the model is not a gap
+            // in it.
+            ModuleOwner source = ownerOfPath(bound.path(), module);
+            if (source != null && source.type() == null) {
+                ImportedMember member = importedMember(source,
+                        plain.substring(dot + 1), -1);
+                if (member.foreign()) {
+                    return true;
+                }
+            }
+            return false;
         }
         if (bindsName(module.file(), plain)) {
+            return true;
+        }
+        // The module may bind the name by a star import: "from os import
+        // *" binds every name of the module "os", and the base class is a
+        // class of that module. A module outside the project is no class
+        // of the project, and the absence of the base class is not a gap
+        // in it.
+        ImportedMember starred = starredMember(module, plain, -1);
+        if (starred != null && starred.foreign()) {
             return true;
         }
         // The name may stand for another name of the module: "Base =
@@ -1792,18 +1857,36 @@ final class PythonResolver {
                         moduleOfPackageName(packagePath, importedModule),
                         name, module, visiting);
             }
-            // An absolute import binds a name of another module, and what
-            // it binds is not known here.
-            return new Qualifier(moduleOfPackageName(packagePath, name),
-                    Binding.FOREIGN);
-        }
-        for (PythonFacts.Global global : pack.file().globals()) {
-            if (global.name().equals(name)) {
-                // The package binds the name to a value, and the frontend
-                // cannot tell what it is.
+            // An absolute import binds a name of another module: the
+            // name stands for a name of that module, and the module the
+            // import names says whether it is one of the project.
+            String source = imported.module() == null
+                    ? "" : imported.module();
+            if (source.isEmpty()) {
                 return new Qualifier(moduleOfPackageName(packagePath, name),
                         Binding.FOREIGN);
             }
+            return moduleQualifier(source, module);
+        }
+        for (PythonFacts.Global global : pack.file().globals()) {
+            if (!global.name().equals(name)) {
+                continue;
+            }
+            // The package binds the name to a value. The value may be the
+            // name of a module of the project - "abc = _collections_abc"
+            // makes the name "abc" the module "_collections_abc" - and the
+            // name then stands for that module.
+            String target = aliasTarget(global.value());
+            if (target != null && target.indexOf('.') < 0) {
+                Qualifier bound = moduleQualifier(target, module);
+                if (bound.binding() == Binding.PROJECT) {
+                    return bound;
+                }
+            }
+            // The package binds the name to a value, and the frontend
+            // cannot tell what it is.
+            return new Qualifier(moduleOfPackageName(packagePath, name),
+                    Binding.FOREIGN);
         }
         // The package binds the name to nothing: the module of that name is
         // imported, and the name stands for that module.
@@ -2474,9 +2557,30 @@ final class PythonResolver {
         if (dot < 0) {
             // The name is a plain one: the type of the project that has
             // that simple name.
+            TypeNode named = classOfModule(plain, module);
+            if (named != null) {
+                return named;
+            }
+            // The module may bind the name by a star import: "from os
+            // import *" binds every name of the module "os", and the base
+            // class is a class of that module.
+            ImportedMember starred = starredMember(module, plain, -1);
+            if (starred != null) {
+                return starred.type();
+            }
             return resolveTypeName(plain, module);
         }
-        return qualifiedType(plain, module);
+        // The name carries the module it comes from: "ctypes.Structure"
+        // names the class "Structure" of the module "ctypes".
+        TypeNode qualified = qualifiedType(plain, module);
+        if (qualified != null) {
+            return qualified;
+        }
+        // The module may hand on the class of another module: the module
+        // "collections.abc" holds the class "MutableMapping" of the
+        // module "_collections_abc", and the name "collections.abc.
+        // MutableMapping" names that class.
+        return typeOfQualifiedImport(plain, module);
     }
 
     /**
@@ -2739,11 +2843,34 @@ final class PythonResolver {
         String qualifier = name.substring(0, dot);
         String simple = name.substring(dot + 1);
         ModuleOwner source = ownerOfPath(qualifier, module);
+        if (source == null) {
+            // The name in front may name a module that the import that
+            // binds it names: "from . import futures" binds the name
+            // "futures" to the module "asyncio.futures" of the package
+            // "asyncio".
+            Qualifier bound = qualifierOf(qualifier, module);
+            if (bound.binding() != Binding.PROJECT) {
+                return null;
+            }
+            source = ownerOfPath(bound.path(), module);
+        }
         if (source == null || source.type() != null) {
             return null;
         }
         ImportedMember member = importedMember(source, simple, -1);
-        return member.type();
+        if (member.type() != null) {
+            return member.type();
+        }
+        // The module may bind the name to a class of the project under
+        // another name: "_PyFuture = Future" makes "_PyFuture" another
+        // name of the class "Future", and the name "futures._PyFuture"
+        // names that class.
+        Module holder = modulesByFile.get(source.file());
+        if (holder == null) {
+            return null;
+        }
+        return resolveAlias(simple, holder.context(), source.file(),
+                new LinkedHashSet<>());
     }
 
     /**
@@ -2995,24 +3122,37 @@ final class PythonResolver {
             // another module says nothing about it.
             return null;
         }
+        TypeNode found = null;
         for (TypeAlias chosen : aliases) {
             String target = aliasTarget(chosen.value());
             if (target == null) {
                 continue;
             }
+            Set<String> walk = new LinkedHashSet<>(visiting);
             TypeNode resolved = resolveTypeName(target, chosen.context(),
-                    modulesByFile.get(chosen.file()), visiting);
-            if (resolved != null) {
-                return resolved;
+                    modulesByFile.get(chosen.file()), walk);
+            if (resolved == null) {
+                // The alias stands for another alias.
+                resolved = resolveAlias(target.substring(target.lastIndexOf('.') + 1),
+                        chosen.context(), chosen.file(), walk);
             }
-            // The alias stands for another alias.
-            TypeNode nested = resolveAlias(target.substring(target.lastIndexOf('.') + 1),
-                    chosen.context(), chosen.file(), visiting);
-            if (nested != null) {
-                return nested;
+            if (resolved == null) {
+                continue;
+            }
+            if (found == null) {
+                found = resolved;
+                continue;
+            }
+            if (found != resolved) {
+                // The module binds the name to several classes: the module
+                // "selectors" binds the name "DefaultSelector" to the class
+                // of the selector of the platform, and the platform is not
+                // in the source. The name says nothing about a class then,
+                // and the frontend may not pick one of them at random.
+                return null;
             }
         }
-        return null;
+        return found;
     }
 
     /**
@@ -4609,6 +4749,11 @@ final class PythonResolver {
      * {@code self._selector} and the class that derives from it is the one
      * that holds the attribute.
      *
+     * <p>The member may also be one that the class gets from another base
+     * it names: a mixin holds no attribute of its own, and the class that
+     * uses the mixin names another base class as well, and the attribute
+     * is the one of that base class.
+     *
      * @param type the type to look at
      * @param name the name of the member
      * @return whether a class that derives from the type holds the member
@@ -4618,18 +4763,56 @@ final class PythonResolver {
             return false;
         }
         for (TypeNode subtype : subtypesOf(type)) {
-            for (BehaviouralNode member : subtype.members()) {
-                if (member.simpleName().equals(name)) {
-                    return true;
-                }
-            }
-            for (StructuralNode field : subtype.fields()) {
-                if (field.simpleName().equals(name)) {
-                    return true;
-                }
+            if (memberNames(subtype).contains(name)) {
+                return true;
             }
         }
         return false;
+    }
+
+    /**
+     * The names of the members a class holds, the ones of its bases
+     * included.
+     *
+     * <p>A class may get a member from a base class it names: a mixin
+     * holds no attribute of its own, and the class that uses the mixin
+     * gets the attribute from another base it names. The names of the
+     * members of a class are therefore the names it declares and the names
+     * its bases declare.
+     *
+     * @param type the class
+     * @return the names of the members, never null
+     */
+    private Set<String> memberNames(TypeNode type) {
+        Set<String> names = new LinkedHashSet<>();
+        collectMemberNames(type, names, new LinkedHashSet<>());
+        return names;
+    }
+
+    /**
+     * Collects the names of the members a class holds, its bases included.
+     *
+     * @param type     the class
+     * @param names    the names that were found
+     * @param visiting the classes that are already on the way
+     */
+    private void collectMemberNames(TypeNode type, Set<String> names,
+                                    Set<String> visiting) {
+        if (type == null || !visiting.add(type.fqn())) {
+            // The class stands for itself: two classes that derive from
+            // each other say nothing about a member, so the walk ends
+            // here.
+            return;
+        }
+        for (BehaviouralNode member : type.members()) {
+            names.add(member.simpleName());
+        }
+        for (StructuralNode field : type.fields()) {
+            names.add(field.simpleName());
+        }
+        for (TypeNode superType : type.superTypes()) {
+            collectMemberNames(superType, names, visiting);
+        }
     }
 
     /** The attribute of a class, inherited attributes included. */
