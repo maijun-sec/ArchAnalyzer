@@ -1410,6 +1410,51 @@ FQN 是「包 FQN + `.` + 变量名」，`owner()` 为 null。
     类取作构造器的那个函数造的是那个类的对象，而它写在那个对象上的属性
     就是这个类的实例属性。
     回归测试是 `PythonHelperAttributeTest`（4 例）。
+115. **类继承的是整条基类链的属性，而前端只看类与它的直接基类** ——
+    类继承的是祖先的属性，不只是直接基类的：三层继承里最下面那个类 `Leaf`
+    拿住最底下那个类声明的属性。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口一条也没有 ——
+    标准库里凡是自下而上被读取的继承关系都只有两层。
+    查找沿着整条基类链往上走，走到两个类互相指向对方时停住。那份语料的缺口
+    仍然是 85 条，边仍然是 41 724 条。
+    回归测试是 `PythonInheritedFieldTest`（2 例）。
+116. **模块可以按字面量里的名字绑定自己的全局变量，而模型里没有那个名字的全局变量** ——
+    `hashlib.py` 写的是 `for __func_name in __always_supported:
+    globals()[__func_name] = __get_hash(__func_name)`，而那些算法的名字写在
+    字面量 `__always_supported` 里。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的调用缺口有 8 条 ——
+    `antigravity.py` 与 `poplib.py` 里 `hashlib.md5(...)` 的调用、
+    `uuid.py` 里 `hashlib.md5(...)` 与 `hashlib.sha1(...)` 的调用，以及
+    `urllib/request.py` 里的四处调用。
+    按字面量里的名字绑定全局变量的模块，为字面量里的每一个名字持有一个全局
+    变量。那 8 条缺口没了，也没有新增边：全局变量拿住的是一个值而不是一个成员，
+    于是模型计下这次引用，不画边。
+    回归测试是 `PythonNamedGlobalTest`（2 例）。
+117. **标准库的工厂造出一个类，而前端把整个调用当成了基类的名字** ——
+    类可以把工厂造出的那个类当作自己的基类：
+    `class Point(namedtuple('Point', 'x y'))`；模块也可以把那个类绑到一个名字
+    上：`Record = namedtuple('Record', 'name value')`。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 9 条 ——
+    `doctest.py` 的类 `TestResults`、`platform.py` 的类 `uname_result`、
+    `ssl.py` 的类 `_ASN1Object`、`tokenize.py` 的类 `TokenInfo`、
+    `urllib/parse.py` 的类 `_DefragResultBase`、`_SplitResultBase` 与
+    `_ParseResultBase` 的基类，以及 `dis.py` 的类 `_ExceptionTableEntry` 与
+    `Instruction` 的基类。
+    那个工厂造出的类派生自 `tuple`，并拿住它点名的那些属性，模型两样都拿住。
+    那 9 条缺口没了，新增 31 条正确的边 —— 那些被点名的属性的读取。没有边消失。
+    回归测试是 `PythonNamedTupleTest`（4 例）。
+118. **写成表达式的基类是模型里的缺口** ——
+    基类可以写成表达式：`class Model(type(Meta))` 或
+    `class Chosen(Meta if flag else object)`。模型里没有这样一个基类的名字，
+    而那个类不在模型里并不是模型的缺口。
+    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的缺口有 10 条 ——
+    标准库那个工厂造出的 7 个基类、`ctypes/_endian.py` 里写成
+    `type(Structure)` 与 `type(Union)` 的两个基类，以及
+    `xmlrpc/client.py` 里类 `GzipDecodedResponse` 那个写成
+    `gzip.GzipFile if gzip else object` 的基类。
+    写成表达式的基类是模型没有持有的祖先，而那个祖先的成员不在模型里，于是
+    它们不在模型里并不是模型的缺口。那 10 条缺口没了，也没有新增边。
+    回归测试是 `PythonExpressionBaseTest`（2 例）。
 ---
 
 ## 12. 阈值标定记录
@@ -2524,6 +2569,10 @@ Python 的规则集是独立的一份文件 `python-flaws.yml`，它与核心的
 - **类可以从模块的函数取自己的构造器**：`partialmethod.__new__ = _partial_new`
   让那个函数成为这个类的构造器，而它写在它造出的对象上的属性就是这个类的
   实例属性。
+- **类继承的是整条基类链的属性**：查找沿着整条基类链往上走，而不只是走到类的直接基类。
+- **模块可以按字面量里的名字绑定自己的全局变量**：`globals()[name] = value` 绑定的是那个名字对应的全局变量，而那些名字写在模块的循环走过的一个字面量里。
+- **标准库的工厂造出的类派生自 tuple**：它拿住工厂点名的那些属性，而把它当作基类的类照样拿住它们。
+- **写成表达式的基类是模型没有持有的祖先**：模型里没有 `type(Meta)` 与 `Meta if flag else object` 这样的名字，而这样的类不在模型里并不是模型的缺口。
 ### 19.5 同样的话还要再说一遍
 
 这一层仍然管的是**查准方向** —— 判据成立时它确实会报，证据里的数确实是对的。

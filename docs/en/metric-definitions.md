@@ -1786,6 +1786,66 @@ These are **deliberate** deviations; they are written here so that they can be a
     that class, and the attributes that it writes on the object are the
     instance attributes of the class.
     The regression test is `PythonHelperAttributeTest` (4 cases).
+115. **A class inherits the attributes of its whole chain of bases, and the
+    frontend looked in the class and in its direct base only** -
+    a class inherits the attributes of its ancestors, and not only the ones
+    of its direct base: the class `Leaf` of a hierarchy of three levels
+    holds the attribute that the class at the bottom declares.
+    Measured on the standard library of Python 3.15 (1384 modules): no gap
+    is of this kind - every hierarchy of the standard library that is read
+    from the bottom is two levels deep.
+    The walk goes up the whole chain of the bases, and it stops where two
+    classes name each other. The gaps of that corpus stay at 85 and the
+    edges at 41 724.
+    The regression test is `PythonInheritedFieldTest` (2 cases).
+116. **A module may bind its globals under the names that a literal holds,
+    and the model held no global of that name** -
+    "hashlib.py" writes "for __func_name in __always_supported:
+    globals()[__func_name] = __get_hash(__func_name)", and the names of
+    the algorithms are written down in the literal "__always_supported".
+    Measured on the standard library of Python 3.15 (1384 modules): 8 call
+    gaps are of this kind - the calls of "hashlib.md5(...)" in
+    "antigravity.py" and in "poplib.py", the calls of "hashlib.md5(...)" and
+    "hashlib.sha1(...)" in "uuid.py", and the four calls in
+    "urllib/request.py".
+    A module that binds a global under a name of a literal holds a global
+    for every name of the literal. The 8 gaps are gone and no edge is new:
+    the global holds a value and not a member, so the model counts the
+    reference and draws no edge.
+    The regression test is `PythonNamedGlobalTest` (2 cases).
+117. **The factory of the standard library builds a class, and the frontend
+    read the whole call as the name of a base class** -
+    a class may take the class that the factory builds as its base:
+    "class Point(namedtuple('Point', 'x y'))", and a module may bind that
+    class to a name: "Record = namedtuple('Record', 'name value')".
+    Measured on the standard library of Python 3.15 (1384 modules): 9 gaps
+    are of this kind - the bases of the classes "TestResults" of
+    "doctest.py", "uname_result" of "platform.py", "_ASN1Object" of
+    "ssl.py", "TokenInfo" of "tokenize.py", "_DefragResultBase",
+    "_SplitResultBase" and "_ParseResultBase" of "urllib/parse.py", and the
+    bases of the classes "_ExceptionTableEntry" and "Instruction" of
+    "dis.py".
+    The factory builds a class that derives from "tuple" and that holds the
+    attributes it names, and the model holds both. The 9 gaps are gone and
+    31 right edges are new - the reads of the attributes that the factory
+    names. No edge is gone.
+    The regression test is `PythonNamedTupleTest` (4 cases).
+118. **A base class that is written as an expression was a gap of the
+    model** -
+    a base class may be written as an expression: "class Model(type(Meta))"
+    or "class Chosen(Meta if flag else object)". The model holds no name
+    for such a base, and the absence of the class from the model is not a
+    gap in it.
+    Measured on the standard library of Python 3.15 (1384 modules): 10 gaps
+    are of this kind - the 7 bases that the factory of the standard library
+    builds, the 2 bases of "ctypes/_endian.py" that are written as
+    "type(Structure)" and "type(Union)", and the base of
+    "GzipDecodedResponse" of "xmlrpc/client.py" that is written as
+    "gzip.GzipFile if gzip else object".
+    Such a base is an ancestor the model does not hold, and the members of
+    that ancestor are not part of the model, so their absence from it is not
+    a gap in it. The 10 gaps are gone and no edge is new.
+    The regression test is `PythonExpressionBaseTest` (2 cases).
 ---
 
 ## 12. Threshold calibration record
@@ -3162,6 +3222,17 @@ so that a reader of a report knows them:
   "partialmethod.__new__ = _partial_new" makes that function the
   constructor of the class, and the attributes that it writes on the object
   it builds are the instance attributes of the class.
+- **A class inherits the attributes of its whole chain of bases**: the walk goes up the whole
+  chain of the bases, and not only to the direct base of the class.
+- **A module may bind its globals under the names that a literal holds**: "globals()[name] =
+  value" binds the global that stands for the name, and the names are written down in a
+  literal that a loop of the module goes over.
+- **The factory of the standard library builds a class that derives from tuple**: the class it
+  builds holds the attributes that the factory names, and the class that takes it as its base
+  holds them all the same.
+- **A base class that is written as an expression is an ancestor the model does not hold**: the
+  model holds no name for "type(Meta)" or for "Meta if flag else object", and the absence of
+  such a class from the model is not a gap in it.
 ### 19.5 The same thing has to be said again
 
 This layer still covers the **direction of the precision**: a criterion that holds does
