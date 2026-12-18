@@ -2316,6 +2316,32 @@ These are **deliberate** deviations; they are written here so that they can be a
     to 64071, and the edges of the model go from 49648 to
     49650.
     The regression test is `PythonNegatedGuardTest` (3 cases).
+152. **An assignment that binds several names at once declared none of them as a global
+    variable of the module** -
+    "STRICT, CONFORM, EJECT, KEEP = FlagBoundary" binds four names at once, and
+    the module level of Python binds the globals of the module: the four names are
+    four globals of the module. The fact extractor read only the targets that are a
+    plain name, so the model held no global for them, and a read of one of them did
+    not reach the global of the module that owns it - it was counted against the
+    global of another module that carries the same name.
+    Measured on the standard library of Python 3.15 (1384 modules): the model holds
+    32 globals less than it should, and the reads of them reach the
+    wrong module - the read of "Callable" in "_collections_abc.py" reaches the
+    global "Callable" of "typing.py", and 71 of the wrong edges of that corpus
+    reach a global of "typing.py".
+    An assignment that binds several names at once declares each of the names it
+    binds, and the module holds a global for each of them. The rule that reads a
+    global across the modules asks first what the name stands for. A name that the
+    module of the body binds itself - a global variable, a class or a function of
+    it - stands for that, and a name that an import binds to a class, to a function
+    or to a module of the project stands for that member. Only a global variable of
+    another module is the global state of that module, and a read of it is a reach
+    into that state.
+    Measured on the same project: the model holds 32 globals more
+    (3602 before the fix of this round, 3634 after it), 342 wrong
+    edges are gone, 38 right edges are new, and the findings of the
+    rule of the global data access fall from 131 to 75.
+    The regression test is `PythonSeveralNamesTest` (5 cases).
 ---
 
 ## 12. Threshold calibration record
