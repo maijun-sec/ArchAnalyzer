@@ -1962,6 +1962,20 @@ public final class PythonFrontend implements SourceFrontend {
                 return;
             }
         }
+        if (call.throughSubscript()) {
+            // The call is made on an element of a container, as
+            // "self['menu'].delete(0, 'end')" is. The member belongs to the
+            // element that the subscript reaches, and the model holds no type
+            // for that element: its absence is not a gap in the model. The
+            // dependency on the type that holds the data is real all the
+            // same, so it is recorded as one.
+            builder.countReference(ReferenceKind.CALL, true);
+            if (ownerType != null) {
+                builder.recordDataAccess(context.method(), ownerType,
+                        call.name(), context.method().owner());
+            }
+            return;
+        }
         BehaviouralNode target = ownerType == null
                 // The call has no receiver: the name reaches the module
                 // level of Python, and the module of the caller comes

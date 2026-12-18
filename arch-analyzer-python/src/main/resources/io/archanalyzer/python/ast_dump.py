@@ -1929,6 +1929,11 @@ class BodyCollector:
                 "args": self.argument_count(node),
                 "arguments": self.arguments_of(node),
             }
+            if isinstance(function.value, ast.Subscript):
+                # The call is made on an element of a container, as
+                # "self['menu'].delete(0, 'end')" is. The member belongs to
+                # the element and not to the class the subscript stands in.
+                entry["subscript"] = True
             # The guard says what the object the call is made on is.
             self.with_guard(entry, owner, function.attr)
             self.calls.append(entry)

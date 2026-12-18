@@ -265,7 +265,21 @@ public final class PythonFacts {
                        @JsonProperty("args") int args,
                        @JsonProperty("arguments") List<String> arguments,
                        @JsonProperty("ownerType") String ownerType,
-                       @JsonProperty("guarded") boolean guarded) {
+                       @JsonProperty("guarded") boolean guarded,
+                       @JsonProperty("subscript") boolean subscript) {
+
+        /**
+         * Whether the call is made on an element of a container.
+         *
+         * <p>A subscript reaches into the data that an object holds, and the
+         * member of the element it reaches is not a member of the object:
+         * "self['menu'].delete(0, 'end')" calls "delete" on the element that
+         * the key "menu" holds. The model holds no type for that element,
+         * and its absence is not a gap in the model.
+         */
+        public boolean throughSubscript() {
+            return subscript;
+        }
 
         /**
          * Whether a guard says that the owner has the member.
