@@ -26,6 +26,7 @@ import io.archanalyzer.core.accuracy.AccuracyAudit;
 import io.archanalyzer.core.analysis.AnalysisResult;
 import io.archanalyzer.core.analysis.Analyzer;
 import io.archanalyzer.core.architecture.ArchitectureConfig;
+import io.archanalyzer.core.architecture.DependencyGraph;
 import io.archanalyzer.core.detection.AdaptiveBaseline;
 import io.archanalyzer.core.detection.Baseline;
 import io.archanalyzer.core.detection.BaselineLoader;
@@ -48,6 +49,7 @@ import io.archanalyzer.core.trend.SnapshotComparison;
 import io.archanalyzer.core.trend.SnapshotIO;
 import io.archanalyzer.core.report.AccuracyHtmlWriter;
 import io.archanalyzer.core.report.AccuracyReportWriter;
+import io.archanalyzer.core.report.DependencyGraphHtmlWriter;
 import io.archanalyzer.core.report.HtmlReportWriter;
 import io.archanalyzer.core.report.ReportWriter;
 
@@ -316,6 +318,8 @@ public final class Main {
         Path sourceRoot = null;
         Path output = null;
         Path htmlOutput = null;
+        Path depsHtmlOutput = null;
+        String depsLevelOption = null;
         Path rulesFile = null;
         Path compileDatabase = null;
         Path modelFile = null;
@@ -336,6 +340,8 @@ public final class Main {
                 case "-s", "--source" -> sourceRoot = Path.of(args[++i]);
                 case "-o", "--output" -> output = Path.of(args[++i]);
                 case "--html" -> htmlOutput = Path.of(args[++i]);
+                case "--deps-html" -> depsHtmlOutput = Path.of(args[++i]);
+                case "--deps-level" -> depsLevelOption = args[++i];
                 case "--rules" -> rulesFile = Path.of(args[++i]);
                 case "--baseline" -> baselineOption = args[++i];
                 case "--quality-model" -> qualityModelOption = args[++i];
@@ -405,6 +411,20 @@ public final class Main {
             System.err.println("--only-new needs --snapshot: there is nothing to compare with");
             printUsage();
             return 2;
+        }
+
+        // The level of the dependency map is read before the work starts: a
+        // level nobody knows is a mistake of the command line, and a
+        // mistake of the command line is found before the work is done.
+        DependencyGraph.Level depsLevel = DependencyGraph.Level.PACKAGE;
+        if (depsLevelOption != null) {
+            try {
+                depsLevel = DependencyGraph.Level.parse(depsLevelOption);
+            } catch (IllegalArgumentException ex) {
+                System.err.println("Invalid dependency level: " + ex.getMessage());
+                printUsage();
+                return 2;
+            }
         }
 
         try {
@@ -507,8 +527,18 @@ public final class Main {
                 new ReportWriter().write(result, output);
                 System.out.println("Report written to " + output.toAbsolutePath());
             }
+            // The dependency map is written first, so that the report of
+            // the run can point at it.
+            String graphLink = "";
+            if (depsHtmlOutput != null) {
+                new DependencyGraphHtmlWriter().write(result, depsHtmlOutput, depsLevel);
+                System.out.println("Dependency map written to " + depsHtmlOutput.toAbsolutePath());
+                if (htmlOutput != null) {
+                    graphLink = relativeLink(htmlOutput, depsHtmlOutput);
+                }
+            }
             if (htmlOutput != null) {
-                new HtmlReportWriter().write(result, htmlOutput);
+                new HtmlReportWriter(graphLink).write(result, htmlOutput);
                 System.out.println("HTML report written to " + htmlOutput.toAbsolutePath());
             }
 
@@ -663,6 +693,27 @@ public final class Main {
         }
     }
 
+    /**
+     * The link from one report to another, written the way a browser reads
+     * it.
+     *
+     * @param from the report that holds the link
+     * @param to   the report the link points at
+     * @return the path of the second report, relative to the first one
+     */
+    private static String relativeLink(Path from, Path to) {
+        try {
+            Path directory = from.toAbsolutePath().getParent();
+            Path target = to.toAbsolutePath();
+            if (directory == null) {
+                return target.toString().replace('\\', '/');
+            }
+            return directory.relativize(target).toString().replace('\\', '/');
+        } catch (Exception ex) {
+            return to.toString().replace('\\', '/');
+        }
+    }
+
     private static void printUsage() {
         System.out.println("""
                 ArchAnalyzer - architecture and design quality analyzer
@@ -677,6 +728,9 @@ public final class Main {
                 Options:
                   -s, --source <dir>    source root to analyze (required)
                   -o, --output <file>   write the JSON report here
+                      --html <file>   write the HTML report here
+                      --deps-html <file>  write the dependency map as a page of its own
+                      --deps-level <x>  the level of the dependency map: "package" or "type"
                       --rules <file>    load detection strategies from this YAML file
                       --baseline <x>    thresholds: "academic", "adaptive", or the path of a baseline YAML file
                       --quality-model <file>  the YAML file that maps the design properties onto the

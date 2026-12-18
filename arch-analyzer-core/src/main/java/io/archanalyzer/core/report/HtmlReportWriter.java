@@ -23,6 +23,7 @@
 package io.archanalyzer.core.report;
 
 import io.archanalyzer.core.analysis.AnalysisResult;
+import io.archanalyzer.core.architecture.DependencyGraph;
 import io.archanalyzer.core.detection.Baseline;
 import io.archanalyzer.core.detection.FlawInstance;
 import io.archanalyzer.core.detection.RuleDecision;
@@ -68,6 +69,24 @@ public final class HtmlReportWriter {
 
     private static final DateTimeFormatter STAMP =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT);
+
+    /** The link to the dependency map of the same run, when there is one. */
+    private final String graphHref;
+
+    /** Writes a report without a dependency map. */
+    public HtmlReportWriter() {
+        this("");
+    }
+
+    /**
+     * Writes a report that points at the dependency map of the same run.
+     *
+     * @param graphHref the link to the dependency map, empty when the run
+     *                  did not write one
+     */
+    public HtmlReportWriter(String graphHref) {
+        this.graphHref = graphHref == null ? "" : graphHref;
+    }
 
     /** Writes the report to a file. */
     public void write(AnalysisResult result, Path target) throws IOException {
@@ -502,6 +521,32 @@ public final class HtmlReportWriter {
         html.append("</div>\n</section>\n");
     }
 
+    /**
+     * The packages that are coupled the most.
+     *
+     * <p>A list of edges says how many dependencies there are; it does not
+     * say which packages carry the coupling. The dependency map draws that,
+     * and the table of the hubs says it without a picture.
+     */
+    private void hubs(StringBuilder html, AnalysisResult result) {
+        DependencyGraph graph = DependencyGraph.of(result.model(),
+                DependencyGraph.Level.PACKAGE);
+        if (graph.nodes().isEmpty()) {
+            return;
+        }
+        html.append("<h3>Most coupled packages</h3>\n");
+        html.append("<table class=\"mini\"><thead><tr><th>Package</th><th>Depends on</th>")
+                .append("<th>Depended on by</th><th>In a cycle</th></tr></thead><tbody>\n");
+        for (DependencyGraph.Node node : graph.hubs(10)) {
+            html.append("<tr><td><code>").append(escape(node.id()))
+                    .append("</code></td><td class=\"num\">").append(node.fanOut())
+                    .append("</td><td class=\"num\">").append(node.fanIn())
+                    .append("</td><td>").append(node.inCycle() ? "yes" : "-")
+                    .append("</td></tr>\n");
+        }
+        html.append("</tbody></table>\n");
+    }
+
     private List<String> typeFqns(AnalysisResult result) {
         List<String> out = new ArrayList<>();
         for (TypeNode type : result.model().types()) {
@@ -561,11 +606,19 @@ public final class HtmlReportWriter {
 
     private void dependencies(StringBuilder html, AnalysisResult result) {
         html.append("<section id=\"dependencies\">\n<h2>Dependencies</h2>\n");
+        if (!graphHref.isBlank()) {
+            html.append("<p class=\"note\">The dependency map of this run: <a href=\"")
+                    .append(escape(graphHref))
+                    .append("\">open the dependency map</a>. It draws the same edges as a "
+                            + "graph, with the layers of the architecture, the cycles and the "
+                            + "hubs.</p>\n");
+        }
         List<Relation> relations = result.model().relations();
         if (relations.isEmpty()) {
             html.append("<p class=\"empty\">The model has no dependency edges.</p>\n</section>\n");
             return;
         }
+        hubs(html, result);
         html.append("<div class=\"chips\">");
         for (RelationKind kind : RelationKind.values()) {
             long count = relations.stream().filter(r -> r.kind() == kind).count();
