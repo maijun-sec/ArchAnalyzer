@@ -1758,6 +1758,15 @@ FQN 是「包 FQN + `.` + 变量名」，`owner()` 为 null。
     "class CurvesTurtle(Pen)" 的基类 "Pen"（第 14 行）。
     那个名字跟到它背后的类上，而那个基类记成它指名的那个类。
     回归测试是 `PythonAliasedBaseTest`（3 例）。
+149. **导入绑到工程之外的模块上的那个名字，被当成了工程里带着同样简名的那个类** ——
+    一次导入把名字绑到某个模块上，而那个模块可能是工程并不持有的："import time"
+    把名字 "time" 绑到语言的一个模块上，而工程里可能有一个带着同样简名的类。
+    前端先在工程的类里找，拿到了那个类，于是把对模块的那次调用算成了模型里的缺口。
+    在 Python 3.15 的标准库上实测（加上 idlelib、tkinter、turtledemo、ensurepip 与
+    pydoc_data 这几个目录）：这一类的缺口有 1 条 —— "idlelib/pyshell.py" 里
+    "time.sleep(i)" 的调用（第 460 行）。
+    绑住那个名字的导入说明那个名字代表什么，而星号导入只绑那些没有别的导入绑住的名字。
+    回归测试是 `PythonForeignModuleNameTest`（3 例）。
 ---
 
 ## 12. 阈值标定记录

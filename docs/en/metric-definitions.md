@@ -2244,6 +2244,20 @@ These are **deliberate** deviations; they are written here so that they can be a
     The name is followed to the class behind it, and the base class is recorded as
     the class it names.
     The regression test is `PythonAliasedBaseTest` (3 cases).
+149. **A name that an import binds to a module outside the project was taken
+    for a class of the project that carries the same name** -
+    an import binds a name to a module, and the module may be one that the
+    project does not hold: "import time" binds the name "time" to a module
+    of the language, and the project may hold a class that carries the same
+    simple name. The frontend looked among the classes of the project first,
+    took the class, and counted the call made on the module as a gap of the
+    model.
+    Measured on the standard library of Python 3.15 with the directories
+    idlelib, tkinter, turtledemo, ensurepip and pydoc_data: 1 gap is of this
+    kind - the call of "time.sleep(i)" in "idlelib/pyshell.py" (line 460).
+    The import that binds the name says what the name stands for, and a star
+    import binds only the names that no other import binds.
+    The regression test is `PythonForeignModuleNameTest` (3 cases).
 ---
 
 ## 12. Threshold calibration record
