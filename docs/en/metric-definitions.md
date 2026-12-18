@@ -2289,6 +2289,25 @@ These are **deliberate** deviations; they are written here so that they can be a
     to 64 071, and the edges of the model go from 49 649 to
     49 648.
     The regression test is `PythonSubscriptCallTest` (3 cases).
+151. **A write in the body of a guard that says the object does not have the
+    attribute was taken for a reach into data that the object holds at run
+    time** -
+    "if not hasattr(idleConf, 'blink_off_time'):" is the way an attribute
+    comes into being, and the body of the guard writes it. The frontend
+    marked that write as a reach into data that the object holds at run
+    time, so the class of the object held no attribute.
+    Measured on the standard library of Python 3.15 with the directories
+    idlelib, tkinter, turtledemo, ensurepip and pydoc_data: 1 gap is of
+    this kind - the read of "idleConf.blink_off_time" in
+    "idlelib/editor.py" (line 833).
+    The frontend reads a guard of the opposite sense as what it says: the
+    attribute is not there, the write in the body of the guard gives it to
+    the class of the object, and the class holds it.
+    Measured on the same project: the gaps of the corpus fall from
+    5 to 4, the references go from 64071
+    to 64071, and the edges of the model go from 49648 to
+    49650.
+    The regression test is `PythonNegatedGuardTest` (3 cases).
 ---
 
 ## 12. Threshold calibration record

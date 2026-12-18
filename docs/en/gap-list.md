@@ -23,11 +23,11 @@
 | A. Model and recorded facts | 1 (A2) | 0 | 1 (A1) |
 | B. Rules and bad smells | 0 | 1 (B5) | 4 (B1, B2, B3, B6) |
 | C. Metrics and their provenance | 0 | 0 | 5 (C1, C2, C3, C4, C5) |
-| D. Frontends, per language | 5 (D9, D11, D162, D174, D200) | 3 (D4, D6, D10) | 195 (D1, D2, D3, D5, D7, D8, D12, D13, D14, D15, D16, D17 to D173, D175 to D197, D198 to D199, D201 to D203) |
+| D. Frontends, per language | 5 (D9, D11, D162, D174, D200) | 3 (D4, D6, D10) | 196 (D1, D2, D3, D5, D7, D8, D12, D13, D14, D15, D16, D17 to D173, D175 to D197, D198 to D199, D201 to D204) |
 | E. Engine, CLI and product surface | 2 (E6, E7) | 0 | 5 (E1, E2, E3, E4, E5) |
 | F. Tests and verification | 1 (F3) | 0 | 12 (F1, F2, F4, F5, F6, F7, F8, F9, F10, F11, F12, F13) |
 | G. Documentation consistency | 0 | 0 | 26 |
-| **Total** | **9 open** | **4 partly fixed** | **248 fixed** |
+| **Total** | **9 open** | **4 partly fixed** | **249 fixed** |
 
 > **The three states**: *open* means the gap is still there in full; *partly fixed* means that the part
 > that could be closed in this round was closed and that what is left is written down in the row itself;
@@ -98,15 +98,15 @@ global variable at all. D93 is the defect that the third run read and did not cl
 the one it read in the accessor of Rust. D95 comes from the truth of the state of JavaScript: a
 class that puts its state into itself in its constructor held no attribute at all.
 
-The thirteen rows D185 to D197 and the rows D198, D199, D201, D202 and D203 were closed this round, and
+The thirteen rows D185 to D197 and the rows D198, D199, D201, D202, D203 and D204 were closed this round, and
 the row D200 is still open. **Measured on the standard library of Python 3.15 (1384
 modules)**: the gaps fell from **23** to **1**, the completeness ratio went from
 **0.9996** to **1.0** and the edges of the model went from **40 488** to
 **41211**. The wider corpus of this round - the same library with the directories that
 were left out before (`idlelib`, `tkinter`, `turtledemo`, `ensurepip` and `pydoc_data`) - holds
-**6** gaps before the fix of this round and **5** after it, the
+**5** gaps before the fix of this round and **4** after it, the
 references go from **64071** to **64071**, and the edges of the model go from
-**49648** to **49648**. The same corpus as the `site-packages` directory: the
+**49648** to **49650**. The same corpus as the `site-packages` directory: the
 gaps are **14**, the edges stay at **23308** and the references go from
 **31212** to **31212**. The thirteen gaps of that corpus are the base classes
 that the model does not hold - `etree.ElementBase` and the classes beside it, which come from the
@@ -328,6 +328,7 @@ vendored copy of pygments calls `format_unencoded`, and no class of that copy de
 | **D201** | Python | **A base class that a star import binds to another name of a class was not resolved.** A module may bind a name to a class of itself: `Pen = Turtle` makes `Pen` another name of the class `Turtle`. A star import binds every name of the module it names, and the base class of a class that derives from the alias is the class behind the alias. The frontend looked among the classes that the module declares, did not find one there, and counted the base class as a gap of the model. **Measured on a real project** - the standard library of Python 3.15 with the directories that were left out before (`idlelib`, `tkinter`, `turtledemo`, `ensurepip` and `pydoc_data`) - **1 gap of this kind**: the base class `Pen` of `class CurvesTurtle(Pen)` in `turtledemo/fractalcurves.py` (line 14), where the module `turtle.py` binds the name `Pen` to the class `Turtle` of the same module. | **Fixed this round.** The name that a module binds to another name of a class of itself is followed to the class behind it, and the base class is recorded as the class it names. **Measured on the same project**: the 1 gap of this row is gone, the gaps of the corpus fall from **11** to **10** and the edges of the model go from **49 609** to **49 649**. The regression test is `PythonAliasedBaseTest` (3 cases). |
 | **D202** | Python | **A name that an import binds to a module outside the project was taken for a class of the project that carries the same name.** An import binds a name to a module, and the module may be one that the project does not hold: `import time` binds the name `time` to a module of the language, and the project may hold a class that carries the same simple name - the class `time` of the module `_pydatetime.py`. The frontend looked among the classes of the project first, took the class, and counted the call made on the module as a gap of the model. A star import made it worse: it binds every name of the module it names, and the frontend took the star import for the name that a later import binds. **Measured on a real project** - the standard library of Python 3.15 with the directories that were left out before (`idlelib`, `tkinter`, `turtledemo`, `ensurepip` and `pydoc_data`) - **1 gap of this kind**: the call of `time.sleep(i)` in `idlelib/pyshell.py` (line 460), where the module `time` is a module of the language and the class `time` of the module `_pydatetime.py` is a class of the project. | **Fixed this round.** The import that binds the name says what the name stands for, and a star import binds only the names that no other import binds. **Measured on the same project**: the 1 gap of this row is gone, the gaps of the corpus fall from **10** to **9**, the completeness ratio goes from **0.9998** to **0.9999**, and the edges of the model stay at **49 649**. The regression test is `PythonForeignModuleNameTest` (3 cases). |
 | **D203** | Python | **A call that is made on an element of a container was counted as a gap of the model.** A subscript reaches into the data that an object holds, and the member of the element it reaches is not a member of the object: `self['menu'].delete(0, 'end')` calls `delete` on the element that the key `menu` holds. The model holds no type for that element, and its absence is not a gap in it. The frontend looked the member up in the class the subscript stands in, found nothing there, and counted the call as a gap of the model. **Measured on a real project** - the standard library of Python 3.15 with the directories that were left out before (`idlelib`, `tkinter`, `turtledemo`, `ensurepip` and `pydoc_data`) - **2 gaps of this kind**: the calls of `delete` and `add_command` in `idlelib/dynoption.py` (lines 25 and 27), where the menu of the option widget is reached through the key `menu`. | **Fixed this round.** The call that is made on an element of a container is a call on the data that the object holds, and the model holds no type for that element: the reference is counted and resolved, and the dependency on the class that holds the data is recorded as one. **Measured on the same project**: the 2 gaps of this row are gone, the gaps of the corpus fall from **8** to **6**, the references go from **64 065** to **64 071**, and the edges of the model go from **49 649** to **49 648**. The regression test is `PythonSubscriptCallTest` (3 cases). |
+| **D204** | Python | **A write in the body of a guard that says the object does not have the attribute was taken for a reach into data that the object holds at run time.** A guard of the builtin hasattr may say the opposite: `if not hasattr(idleConf, 'blink_off_time'):` is the way an attribute comes into being, and the body of the guard writes it. The frontend read that guard as it reads every guard and marked the write as a reach into data that the object holds at run time, so the class of the object held no attribute and the code that reads the attribute later read an attribute the model does not hold. **Measured on a real project** - the standard library of Python 3.15 with the directories that were left out before (`idlelib`, `tkinter`, `turtledemo`, `ensurepip` and `pydoc_data`) - **1 gap of this kind**: the read of `idleConf.blink_off_time` in `idlelib/editor.py` (line 833), where the class `IdleConf` reads the attribute that the write in the body of the guard gives to it. | **Fixed this round.** The frontend reads a guard of the opposite sense as what it says: the attribute is not there, the write in the body of the guard gives it to the class of the object, and the class holds it - so the model holds it as well. **Measured on the same project**: the 1 gap of this row is gone, the gaps of the corpus fall from **5** to **4**, the references go from **64071** to **64071**, and the edges of the model go from **49648** to **49650**. The regression test is `PythonNegatedGuardTest` (3 cases). |
 Recorded in: the language design report, the known-limits section of the metric definitions document
 (items 1 to 21 and items 30 and 31), the roadmap section 7.2, and the frontend capability audit
 (`frontend-capability-audit.md`, the per-language gap tables of section 3). D19 to D54, D56 and D57
@@ -371,7 +372,7 @@ parameter of a constructor, taken for the type of the attribute that the constru
 something else to, D134 the type of a variable, not narrowed by the isinstance check, D135 the
 attribute that a hasattr check says the object has, and D136 the module that an import names
 when the project is the package itself. D185 to D202 come from the analysis of the
-standard library of Python 3.15 of this round: D185 to D197, D198 to D199 and D201 to D203 are the gaps
+standard library of Python 3.15 of this round: D185 to D197, D198 to D199 and D201 to D204 are the gaps
 that were closed, and D200 is the one that is still open.
 
 
