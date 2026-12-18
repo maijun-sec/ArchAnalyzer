@@ -25,6 +25,7 @@ package io.archanalyzer.core.insight;
 import io.archanalyzer.core.analysis.AnalysisResult;
 import io.archanalyzer.core.architecture.DependencyGraph;
 import io.archanalyzer.core.model.BehaviouralNode;
+import io.archanalyzer.core.model.EntityKinds;
 import io.archanalyzer.core.model.ModelEntity;
 import io.archanalyzer.core.model.PackageNode;
 import io.archanalyzer.core.model.Relation;
@@ -115,7 +116,7 @@ public final class InsightQueryEngine {
         columns.addAll(metricFields(query, metricIds));
 
         List<Map<String, String>> rows = new ArrayList<>();
-        for (ModelEntity entity : entities(result.model())) {
+        for (ModelEntity entity : result.model().entities()) {
             Map<String, String> fields = entityFields(entity, result, metricIds);
             if (matches(query.conditions().get(0), fields, known)) {
                 rows.add(fields);
@@ -130,7 +131,7 @@ public final class InsightQueryEngine {
         Map<String, String> fields = new LinkedHashMap<>();
         fields.put("name", entity.fqn());
         fields.put("package", packageOf(entity));
-        fields.put("kind", kindOf(entity));
+        fields.put("kind", EntityKinds.of(entity));
         fields.put("file", fileOf(entity));
         fields.put("location", locationOf(entity));
         Map<String, Double> measures = result.metrics().get(entity.fqn());
@@ -144,21 +145,6 @@ public final class InsightQueryEngine {
         return fields;
     }
 
-    /** Every entity the model holds. */
-    private static List<ModelEntity> entities(SystemModel model) {
-        List<ModelEntity> out = new ArrayList<>();
-        for (TypeNode type : model.types()) {
-            out.add(type);
-            out.addAll(type.members());
-            out.addAll(type.fields());
-        }
-        for (PackageNode pkg : model.packages()) {
-            out.add(pkg);
-            out.addAll(pkg.members());
-            out.addAll(pkg.fields());
-        }
-        return out;
-    }
 
     /** The measures this run computed, by their id. */
     private static Set<String> metricIds(AnalysisResult result) {
@@ -285,22 +271,6 @@ public final class InsightQueryEngine {
         return line < 0 ? file : file + ":" + line;
     }
 
-    /** The kind of an entity, as the model names it. */
-    private static String kindOf(ModelEntity entity) {
-        if (entity instanceof TypeNode type) {
-            return type.kind().name();
-        }
-        if (entity instanceof BehaviouralNode member) {
-            return member.owner() == null ? "FUNCTION" : "METHOD";
-        }
-        if (entity instanceof StructuralNode) {
-            return "FIELD";
-        }
-        if (entity instanceof PackageNode pkg) {
-            return pkg.kind().name();
-        }
-        return "ENTITY";
-    }
 
     /** A number as the report writes it. */
     private static String number(Double value) {

@@ -26,6 +26,7 @@ import io.archanalyzer.core.analysis.AnalysisResult;
 import io.archanalyzer.core.architecture.DependencyGraph;
 import io.archanalyzer.core.architecture.DesignTopology;
 import io.archanalyzer.core.architecture.ServiceTopology;
+import io.archanalyzer.core.impact.ChangeImpact;
 import io.archanalyzer.core.detection.Baseline;
 import io.archanalyzer.core.detection.FlawInstance;
 import io.archanalyzer.core.detection.RuleDecision;
@@ -72,6 +73,9 @@ public final class HtmlReportWriter {
     private static final DateTimeFormatter STAMP =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT);
 
+    /** How many rows of the change impact the page holds. */
+    private static final int IMPACT_ROWS = 200;
+
     /** The link to the dependency map of the same run, when there is one. */
     private final String graphHref;
 
@@ -103,6 +107,14 @@ public final class HtmlReportWriter {
      */
     private final DesignTopology design;
 
+    /**
+     * The reach of the change the run was asked about.
+     *
+     * <p>Null when the run did not ask about a change: the section says so
+     * instead of showing an empty table.
+     */
+    private final ChangeImpact impact;
+
     /** Writes a report without a dependency map. */
     public HtmlReportWriter() {
         this("");
@@ -126,7 +138,7 @@ public final class HtmlReportWriter {
      * @param graphLevel the level the map was drawn on
      */
     public HtmlReportWriter(String graphHref, DependencyGraph.Level graphLevel) {
-        this(graphHref, graphLevel, null);
+        this(graphHref, graphLevel, (ServiceTopology) null);
     }
 
     /**
@@ -158,11 +170,28 @@ public final class HtmlReportWriter {
                             DependencyGraph.Level graphLevel,
                             ServiceTopology topology,
                             DesignTopology design) {
+        this(graphHref, graphLevel, new ReportFacts(topology, design, null));
+    }
+
+    /**
+     * Writes a report that points at the dependency map of the same run and
+     * that carries what the project declared and what the change reaches.
+     *
+     * @param graphHref the link to the dependency map, empty when the run
+     *                  did not write one
+     * @param graphLevel the level the map was drawn on
+     * @param facts     what the project declared and what the change reaches
+     */
+    public HtmlReportWriter(String graphHref,
+                            DependencyGraph.Level graphLevel,
+                            ReportFacts facts) {
         this.graphHref = graphHref == null ? "" : graphHref;
         this.graphLevel = graphLevel == null
                 ? DependencyGraph.Level.PACKAGE : graphLevel;
-        this.topology = topology == null ? ServiceTopology.empty() : topology;
-        this.design = design == null ? DesignTopology.empty() : design;
+        ReportFacts chosen = facts == null ? ReportFacts.empty() : facts;
+        this.topology = chosen.services();
+        this.design = chosen.design();
+        this.impact = chosen.impact();
     }
 
     /** Writes the report to a file. */
@@ -196,6 +225,7 @@ public final class HtmlReportWriter {
         services(html);
         databases(html);
         design(html);
+        impact(html);
         metricSummary(html, result);
         entityTable(html, result);
         footer(html, result);
@@ -227,6 +257,7 @@ public final class HtmlReportWriter {
         sectionLink(html, "services", "Service map");
         sectionLink(html, "databases", "Database map");
         sectionLink(html, "design", "Design");
+        sectionLink(html, "impact", "Change impact");
         sectionLink(html, "metrics", "Metrics");
         html.append("</nav>\n</header>\n");
     }
@@ -992,6 +1023,62 @@ public final class HtmlReportWriter {
                     .append(design.outsidePackages().size())
                     .append("</strong> packages of the model belong to no layer "
                             + "of the design and are not part of the comparison.</p>\n");
+        }
+        html.append("</section>\n");
+    }
+
+    /**
+     * The reach of the change the run was asked about.
+     *
+     * <p>The changed files come from the diff of the commit range, the
+     * changed entities are the ones in those files, and the impacted ones
+     * are the entities that use them, with the number of steps it takes to
+     * reach them.
+     */
+    private void impact(StringBuilder html) {
+        html.append("<section id=\"impact\">\n<h2>Change impact</h2>\n");
+        if (impact == null) {
+            html.append("<p class=\"empty\">The run did not ask for the impact "
+                    + "of a change. The command line asks with --impact.</p>\n"
+                    + "</section>\n");
+            return;
+        }
+        html.append("<p class=\"note\">The change touched <strong>")
+                .append(impact.changedFiles().size())
+                .append("</strong> files. The entities in them are <strong>")
+                .append(impact.changed().size())
+                .append("</strong>, and <strong>")
+                .append(impact.impacted().size())
+                .append("</strong> more entities are reached by them, over "
+                        + "<strong>").append(impact.packages())
+                .append("</strong> packages. The longest reach is "
+                        + "<strong>").append(impact.maxDistance())
+                .append("</strong> steps.</p>\n");
+
+        if (impact.impacted().isEmpty()) {
+            html.append("<p class=\"empty\">The change reaches nothing else.</p>\n"
+                    + "</section>\n");
+            return;
+        }
+        html.append("<table class=\"grid\"><thead><tr><th>Entity</th>"
+                + "<th>Kind</th><th>File</th><th>Package</th>"
+                + "<th>Distance</th></tr></thead><tbody>\n");
+        List<ChangeImpact.Hit> impacted = impact.impacted();
+        int shown = Math.min(impacted.size(), IMPACT_ROWS);
+        for (int i = 0; i < shown; i++) {
+            ChangeImpact.Hit hit = impacted.get(i);
+            html.append("<tr><td><code>").append(escape(hit.fqn()))
+                    .append("</code></td><td>").append(escape(hit.kind()))
+                    .append("</td><td>").append(escape(hit.file()))
+                    .append("</td><td>").append(escape(hit.pkg()))
+                    .append("</td><td class=\"num\">").append(hit.distance())
+                    .append("</td></tr>\n");
+        }
+        html.append("</tbody></table>\n");
+        if (impacted.size() > shown) {
+            html.append("<p class=\"note\">and ")
+                    .append(impacted.size() - shown)
+                    .append(" more, which the JSON report carries.</p>\n");
         }
         html.append("</section>\n");
     }

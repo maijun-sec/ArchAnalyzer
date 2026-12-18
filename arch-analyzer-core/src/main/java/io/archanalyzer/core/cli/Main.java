@@ -39,6 +39,8 @@ import io.archanalyzer.core.frontend.FrontendRegistry;
 import io.archanalyzer.core.frontend.ParseRequest;
 import io.archanalyzer.core.frontend.SourceExclusions;
 import io.archanalyzer.core.frontend.SourceFrontend;
+import io.archanalyzer.core.impact.ChangeImpact;
+import io.archanalyzer.core.impact.GitDiff;
 import io.archanalyzer.core.insight.InsightJsonWriter;
 import io.archanalyzer.core.insight.InsightQuery;
 import io.archanalyzer.core.insight.InsightQueryEngine;
@@ -58,6 +60,7 @@ import io.archanalyzer.core.report.AccuracyHtmlWriter;
 import io.archanalyzer.core.report.AccuracyReportWriter;
 import io.archanalyzer.core.report.DependencyGraphHtmlWriter;
 import io.archanalyzer.core.report.HtmlReportWriter;
+import io.archanalyzer.core.report.ReportFacts;
 import io.archanalyzer.core.report.ReportWriter;
 
 import java.io.IOException;
@@ -342,6 +345,7 @@ public final class Main {
         String saveSnapshotOption = null;
         String queryOption = null;
         Path queryOutput = null;
+        String impactOption = null;
         boolean onlyNew = false;
         boolean failOnHigh = false;
         boolean architectureOnly = false;
@@ -356,6 +360,7 @@ public final class Main {
                 case "--deps-level" -> depsLevelOption = args[++i];
                 case "--query" -> queryOption = args[++i];
                 case "--query-output" -> queryOutput = Path.of(args[++i]);
+                case "--impact" -> impactOption = args[++i];
                 case "--rules" -> rulesFile = Path.of(args[++i]);
                 case "--baseline" -> baselineOption = args[++i];
                 case "--quality-model" -> qualityModelOption = args[++i];
@@ -511,6 +516,23 @@ public final class Main {
             // report says what the code does against it.
             DesignTopology design = DesignTopology.of(result.model(), architectureConfig.design());
 
+            // The reach of a change: the diff of a commit range, the
+            // entities in the files it touched, and everything that uses
+            // them.
+            ChangeImpact impact = null;
+            if (impactOption != null) {
+                try {
+                    List<String> changed = GitDiff.changedFiles(
+                            sourceRoot == null ? Path.of(".") : sourceRoot,
+                            impactOption);
+                    impact = ChangeImpact.of(result.model(), changed);
+                } catch (IllegalArgumentException ex) {
+                    System.err.println("Could not read the changes: " + ex.getMessage());
+                    return 2;
+                }
+            }
+            ReportFacts facts = new ReportFacts(topology, design, impact);
+
             // The historical baseline: the snapshot of an earlier run. The
             // team keeps the file next to its code, and the comparison says
             // what is new since then.
@@ -546,7 +568,7 @@ public final class Main {
             }
 
             if (output != null) {
-                new ReportWriter().write(result, output, topology, design);
+                new ReportWriter().write(result, output, facts);
                 System.out.println("Report written to " + output.toAbsolutePath());
             }
             // The dependency map is written first, so that the report of
@@ -561,7 +583,7 @@ public final class Main {
                 }
             }
             if (htmlOutput != null) {
-                new HtmlReportWriter(graphLink, depsLevel, topology, design)
+                new HtmlReportWriter(graphLink, depsLevel, facts)
                         .write(result, htmlOutput);
                 System.out.println("HTML report written to " + htmlOutput.toAbsolutePath());
             }
@@ -581,6 +603,12 @@ public final class Main {
                     new InsightJsonWriter().write(insight, queryOutput);
                     System.out.println("Insight written to " + queryOutput.toAbsolutePath());
                 }
+            }
+
+            // The reach of a change is asked for after the analysis, because
+            // the model of the run is what the change is read against.
+            if (impact != null) {
+                printImpact(impact);
             }
 
             if (gate.isActive()) {
@@ -615,6 +643,21 @@ public final class Main {
      * <p>The answer can hold thousands of rows, so only the first ones are
      * printed; the JSON file of the answer holds all of them.
      */
+    /**
+     * Prints the reach of a change.
+     *
+     * @param impact what a range of commits reaches
+     */
+    private static void printImpact(ChangeImpact impact) {
+        System.out.println();
+        System.out.println("Impact of the change:");
+        System.out.println("  Changed files: " + impact.changedFiles().size());
+        System.out.println("  Changed entities: " + impact.changed().size());
+        System.out.println("  Impacted entities: " + impact.impacted().size());
+        System.out.println("  Packages reached: " + impact.packages());
+        System.out.println("  Longest reach: " + impact.maxDistance() + " steps");
+    }
+
     private static void printInsight(InsightResult insight) {
         int printed = Math.min(insight.count(), INSIGHT_PRINT_LIMIT);
         System.out.println();
@@ -822,6 +865,7 @@ public final class Main {
                                        "service" or "container"
                       --query <text>    ask a question about the analysis and print the answer
                       --query-output <file>  write the answer of the question as JSON
+                      --impact <range>  the reach of a change: the range of commits to read
                       --rules <file>    load detection strategies from this YAML file
                       --baseline <x>    thresholds: "academic", "adaptive", or the path of a baseline YAML file
                       --quality-model <file>  the YAML file that maps the design properties onto the

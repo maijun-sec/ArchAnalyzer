@@ -342,6 +342,30 @@ public final class SystemModel {
 
     public List<Relation> relations() { return relations; }
 
+    /**
+     * Every entity of the model.
+     *
+     * <p>The types with their members and their fields, and the packages
+     * with theirs. The report, the insight query and the change impact all
+     * walk the model the same way, and they walk it here.
+     *
+     * @return every entity the model holds
+     */
+    public List<ModelEntity> entities() {
+        List<ModelEntity> out = new ArrayList<>();
+        for (TypeNode type : types) {
+            out.add(type);
+            out.addAll(type.members());
+            out.addAll(type.fields());
+        }
+        for (PackageNode pkg : packages) {
+            out.add(pkg);
+            out.addAll(pkg.members());
+            out.addAll(pkg.fields());
+        }
+        return out;
+    }
+
     /** All relations of one kind whose source is the given entity. */
     public List<Relation> outgoingFrom(ModelEntity entity, RelationKind kind) {
         List<Relation> out = new ArrayList<>();

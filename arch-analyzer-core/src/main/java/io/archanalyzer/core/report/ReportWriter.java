@@ -28,6 +28,7 @@ import io.archanalyzer.core.analysis.AnalysisResult;
 import io.archanalyzer.core.architecture.DependencyGraph;
 import io.archanalyzer.core.architecture.DesignTopology;
 import io.archanalyzer.core.architecture.ServiceTopology;
+import io.archanalyzer.core.impact.ChangeImpact;
 import io.archanalyzer.core.detection.FlawInstance;
 import io.archanalyzer.core.quality.DesignProperty;
 import io.archanalyzer.core.quality.QualityAttribute;
@@ -58,7 +59,7 @@ public final class ReportWriter {
 
     /** Writes the report to a file. */
     public void write(AnalysisResult result, Path target) throws IOException {
-        write(result, target, null);
+        write(result, target, (ServiceTopology) null);
     }
 
     /**
@@ -72,6 +73,22 @@ public final class ReportWriter {
     public void write(AnalysisResult result, Path target, ServiceTopology topology)
             throws IOException {
         write(result, target, topology, null);
+    }
+
+    /**
+     * Writes the report to a file.
+     *
+     * @param result the analysis to write
+     * @param target the file to write it to
+     * @param facts  what the project declared and what the change reaches
+     * @throws IOException when the file cannot be written
+     */
+    public void write(AnalysisResult result, Path target, ReportFacts facts)
+            throws IOException {
+        if (target.getParent() != null) {
+            Files.createDirectories(target.getParent());
+        }
+        Files.writeString(target, toJson(result, facts), StandardCharsets.UTF_8);
     }
 
     /**
@@ -95,7 +112,7 @@ public final class ReportWriter {
 
     /** Renders the report as a JSON string. */
     public String toJson(AnalysisResult result) {
-        return toJson(result, null);
+        return toJson(result, (ServiceTopology) null);
     }
 
     /**
@@ -120,6 +137,18 @@ public final class ReportWriter {
     public String toJson(AnalysisResult result,
                          ServiceTopology topology,
                          DesignTopology design) {
+        return toJson(result, new ReportFacts(topology, design, null));
+    }
+
+    /**
+     * Renders the report as a JSON string.
+     *
+     * @param result the analysis to write
+     * @param facts  what the project declared and what the change reaches
+     * @return the report
+     */
+    public String toJson(AnalysisResult result, ReportFacts facts) {
+        ReportFacts chosen = facts == null ? ReportFacts.empty() : facts;
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("system", result.model().name());
 
@@ -149,9 +178,10 @@ public final class ReportWriter {
         root.put("pyramid", pyramidMap(result));
         root.put("relations", relationsMap(result));
         root.put("packages", packagesMap(result));
-        root.put("services", servicesMap(topology));
-        root.put("databases", databasesMap(topology));
-        root.put("design", designMap(design));
+        root.put("services", servicesMap(chosen.services()));
+        root.put("databases", databasesMap(chosen.services()));
+        root.put("design", designMap(chosen.design()));
+        root.put("changeImpact", impactMap(chosen.impact()));
 
         Map<String, Object> qdi = new LinkedHashMap<>();
         qdi.put("total", round(result.qdi().total(), 2));
@@ -450,6 +480,46 @@ public final class ReportWriter {
         map.put("violations", violations);
         map.put("outsidePackages", chosen.outsidePackages());
         return map;
+    }
+
+    /**
+     * The reach of the change the run was asked about.
+     *
+     * @param impact what a range of commits reaches, null when the run did
+     *               not ask about a change
+     * @return the files, the changed entities and the impacted ones
+     */
+    private Map<String, Object> impactMap(ChangeImpact impact) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        if (impact == null) {
+            map.put("changedFiles", List.of());
+            map.put("changed", List.of());
+            map.put("impacted", List.of());
+            map.put("packages", 0);
+            map.put("maxDistance", 0);
+            return map;
+        }
+        map.put("changedFiles", impact.changedFiles());
+        map.put("changed", hits(impact.changed()));
+        map.put("impacted", hits(impact.impacted()));
+        map.put("packages", impact.packages());
+        map.put("maxDistance", impact.maxDistance());
+        return map;
+    }
+
+    /** The entities the change reaches, as the report writes them. */
+    private List<Map<String, Object>> hits(List<ChangeImpact.Hit> hits) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (ChangeImpact.Hit hit : hits) {
+            Map<String, Object> one = new LinkedHashMap<>();
+            one.put("entity", hit.fqn());
+            one.put("kind", hit.kind());
+            one.put("file", hit.file());
+            one.put("package", hit.pkg());
+            one.put("distance", hit.distance());
+            out.add(one);
+        }
+        return out;
     }
 
     /** The edges of the declared architecture, as the report writes them. */
