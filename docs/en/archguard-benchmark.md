@@ -47,9 +47,10 @@ the pictures are part of the product and not a report that is exported from it.
 
 ## 2. The comparison
 
-| Capability | ArchGuard | This tool, before this round | This tool, now |
+| Capability | ArchGuard | This tool, at the start of the benchmark | This tool, now |
 |---|---|---|---|
-| Dependency graph | drawn per C4 level, interactive | the edges of the model were a flat table in the HTML report and an array in the JSON report | a dedicated interactive page, on the package level and on the type level |
+| Dependency graph | drawn per C4 level, interactive | the edges of the model were a flat table in the HTML report and an array in the JSON report | a dedicated interactive page, on the package level and on the type level, and the report of the same run links into it edge by edge |
+| The edges in a report | the graph is the view; the edges are reached through it | every edge of the model was a row of a table | one row per pair of packages, with the number of the edges of the model behind it, and a link into the map |
 | Layers of the architecture | four levels (context, container, component, code) | none | the dependency order is drawn in layers, the packages that nothing depends on at the top |
 | Cycles | a metric of the coupling dimension | the CYCLIC_DEPENDENCIES rule at the architecture layer | the same rule, and the cycles are drawn, listed and marked on the map |
 | Hub components | a metric of the coupling dimension | CBO, fan-in and fan-out as measures | the same measures, and the hubs are named in the report and on the map |
@@ -73,14 +74,14 @@ the pictures are part of the product and not a report that is exported from it.
 | G2 | No layers. The direction of the dependencies was not shown anywhere | a wrong layering is found late, when the code is already written | closed this round |
 | G3 | No hubs. The measures said how coupled a package is, but the report did not say which packages carry the coupling | the place where a change travels far is not named | closed this round |
 | G4 | No export of the graph. The data could only be read inside the tool | the architecture cannot be put into a wiki page or into a design document | closed this round |
-| G5 | The HTML report lists every edge of the model, so the page grows with the size of the project | a report of a large project is slow to open and hard to read | open |
+| G5 | The HTML report lists every edge of the model, so the page grows with the size of the project | a report of a large project is slow to open and hard to read | closed this round |
 | G6 | No service map and no database map. The model records what an entity uses, but not that a call leaves the process or that a query goes to a table | the couplings that cross a process boundary are invisible | open |
 | G7 | No change impact analysis. The snapshot compares the findings of two runs, but not the range that a change would reach | the tests of a change are chosen by hand | open |
 | G8 | No design state. There is no target architecture to compare the implementation with | the architecture is described in a document that the tool never reads | open |
 | G9 | No insight. The JSON report is a contract, but there is no way to ask a question that was not thought of in advance | every new question needs a new feature | open |
 | G10 | The C4 levels of the system context and of the container are not in the model. The model knows packages and types | a service cannot be looked at as a unit | open |
 
-## 4. What was built this round: the dependency map
+## 4. What the dependency map brought
 
 ### 4.1 The command
 
@@ -146,34 +147,99 @@ opens the panel and marks the two edges of the node, the search finds 1 of 3 nod
 only mode leaves 2 of 3 nodes, the reset restores all of them, and the Mermaid export holds the
 header and the two edges.
 
-The regression tests of the round are in the core: 10 for the graph and the layout, 7 for the
+The regression tests of that round are in the core: 10 for the graph and the layout, 7 for the
 page and 5 for the command line. Turning the drawing off makes 4 of them fail, and turning the
 cycle detection off makes 2 of them fail; the 178 tests of the core pass with both of them on.
 
-## 5. What stays open
+## 5. What was built this round: the table of the dependencies
 
-The six gaps that this round did not close are not forgotten: they stand in the table of
-section 3 with the state "open". The benchmark against ArchGuard is a document of its own;
-the gap list of this repository keeps the gaps of the analysis itself. They are, in the
-order of what they cost:
+### 5.1 The gap, measured
 
-1. **G5** - the report of a large project lists every edge. The fix is to page the table and to
-   point at the map instead of repeating it.
-2. **G6** - the service map and the database map. The model has to learn what a remote call and a
+The HTML report wrote one table row for every relation of the model. A relation is a pair of
+entities that know about each other, so the number of rows grew with the size of the project.
+On the narrow Python corpus (1384 modules, 50 packages) the model holds **40918** edges, and
+the report wrote **40918 rows**: a dump of the model, not a view of the architecture.
+
+### 5.2 What the table holds now
+
+The table holds one row per pair of packages: the architecture, seen from the outside. The page
+says how many edges of the model lie behind each row, and it says where every edge of the
+model is: the JSON report carries them all, and the dependency map draws them.
+
+| Part | What it does |
+|---|---|
+| The rows | one per pair of packages, the pairs that carry the most edges of the model first |
+| The kinds | the kinds of the relations behind the edge, with their numbers |
+| The cycle mark | the edge that closes a cycle is marked; the edge between two packages that are each in a cycle, but that closes neither, is not |
+| The link | every row opens the dependency map on that pair of packages |
+| The search | the packages of the edges can be searched |
+| The kind chips | the marks of one kind can be taken out of the rows; a row whose kinds are all taken out disappears |
+| The cycles only mode | leaves the edges that close a cycle |
+
+### 5.3 The link into the map
+
+The link carries the pair in the fragment of the address of the map
+(`deps.html#focus=com.example.a~com.example.b`). The map reads the fragment when it opens: it
+marks the two packages, dims everything that is not related to them, centres the picture
+between them, and writes the pair above the drawing with a link that shows the whole graph
+again. The link is only made when the map was drawn on the package level, because a package is
+not a node of a map of the types.
+
+### 5.4 The JSON report
+
+The JSON report keeps every edge of the model in `relations.edges`, and it now carries the same
+package-level view in `relations.byPackage`: one entry per pair of packages, with the number of
+the edges behind it, the kinds and the mark of the cycle. The report, the map and the JSON
+therefore speak about the same pairs.
+
+### 5.5 The measured numbers
+
+The narrow Python corpus (1384 modules, 50 packages), the same run in both cases:
+
+| Measure | The old report | The new report |
+|---|---|---|
+| The rows of the table of the dependencies | 40918 | 188 |
+| The size of the HTML page | 28.8 MB | 22.0 MB |
+| The size of the JSON report | 20.2 MB | 20.2 MB |
+| The size of the dependency map | 98.7 KB | 101.3 KB |
+| The whole run | 84.9 seconds | 86.7 seconds |
+
+The JSON report grows by 28 KB, which is the package-level view it now carries; it keeps all
+40918 edges, because the machine contract is not allowed to lose anything. The HTML page
+shrinks by 6.8 MB and the table of the dependencies is 217 times shorter. The run needs two
+seconds more, which is the package graph and the aggregate of the JSON.
+
+The page is still large, because the table of the entity metrics holds a pill for every measure
+of every entity. That is another table and another story.
+
+The regression tests of this round are in the core: 10 for the table of the dependencies, 1 for
+the cycle mark of an edge, 1 for the focus of the map and 1 for the command line. Turning the
+aggregation off makes 10 of them fail, turning the links into the map off makes 2 of them fail,
+and turning the focus of the map off makes 1 of them fail; the 191 tests of the core pass with
+all of them on.
+
+## 6. What stays open
+
+The five gaps that are still open are not forgotten: they stand in the table of section 3 with
+the state "open". The benchmark against ArchGuard is a document of its own; the gap list of
+this repository keeps the gaps of the analysis itself. They are, in the order of what they
+cost:
+
+1. **G6** - the service map and the database map. The model has to learn what a remote call and a
    database access are, in every language; that is a change of the model and not of the report.
-3. **G7** - the change impact analysis. The tool has the call graph; what it does not have is the
+2. **G7** - the change impact analysis. The tool has the call graph; what it does not have is the
    diff of a commit range, and the rule that says which of the changed entities reach which of the
    others.
-4. **G8** - the design state. A target architecture that the tool can read, and the difference
+3. **G8** - the design state. A target architecture that the tool can read, and the difference
    between it and the implementation.
-5. **G9** - the insight. The JSON report is a contract, but a team cannot ask a question the tool
+4. **G9** - the insight. The JSON report is a contract, but a team cannot ask a question the tool
    was not told about. The fix is a small query language over the report, the way ArchGuard has
    one over its database.
-6. **G10** - the levels of the system context and of the container. The model knows packages and
+5. **G10** - the levels of the system context and of the container. The model knows packages and
    types, so a service cannot be looked at as a unit. The fix is to let a project name its
    services and to draw the map on that level as well.
 
-## 6. The sources
+## 7. The sources
 
 | What | Where |
 |---|---|

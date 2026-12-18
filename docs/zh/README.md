@@ -15,7 +15,7 @@
 | 坏味道 | **30 种**（29 条规则 + 架构层的循环依赖） | 超过 inFusion 的 24 种 |
 | 语言前端 | Java（java-parser）、C/C++（libclang）、Python（CPython ast）、TypeScript / JavaScript（TS 编译器）、ArkTS（ArkTS 官方编译器）、Kotlin（Kotlin 编译器）、Go（内置 ANTLR 文法，含 Go 1.18 泛型）、Rust（内置 ANTLR 文法，含 trait、宏与泛型） | 平级、主代码互不引用，只共享 core（仅测试域互相依赖） |
 | 报告 | JSON（机器契约）+ HTML（自包含评审页）+ 依赖地图（独立一页） | 同一份数据的三种看法 |
-| 测试 | 1275 个 | core 178 / java 59 / cxx 83 / python 397 / typescript 177 / arkts 88 / kotlin 93 / go 97 / rust 68 / audit 35（含跨语言一致性核对、模型往返无损核对、105 个指标 id 的绝对真值核对、第一个程序的 105 个度量 id 在九种语言下的逐格取值表（202 格、1818 个数）、第二个程序在九种语言下的同一张表（777 格、6993 个数）、第三个程序——reach 程序，放着另两个程序从未触及的那十二个度量——在九种语言下的同一张表、第四个程序——facets 程序，放着另三个程序从未触及的那些方面——在九种语言下的同一张表、第二个程序的手算真值、九种语言报告层的 1767 个数、Java / TypeScript / JavaScript / Python / C/C++ / ArkTS / Kotlin / Go 八门语言规则在 630 条发现上的逐条核对、Rust 的 27 条规则在 95 条发现上的逐条核对、八种语言里钉住复杂度判定点的 27 例，以及 105 个度量在九种语言里的能力矩阵——945 格，每一格一个判定与它的依据） |
+| 测试 | 1288 个 | core 191 / java 59 / cxx 83 / python 397 / typescript 177 / arkts 88 / kotlin 93 / go 97 / rust 68 / audit 35（含跨语言一致性核对、模型往返无损核对、105 个指标 id 的绝对真值核对、第一个程序的 105 个度量 id 在九种语言下的逐格取值表（202 格、1818 个数）、第二个程序在九种语言下的同一张表（777 格、6993 个数）、第三个程序——reach 程序，放着另两个程序从未触及的那十二个度量——在九种语言下的同一张表、第四个程序——facets 程序，放着另三个程序从未触及的那些方面——在九种语言下的同一张表、第二个程序的手算真值、九种语言报告层的 1767 个数、Java / TypeScript / JavaScript / Python / C/C++ / ArkTS / Kotlin / Go 八门语言规则在 630 条发现上的逐条核对、Rust 的 27 条规则在 95 条发现上的逐条核对、八种语言里钉住复杂度判定点的 27 例，以及 105 个度量在九种语言里的能力矩阵——945 格，每一格一个判定与它的依据） |
 
 > **度量口径**：每个度量的定义、文献出处与有意为之的偏差，写在
 > [`metric-definitions.md`](metric-definitions.md)。阈值标定过程也记在同一份文档里。
@@ -221,7 +221,7 @@ CLI 选项：
 | | JSON（`-o`） | HTML（`--html`） | 依赖地图（`--deps-html`） |
 |---|---|---|---|
 | 用途 | 机器可读契约：CI 门禁、回归对比、外部工具消费 | 人读的评审页：总览、金字塔、质量、缺陷清单、热点、依赖、度量 | 架构的形状：分层画出的依赖图，带循环与枢纽 |
-| 内容 | `system` / `modelCompleteness` / `thresholdBaseline` / `qualityModel` / `pyramid` / `relations` / `packages` / `qdi` / `flaws` / `metrics` | 同一份数据的分节呈现，每条缺陷可下钻到「条件 / 实际值 / 阈值」 | 同一批边，画出来：移动与缩放、搜索、按类型过滤、聚焦一个节点，以及导出成 Mermaid 图 |
+| 内容 | `system` / `modelCompleteness` / `thresholdBaseline` / `qualityModel` / `pyramid` / `relations` / `packages` / `qdi` / `flaws` / `metrics` | 同一份数据的分节呈现，每条缺陷可下钻到「条件 / 实际值 / 阈值」；依赖按包对一行，每一行都能打开依赖地图上的这一对 | 同一批边，画出来：移动与缩放、搜索、按类型过滤、聚焦一个节点或一对，以及导出成 Mermaid 图 |
 | 依赖 | 无 | 无（样式、脚本、数据全部内联，双击即可打开） | 无（图在服务端算好，页面自带） |
 
 ---
@@ -471,7 +471,7 @@ TCC 的 P10；样本不足时回退到学术基线）。报告头部会写明本
 | [`rust-support.md`](rust-support.md) | Rust 支持：三个文法选项的评估、文法在 28 个真实 crate 上的实测、Rust 逼出来的两个模型决定、做出来的东西、规则的真值与极限 |
 | [`language-frontend-roadmap.md`](language-frontend-roadmap.md) | 下一轮语言支持清单（JS / TS / ArkTS / Kotlin / Go）、前端形态与模型契约、顺序与风险 |
 | [`infusion-mechanics-and-plan.md`](infusion-mechanics-and-plan.md) | inFusion 三段式推理引擎的完整机制剖析、24 类缺陷的判据与阈值来源、Java 语境下的实现映射表 |
-| [`archguard-benchmark.md`](archguard-benchmark.md) | 与 ArchGuard 的对标：Thoughtworks 那个平台做了什么、本工具没做什么、查出的十个差距，以及关掉其中四个的依赖地图 |
+| [`archguard-benchmark.md`](archguard-benchmark.md) | 与 ArchGuard 的对标：Thoughtworks 那个平台做了什么、本工具没做什么、查出的十个差距，以及关掉其中四个的依赖地图与关掉第五个的依赖边表 |
 
 ---
 
