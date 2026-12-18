@@ -2262,6 +2262,27 @@ These are **deliberate** deviations; they are written here so that they can be a
     The import that binds the name says what the name stands for, and a star
     import binds only the names that no other import binds.
     The regression test is `PythonForeignModuleNameTest` (3 cases).
+150. **A call that is made on an element of a container is counted as a gap
+    of the model** -
+    a subscript reaches into the data that an object holds, and the member of
+    the element it reaches is not a member of the object:
+    "self['menu'].delete(0, 'end')" calls "delete" on the element that the
+    key "menu" holds. The model holds no type for that element, and its
+    absence is not a gap in it. The frontend looked the member up in the
+    class the subscript stands in, found nothing there, and counted the call
+    as a gap of the model.
+    Measured on the standard library of Python 3.15 with the directories
+    idlelib, tkinter, turtledemo, ensurepip and pydoc_data: 2 gaps are of
+    this kind - the calls of "delete" and "add_command" in
+    "idlelib/dynoption.py" (lines 25 and 27).
+    The call that is made on an element of a container is a call on the data
+    that the object holds: the reference is counted and resolved, and the
+    dependency on the class that holds the data is recorded as one.
+    Measured on the same project: the gaps of the corpus fall from
+    8 to 6, the references go from 64 065
+    to 64 071, and the edges of the model go from 49 649 to
+    49 648.
+    The regression test is `PythonSubscriptCallTest` (3 cases).
 ---
 
 ## 12. Threshold calibration record
