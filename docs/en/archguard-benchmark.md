@@ -58,7 +58,7 @@ the pictures are part of the product and not a report that is exported from it.
 | Service map (API producers and consumers) | yes | no | a service map, drawn from the services the project declares |
 | Database map (JPA, JDBI, MyBatis) | yes | no | the same map, with the databases the project declares |
 | Change impact analysis (a commit range) | yes | no | open |
-| Design state (the target architecture) | yes, as a DSL | no | open |
+| Design state (the target architecture) | yes, as a DSL | no | a design the project declares, and the dependencies of the code that go against it |
 | Insight (a query language over the data) | yes | no | closed this round |
 | Metrics | the five dimensions as dashboards | 105 measure ids, 30 kinds of defect, the QDI | the same, and the QDI is aggregated by the quality model |
 | Custom rules | pluggable rules | YAML rule files, every threshold editable | the same |
@@ -77,7 +77,7 @@ the pictures are part of the product and not a report that is exported from it.
 | G5 | The HTML report lists every edge of the model, so the page grows with the size of the project | a report of a large project is slow to open and hard to read | closed this round |
 | G6 | No service map and no database map. The model records what an entity uses, but not that a call leaves the process or that a query goes to a table | the couplings that cross a process boundary are invisible | closed this round |
 | G7 | No change impact analysis. The snapshot compares the findings of two runs, but not the range that a change would reach | the tests of a change are chosen by hand | open |
-| G8 | No design state. There is no target architecture to compare the implementation with | the architecture is described in a document that the tool never reads | open |
+| G8 | No design state. There is no target architecture to compare the implementation with | the architecture is described in a document that the tool never reads | closed this round |
 | G9 | No insight. The JSON report is a contract, but there is no way to ask a question that was not thought of in advance | every new question needs a new feature | closed this round |
 | G10 | The C4 levels of the system context and of the container are not in the model. The model knows packages and types | a service cannot be looked at as a unit | closed this round |
 
@@ -371,20 +371,104 @@ them fail, turning the edges to the databases off makes 3 of them fail, and turn
 sections of the report off makes 8 of them fail; the 228 tests of the core pass with all of
 them on.
 
-## 8. What stays open
+## 8. What was built this round: the design state
 
-The two gaps that are still open are not forgotten: they stand in the table of section 3 with
-the state "open". The benchmark against ArchGuard is a document of its own; the gap list of
-this repository keeps the gaps of the analysis itself. They are, in the order of what they
-cost:
+### 8.1 The gap
+
+ArchGuard has three states: the design, the development and the runtime. The
+design is the architecture the project wants, written in a DSL and checked
+against the code. This tool had the development state only: it said what the
+code does, and it had nothing to put that against.
+
+### 8.2 The declaration
+
+The architecture file that sits next to the rule file carries the design as
+well:
+
+```
+architecture:
+  design:
+    enabled: true
+    severity: HIGH
+    score: 3.0
+    layers:
+      - name: domain
+        packages:
+          - com.example.domain
+      - name: application
+        packages:
+          - com.example.application
+      - name: infrastructure
+        packages:
+          - com.example.infrastructure
+```
+
+The layers are written from the most abstract to the most concrete. A layer
+may depend on the layers above it, and never on the ones below it. A project
+that wants a different rule names the dependencies it allows:
+
+```
+    allowed:
+      - from: application
+        to: domain
+```
+
+When the project names them, only those are allowed; the order of the layers
+decides nothing then.
+
+### 8.3 The difference between the design and the code
+
+| Where | What it holds |
+|---|---|
+| The findings of the run | one finding per dependency the design does not allow, with the two layers, the number of the relations behind it and their kinds |
+| The report, section "Design" | the layers, the dependencies between them, and the verdict of the design on each of them |
+| The JSON report | the same, under `design` |
+
+The packages that belong to no layer of the design are counted in the report:
+the design does not cover them, and the tool says so instead of pretending
+that they are fine.
+
+### 8.4 The measured numbers
+
+The code of this repository, the core module, with a declaration of twelve
+layers:
+
+| Measure | The number |
+|---|---|
+| The layers of the declaration | 12, holding all 12 packages of the module |
+| The dependencies between the layers | 42 |
+| The dependencies the design does not allow | 5, with 18, 9, 6, 5 and 1 relations behind them |
+| The packages that belong to no layer | 0 |
+| The size of the HTML report | 2109751 bytes with the design, 2100082 without |
+| The size of the JSON report | 2093465 bytes with the design, 2083217 without |
+| The whole run | 15.5, 15.6 and 15.7 seconds with the design, 15.0, 15.0 and 15.1 without |
+
+The five violations are real: the analysis pipeline uses the quality model,
+the snapshots and the architecture layer, and the model package uses the
+frontend package. The declaration that was written for this measurement put
+those layers the wrong way round, and the tool said so.
+
+The section of the report costs 9669 bytes of the page and 10248 bytes of the
+JSON, and the check itself costs nothing worth measuring: the run takes the
+same time with and without it.
+
+The regression tests of the round are in the core: 8 for the design and the
+violations, 5 for the report and 2 for the command line. Turning the
+detection of the violations off makes 2 of them fail, and turning the section
+of the report off makes 5 of them fail; the 243 tests of the core pass with
+both of them on.
+
+## 9. What stays open
+
+The one gap that is still open is not forgotten: it stands in the table of section 3 with the
+state "open". The benchmark against ArchGuard is a document of its own; the gap list of this
+repository keeps the gaps of the analysis itself. It is, in the order of what it costs:
 
 1. **G7** - the change impact analysis. The tool has the call graph; what it does not have is the
    diff of a commit range, and the rule that says which of the changed entities reach which of the
    others.
-2. **G8** - the design state. A target architecture that the tool can read, and the difference
-   between it and the implementation.
 
-## 9. The sources
+## 10. The sources
 
 | What | Where |
 |---|---|
