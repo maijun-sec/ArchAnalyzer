@@ -37,6 +37,11 @@ import io.archanalyzer.core.frontend.FrontendRegistry;
 import io.archanalyzer.core.frontend.ParseRequest;
 import io.archanalyzer.core.frontend.SourceExclusions;
 import io.archanalyzer.core.frontend.SourceFrontend;
+import io.archanalyzer.core.insight.InsightJsonWriter;
+import io.archanalyzer.core.insight.InsightQuery;
+import io.archanalyzer.core.insight.InsightQueryEngine;
+import io.archanalyzer.core.insight.InsightQueryParser;
+import io.archanalyzer.core.insight.InsightResult;
 import io.archanalyzer.core.model.ModelExporter;
 import io.archanalyzer.core.model.ModelImporter;
 import io.archanalyzer.core.model.ModelJson;
@@ -81,6 +86,9 @@ import java.util.Set;
  * </pre>
  */
 public final class Main {
+
+    /** How many rows of the answer of a question are printed. */
+    private static final int INSIGHT_PRINT_LIMIT = 200;
 
     public static void main(String[] args) {
         if (args.length == 0) {
@@ -330,6 +338,8 @@ public final class Main {
         String maxFindingsOption = null;
         String snapshotOption = null;
         String saveSnapshotOption = null;
+        String queryOption = null;
+        Path queryOutput = null;
         boolean onlyNew = false;
         boolean failOnHigh = false;
         boolean architectureOnly = false;
@@ -342,6 +352,8 @@ public final class Main {
                 case "--html" -> htmlOutput = Path.of(args[++i]);
                 case "--deps-html" -> depsHtmlOutput = Path.of(args[++i]);
                 case "--deps-level" -> depsLevelOption = args[++i];
+                case "--query" -> queryOption = args[++i];
+                case "--query-output" -> queryOutput = Path.of(args[++i]);
                 case "--rules" -> rulesFile = Path.of(args[++i]);
                 case "--baseline" -> baselineOption = args[++i];
                 case "--quality-model" -> qualityModelOption = args[++i];
@@ -542,6 +554,23 @@ public final class Main {
                 System.out.println("HTML report written to " + htmlOutput.toAbsolutePath());
             }
 
+            // A question that nobody thought of in advance is answered here.
+            if (queryOption != null) {
+                InsightResult insight;
+                try {
+                    InsightQuery query = InsightQueryParser.parse(queryOption);
+                    insight = InsightQueryEngine.run(result, query);
+                } catch (IllegalArgumentException wrong) {
+                    System.err.println("Invalid query: " + wrong.getMessage());
+                    return 2;
+                }
+                printInsight(insight);
+                if (queryOutput != null) {
+                    new InsightJsonWriter().write(insight, queryOutput);
+                    System.out.println("Insight written to " + queryOutput.toAbsolutePath());
+                }
+            }
+
             if (gate.isActive()) {
                 System.out.println("Gate: exit 1 when " + gate.conditions() + ".");
             }
@@ -566,6 +595,53 @@ public final class Main {
             ex.printStackTrace(System.err);
             return 1;
         }
+    }
+
+    /**
+     * Prints the answer of a question about the analysis.
+     *
+     * <p>The answer can hold thousands of rows, so only the first ones are
+     * printed; the JSON file of the answer holds all of them.
+     */
+    private static void printInsight(InsightResult insight) {
+        int printed = Math.min(insight.count(), INSIGHT_PRINT_LIMIT);
+        System.out.println();
+        System.out.println("Insight: " + insight.query());
+        System.out.println("Matches: " + insight.count());
+        if (insight.count() == 0) {
+            return;
+        }
+        System.out.println();
+        int[] widths = new int[insight.columns().size()];
+        for (int i = 0; i < widths.length; i++) {
+            String column = insight.columns().get(i);
+            int width = column.length();
+            for (int row = 0; row < printed; row++) {
+                width = Math.max(width, insight.rows().get(row)
+                        .getOrDefault(column, "").length());
+            }
+            widths[i] = width;
+        }
+        for (int i = 0; i < widths.length; i++) {
+            System.out.print(pad(insight.columns().get(i), widths[i], i == widths.length - 1));
+        }
+        System.out.println();
+        for (int row = 0; row < printed; row++) {
+            var values = insight.rows().get(row);
+            for (int i = 0; i < widths.length; i++) {
+                System.out.print(pad(values.getOrDefault(insight.columns().get(i), ""),
+                        widths[i], i == widths.length - 1));
+            }
+            System.out.println();
+        }
+        if (insight.count() > printed) {
+            System.out.println("... and " + (insight.count() - printed) + " more");
+        }
+    }
+
+    /** One cell of the table of the answer. */
+    private static String pad(String value, int width, boolean last) {
+        return last ? value : String.format("%-" + width + "s  ", value);
     }
 
     /**
@@ -731,6 +807,8 @@ public final class Main {
                       --html <file>   write the HTML report here
                       --deps-html <file>  write the dependency map as a page of its own
                       --deps-level <x>  the level of the dependency map: "package" or "type"
+                      --query <text>    ask a question about the analysis and print the answer
+                      --query-output <file>  write the answer of the question as JSON
                       --rules <file>    load detection strategies from this YAML file
                       --baseline <x>    thresholds: "academic", "adaptive", or the path of a baseline YAML file
                       --quality-model <file>  the YAML file that maps the design properties onto the

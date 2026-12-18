@@ -465,9 +465,19 @@ public final class DependencyGraph {
         return tail.isBlank() ? fqn : tail;
     }
 
-    /** The FQN of the node an entity belongs to, or null when it has none. */
-    private static String nodeIdOf(io.archanalyzer.core.model.ModelEntity entity,
-                                   Level level) {
+    /**
+     * The FQN of the node an entity belongs to, or null when it has none.
+     *
+     * <p>The insight query and the report both need to know the package or
+     * the type an entity belongs to, so the lookup is part of the face of
+     * the graph.
+     *
+     * @param entity the entity to place
+     * @param level  the level to place it on
+     * @return the FQN of the node, or null when the entity belongs to none
+     */
+    public static String nodeIdOf(io.archanalyzer.core.model.ModelEntity entity,
+                                  Level level) {
         if (entity == null) {
             return null;
         }
