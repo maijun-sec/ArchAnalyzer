@@ -5549,6 +5549,54 @@ final class PythonResolver {
     }
 
     /**
+     * Whether a class that replaces the attribute of a class holds the
+     * member.
+     *
+     * <p>A class may hold a class as one of its attributes, and the classes
+     * that derive from it may put a class of their own there:
+     * {@code _BaseNetwork._constants = _BaseConstants} gives the class the
+     * class of the constants, and {@code IPv4Network._constants =
+     * _IPv4Constants} replaces it with another one. The member the base
+     * class reads - {@code self._constants._private_networks_exceptions} -
+     * belongs to the class that replaces it, and the model does not miss it.
+     *
+     * @param type the type of the attribute
+     * @param name the name of the member
+     * @return whether a class that replaces the attribute holds the member
+     */
+    boolean hasMemberInReplacedAttribute(TypeNode type, String name) {
+        if (type == null || name == null) {
+            return false;
+        }
+        for (Map.Entry<String, Map<String, TypeNode>> owner : fieldTypes.entrySet()) {
+            for (Map.Entry<String, TypeNode> field : owner.getValue().entrySet()) {
+                if (!field.getValue().equals(type)) {
+                    // The attribute holds another class.
+                    continue;
+                }
+                TypeNode declaring = builder.typeByFqn(owner.getKey());
+                if (declaring == null) {
+                    continue;
+                }
+                for (TypeNode subtype : subtypesOf(declaring)) {
+                    TypeNode replaced = fieldTypes
+                            .getOrDefault(subtype.fqn(), Map.of()).get(field.getKey());
+                    if (replaced == null || replaced.equals(type)) {
+                        continue;
+                    }
+                    if (findField(replaced, name) != null
+                            || hasMember(replaced, name)) {
+                        // The class that replaces the attribute holds the
+                        // member.
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
      * The names of the members a class holds, the ones of its bases
      * included.
      *

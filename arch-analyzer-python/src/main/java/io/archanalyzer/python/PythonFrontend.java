@@ -1773,6 +1773,19 @@ public final class PythonFrontend implements SourceFrontend {
                 builder.countReference(ReferenceKind.FIELD, true);
                 return;
             }
+            if (resolver.hasMemberInReplacedAttribute(ownerType, name)) {
+                // The attribute of the base class is the one of the derived
+                // class: "self._constants._private_networks_exceptions"
+                // reads a member of the class that the derived classes put
+                // in the attribute. The model holds the member, so its
+                // absence from the class that was written is not a gap in
+                // the model. The reference is counted and resolved, and no
+                // edge is drawn: the frontend cannot say which of the
+                // classes that derive from it holds the member, and a wrong
+                // edge is worse than no edge.
+                builder.countReference(ReferenceKind.FIELD, true);
+                return;
+            }
             if (resolver.hasUnheldAncestor(ownerType)) {
                 // The class has an ancestor the model does not hold: the
                 // attribute may be the ancestor's, and the model does not
