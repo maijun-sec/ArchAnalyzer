@@ -26,6 +26,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import io.archanalyzer.core.analysis.AnalysisResult;
 import io.archanalyzer.core.architecture.DependencyGraph;
+import io.archanalyzer.core.architecture.ServiceTopology;
 import io.archanalyzer.core.detection.FlawInstance;
 import io.archanalyzer.core.quality.DesignProperty;
 import io.archanalyzer.core.quality.QualityAttribute;
@@ -56,14 +57,38 @@ public final class ReportWriter {
 
     /** Writes the report to a file. */
     public void write(AnalysisResult result, Path target) throws IOException {
+        write(result, target, null);
+    }
+
+    /**
+     * Writes the report to a file.
+     *
+     * @param result   the analysis to write
+     * @param target   the file to write it to
+     * @param topology the architecture the project declares
+     * @throws IOException when the file cannot be written
+     */
+    public void write(AnalysisResult result, Path target, ServiceTopology topology)
+            throws IOException {
         if (target.getParent() != null) {
             Files.createDirectories(target.getParent());
         }
-        Files.writeString(target, toJson(result), StandardCharsets.UTF_8);
+        Files.writeString(target, toJson(result, topology), StandardCharsets.UTF_8);
     }
 
     /** Renders the report as a JSON string. */
     public String toJson(AnalysisResult result) {
+        return toJson(result, null);
+    }
+
+    /**
+     * Renders the report as a JSON string.
+     *
+     * @param result   the analysis to write
+     * @param topology the architecture the project declares
+     * @return the report
+     */
+    public String toJson(AnalysisResult result, ServiceTopology topology) {
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("system", result.model().name());
 
@@ -93,6 +118,8 @@ public final class ReportWriter {
         root.put("pyramid", pyramidMap(result));
         root.put("relations", relationsMap(result));
         root.put("packages", packagesMap(result));
+        root.put("services", servicesMap(topology));
+        root.put("databases", databasesMap(topology));
 
         Map<String, Object> qdi = new LinkedHashMap<>();
         qdi.put("total", round(result.qdi().total(), 2));
@@ -300,6 +327,73 @@ public final class ReportWriter {
         root.put("count", packages.size());
         root.put("items", packages);
         return root;
+    }
+
+    /**
+     * The services the project declares, and the map between them.
+     *
+     * @param topology the architecture the project declares
+     * @return the services and the edges between them
+     */
+    private Map<String, Object> servicesMap(ServiceTopology topology) {
+        ServiceTopology chosen = topology == null ? ServiceTopology.empty() : topology;
+        Map<String, Object> map = new LinkedHashMap<>();
+        List<Map<String, Object>> declared = new ArrayList<>();
+        for (ServiceTopology.ServiceNode service : chosen.services()) {
+            Map<String, Object> one = new LinkedHashMap<>();
+            one.put("name", service.name());
+            one.put("description", service.description());
+            one.put("packages", service.packages());
+            one.put("exposes", service.exposes());
+            one.put("usedBy", chosen.consumersOf(service.name()));
+            one.put("uses", chosen.dependenciesOf(service.name()));
+            declared.add(one);
+        }
+        map.put("declared", declared);
+        map.put("edges", serviceEdges(chosen.serviceEdges()));
+        map.put("unassignedPackages", chosen.unassignedPackages());
+        return map;
+    }
+
+    /**
+     * The databases the project declares, and who talks to them.
+     *
+     * @param topology the architecture the project declares
+     * @return the databases and the edges to them
+     */
+    private Map<String, Object> databasesMap(ServiceTopology topology) {
+        ServiceTopology chosen = topology == null ? ServiceTopology.empty() : topology;
+        Map<String, Object> map = new LinkedHashMap<>();
+        List<Map<String, Object>> declared = new ArrayList<>();
+        for (ServiceTopology.DatabaseNode database : chosen.databases()) {
+            Map<String, Object> one = new LinkedHashMap<>();
+            one.put("name", database.name());
+            one.put("kind", database.kind());
+            one.put("description", database.description());
+            one.put("packages", database.packages());
+            one.put("usedBy", database.services());
+            declared.add(one);
+        }
+        map.put("declared", declared);
+        map.put("edges", serviceEdges(chosen.databaseEdges()));
+        map.put("missingPackages", chosen.missingPackages());
+        return map;
+    }
+
+    /** The edges of the declared architecture, as the report writes them. */
+    private List<Map<String, Object>> serviceEdges(List<ServiceTopology.Edge> edges) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (ServiceTopology.Edge edge : edges) {
+            Map<String, Object> one = new LinkedHashMap<>();
+            one.put("from", edge.from());
+            one.put("to", edge.to());
+            Map<String, Object> kinds = new LinkedHashMap<>();
+            edge.kinds().forEach((kind, count) -> kinds.put(kind.name(), count));
+            one.put("kinds", kinds);
+            one.put("weight", edge.weight());
+            out.add(one);
+        }
+        return out;
     }
 
     private Map<String, Object> pyramidMap(AnalysisResult result) {

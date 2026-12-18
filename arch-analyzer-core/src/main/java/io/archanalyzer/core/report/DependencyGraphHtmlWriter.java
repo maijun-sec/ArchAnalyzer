@@ -25,6 +25,7 @@ package io.archanalyzer.core.report;
 import io.archanalyzer.core.analysis.AnalysisResult;
 import io.archanalyzer.core.architecture.DependencyGraph;
 import io.archanalyzer.core.architecture.DependencyGraphLayout;
+import io.archanalyzer.core.architecture.ServiceTopology;
 import io.archanalyzer.core.model.RelationKind;
 
 import java.io.IOException;
@@ -82,10 +83,26 @@ public final class DependencyGraphHtmlWriter {
     /** Writes the page to a file. */
     public void write(AnalysisResult result, Path target, DependencyGraph.Level level)
             throws IOException {
+        write(result, target, level, null);
+    }
+
+    /**
+     * Writes the page to a file.
+     *
+     * @param result   the analysis whose model holds the dependencies
+     * @param target   the file the page is written to
+     * @param level    the level of abstraction the map is drawn on
+     * @param topology the architecture the project declares
+     * @throws IOException when the page cannot be written
+     */
+    public void write(AnalysisResult result,
+                      Path target,
+                      DependencyGraph.Level level,
+                      ServiceTopology topology) throws IOException {
         if (target.getParent() != null) {
             Files.createDirectories(target.getParent());
         }
-        Files.writeString(target, toHtml(result, level), StandardCharsets.UTF_8);
+        Files.writeString(target, toHtml(result, level, topology), StandardCharsets.UTF_8);
     }
 
     /**
@@ -96,7 +113,21 @@ public final class DependencyGraphHtmlWriter {
      * @return the page
      */
     public String toHtml(AnalysisResult result, DependencyGraph.Level level) {
-        DependencyGraph graph = DependencyGraph.of(result.model(), level);
+        return toHtml(result, level, null);
+    }
+
+    /**
+     * Renders the page.
+     *
+     * @param result   the analysis whose model holds the dependencies
+     * @param level    the level of abstraction the map is drawn on
+     * @param topology the architecture the project declares
+     * @return the page
+     */
+    public String toHtml(AnalysisResult result,
+                         DependencyGraph.Level level,
+                         ServiceTopology topology) {
+        DependencyGraph graph = DependencyGraph.of(result.model(), level, topology);
         DependencyGraphLayout.Drawing drawing = DependencyGraphLayout.draw(graph);
 
         StringBuilder html = new StringBuilder(1 << 16);
@@ -131,8 +162,7 @@ public final class DependencyGraphHtmlWriter {
         html.append("<p class=\"sub\">System <code>")
                 .append(HtmlReportWriter.escape(result.model().name()))
                 .append("</code> · ")
-                .append(graph.level() == DependencyGraph.Level.PACKAGE
-                        ? "Package level" : "Type level")
+                .append(graph.level().label())
                 .append(" · ").append(graph.nodes().size()).append(" nodes · ")
                 .append(graph.edges().size()).append(" edges · Generated at ")
                 .append(LocalDateTime.now().format(STAMP))
@@ -243,6 +273,10 @@ public final class DependencyGraphHtmlWriter {
         html.append("<label class=\"note\"><input type=\"checkbox\" id=\"labels\" checked> Labels</label>");
         html.append("</div>\n");
         html.append("<p id=\"focus\" class=\"note\"></p>\n");
+        if (graph.nodes().isEmpty()) {
+            html.append("<p class=\"empty\">There is nothing to draw at "
+                    + "this level: the project declared no service.</p>\n");
+        }
 
         html.append("<div class=\"graph-wrap\">\n");
         html.append(svg(graph, drawing));

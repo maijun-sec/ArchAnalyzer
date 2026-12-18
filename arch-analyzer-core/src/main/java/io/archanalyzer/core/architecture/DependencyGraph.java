@@ -78,7 +78,13 @@ public final class DependencyGraph {
         PACKAGE,
 
         /** The types of the system. */
-        TYPE;
+        TYPE,
+
+        /** The services the project declares. */
+        SERVICE,
+
+        /** The services and the databases the project declares. */
+        CONTAINER;
 
         /**
          * Reads the level from the command line.
@@ -95,9 +101,21 @@ public final class DependencyGraph {
             return switch (name) {
                 case "package", "packages" -> PACKAGE;
                 case "type", "types", "class", "classes" -> TYPE;
+                case "service", "services" -> SERVICE;
+                case "container", "containers" -> CONTAINER;
                 default -> throw new IllegalArgumentException(
                         "unknown dependency graph level: " + value
-                                + " (package or type)");
+                                + " (package, type, service or container)");
+            };
+        }
+
+        /** The name of the level, for the report and for the map. */
+        public String label() {
+            return switch (this) {
+                case PACKAGE -> "Package level";
+                case TYPE -> "Type level";
+                case SERVICE -> "Service level";
+                case CONTAINER -> "Container level";
             };
         }
     }
@@ -212,6 +230,32 @@ public final class DependencyGraph {
      */
     public static DependencyGraph of(SystemModel model, Level level) {
         Level chosen = level == null ? Level.PACKAGE : level;
+        if (chosen == Level.SERVICE || chosen == Level.CONTAINER) {
+            throw new IllegalArgumentException("the level " + chosen
+                    + " needs the declared architecture; use of(model, level, topology)");
+        }
+        return of(model, chosen, null);
+    }
+
+    /**
+     * Builds the graph of the model on the given level.
+     *
+     * <p>The service and the container level are the levels the project
+     * declares: the nodes are the services and the databases it named, and
+     * the edges are the relations of the model read at that level.
+     *
+     * @param model    the model of the system
+     * @param level    the level of abstraction
+     * @param topology the architecture the project declares
+     * @return the graph of the dependencies of the model
+     */
+    public static DependencyGraph of(SystemModel model,
+                                     Level level,
+                                     ServiceTopology topology) {
+        Level chosen = level == null ? Level.PACKAGE : level;
+        if (chosen == Level.SERVICE || chosen == Level.CONTAINER) {
+            return ofDeclared(chosen, topology);
+        }
         Map<String, NodeShape> shapes = shapes(model, chosen);
         Map<String, EdgeShape> edges = new LinkedHashMap<>();
         for (Relation relation : model.relations()) {
@@ -228,7 +272,46 @@ public final class DependencyGraph {
             edge.kinds.merge(relation.kind(), 1, Integer::sum);
             edge.weight++;
         }
+        return assemble(chosen, shapes, edges);
+    }
 
+    /** The graph of the architecture that the project declares. */
+    private static DependencyGraph ofDeclared(Level level, ServiceTopology topology) {
+        ServiceTopology chosen = topology == null ? ServiceTopology.empty() : topology;
+        Map<String, NodeShape> shapes = new LinkedHashMap<>();
+        Map<String, EdgeShape> edges = new LinkedHashMap<>();
+        for (ServiceTopology.ServiceNode service : chosen.services()) {
+            shapes.put(service.name(), new NodeShape(service.name(), "", "SERVICE",
+                    service.weight()));
+        }
+        if (level == Level.CONTAINER) {
+            for (ServiceTopology.DatabaseNode database : chosen.databases()) {
+                shapes.put(database.name(), new NodeShape(database.name(), "", "DATABASE",
+                        database.packages().size()));
+            }
+        }
+        for (ServiceTopology.Edge edge : chosen.serviceEdges()) {
+            EdgeShape shape = edges.computeIfAbsent(edge.from() + "\u0000" + edge.to(),
+                    key -> new EdgeShape(edge.from(), edge.to()));
+            shape.kinds.putAll(edge.kinds());
+            shape.weight += edge.weight();
+        }
+        if (level == Level.CONTAINER) {
+            for (ServiceTopology.Edge edge : chosen.databaseEdges()) {
+                EdgeShape shape = edges.computeIfAbsent(edge.from() + "\u0000" + edge.to(),
+                        key -> new EdgeShape(edge.from(), edge.to()));
+                shape.weight += edge.weight();
+            }
+        }
+        return assemble(level, shapes, edges);
+    }
+
+    /**
+     * The nodes and the edges of a graph, with their degrees and their cycles.
+     */
+    private static DependencyGraph assemble(Level level,
+                                            Map<String, NodeShape> shapes,
+                                            Map<String, EdgeShape> edges) {
         Map<String, Set<String>> outgoing = new LinkedHashMap<>();
         Map<String, Set<String>> incoming = new LinkedHashMap<>();
         for (String id : shapes.keySet()) {
@@ -236,6 +319,11 @@ public final class DependencyGraph {
             incoming.put(id, new LinkedHashSet<>());
         }
         for (EdgeShape edge : edges.values()) {
+            if (!outgoing.containsKey(edge.from) || !outgoing.containsKey(edge.to)) {
+                // An edge between two nodes that are not in the graph is
+                // not an edge of the graph.
+                continue;
+            }
             outgoing.get(edge.from).add(edge.to);
             incoming.get(edge.to).add(edge.from);
         }
@@ -281,7 +369,7 @@ public final class DependencyGraph {
             }
         }
 
-        return new DependencyGraph(chosen, nodes, result, cycles, components);
+        return new DependencyGraph(level, nodes, result, cycles, components);
     }
 
     /** The level of abstraction the graph was built on. */

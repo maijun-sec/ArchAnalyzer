@@ -27,6 +27,7 @@ import io.archanalyzer.core.analysis.AnalysisResult;
 import io.archanalyzer.core.analysis.Analyzer;
 import io.archanalyzer.core.architecture.ArchitectureConfig;
 import io.archanalyzer.core.architecture.DependencyGraph;
+import io.archanalyzer.core.architecture.ServiceTopology;
 import io.archanalyzer.core.detection.AdaptiveBaseline;
 import io.archanalyzer.core.detection.Baseline;
 import io.archanalyzer.core.detection.BaselineLoader;
@@ -500,6 +501,11 @@ public final class Main {
             ArchitectureConfig architectureConfig = architectureConfig(rulesFile);
             AnalysisResult result = new Analyzer(rules, qualityModel,
                     Analyzer.defaultMetrics(), architectureConfig, baseline).analyze(model);
+            // The services and the databases are not in the model of the
+            // language: only the project knows that a group of packages is
+            // a service, so it declares that, and the report and the map
+            // are drawn from the declaration.
+            ServiceTopology topology = ServiceTopology.of(result.model(), architectureConfig);
 
             // The historical baseline: the snapshot of an earlier run. The
             // team keeps the file next to its code, and the comparison says
@@ -536,21 +542,23 @@ public final class Main {
             }
 
             if (output != null) {
-                new ReportWriter().write(result, output);
+                new ReportWriter().write(result, output, topology);
                 System.out.println("Report written to " + output.toAbsolutePath());
             }
             // The dependency map is written first, so that the report of
             // the run can point at it.
             String graphLink = "";
             if (depsHtmlOutput != null) {
-                new DependencyGraphHtmlWriter().write(result, depsHtmlOutput, depsLevel);
+                new DependencyGraphHtmlWriter().write(result, depsHtmlOutput,
+                        depsLevel, topology);
                 System.out.println("Dependency map written to " + depsHtmlOutput.toAbsolutePath());
                 if (htmlOutput != null) {
                     graphLink = relativeLink(htmlOutput, depsHtmlOutput);
                 }
             }
             if (htmlOutput != null) {
-                new HtmlReportWriter(graphLink, depsLevel).write(result, htmlOutput);
+                new HtmlReportWriter(graphLink, depsLevel, topology)
+                        .write(result, htmlOutput);
                 System.out.println("HTML report written to " + htmlOutput.toAbsolutePath());
             }
 
@@ -806,7 +814,8 @@ public final class Main {
                   -o, --output <file>   write the JSON report here
                       --html <file>   write the HTML report here
                       --deps-html <file>  write the dependency map as a page of its own
-                      --deps-level <x>  the level of the dependency map: "package" or "type"
+                      --deps-level <x>  the level of the dependency map: "package", "type",
+                                       "service" or "container"
                       --query <text>    ask a question about the analysis and print the answer
                       --query-output <file>  write the answer of the question as JSON
                       --rules <file>    load detection strategies from this YAML file

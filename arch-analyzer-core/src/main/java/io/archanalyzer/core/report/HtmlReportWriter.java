@@ -24,6 +24,7 @@ package io.archanalyzer.core.report;
 
 import io.archanalyzer.core.analysis.AnalysisResult;
 import io.archanalyzer.core.architecture.DependencyGraph;
+import io.archanalyzer.core.architecture.ServiceTopology;
 import io.archanalyzer.core.detection.Baseline;
 import io.archanalyzer.core.detection.FlawInstance;
 import io.archanalyzer.core.detection.RuleDecision;
@@ -82,6 +83,17 @@ public final class HtmlReportWriter {
      */
     private final DependencyGraph.Level graphLevel;
 
+    /**
+     * The architecture the project declares.
+     *
+     * <p>The services and the databases are not part of the model of the
+     * run: the model knows packages and types, and only the project knows
+     * that a group of packages is a service. So the project declares it in
+     * its architecture file, and the report is drawn from that
+     * declaration.
+     */
+    private final ServiceTopology topology;
+
     /** Writes a report without a dependency map. */
     public HtmlReportWriter() {
         this("");
@@ -105,9 +117,25 @@ public final class HtmlReportWriter {
      * @param graphLevel the level the map was drawn on
      */
     public HtmlReportWriter(String graphHref, DependencyGraph.Level graphLevel) {
+        this(graphHref, graphLevel, null);
+    }
+
+    /**
+     * Writes a report that points at the dependency map of the same run and
+     * that carries the architecture the project declares.
+     *
+     * @param graphHref the link to the dependency map, empty when the run
+     *                  did not write one
+     * @param graphLevel the level the map was drawn on
+     * @param topology  the architecture the project declares
+     */
+    public HtmlReportWriter(String graphHref,
+                            DependencyGraph.Level graphLevel,
+                            ServiceTopology topology) {
         this.graphHref = graphHref == null ? "" : graphHref;
         this.graphLevel = graphLevel == null
                 ? DependencyGraph.Level.PACKAGE : graphLevel;
+        this.topology = topology == null ? ServiceTopology.empty() : topology;
     }
 
     /** Writes the report to a file. */
@@ -138,6 +166,8 @@ public final class HtmlReportWriter {
         findings(html, result);
         hotspots(html, result);
         dependencies(html, result);
+        services(html);
+        databases(html);
         metricSummary(html, result);
         entityTable(html, result);
         footer(html, result);
@@ -166,6 +196,8 @@ public final class HtmlReportWriter {
         sectionLink(html, "findings", "Findings");
         sectionLink(html, "hotspots", "Hotspots");
         sectionLink(html, "dependencies", "Dependencies");
+        sectionLink(html, "services", "Service map");
+        sectionLink(html, "databases", "Database map");
         sectionLink(html, "metrics", "Metrics");
         html.append("</nav>\n</header>\n");
     }
@@ -742,6 +774,148 @@ public final class HtmlReportWriter {
             html.append("</td></tr>\n");
         }
         html.append("</tbody></table>\n");
+    }
+
+    /**
+     * The services of the project, and who uses whom.
+     *
+     * <p>The map comes from the declaration of the project: the services
+     * it named, the interfaces it offers, and the relations of the model
+     * read at the level of the services. The packages that no service
+     * claims are named as well, so that the reader knows what the map does
+     * not cover.
+     */
+    private void services(StringBuilder html) {
+        List<ServiceTopology.ServiceNode> services = topology.services();
+        html.append("<section id=\"services\">\n<h2>Service map</h2>\n");
+        if (services.isEmpty()) {
+            html.append("<p class=\"empty\">The project declares no service. "
+                    + "A project declares its services in the architecture "
+                    + "file that sits next to its rule file.</p>\n</section>\n");
+            return;
+        }
+        html.append("<p class=\"note\">The project declares <strong>")
+                .append(services.size())
+                .append("</strong> services. The edges below are the "
+                        + "dependencies of the model read at the level of "
+                        + "the services: they are what the code does, not "
+                        + "what the declaration says.</p>\n");
+
+        html.append("<table class=\"grid\"><thead><tr><th>Service</th>"
+                + "<th>Packages</th><th>Exposes</th><th>Used by</th>"
+                + "<th>Uses</th></tr></thead><tbody>\n");
+        for (ServiceTopology.ServiceNode service : services) {
+            html.append("<tr><td><code>").append(escape(service.name()))
+                    .append("</code>");
+            if (!service.description().isBlank()) {
+                html.append("<br><span class=\"no-source\">")
+                        .append(escape(service.description()))
+                        .append("</span>");
+            }
+            html.append("</td>");
+            html.append("<td class=\"num\">").append(service.packages().size())
+                    .append("</td>");
+            html.append("<td>").append(names(service.exposes())).append("</td>");
+            html.append("<td>").append(names(topology.consumersOf(service.name())))
+                    .append("</td>");
+            html.append("<td>").append(names(topology.dependenciesOf(service.name())))
+                    .append("</td></tr>\n");
+        }
+        html.append("</tbody></table>\n");
+
+        List<ServiceTopology.Edge> edges = topology.serviceEdges();
+        if (!edges.isEmpty()) {
+            html.append("<h3>Service dependencies</h3>\n");
+            html.append("<table class=\"grid\"><thead><tr><th>From</th>"
+                    + "<th>To</th><th>Kinds</th><th>Edges</th>"
+                    + "</tr></thead><tbody>\n");
+            for (ServiceTopology.Edge edge : edges) {
+                html.append("<tr><td><code>").append(escape(edge.from()))
+                        .append("</code></td><td><code>")
+                        .append(escape(edge.to())).append("</code></td><td>");
+                for (RelationKind kind
+                        : edge.kinds().keySet().stream().sorted().toList()) {
+                    html.append("<span class=\"kind kind-")
+                            .append(kind.name().toLowerCase(Locale.ROOT))
+                            .append("\">").append(kind.name())
+                            .append("</span> ");
+                }
+                html.append("</td><td class=\"num\">").append(edge.weight())
+                        .append("</td></tr>\n");
+            }
+            html.append("</tbody></table>\n");
+        }
+        if (!topology.unassignedPackages().isEmpty()) {
+            html.append("<p class=\"note\"><strong>")
+                    .append(topology.unassignedPackages().size())
+                    .append("</strong> packages of the model belong to no "
+                            + "declared service and are not part of the map.</p>\n");
+        }
+        html.append("</section>\n");
+    }
+
+    /**
+     * The databases of the project, and which service talks to which.
+     *
+     * <p>A database is reached by the service that owns the packages which
+     * talk to it. The tool does not guess which table a query touches: the
+     * project says which packages talk to which database, and the map is
+     * drawn from that.
+     */
+    private void databases(StringBuilder html) {
+        List<ServiceTopology.DatabaseNode> databases = topology.databases();
+        html.append("<section id=\"databases\">\n<h2>Database map</h2>\n");
+        if (databases.isEmpty()) {
+            html.append("<p class=\"empty\">The project declares no database. "
+                    + "A project declares its databases in the architecture "
+                    + "file that sits next to its rule file.</p>\n</section>\n");
+            return;
+        }
+        html.append("<p class=\"note\">The project declares <strong>")
+                .append(databases.size())
+                .append("</strong> databases. The service that reaches a "
+                        + "database is the service that owns the packages "
+                        + "which talk to it.</p>\n");
+        html.append("<table class=\"grid\"><thead><tr><th>Database</th>"
+                + "<th>Kind</th><th>Used by</th><th>Packages</th>"
+                + "</tr></thead><tbody>\n");
+        for (ServiceTopology.DatabaseNode database : databases) {
+            html.append("<tr><td><code>").append(escape(database.name()))
+                    .append("</code>");
+            if (!database.description().isBlank()) {
+                html.append("<br><span class=\"no-source\">")
+                        .append(escape(database.description()))
+                        .append("</span>");
+            }
+            html.append("</td><td>").append(escape(database.kind()))
+                    .append("</td><td>").append(names(database.services()))
+                    .append("</td><td class=\"num\">")
+                    .append(database.packages().size())
+                    .append("</td></tr>\n");
+        }
+        html.append("</tbody></table>\n");
+        if (!topology.missingPackages().isEmpty()) {
+            html.append("<p class=\"note\">The declaration names packages "
+                    + "the model does not have: ")
+                    .append(escape(String.join(", ", topology.missingPackages())))
+                    .append(".</p>\n");
+        }
+        html.append("</section>\n");
+    }
+
+    /** A list of names, as the report shows them. */
+    private static String names(List<String> values) {
+        if (values.isEmpty()) {
+            return "<span class=\"no-source\">-</span>";
+        }
+        StringBuilder out = new StringBuilder();
+        for (String value : values) {
+            if (out.length() > 0) {
+                out.append(", ");
+            }
+            out.append("<code>").append(escape(value)).append("</code>");
+        }
+        return out.toString();
     }
 
     private void metricSummary(StringBuilder html, AnalysisResult result) {
