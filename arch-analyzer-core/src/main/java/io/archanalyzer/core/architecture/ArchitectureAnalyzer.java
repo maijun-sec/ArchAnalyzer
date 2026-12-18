@@ -28,6 +28,7 @@ import io.archanalyzer.core.metrics.MetricContext;
 import io.archanalyzer.core.model.SystemModel;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -62,6 +63,46 @@ public final class ArchitectureAnalyzer {
     public List<FlawInstance> analyze() {
         List<FlawInstance> findings = new ArrayList<>();
         findings.addAll(detectCyclicDependencies());
+        findings.addAll(detectDesignViolations());
+        return findings;
+    }
+
+    /**
+     * The dependencies that the design of the project does not allow.
+     *
+     * <p>The design says which layer may depend on which, and the model
+     * says what the code does. A dependency from a layer to a layer that
+     * the design does not allow is a finding of the architecture layer.
+     */
+    private List<FlawInstance> detectDesignViolations() {
+        List<FlawInstance> findings = new ArrayList<>();
+        ArchitectureConfig.Design design = config.design();
+        if (!design.enabled() || design.layers().isEmpty()) {
+            return findings;
+        }
+        DesignTopology topology = DesignTopology.of(model, design);
+        for (DesignTopology.Dependency dependency : topology.violations()) {
+            Map<String, Object> evidence = new LinkedHashMap<>();
+            evidence.put("fromLayer", dependency.from());
+            evidence.put("toLayer", dependency.to());
+            evidence.put("relations", dependency.weight());
+            evidence.put("kinds", dependency.kinds());
+            findings.add(new FlawInstance(
+                    "DESIGN_VIOLATION",
+                    "Design Violation",
+                    null,
+                    dependency.from() + " -> " + dependency.to(),
+                    design.severity(),
+                    design.score() + dependency.weight() * 0.1,
+                    evidence,
+                    List.of(),
+                    "The design of the project does not allow the layer "
+                            + dependency.from() + " to depend on the layer "
+                            + dependency.to() + "; turn the dependency around, or "
+                            + "change the design if the dependency is the right one.",
+                    "The architecture that the project declares in its architecture file",
+                    "A structural criterion, the architecture the project declares"));
+        }
         return findings;
     }
 

@@ -80,7 +80,8 @@ public final class Analyzer {
      * to contribute to the quality model like every other flaw.
      */
     private static final Map<String, List<String>> ARCHITECTURE_FLAW_PROPERTIES = Map.of(
-            "CYCLIC_DEPENDENCIES", List.of("COUPLING", "HIERARCHIES"));
+            "CYCLIC_DEPENDENCIES", List.of("COUPLING", "HIERARCHIES"),
+            "DESIGN_VIOLATION", List.of("COUPLING", "HIERARCHIES"));
 
     public Analyzer(List<Rule> rules) {
         this(rules, QualityModel.defaults(), defaultMetrics(), ArchitectureConfig.defaults(),

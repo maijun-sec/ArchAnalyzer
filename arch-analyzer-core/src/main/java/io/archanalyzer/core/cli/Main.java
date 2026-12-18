@@ -27,6 +27,7 @@ import io.archanalyzer.core.analysis.AnalysisResult;
 import io.archanalyzer.core.analysis.Analyzer;
 import io.archanalyzer.core.architecture.ArchitectureConfig;
 import io.archanalyzer.core.architecture.DependencyGraph;
+import io.archanalyzer.core.architecture.DesignTopology;
 import io.archanalyzer.core.architecture.ServiceTopology;
 import io.archanalyzer.core.detection.AdaptiveBaseline;
 import io.archanalyzer.core.detection.Baseline;
@@ -506,6 +507,9 @@ public final class Main {
             // a service, so it declares that, and the report and the map
             // are drawn from the declaration.
             ServiceTopology topology = ServiceTopology.of(result.model(), architectureConfig);
+            // The design of the project is declared the same way, and the
+            // report says what the code does against it.
+            DesignTopology design = DesignTopology.of(result.model(), architectureConfig.design());
 
             // The historical baseline: the snapshot of an earlier run. The
             // team keeps the file next to its code, and the comparison says
@@ -542,7 +546,7 @@ public final class Main {
             }
 
             if (output != null) {
-                new ReportWriter().write(result, output, topology);
+                new ReportWriter().write(result, output, topology, design);
                 System.out.println("Report written to " + output.toAbsolutePath());
             }
             // The dependency map is written first, so that the report of
@@ -557,7 +561,7 @@ public final class Main {
                 }
             }
             if (htmlOutput != null) {
-                new HtmlReportWriter(graphLink, depsLevel, topology)
+                new HtmlReportWriter(graphLink, depsLevel, topology, design)
                         .write(result, htmlOutput);
                 System.out.println("HTML report written to " + htmlOutput.toAbsolutePath());
             }

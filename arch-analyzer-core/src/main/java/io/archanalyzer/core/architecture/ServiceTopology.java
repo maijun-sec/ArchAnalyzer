@@ -171,7 +171,7 @@ public final class ServiceTopology {
         for (ArchitectureConfig.Service declared : chosen.services()) {
             Set<String> owned = new LinkedHashSet<>();
             for (PackageNode pkg : model.packages()) {
-                if (!covers(declared.packages(), pkg.fqn())) {
+                if (!DeclaredPackages.covers(declared.packages(), pkg.fqn())) {
                     continue;
                 }
                 if (!owned.add(pkg.fqn())) {
@@ -183,7 +183,7 @@ public final class ServiceTopology {
             packagesOfService.computeIfAbsent(declared.name(), key -> new LinkedHashSet<>())
                     .addAll(owned);
             for (String declaredPackage : declared.packages()) {
-                if (!matchesAny(model, declaredPackage)) {
+                if (!DeclaredPackages.matchesAny(model, declaredPackage)) {
                     missing.add(declared.name() + ": " + declaredPackage);
                 }
             }
@@ -211,7 +211,7 @@ public final class ServiceTopology {
             Set<String> touched = new LinkedHashSet<>();
             Set<String> users = new LinkedHashSet<>();
             for (PackageNode pkg : model.packages()) {
-                if (!covers(declared.packages(), pkg.fqn())) {
+                if (!DeclaredPackages.covers(declared.packages(), pkg.fqn())) {
                     continue;
                 }
                 touched.add(pkg.fqn());
@@ -221,7 +221,7 @@ public final class ServiceTopology {
                 }
             }
             for (String declaredPackage : declared.packages()) {
-                if (!matchesAny(model, declaredPackage)) {
+                if (!DeclaredPackages.matchesAny(model, declaredPackage)) {
                     missing.add(declared.name() + ": " + declaredPackage);
                 }
             }
@@ -331,25 +331,6 @@ public final class ServiceTopology {
         return pkg == null ? null : packageToService.get(pkg);
     }
 
-    /** Whether one of the declared names covers the package. */
-    private static boolean covers(List<String> declared, String packageFqn) {
-        for (String name : declared) {
-            if (name.equals(packageFqn) || packageFqn.startsWith(name + ".")) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** Whether the model has a package the declared name covers. */
-    private static boolean matchesAny(SystemModel model, String declared) {
-        for (PackageNode pkg : model.packages()) {
-            if (pkg.fqn().equals(declared) || pkg.fqn().startsWith(declared + ".")) {
-                return true;
-            }
-        }
-        return false;
-    }
 
     /** The amount of code a package holds. */
     private static int weightOf(PackageNode pkg) {

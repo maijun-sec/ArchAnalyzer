@@ -26,6 +26,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import io.archanalyzer.core.analysis.AnalysisResult;
 import io.archanalyzer.core.architecture.DependencyGraph;
+import io.archanalyzer.core.architecture.DesignTopology;
 import io.archanalyzer.core.architecture.ServiceTopology;
 import io.archanalyzer.core.detection.FlawInstance;
 import io.archanalyzer.core.quality.DesignProperty;
@@ -70,10 +71,26 @@ public final class ReportWriter {
      */
     public void write(AnalysisResult result, Path target, ServiceTopology topology)
             throws IOException {
+        write(result, target, topology, null);
+    }
+
+    /**
+     * Writes the report to a file.
+     *
+     * @param result   the analysis to write
+     * @param target   the file to write it to
+     * @param topology the services and the databases the project declares
+     * @param design   the design the project declares
+     * @throws IOException when the file cannot be written
+     */
+    public void write(AnalysisResult result,
+                      Path target,
+                      ServiceTopology topology,
+                      DesignTopology design) throws IOException {
         if (target.getParent() != null) {
             Files.createDirectories(target.getParent());
         }
-        Files.writeString(target, toJson(result, topology), StandardCharsets.UTF_8);
+        Files.writeString(target, toJson(result, topology, design), StandardCharsets.UTF_8);
     }
 
     /** Renders the report as a JSON string. */
@@ -89,6 +106,20 @@ public final class ReportWriter {
      * @return the report
      */
     public String toJson(AnalysisResult result, ServiceTopology topology) {
+        return toJson(result, topology, null);
+    }
+
+    /**
+     * Renders the report as a JSON string.
+     *
+     * @param result   the analysis to write
+     * @param topology the services and the databases the project declares
+     * @param design   the design the project declares
+     * @return the report
+     */
+    public String toJson(AnalysisResult result,
+                         ServiceTopology topology,
+                         DesignTopology design) {
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("system", result.model().name());
 
@@ -120,6 +151,7 @@ public final class ReportWriter {
         root.put("packages", packagesMap(result));
         root.put("services", servicesMap(topology));
         root.put("databases", databasesMap(topology));
+        root.put("design", designMap(design));
 
         Map<String, Object> qdi = new LinkedHashMap<>();
         qdi.put("total", round(result.qdi().total(), 2));
@@ -377,6 +409,46 @@ public final class ReportWriter {
         map.put("declared", declared);
         map.put("edges", serviceEdges(chosen.databaseEdges()));
         map.put("missingPackages", chosen.missingPackages());
+        return map;
+    }
+
+    /**
+     * The design the project declares, and what the code does against it.
+     *
+     * @param design the design the project declares
+     * @return the layers, the dependencies between them and the violations
+     */
+    private Map<String, Object> designMap(DesignTopology design) {
+        DesignTopology chosen = design == null ? DesignTopology.empty() : design;
+        Map<String, Object> map = new LinkedHashMap<>();
+        List<Map<String, Object>> layers = new ArrayList<>();
+        for (DesignTopology.LayerNode layer : chosen.layers()) {
+            Map<String, Object> one = new LinkedHashMap<>();
+            one.put("name", layer.name());
+            one.put("packages", layer.packages());
+            one.put("weight", layer.weight());
+            layers.add(one);
+        }
+        map.put("layers", layers);
+        List<Map<String, Object>> dependencies = new ArrayList<>();
+        List<Map<String, Object>> violations = new ArrayList<>();
+        for (DesignTopology.Dependency dependency : chosen.dependencies()) {
+            Map<String, Object> one = new LinkedHashMap<>();
+            one.put("from", dependency.from());
+            one.put("to", dependency.to());
+            Map<String, Object> kinds = new LinkedHashMap<>();
+            dependency.kinds().forEach((kind, count) -> kinds.put(kind.name(), count));
+            one.put("kinds", kinds);
+            one.put("weight", dependency.weight());
+            one.put("allowed", dependency.allowed());
+            dependencies.add(one);
+            if (!dependency.allowed()) {
+                violations.add(one);
+            }
+        }
+        map.put("dependencies", dependencies);
+        map.put("violations", violations);
+        map.put("outsidePackages", chosen.outsidePackages());
         return map;
     }
 

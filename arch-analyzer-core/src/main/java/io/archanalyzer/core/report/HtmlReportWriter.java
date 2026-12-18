@@ -24,6 +24,7 @@ package io.archanalyzer.core.report;
 
 import io.archanalyzer.core.analysis.AnalysisResult;
 import io.archanalyzer.core.architecture.DependencyGraph;
+import io.archanalyzer.core.architecture.DesignTopology;
 import io.archanalyzer.core.architecture.ServiceTopology;
 import io.archanalyzer.core.detection.Baseline;
 import io.archanalyzer.core.detection.FlawInstance;
@@ -94,6 +95,14 @@ public final class HtmlReportWriter {
      */
     private final ServiceTopology topology;
 
+    /**
+     * The design the project declares.
+     *
+     * <p>The design says which layer may depend on which; the model says
+     * what the code does. The report puts the two side by side.
+     */
+    private final DesignTopology design;
+
     /** Writes a report without a dependency map. */
     public HtmlReportWriter() {
         this("");
@@ -132,10 +141,28 @@ public final class HtmlReportWriter {
     public HtmlReportWriter(String graphHref,
                             DependencyGraph.Level graphLevel,
                             ServiceTopology topology) {
+        this(graphHref, graphLevel, topology, null);
+    }
+
+    /**
+     * Writes a report that points at the dependency map of the same run and
+     * that carries the architecture the project declares.
+     *
+     * @param graphHref the link to the dependency map, empty when the run
+     *                  did not write one
+     * @param graphLevel the level the map was drawn on
+     * @param topology  the services and the databases the project declares
+     * @param design    the design the project declares
+     */
+    public HtmlReportWriter(String graphHref,
+                            DependencyGraph.Level graphLevel,
+                            ServiceTopology topology,
+                            DesignTopology design) {
         this.graphHref = graphHref == null ? "" : graphHref;
         this.graphLevel = graphLevel == null
                 ? DependencyGraph.Level.PACKAGE : graphLevel;
         this.topology = topology == null ? ServiceTopology.empty() : topology;
+        this.design = design == null ? DesignTopology.empty() : design;
     }
 
     /** Writes the report to a file. */
@@ -168,6 +195,7 @@ public final class HtmlReportWriter {
         dependencies(html, result);
         services(html);
         databases(html);
+        design(html);
         metricSummary(html, result);
         entityTable(html, result);
         footer(html, result);
@@ -198,6 +226,7 @@ public final class HtmlReportWriter {
         sectionLink(html, "dependencies", "Dependencies");
         sectionLink(html, "services", "Service map");
         sectionLink(html, "databases", "Database map");
+        sectionLink(html, "design", "Design");
         sectionLink(html, "metrics", "Metrics");
         html.append("</nav>\n</header>\n");
     }
@@ -899,6 +928,70 @@ public final class HtmlReportWriter {
                     + "the model does not have: ")
                     .append(escape(String.join(", ", topology.missingPackages())))
                     .append(".</p>\n");
+        }
+        html.append("</section>\n");
+    }
+
+    /**
+     * The design of the project, and what the code does against it.
+     *
+     * <p>The layers come from the declaration of the project; the
+     * dependencies between them come from the relations of the model. A
+     * dependency that the design does not allow is marked here, and it is
+     * reported as a finding of the architecture layer as well.
+     */
+    private void design(StringBuilder html) {
+        html.append("<section id=\"design\">\n<h2>Design</h2>\n");
+        if (design.isEmpty()) {
+            html.append("<p class=\"empty\">The project declares no design. A "
+                    + "project declares the layers it wants in the architecture "
+                    + "file that sits next to its rule file.</p>\n</section>\n");
+            return;
+        }
+        html.append("<p class=\"note\">The project declares <strong>")
+                .append(design.layers().size())
+                .append("</strong> layers. The dependencies below are the "
+                        + "relations of the model read at the level of the "
+                        + "layers: the ones the design does not allow are "
+                        + "marked, and they are findings as well.</p>\n");
+        html.append("<table class=\"grid\"><thead><tr><th>Layer</th>"
+                + "<th>Packages</th></tr></thead><tbody>\n");
+        for (DesignTopology.LayerNode layer : design.layers()) {
+            html.append("<tr><td><code>").append(escape(layer.name()))
+                    .append("</code></td><td class=\"num\">")
+                    .append(layer.packages().size()).append("</td></tr>\n");
+        }
+        html.append("</tbody></table>\n");
+
+        List<DesignTopology.Dependency> dependencies = design.dependencies();
+        if (!dependencies.isEmpty()) {
+            html.append("<h3>Dependencies between the layers</h3>\n");
+            html.append("<table class=\"grid\"><thead><tr><th>From</th>"
+                    + "<th>To</th><th>Allowed</th><th>Kinds</th>"
+                    + "<th>Relations</th></tr></thead><tbody>\n");
+            for (DesignTopology.Dependency dependency : dependencies) {
+                html.append("<tr><td><code>").append(escape(dependency.from()))
+                        .append("</code></td><td><code>")
+                        .append(escape(dependency.to())).append("</code></td>");
+                html.append("<td>").append(dependency.allowed() ? "yes" : "no")
+                        .append("</td><td>");
+                for (RelationKind kind
+                        : dependency.kinds().keySet().stream().sorted().toList()) {
+                    html.append("<span class=\"kind kind-")
+                            .append(kind.name().toLowerCase(Locale.ROOT))
+                            .append("\">").append(kind.name())
+                            .append("</span> ");
+                }
+                html.append("</td><td class=\"num\">").append(dependency.weight())
+                        .append("</td></tr>\n");
+            }
+            html.append("</tbody></table>\n");
+        }
+        if (!design.outsidePackages().isEmpty()) {
+            html.append("<p class=\"note\"><strong>")
+                    .append(design.outsidePackages().size())
+                    .append("</strong> packages of the model belong to no layer "
+                            + "of the design and are not part of the comparison.</p>\n");
         }
         html.append("</section>\n");
     }

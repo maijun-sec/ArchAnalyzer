@@ -35,6 +35,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -46,12 +47,14 @@ import java.util.Set;
  * depend on live in a YAML file, next to the detection strategies, so that a
  * team can review every threshold of the tool in one place.
  *
- * <p>The same file carries the services and the databases of the project. The
- * model of the tool knows packages and types; it cannot know that a group of
- * packages is a service, because only the project knows that. So the project
- * says it, and the tool draws the map of what it was told.
+ * <p>The same file carries the architecture a project declares: the services
+ * and the databases it runs, and the layers it wants. The model of the tool
+ * knows packages and types; it cannot know that a group of packages is a
+ * service or a layer, because only the project knows that. So the project says
+ * it, and the tool reports what the code does against it.
  */
 public record ArchitectureConfig(CyclicDependencies cyclicDependencies,
+                                 Design design,
                                  List<Service> services,
                                  List<Database> databases) {
 
@@ -59,18 +62,29 @@ public record ArchitectureConfig(CyclicDependencies cyclicDependencies,
         if (cyclicDependencies == null) {
             cyclicDependencies = CyclicDependencies.defaults();
         }
+        if (design == null) {
+            design = Design.defaults();
+        }
         services = List.copyOf(services);
         databases = List.copyOf(databases);
     }
 
     /** A configuration without a declared architecture. */
     public ArchitectureConfig(CyclicDependencies cyclicDependencies) {
-        this(cyclicDependencies, List.of(), List.of());
+        this(cyclicDependencies, Design.defaults(), List.of(), List.of());
+    }
+
+    /** A configuration with the thresholds and the declared services. */
+    public ArchitectureConfig(CyclicDependencies cyclicDependencies,
+                              List<Service> services,
+                              List<Database> databases) {
+        this(cyclicDependencies, Design.defaults(), services, databases);
     }
 
     /** The built-in defaults, used when no configuration file is supplied. */
     public static ArchitectureConfig defaults() {
-        return new ArchitectureConfig(CyclicDependencies.defaults(), List.of(), List.of());
+        return new ArchitectureConfig(CyclicDependencies.defaults(), Design.defaults(),
+                List.of(), List.of());
     }
 
     /** Loads the configuration from a YAML file. */
@@ -107,6 +121,7 @@ public record ArchitectureConfig(CyclicDependencies cyclicDependencies,
             cyclic = CyclicDependencies.from(cyclicMap);
         }
         return new ArchitectureConfig(cyclic,
+                designOf(section.get("design")),
                 servicesOf(section.get("services")),
                 databasesOf(section.get("databases")));
     }
@@ -140,6 +155,109 @@ public record ArchitectureConfig(CyclicDependencies cyclicDependencies,
                     minCycleSize == null ? defaults.minCycleSize() : Integer.parseInt(String.valueOf(minCycleSize)),
                     severity == null ? defaults.severity() : Severity.valueOf(String.valueOf(severity)),
                     score == null ? defaults.score() : Double.parseDouble(String.valueOf(score)));
+        }
+    }
+
+    /**
+     * The architecture a project intends.
+     *
+     * <p>The layers are written from the most abstract to the most concrete.
+     * The dependencies between them that the project allows are named in
+     * {@code allowed}; when the project names none, the order of the layers
+     * is the rule, and a layer may depend on the layers above it and never on
+     * the ones below it.
+     *
+     * @param enabled  whether the design is checked at all
+     * @param severity severity assigned to a violation
+     * @param score    score contribution of a violation
+     * @param layers   the layers of the design
+     * @param allowed  the dependencies between the layers that are allowed
+     */
+    public record Design(boolean enabled,
+                         Severity severity,
+                         double score,
+                         List<Layer> layers,
+                         List<Allowed> allowed) {
+
+        public Design {
+            severity = severity == null ? Severity.HIGH : severity;
+            layers = List.copyOf(layers);
+            allowed = List.copyOf(allowed);
+        }
+
+        /** The design of a project that declares none. */
+        public static Design defaults() {
+            return new Design(false, Severity.HIGH, 3.0, List.of(), List.of());
+        }
+
+        /**
+         * Whether a layer may depend on the other one.
+         *
+         * @param from the layer that would depend
+         * @param to   the layer that would be depended upon
+         * @return true when the design allows the dependency
+         */
+        public boolean allows(String from, String to) {
+            if (from == null || to == null || from.equals(to)) {
+                // A layer that depends on itself is not a violation.
+                return true;
+            }
+            for (Allowed pair : allowed) {
+                if (pair.from().equals(from) && pair.to().equals(to)) {
+                    return true;
+                }
+            }
+            if (!allowed.isEmpty()) {
+                // The project named the dependencies that are allowed, so
+                // every other one is a violation.
+                return false;
+            }
+            int fromLayer = indexOf(from);
+            int toLayer = indexOf(to);
+            return fromLayer >= 0 && toLayer >= 0 && toLayer < fromLayer;
+        }
+
+        /** The place of a layer in the order of the design, or -1. */
+        public int indexOf(String name) {
+            for (int i = 0; i < layers.size(); i++) {
+                if (layers.get(i).name().equals(name)) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+    }
+
+    /**
+     * A layer of the design.
+     *
+     * @param name     the name of the layer
+     * @param packages the packages that belong to it; a name covers the
+     *                 package itself and the packages below it
+     */
+    public record Layer(String name, List<String> packages) {
+
+        public Layer {
+            if (name == null || name.isBlank()) {
+                throw new IllegalArgumentException("a declared layer needs a name");
+            }
+            packages = List.copyOf(packages);
+        }
+    }
+
+    /**
+     * A dependency between two layers that the design allows.
+     *
+     * @param from the layer that may depend
+     * @param to   the layer that may be depended upon
+     */
+    public record Allowed(String from, String to) {
+
+        public Allowed {
+            if (from == null || from.isBlank() || to == null || to.isBlank()) {
+                throw new IllegalArgumentException(
+                        "an allowed dependency needs the names of two layers");
+            }
         }
     }
 
@@ -191,6 +309,70 @@ public record ArchitectureConfig(CyclicDependencies cyclicDependencies,
     }
 
     // ---- the reading of the declaration --------------------------------------
+
+    /** The design of the declaration. */
+    private static Design designOf(Object section) {
+        if (!(section instanceof Map<?, ?> map)) {
+            return Design.defaults();
+        }
+        boolean enabled = true;
+        Object enabledSection = map.get("enabled");
+        if (enabledSection != null) {
+            enabled = Boolean.parseBoolean(String.valueOf(enabledSection));
+        }
+        Severity severity = Severity.HIGH;
+        Object severitySection = map.get("severity");
+        if (severitySection != null) {
+            severity = Severity.valueOf(
+                    String.valueOf(severitySection).trim().toUpperCase(Locale.ROOT));
+        }
+        double score = 3.0;
+        Object scoreSection = map.get("score");
+        if (scoreSection != null) {
+            score = Double.parseDouble(String.valueOf(scoreSection));
+        }
+        return new Design(enabled, severity, score,
+                layersOf(map.get("layers")), allowedOf(map.get("allowed")));
+    }
+
+    /** The layers of the design. */
+    private static List<Layer> layersOf(Object section) {
+        if (!(section instanceof List<?> entries)) {
+            return List.of();
+        }
+        List<Layer> layers = new ArrayList<>();
+        Set<String> names = new LinkedHashSet<>();
+        for (Object entry : entries) {
+            if (!(entry instanceof Map<?, ?> map)) {
+                continue;
+            }
+            String name = text(map.get("name"));
+            if (name.isBlank()) {
+                throw new IllegalArgumentException("a declared layer needs a name");
+            }
+            if (!names.add(name)) {
+                throw new IllegalArgumentException("the layer '" + name
+                        + "' is declared twice");
+            }
+            layers.add(new Layer(name, strings(map.get("packages"))));
+        }
+        return layers;
+    }
+
+    /** The dependencies between the layers that the design allows. */
+    private static List<Allowed> allowedOf(Object section) {
+        if (!(section instanceof List<?> entries)) {
+            return List.of();
+        }
+        List<Allowed> allowed = new ArrayList<>();
+        for (Object entry : entries) {
+            if (!(entry instanceof Map<?, ?> map)) {
+                continue;
+            }
+            allowed.add(new Allowed(text(map.get("from")), text(map.get("to"))));
+        }
+        return allowed;
+    }
 
     /** The services of the declaration. */
     private static List<Service> servicesOf(Object section) {
