@@ -2342,6 +2342,35 @@ These are **deliberate** deviations; they are written here so that they can be a
     edges are gone, 38 right edges are new, and the findings of the
     rule of the global data access fall from 131 to 75.
     The regression test is `PythonSeveralNamesTest` (5 cases).
+153. **A write through a receiver was not written down on the type of the
+    receiver** -
+    `self._policy._now = self._now = int(time.time())` writes the attribute
+    `_now` on the object that `self._policy` holds. The frontend wrote the
+    plain target down and not the one that names the receiver, so the class
+    of the policy held no attribute `_now`, and the class that reads it read
+    an attribute the model does not hold.
+    Measured on the standard library of Python 3.15 (1384 modules): 1 gap of
+    this kind - the read of `self._now` in `http/cookiejar.py` (line 1146).
+    The type of the receiver is the type of the attribute that holds it, and
+    the constructor that builds an object of the project for a parameter gives
+    the attribute that holds it that type: `if policy is None: policy =
+    DefaultCookiePolicy()` gives the attribute `_policy` the class
+    `DefaultCookiePolicy`. The write through the receiver is written down on
+    the type of the receiver.
+    That type is the one the constructor builds, and the caller may hand
+    another object to the constructor: a member that the class does not
+    declare may be a member of that other object, and the model holds no
+    member of it, so its absence is not a gap in the model.
+    A call builds an object of a class, and a call of a function builds none:
+    the name of the call is looked for in the module that declares it and in
+    the module that an import binds it to, and a name that reaches no class of
+    the project builds no object of it.
+    Measured on the same project: the gaps fall from 1 to
+    0, the completeness ratio stays at 1.0, the
+    references go from 52 749 to 52 791, and the edges
+    of the model go from 40 907 to 40 951.
+    The regression tests are `PythonReceiverWriteTest` (5 cases) and
+    `PythonBuiltTypeTest` (3 cases).
 ---
 
 ## 12. Threshold calibration record
