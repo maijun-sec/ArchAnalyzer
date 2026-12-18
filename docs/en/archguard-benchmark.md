@@ -78,7 +78,7 @@ the pictures are part of the product and not a report that is exported from it.
 | G6 | No service map and no database map. The model records what an entity uses, but not that a call leaves the process or that a query goes to a table | the couplings that cross a process boundary are invisible | open |
 | G7 | No change impact analysis. The snapshot compares the findings of two runs, but not the range that a change would reach | the tests of a change are chosen by hand | open |
 | G8 | No design state. There is no target architecture to compare the implementation with | the architecture is described in a document that the tool never reads | open |
-| G9 | No insight. The JSON report is a contract, but there is no way to ask a question that was not thought of in advance | every new question needs a new feature | open |
+| G9 | No insight. The JSON report is a contract, but there is no way to ask a question that was not thought of in advance | every new question needs a new feature | closed this round |
 | G10 | The C4 levels of the system context and of the container are not in the model. The model knows packages and types | a service cannot be looked at as a unit | open |
 
 ## 4. What the dependency map brought
@@ -218,9 +218,65 @@ aggregation off makes 10 of them fail, turning the links into the map off makes 
 and turning the focus of the map off makes 1 of them fail; the 191 tests of the core pass with
 all of them on.
 
-## 6. What stays open
+## 6. What was built this round: the questions a team can ask
 
-The five gaps that are still open are not forgotten: they stand in the table of section 3 with
+The rules of the tool decide which defects are reported, and they are fixed when the rule file
+is written. A team that wants to ask a question nobody thought of - which packages depend on the
+service layer, which entities are both complex and widely coupled - should not have to wait for
+a new rule. The query language is that question.
+
+### 6.1 The language
+
+```
+edge kind == CALL and to_package =~ /service/
+entity kind == CLASS and CYCLO > 20
+```
+
+| Part | What it does |
+|---|---|
+| The subject | `edge` asks about the dependencies, `entity` asks about the entities the measures were computed for |
+| The fields of an edge | `kind`, `from`, `to`, `from_package`, `to_package`, `from_file`, `to_file` |
+| The fields of an entity | `name`, `package`, `kind`, `file`, `location` and every measure of the run |
+| The operators | `==`, `!=`, `=~` (the pattern is searched for), `contains`, `startsWith`, `>`, `>=`, `<`, `<=` |
+| The values | a text in quotes, a pattern between slashes, a number, `true` or `false` |
+| The logic | `and`, `or`, `not` and parentheses |
+
+A question about a field that does not exist is refused with the list of the fields that do: a
+question about something nobody has is a mistake of the question, and the tool says so instead of
+answering with nothing.
+
+### 6.2 The command
+
+| Option | Meaning |
+|---|---|
+| `--query <text>` | ask the question and print the answer |
+| `--query-output <file>` | write the answer as JSON, so that a build can read it |
+
+The answer is printed as a table; the JSON file holds every row, also when there are more rows
+than the 200 the console shows.
+
+### 6.3 The measured numbers
+
+The narrow Python corpus (1384 modules, 50 packages) holds 40918 edges. The question `edge kind
+== CALL` answers with 13648 of them, and the question `edge kind == CALL and to_package =~
+/service/` answers with none: the standard library of Python has no package that is named
+*service*. The question `entity kind == CLASS and CYCLO > 20` answers with 367 classes of that
+corpus. On the code of this repository the question `edge kind == CALL and to_package =~ /report/`
+answers with 132 edges, and `entity kind == CLASS and CYCLO > 20` answers with 27 classes.
+
+A question costs nothing worth measuring. With the model of the corpus written out once, the
+analysis of that model takes 53.5 seconds and 55.4 seconds without a question, and 54.1 seconds
+and 54.4 seconds with one, because the model and the measures are computed anyway. The run that
+reads the sources is not comparable: the Python frontend hands the work to a real Python
+interpreter, and that process needs 151 seconds for the 1384 modules of the corpus.
+
+The regression tests of the round are in the core: 11 for the language and the engine, 3 for the
+command line. Turning the matching off makes 9 of them fail, and turning the refusal of an
+unknown field off makes 3 of them fail; the 205 tests of the core pass with both of them on.
+
+## 7. What stays open
+
+The four gaps that are still open are not forgotten: they stand in the table of section 3 with
 the state "open". The benchmark against ArchGuard is a document of its own; the gap list of
 this repository keeps the gaps of the analysis itself. They are, in the order of what they
 cost:
@@ -232,14 +288,11 @@ cost:
    others.
 3. **G8** - the design state. A target architecture that the tool can read, and the difference
    between it and the implementation.
-4. **G9** - the insight. The JSON report is a contract, but a team cannot ask a question the tool
-   was not told about. The fix is a small query language over the report, the way ArchGuard has
-   one over its database.
-5. **G10** - the levels of the system context and of the container. The model knows packages and
+4. **G10** - the levels of the system context and of the container. The model knows packages and
    types, so a service cannot be looked at as a unit. The fix is to let a project name its
    services and to draw the map on that level as well.
 
-## 7. The sources
+## 8. The sources
 
 | What | Where |
 |---|---|
