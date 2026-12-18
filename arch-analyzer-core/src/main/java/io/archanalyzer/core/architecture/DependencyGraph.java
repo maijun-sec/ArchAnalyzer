@@ -316,6 +316,46 @@ public final class DependencyGraph {
         return components;
     }
 
+    /** The component every node belongs to, built when it is first needed. */
+    private Map<String, Integer> componentIndex;
+
+    /**
+     * Whether the edge between two nodes closes a cycle.
+     *
+     * <p>An edge closes a cycle when both of its ends lie in the same
+     * strongly connected component: then a path leads from the head of the
+     * edge back to its tail, and the edge is the last piece of the loop.
+     * Two nodes that are each in a cycle are not enough - the edge between
+     * them may run from one cycle into the other and close neither.
+     *
+     * @param from the node that depends
+     * @param to   the node that is depended upon
+     * @return whether the edge closes a cycle
+     */
+    public boolean edgeInCycle(String from, String to) {
+        Map<String, Integer> index = componentIndex();
+        Integer head = index.get(from);
+        Integer tail = index.get(to);
+        if (head == null || tail == null || !head.equals(tail)) {
+            return false;
+        }
+        return components.get(head).size() > 1;
+    }
+
+    /** The component of every node, numbered in the order they were found. */
+    private Map<String, Integer> componentIndex() {
+        if (componentIndex == null) {
+            Map<String, Integer> owner = new LinkedHashMap<>();
+            for (int i = 0; i < components.size(); i++) {
+                for (String member : components.get(i)) {
+                    owner.put(member, i);
+                }
+            }
+            componentIndex = owner;
+        }
+        return componentIndex;
+    }
+
     /** The nodes that depend on the given node. */
     public List<String> dependentsOf(String id) {
         List<String> out = new ArrayList<>();

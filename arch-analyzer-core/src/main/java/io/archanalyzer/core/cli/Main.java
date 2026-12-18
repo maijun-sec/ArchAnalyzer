@@ -538,7 +538,7 @@ public final class Main {
                 }
             }
             if (htmlOutput != null) {
-                new HtmlReportWriter(graphLink).write(result, htmlOutput);
+                new HtmlReportWriter(graphLink, depsLevel).write(result, htmlOutput);
                 System.out.println("HTML report written to " + htmlOutput.toAbsolutePath());
             }
 

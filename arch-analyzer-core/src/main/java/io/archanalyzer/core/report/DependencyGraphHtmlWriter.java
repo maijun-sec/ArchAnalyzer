@@ -242,6 +242,7 @@ public final class DependencyGraphHtmlWriter {
         html.append("<button id=\"cycles-only\" type=\"button\">Cycles only</button>");
         html.append("<label class=\"note\"><input type=\"checkbox\" id=\"labels\" checked> Labels</label>");
         html.append("</div>\n");
+        html.append("<p id=\"focus\" class=\"note\"></p>\n");
 
         html.append("<div class=\"graph-wrap\">\n");
         html.append(svg(graph, drawing));
@@ -1033,8 +1034,79 @@ public final class DependencyGraphHtmlWriter {
                     });
                   }
 
+                  // ---- the focus from the report ---------------------------------------
+                  // The report links every pair of packages to this page, so that the
+                  // reader can go from the table to the picture without looking for the
+                  // two packages in the drawing.
+                  function readFocus() {
+                    var hash = (window.location.hash || '').replace(/^#/, '');
+                    if (hash.indexOf('focus=') !== 0) { return null; }
+                    var parts = hash.slice('focus='.length).split('~');
+                    for (var i = 0; i < parts.length - 1; i++) {
+                      var from = decodeURIComponent(parts[i]);
+                      var to = decodeURIComponent(parts.slice(i + 1).join('~'));
+                      if (byId[from] && byId[to]) {
+                        return { from: from, to: to };
+                      }
+                    }
+                    return null;
+                  }
+                  function centreBetween(a, b) {
+                    var box = boxOfSvg();
+                    var ra = a.element.getBoundingClientRect();
+                    var rb = b.element.getBoundingClientRect();
+                    var ua = toUser(ra.left + ra.width / 2, ra.top + ra.height / 2);
+                    var ub = toUser(rb.left + rb.width / 2, rb.top + rb.height / 2);
+                    var centre = toUser(box.rect.left + box.width / 2,
+                                        box.rect.top + box.height / 2);
+                    view.x += centre.x - (ua.x + ub.x) / 2;
+                    view.y += centre.y - (ua.y + ub.y) / 2;
+                    applyView();
+                  }
+                  function focusPair(pair) {
+                    var a = byId[pair.from];
+                    var b = byId[pair.to];
+                    if (!a || !b) { return false; }
+                    selected = a;
+                    var related = {};
+                    related[a.id] = true;
+                    related[b.id] = true;
+                    edges.forEach(function (edge) {
+                      var touches = edge.from === a.id || edge.to === a.id
+                        || edge.from === b.id || edge.to === b.id;
+                      edge.element.classList.toggle('active', touches);
+                      if (touches) {
+                        related[edge.from] = true;
+                        related[edge.to] = true;
+                      }
+                    });
+                    nodes.forEach(function (other) {
+                      other.element.classList.toggle('selected', other === a || other === b);
+                      other.element.classList.toggle('faded', !related[other.id]);
+                    });
+                    var banner = document.getElementById('focus');
+                    if (banner) {
+                      banner.innerHTML = 'Focused on <code>' + esc(a.id) + '</code> → <code>'
+                        + esc(b.id) + '</code> · <a href="#" id="focus-clear">show all</a>';
+                    }
+                    var clear = document.getElementById('focus-clear');
+                    if (clear) {
+                      clear.addEventListener('click', function (event) {
+                        event.preventDefault();
+                        window.location.hash = '';
+                        select(null);
+                        fit();
+                      });
+                    }
+                    centreBetween(a, b);
+                    renderPanel(a);
+                    return true;
+                  }
+
                   refreshMermaid();
                   fit();
+                  var focus = readFocus();
+                  if (focus) { focusPair(focus); }
                   window.addEventListener('resize', fit);
                 })();
 

@@ -73,6 +73,15 @@ public final class HtmlReportWriter {
     /** The link to the dependency map of the same run, when there is one. */
     private final String graphHref;
 
+    /**
+     * The level the dependency map of the same run was drawn on.
+     *
+     * <p>The table of the dependencies shows the edges between packages, so
+     * a link into the map only works when the map was drawn on the same
+     * level. The level therefore travels with the link.
+     */
+    private final DependencyGraph.Level graphLevel;
+
     /** Writes a report without a dependency map. */
     public HtmlReportWriter() {
         this("");
@@ -85,7 +94,20 @@ public final class HtmlReportWriter {
      *                  did not write one
      */
     public HtmlReportWriter(String graphHref) {
+        this(graphHref, DependencyGraph.Level.PACKAGE);
+    }
+
+    /**
+     * Writes a report that points at the dependency map of the same run.
+     *
+     * @param graphHref the link to the dependency map, empty when the run
+     *                  did not write one
+     * @param graphLevel the level the map was drawn on
+     */
+    public HtmlReportWriter(String graphHref, DependencyGraph.Level graphLevel) {
         this.graphHref = graphHref == null ? "" : graphHref;
+        this.graphLevel = graphLevel == null
+                ? DependencyGraph.Level.PACKAGE : graphLevel;
     }
 
     /** Writes the report to a file. */
@@ -528,9 +550,7 @@ public final class HtmlReportWriter {
      * say which packages carry the coupling. The dependency map draws that,
      * and the table of the hubs says it without a picture.
      */
-    private void hubs(StringBuilder html, AnalysisResult result) {
-        DependencyGraph graph = DependencyGraph.of(result.model(),
-                DependencyGraph.Level.PACKAGE);
+    private void hubs(StringBuilder html, DependencyGraph graph) {
         if (graph.nodes().isEmpty()) {
             return;
         }
@@ -604,8 +624,22 @@ public final class HtmlReportWriter {
         return out.append("</tbody></table>").toString();
     }
 
+    /**
+     * The dependencies of the system.
+     *
+     * <p>The model holds an edge for every pair of entities that knows about
+     * each other. A list of those edges is the model, not the architecture:
+     * on a real project it runs into thousands of rows, and a reader cannot
+     * hold them in their head. The table below therefore holds one row per
+     * pair of packages - the architecture - and says how many edges of the
+     * model lie behind each of them. The JSON report carries every edge,
+     * and the dependency map draws them.
+     */
     private void dependencies(StringBuilder html, AnalysisResult result) {
         html.append("<section id=\"dependencies\">\n<h2>Dependencies</h2>\n");
+        DependencyGraph graph = DependencyGraph.of(result.model(),
+                DependencyGraph.Level.PACKAGE);
+        List<Relation> relations = result.model().relations();
         if (!graphHref.isBlank()) {
             html.append("<p class=\"note\">The dependency map of this run: <a href=\"")
                     .append(escape(graphHref))
@@ -613,30 +647,101 @@ public final class HtmlReportWriter {
                             + "graph, with the layers of the architecture, the cycles and the "
                             + "hubs.</p>\n");
         }
-        List<Relation> relations = result.model().relations();
         if (relations.isEmpty()) {
             html.append("<p class=\"empty\">The model has no dependency edges.</p>\n</section>\n");
             return;
         }
-        hubs(html, result);
-        html.append("<div class=\"chips\">");
-        for (RelationKind kind : RelationKind.values()) {
-            long count = relations.stream().filter(r -> r.kind() == kind).count();
-            if (count == 0) {
-                continue;
+        html.append("<p class=\"note\">The model holds <strong>")
+                .append(relations.size())
+                .append("</strong> dependency edges between types and behavioural entities. "
+                        + "They collapse into <strong>")
+                .append(graph.edges().size())
+                .append("</strong> edges between packages, and those are the ones below: "
+                        + "one row per pair of packages, with the number of the edges of "
+                        + "the model behind it. The JSON report carries every edge.</p>\n");
+        hubs(html, graph);
+        edgeTable(html, graph);
+        html.append("</section>\n");
+    }
+
+    /**
+     * The edges between the packages, with the tools to look at them.
+     *
+     * <p>The table is the index of the dependency map: every row carries a
+     * link that opens the map on that pair of packages. The reader who wants
+     * to know what a row means follows the link; the reader who wants to
+     * know where a package stands in the architecture looks at the hubs.
+     */
+    private void edgeTable(StringBuilder html, DependencyGraph graph) {
+        List<DependencyGraph.Edge> edges = new ArrayList<>(graph.edges());
+        edges.sort(Comparator
+                .comparingInt(DependencyGraph.Edge::weight).reversed()
+                .thenComparing(DependencyGraph.Edge::from)
+                .thenComparing(DependencyGraph.Edge::to));
+        if (edges.isEmpty()) {
+            html.append("<p class=\"empty\">The packages of the system do not depend "
+                    + "on each other.</p>\n");
+            return;
+        }
+        Map<RelationKind, Integer> byKind = new LinkedHashMap<>();
+        for (DependencyGraph.Edge edge : edges) {
+            for (RelationKind kind : edge.kinds().keySet()) {
+                byKind.merge(kind, 1, Integer::sum);
             }
-            html.append("<span class=\"chip static\">").append(escape(kind.name()))
-                    .append(" · ").append(count).append("</span>");
         }
-        html.append("</div>\n<table class=\"grid\"><thead><tr><th>Type</th><th>Source</th>"
-                + "<th>Target</th></tr></thead><tbody>\n");
-        for (Relation relation : relations) {
-            html.append("<tr><td><span class=\"kind kind-").append(relation.kind().name().toLowerCase(Locale.ROOT))
-                    .append("\">").append(relation.kind().name()).append("</span></td>")
-                    .append("<td><code>").append(escape(relation.source().fqn())).append("</code></td>")
-                    .append("<td><code>").append(escape(relation.target().fqn())).append("</code></td></tr>\n");
+
+        html.append("<h3>Edges between packages</h3>\n");
+        html.append("<div class=\"toolbar\">")
+                .append("<input id=\"edge-search\" type=\"search\" ")
+                .append("placeholder=\"Search the packages of an edge…\">")
+                .append("<span class=\"chips\" id=\"edge-kind-chips\">");
+        for (Map.Entry<RelationKind, Integer> entry : byKind.entrySet()) {
+            html.append("<button class=\"chip active\" data-kind=\"")
+                    .append(entry.getKey().name())
+                    .append("\">").append(entry.getKey().name())
+                    .append(" · ").append(entry.getValue()).append("</button>");
         }
-        html.append("</tbody></table>\n</section>\n");
+        html.append("</span>");
+        html.append("<button class=\"chip\" id=\"edge-cycles\">Cycles only</button>");
+        html.append("</div>\n");
+
+        html.append("<table class=\"grid\" id=\"edge-table\"><thead><tr><th>From</th>"
+                + "<th>To</th><th>Kinds</th><th>Edges</th><th>Cycle</th><th>Map</th>"
+                + "</tr></thead><tbody>\n");
+        boolean linked = !graphHref.isBlank()
+                && graphLevel == DependencyGraph.Level.PACKAGE;
+        for (DependencyGraph.Edge edge : edges) {
+            boolean inCycle = graph.edgeInCycle(edge.from(), edge.to());
+            html.append("<tr class=\"edge-row\" data-from=\"").append(escape(edge.from()))
+                    .append("\" data-to=\"").append(escape(edge.to()))
+                    .append("\" data-kinds=\"").append(String.join(",", edge.kindNames()))
+                    .append("\" data-cycle=\"").append(inCycle).append("\">");
+            html.append("<td><code>").append(escape(edge.from())).append("</code></td>");
+            html.append("<td><code>").append(escape(edge.to())).append("</code></td>");
+            html.append("<td>");
+            for (RelationKind kind : edge.kinds().keySet().stream().sorted().toList()) {
+                html.append("<span class=\"kind kind-")
+                        .append(kind.name().toLowerCase(Locale.ROOT))
+                        .append("\" data-kind=\"").append(kind.name())
+                        .append("\" title=\"").append(kind.name()).append(" x")
+                        .append(edge.kinds().get(kind)).append("\">")
+                        .append(kind.name()).append("</span> ");
+            }
+            html.append("</td>");
+            html.append("<td class=\"num\">").append(edge.weight()).append("</td>");
+            html.append("<td>").append(inCycle ? "yes" : "-").append("</td>");
+            html.append("<td>");
+            if (linked) {
+                html.append("<a href=\"").append(escape(graphHref))
+                        .append("#focus=").append(encodeForUrl(edge.from()))
+                        .append("~").append(encodeForUrl(edge.to()))
+                        .append("\">open</a>");
+            } else {
+                html.append("<span class=\"no-source\">-</span>");
+            }
+            html.append("</td></tr>\n");
+        }
+        html.append("</tbody></table>\n");
     }
 
     private void metricSummary(StringBuilder html, AnalysisResult result) {
@@ -687,7 +792,8 @@ public final class HtmlReportWriter {
 
     private void footer(StringBuilder html, AnalysisResult result) {
         html.append("<footer><p>Generated by arch-analyzer. The JSON report is the machine-readable contract of ")
-                .append("the same data; the HTML page is only one view of it.</p></footer>\n");
+                .append("the same data and carries every edge of the model; the HTML page is only one ")
+                .append("view of it, and the dependency map is another.</p></footer>\n");
         html.append("<script>").append(script()).append("</script>\n");
     }
 
@@ -720,6 +826,37 @@ public final class HtmlReportWriter {
                 case '"' -> out.append("&quot;");
                 case '\'' -> out.append("&#39;");
                 default -> out.append(c);
+            }
+        }
+        return out.toString();
+    }
+
+    /**
+     * Encodes a name so that it can be carried in the address of a page.
+     *
+     * <p>The name of a package goes into the fragment of the address of the
+     * dependency map, and only the characters that are safe in an address
+     * are kept. The names of packages hold letters, digits, dots and
+     * underscores, so the encoded name is the name itself in practice.
+     *
+     * @param value the name to encode
+     * @return the name, safe to put into an address
+     */
+    static String encodeForUrl(String value) {
+        if (value == null) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder(value.length() + 8);
+        for (byte raw : value.getBytes(StandardCharsets.UTF_8)) {
+            int c = raw & 0xFF;
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                    || (c >= '0' && c <= '9') || c == '-' || c == '_'
+                    || c == '.' || c == '~') {
+                out.append((char) c);
+            } else {
+                out.append('%');
+                out.append(Character.toUpperCase(Character.forDigit(c >> 4, 16)));
+                out.append(Character.toUpperCase(Character.forDigit(c & 0x0F, 16)));
             }
         }
         return out.toString();
@@ -787,6 +924,7 @@ public final class HtmlReportWriter {
                 .kind-call { color: var(--ok); border-color: var(--ok); }
                 .kind-refer { color: var(--accent); border-color: var(--accent); }
                 .kind-inherit { color: var(--mid); border-color: var(--mid); }
+                .kind-off { opacity: .28; text-decoration: line-through; }
                 .toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
                 input[type=search] { background: var(--panel); border: 1px solid var(--line); color: var(--fg);
                                      padding: 7px 11px; border-radius: 8px; min-width: 280px; }
@@ -853,6 +991,55 @@ public final class HtmlReportWriter {
                       return !text || row.textContent.toLowerCase().indexOf(text) >= 0;
                     });
                   });
+
+                  // ---- the edges between the packages ---------------------------------
+                  // The table holds one row per pair of packages. The reader looks
+                  // for the pairs of one package, or for the pairs that close a
+                  // cycle, or for the pairs of one kind of dependency.
+                  var edgeSearch = document.getElementById('edge-search');
+                  var edgeTable = document.getElementById('edge-table');
+                  var edgeChips = document.getElementById('edge-kind-chips');
+                  var edgeHidden = {};
+                  var edgeCyclesOnly = false;
+                  function applyEdges() {
+                    if (!edgeTable) { return; }
+                    var text = edgeSearch ? edgeSearch.value.trim().toLowerCase() : '';
+                    Array.prototype.forEach.call(edgeTable.querySelectorAll('tbody tr'),
+                      function (row) {
+                        var kinds = (row.getAttribute('data-kinds') || '').split(',');
+                        var byKind = kinds.some(function (kind) {
+                          return !edgeHidden[kind];
+                        });
+                        var inCycle = row.getAttribute('data-cycle') === 'true';
+                        var byCycle = !edgeCyclesOnly || inCycle;
+                        var byText = !text
+                          || row.textContent.toLowerCase().indexOf(text) >= 0;
+                        row.style.display = (byKind && byCycle && byText) ? '' : 'none';
+                        var marks = row.querySelectorAll('.kind[data-kind]');
+                        Array.prototype.forEach.call(marks, function (mark) {
+                          mark.classList.toggle('kind-off',
+                            !!edgeHidden[mark.getAttribute('data-kind')]);
+                        });
+                      });
+                  }
+                  if (edgeSearch) { edgeSearch.addEventListener('input', applyEdges); }
+                  if (edgeChips) {
+                    edgeChips.addEventListener('click', function (event) {
+                      var chip = event.target.closest('.chip');
+                      if (!chip || !chip.dataset.kind) { return; }
+                      edgeHidden[chip.dataset.kind] = !edgeHidden[chip.dataset.kind];
+                      chip.classList.toggle('active', !edgeHidden[chip.dataset.kind]);
+                      applyEdges();
+                    });
+                  }
+                  var edgeCycles = document.getElementById('edge-cycles');
+                  if (edgeCycles) {
+                    edgeCycles.addEventListener('click', function () {
+                      edgeCyclesOnly = !edgeCyclesOnly;
+                      edgeCycles.classList.toggle('active', edgeCyclesOnly);
+                      applyEdges();
+                    });
+                  }
                 })();
                 """;
     }

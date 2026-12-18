@@ -123,6 +123,19 @@ class DependencyGraphHtmlWriterTest {
     }
 
     @Test
+    @DisplayName("the map can be opened on one pair of packages")
+    void theMapCanBeOpenedOnOnePair() {
+        String page = page(model(), DependencyGraph.Level.PACKAGE);
+
+        assertTrue(page.contains("id=\"focus\""),
+                "the page has a place for the focus");
+        assertTrue(page.contains("readFocus"),
+                "the page reads the address it was opened with");
+        assertTrue(page.contains("focusPair(focus)"),
+                "the page focuses the pair it was opened for");
+    }
+
+    @Test
     @DisplayName("an empty model gives a page and not a crash")
     void anEmptyModelGivesAPage() {
         String page = page(new SystemModel("empty"), DependencyGraph.Level.PACKAGE);

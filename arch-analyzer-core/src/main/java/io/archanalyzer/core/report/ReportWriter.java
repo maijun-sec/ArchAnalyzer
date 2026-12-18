@@ -25,6 +25,7 @@ package io.archanalyzer.core.report;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import io.archanalyzer.core.analysis.AnalysisResult;
+import io.archanalyzer.core.architecture.DependencyGraph;
 import io.archanalyzer.core.detection.FlawInstance;
 import io.archanalyzer.core.quality.DesignProperty;
 import io.archanalyzer.core.quality.QualityAttribute;
@@ -235,7 +236,35 @@ public final class ReportWriter {
             edges.add(edge);
         }
         map.put("edges", edges);
+        map.put("byPackage", packageEdges(result));
         return map;
+    }
+
+    /**
+     * The edges between the packages.
+     *
+     * <p>The edges of the model run between types and behavioural entities.
+     * The pairs of packages are the architecture, and the HTML report shows
+     * them as one row per pair. The JSON report carries them as well, so
+     * that a reader of the JSON does not have to work them out again.
+     *
+     * @param result the result of the run
+     * @return one entry per pair of packages that depends on each other
+     */
+    private List<Map<String, Object>> packageEdges(AnalysisResult result) {
+        DependencyGraph graph = DependencyGraph.of(result.model(),
+                DependencyGraph.Level.PACKAGE);
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (DependencyGraph.Edge edge : graph.edges()) {
+            Map<String, Object> one = new LinkedHashMap<>();
+            one.put("from", edge.from());
+            one.put("to", edge.to());
+            one.put("count", edge.weight());
+            one.put("kinds", edge.kindNames());
+            one.put("inCycle", graph.edgeInCycle(edge.from(), edge.to()));
+            out.add(one);
+        }
+        return out;
     }
 
     /**

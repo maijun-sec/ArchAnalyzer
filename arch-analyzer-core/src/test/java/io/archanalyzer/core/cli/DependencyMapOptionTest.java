@@ -102,6 +102,26 @@ class DependencyMapOptionTest {
     }
 
     @Test
+    @DisplayName("the report links every edge of the table to the map")
+    void theReportLinksEveryEdgeToTheMap(@TempDir Path dir) throws IOException {
+        Path model = CliFixture.writeModel(CliFixture.cyclicModel(), dir, "model.json");
+        Path map = dir.resolve("deps.html");
+        Path html = dir.resolve("report.html");
+
+        CliFixture.CliRun run = CliFixture.analyze("analyze",
+                "--model", model.toString(),
+                "--html", html.toString(),
+                "--deps-html", map.toString());
+
+        assertEquals(0, run.exitCode(), "the run itself did not fail: " + run.err());
+        String page = Files.readString(html);
+        assertTrue(page.contains("#focus=com.example.alpha~com.example.beta"),
+                "the row of the edge points at that pair in the map");
+        assertTrue(page.contains("#focus=com.example.beta~com.example.alpha"),
+                "the row of the other edge points at that pair in the map");
+    }
+
+    @Test
     @DisplayName("a level nobody knows is refused before the work is done")
     void anUnknownLevelIsRefused(@TempDir Path dir) throws IOException {
         Path model = CliFixture.writeModel(CliFixture.cyclicModel(), dir, "model.json");

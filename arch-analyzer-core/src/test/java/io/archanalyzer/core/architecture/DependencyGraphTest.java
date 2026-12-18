@@ -105,6 +105,23 @@ class DependencyGraphTest {
     }
 
     @Test
+    @DisplayName("an edge closes a cycle only when it does")
+    void anEdgeClosesACycleOnlyWhenItDoes() {
+        DependencyGraph chain = DependencyGraph.of(chain(), DependencyGraph.Level.PACKAGE);
+
+        assertFalse(chain.edgeInCycle(DOMAIN, APP),
+                "the edge of a chain does not close a cycle");
+        assertFalse(chain.edgeInCycle(INFRA, DOMAIN),
+                "the edge of a chain does not close a cycle");
+
+        DependencyGraph cyclic = DependencyGraph.of(cyclic(), DependencyGraph.Level.PACKAGE);
+
+        assertTrue(cyclic.edgeInCycle(DOMAIN, APP), "the edge of the cycle closes it");
+        assertTrue(cyclic.edgeInCycle(INFRA, DOMAIN), "the edge of the cycle closes it");
+        assertTrue(cyclic.edgeInCycle(APP, INFRA), "the edge of the cycle closes it");
+    }
+
+    @Test
     @DisplayName("the type graph holds the types of the model")
     void theTypeGraphHoldsTheTypes() {
         DependencyGraph graph = DependencyGraph.of(chain(), DependencyGraph.Level.TYPE);
