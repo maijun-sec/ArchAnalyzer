@@ -4710,6 +4710,11 @@ final class PythonResolver {
      * type of the call and not the type of the attribute, and the reads on
      * it were looked up in the wrong type.
      *
+     * <p>When the type of the call does not hold the attribute, the chain says
+     * nothing about a type at all: the name holds nothing, and the call made
+     * on it reaches nothing that the model holds. The type of the call is not
+     * kept in its place - a wrong edge is worse than no edge.
+     *
      * @param value    the value of the variable, as it was written
      * @param open     the place where the arguments of the call begin
      * @param returned the type that the call returns
@@ -4732,9 +4737,10 @@ final class PythonResolver {
             TypeNode next = fieldType(current, segment);
             if (next == null) {
                 // The type does not hold the attribute: the chain says
-                // nothing more about a type, and the type of the call is
-                // the last one that is known.
-                return Owner.of(returned);
+                // nothing more about a type. The name holds nothing, and
+                // the call made on it reaches nothing the model holds: a
+                // wrong edge is worse than no edge.
+                return Owner.unknown();
             }
             current = next;
         }
