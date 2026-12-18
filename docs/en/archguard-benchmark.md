@@ -55,11 +55,11 @@ the pictures are part of the product and not a report that is exported from it.
 | Cycles | a metric of the coupling dimension | the CYCLIC_DEPENDENCIES rule at the architecture layer | the same rule, and the cycles are drawn, listed and marked on the map |
 | Hub components | a metric of the coupling dimension | CBO, fan-in and fan-out as measures | the same measures, and the hubs are named in the report and on the map |
 | Export of the graph for another tool | the ecosystem draws the same data with Mermaid | none | the page writes the graph out as a Mermaid diagram, with a copy button |
-| Service map (API producers and consumers) | yes | no | open |
-| Database map (JPA, JDBI, MyBatis) | yes | no | open |
+| Service map (API producers and consumers) | yes | no | a service map, drawn from the services the project declares |
+| Database map (JPA, JDBI, MyBatis) | yes | no | the same map, with the databases the project declares |
 | Change impact analysis (a commit range) | yes | no | open |
 | Design state (the target architecture) | yes, as a DSL | no | open |
-| Insight (a query language over the data) | yes | no | open |
+| Insight (a query language over the data) | yes | no | closed this round |
 | Metrics | the five dimensions as dashboards | 105 measure ids, 30 kinds of defect, the QDI | the same, and the QDI is aggregated by the quality model |
 | Custom rules | pluggable rules | YAML rule files, every threshold editable | the same |
 | Languages | Java, Kotlin, C#, TypeScript, JavaScript, Go, Python | nine frontends | the same nine frontends |
@@ -75,11 +75,11 @@ the pictures are part of the product and not a report that is exported from it.
 | G3 | No hubs. The measures said how coupled a package is, but the report did not say which packages carry the coupling | the place where a change travels far is not named | closed this round |
 | G4 | No export of the graph. The data could only be read inside the tool | the architecture cannot be put into a wiki page or into a design document | closed this round |
 | G5 | The HTML report lists every edge of the model, so the page grows with the size of the project | a report of a large project is slow to open and hard to read | closed this round |
-| G6 | No service map and no database map. The model records what an entity uses, but not that a call leaves the process or that a query goes to a table | the couplings that cross a process boundary are invisible | open |
+| G6 | No service map and no database map. The model records what an entity uses, but not that a call leaves the process or that a query goes to a table | the couplings that cross a process boundary are invisible | closed this round |
 | G7 | No change impact analysis. The snapshot compares the findings of two runs, but not the range that a change would reach | the tests of a change are chosen by hand | open |
 | G8 | No design state. There is no target architecture to compare the implementation with | the architecture is described in a document that the tool never reads | open |
 | G9 | No insight. The JSON report is a contract, but there is no way to ask a question that was not thought of in advance | every new question needs a new feature | closed this round |
-| G10 | The C4 levels of the system context and of the container are not in the model. The model knows packages and types | a service cannot be looked at as a unit | open |
+| G10 | The C4 levels of the system context and of the container are not in the model. The model knows packages and types | a service cannot be looked at as a unit | closed this round |
 
 ## 4. What the dependency map brought
 
@@ -274,25 +274,117 @@ The regression tests of the round are in the core: 11 for the language and the e
 command line. Turning the matching off makes 9 of them fail, and turning the refusal of an
 unknown field off makes 3 of them fail; the 205 tests of the core pass with both of them on.
 
-## 7. What stays open
+## 7. What was built this round: the service map and the database map
 
-The four gaps that are still open are not forgotten: they stand in the table of section 3 with
+### 7.1 The gap, and what the tool cannot learn by itself
+
+ArchGuard looks at the same system on four levels of the C4 model: the context (the service
+map of the API producers and the consumers), the container (the service map with the
+database map), the component and the code. This tool had the last two: packages and types.
+
+The model cannot learn the other two by itself. Whether a call leaves the process is a
+property of the deployment and not of the code: the same method is a remote call in one
+deployment and a local call in the next. Whether a query reaches a table is a property of
+the framework and not of the code. Only the project knows which of its services are separate
+processes, and which packages talk to which database. So the project declares it, and the
+tool draws the map of what it was told - and says out loud what it does not know.
+
+### 7.2 The declaration
+
+The architecture file that sits next to the rule file carries the services and the
+databases:
+
+```
+architecture:
+  services:
+    - name: order-service
+      description: The orders of the shop
+      packages:
+        - com.example.order
+      exposes:
+        - POST /orders
+  databases:
+    - name: orders-db
+      kind: mysql
+      packages:
+        - com.example.order.store
+```
+
+| Part | What it does |
+|---|---|
+| `name` | the name of the service or of the database |
+| `packages` | the packages that belong to it; a name covers the package itself and the packages below it |
+| `exposes` | the interfaces a service offers |
+| `kind` | what kind of database it is |
+| `description` | what it does, in the words of the project |
+
+A service that is declared twice, or without a name, is refused: a declaration that cannot
+be read is not a map.
+
+### 7.3 The map that is drawn from it
+
+| Where | What it holds |
+|---|---|
+| The report, section "Service map" | the services, the packages each of them holds, the interfaces it offers, the services that use it and the services it uses |
+| The report, section "Service dependencies" | one row per pair of services, with the kinds of the relations behind it and their number |
+| The report, section "Database map" | the databases, their kind, the services that reach them and the packages that talk to them |
+| The JSON report | the same, under `services` and `databases` |
+| The dependency map | the same graph, drawn as a page of its own, on the level of the services or of the containers |
+
+The edges of the service map are not taken from the declaration: they are the relations of
+the model, read at the level of the services. The declaration says which packages belong to
+which service; the model says which service calls which one, and how often.
+
+What the map does not cover is said out loud: the packages that no service claims are
+counted in the report, and a package that the declaration names but the model does not have
+is named as well.
+
+The map is drawn on the level of the services with `--deps-level service`, and on the level
+of the containers with `--deps-level container`; the second one holds the databases as well.
+
+### 7.4 The measured numbers
+
+The code of this repository, the core module, with a declaration of four services and one
+database:
+
+| Measure | The number |
+|---|---|
+| The services of the declaration | 4, holding 2, 8, 1 and 1 packages |
+| The edges between the services | 6, with 804, 487, 119, 33, 12 and 1 relations behind them |
+| The edges to the databases | 1 |
+| The packages that belong to no service | 1 (the command line) |
+| The size of the HTML report | 2033648 bytes with the map, 2031189 without |
+| The size of the JSON report | 2013617 bytes with the map, 2011211 without |
+| The whole run | 13.9, 14.2 and 14.8 seconds with the map, 13.6, 13.9 and 14.6 without |
+
+The map of the services of that run has 4 nodes and 6 edges in 2 layers, and one cycle: the
+engine and the model depend on each other. The map of the containers has 5 nodes and 7 edges,
+the database among them.
+
+The two sections of the report cost 2459 bytes of the page and 2406 bytes of the JSON, and
+the map itself costs nothing worth measuring: the run takes the same time with and without
+it.
+
+The regression tests of the round are in the core: 11 for the declaration and the map, 7 for
+the report and 5 for the command line. Turning the edges between the services off makes 6 of
+them fail, turning the edges to the databases off makes 3 of them fail, and turning the
+sections of the report off makes 8 of them fail; the 228 tests of the core pass with all of
+them on.
+
+## 8. What stays open
+
+The two gaps that are still open are not forgotten: they stand in the table of section 3 with
 the state "open". The benchmark against ArchGuard is a document of its own; the gap list of
 this repository keeps the gaps of the analysis itself. They are, in the order of what they
 cost:
 
-1. **G6** - the service map and the database map. The model has to learn what a remote call and a
-   database access are, in every language; that is a change of the model and not of the report.
-2. **G7** - the change impact analysis. The tool has the call graph; what it does not have is the
+1. **G7** - the change impact analysis. The tool has the call graph; what it does not have is the
    diff of a commit range, and the rule that says which of the changed entities reach which of the
    others.
-3. **G8** - the design state. A target architecture that the tool can read, and the difference
+2. **G8** - the design state. A target architecture that the tool can read, and the difference
    between it and the implementation.
-4. **G10** - the levels of the system context and of the container. The model knows packages and
-   types, so a service cannot be looked at as a unit. The fix is to let a project name its
-   services and to draw the map on that level as well.
 
-## 8. The sources
+## 9. The sources
 
 | What | Where |
 |---|---|
