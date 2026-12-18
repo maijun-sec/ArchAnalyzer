@@ -57,7 +57,7 @@ the pictures are part of the product and not a report that is exported from it.
 | Export of the graph for another tool | the ecosystem draws the same data with Mermaid | none | the page writes the graph out as a Mermaid diagram, with a copy button |
 | Service map (API producers and consumers) | yes | no | a service map, drawn from the services the project declares |
 | Database map (JPA, JDBI, MyBatis) | yes | no | the same map, with the databases the project declares |
-| Change impact analysis (a commit range) | yes | no | open |
+| Change impact analysis (a commit range) | yes | no | the reach of a change: the diff of the range, the entities in the files it touched and everything that uses them |
 | Design state (the target architecture) | yes, as a DSL | no | a design the project declares, and the dependencies of the code that go against it |
 | Insight (a query language over the data) | yes | no | closed this round |
 | Metrics | the five dimensions as dashboards | 105 measure ids, 30 kinds of defect, the QDI | the same, and the QDI is aggregated by the quality model |
@@ -76,7 +76,7 @@ the pictures are part of the product and not a report that is exported from it.
 | G4 | No export of the graph. The data could only be read inside the tool | the architecture cannot be put into a wiki page or into a design document | closed this round |
 | G5 | The HTML report lists every edge of the model, so the page grows with the size of the project | a report of a large project is slow to open and hard to read | closed this round |
 | G6 | No service map and no database map. The model records what an entity uses, but not that a call leaves the process or that a query goes to a table | the couplings that cross a process boundary are invisible | closed this round |
-| G7 | No change impact analysis. The snapshot compares the findings of two runs, but not the range that a change would reach | the tests of a change are chosen by hand | open |
+| G7 | No change impact analysis. The snapshot compares the findings of two runs, but not the range that a change would reach | the tests of a change are chosen by hand | closed this round |
 | G8 | No design state. There is no target architecture to compare the implementation with | the architecture is described in a document that the tool never reads | closed this round |
 | G9 | No insight. The JSON report is a contract, but there is no way to ask a question that was not thought of in advance | every new question needs a new feature | closed this round |
 | G10 | The C4 levels of the system context and of the container are not in the model. The model knows packages and types | a service cannot be looked at as a unit | closed this round |
@@ -458,17 +458,85 @@ detection of the violations off makes 2 of them fail, and turning the section
 of the report off makes 5 of them fail; the 243 tests of the core pass with
 both of them on.
 
-## 9. What stays open
+## 9. What was built this round: the change impact
 
-The one gap that is still open is not forgotten: it stands in the table of section 3 with the
-state "open". The benchmark against ArchGuard is a document of its own; the gap list of this
-repository keeps the gaps of the analysis itself. It is, in the order of what it costs:
+### 9.1 The gap
 
-1. **G7** - the change impact analysis. The tool has the call graph; what it does not have is the
-   diff of a commit range, and the rule that says which of the changed entities reach which of the
-   others.
+The snapshot of the tool compares the findings of two runs: it says what is new since the last
+time. It says nothing about the range a change would reach. A team that wants to know which
+tests a change needs picks them by hand, and the picking is where the mistakes happen.
 
-## 10. The sources
+The call graph the tool has was not the missing part; the diff was. The diff lives in the
+repository, and git knows it.
+
+### 9.2 The command
+
+| Option | Meaning |
+|---|---|
+| `--impact <range>` | the reach of a change: the range of commits to read, for example `HEAD~3..HEAD` |
+
+The range is handed to git as one argument, and git reads an argument that starts with a dash as
+an option. A range that does not start with a letter or a digit is refused before git is called,
+and a range that git cannot read ends the run with the reason of git and the exit code 2.
+
+### 9.3 How the reach is computed
+
+| Step | What happens |
+|---|---|
+| The diff | `git diff --name-only <range>` gives the files the range touched; nothing is guessed |
+| The changed entities | the entities the model holds in those files; a file of the model and a file of the diff are the same file when one of the two paths ends with the other |
+| The reach | from every changed entity to the entities that use it, and from those to the entities that use them |
+| The distance | a changed entity is at distance zero, an entity that uses it at distance one, and so on; the longest distance is how far the change travels |
+
+The distance is what a team needs to choose the tests of a change: the entities that are close to
+it are the ones that break first.
+
+### 9.4 Where it is shown
+
+| Where | What it holds |
+|---|---|
+| The command line | five lines: the changed files, the changed entities, the impacted entities, the packages reached and the longest reach |
+| The report | the "Change impact" section: the same numbers and a table of the impacted entities with their distance; the page holds 200 rows of it, the JSON report holds all of them |
+| The JSON report | the same content under `changeImpact` |
+
+### 9.5 The measured numbers
+
+The code of this repository, the core module, with the range `HEAD~3..HEAD`:
+
+| Measure | The number |
+|---|---|
+| The files the range touched | 16 |
+| The entities in them | 299, of them 193 methods, 83 fields, 12 records, 10 types and 1 package |
+| The entities the change reaches | 17, over 4 packages |
+| The longest reach | 2 steps |
+| The size of the HTML report | 2158497 bytes with the section, 2153124 without |
+| The size of the JSON report | 2245130 bytes with the block, 2137320 without |
+| The whole run | 15.5, 16.0 and 17.1 seconds with the section, 15.4, 15.5 and 15.1 without |
+
+Twelve of the 17 entities the change reaches use a changed class directly: the two entry points
+of the dependency graph, the eight methods of the writer of the dependency map, and `ReportFacts`
+with its `empty()`. The other five are two steps away, and they use one of those twelve.
+
+The section of the report costs 5373 bytes of the page and 107810 bytes of the JSON. The JSON
+grows more than the page because it carries all 299 changed entities, while the page shows the
+17 entities the change reaches. The check itself costs nothing worth measuring: the run takes
+the same time with and without it.
+
+The regression tests of the round are in the core: 6 for the reach itself, 3 for the diff, 3 for
+the report and 3 for the command line. Turning the propagation off makes 4 of them fail, and
+turning the section of the report off makes 3 of them fail; the 258 tests of the core pass with
+both of them on.
+
+## 10. What stays open
+
+No gap of the list of section 3 is open any more: G7 was closed this round, and the ten of them
+are all closed. What is still missing against ArchGuard is the runtime state, the row of the
+table of section 2 that is still marked "open": the readings of a running system, with an APM
+behind them. That is not a gap of the analysis of the source, and the gap list of this repository
+keeps the gaps of the analysis itself - six of them are open there, and that list is a document
+of its own.
+
+## 11. The sources
 
 | What | Where |
 |---|---|
