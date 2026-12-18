@@ -2373,6 +2373,38 @@ These are **deliberate** deviations; they are written here so that they can be a
     `PythonBuiltTypeTest` (3 cases).
 ---
 
+154. **A name that the module reaches no class by was taken for a class of
+    another module that carries the same name** -
+    a call builds an object of a class, and the class is a class of the
+    project only when the module reaches it: the module declares it
+    itself, an import binds the name to it, a global of the module names
+    it, or a star import hands it on. The name may stand for something
+    else - a local variable of the body, as `_` does in a method that
+    binds it to a helper of its own - and the class of another module
+    that carries the same simple name is a different class. The frontend
+    looked among the classes of the whole project, took the one that
+    carried the name, and the members the code reads on the object were
+    looked up in that class: the member was not there, and the call was
+    counted as a gap of the model.
+    Measured on the standard library of Python 3.15 with its test suite
+    (2052 modules): 86 gaps of this kind - the calls of
+    `capitalize`, `endswith`, `find`, `index` and `join` on the texts
+    of `test/test_bigmem.py`, where the name `_` stands for the helper
+    that the body binds it to and the class `_` of
+    `test/pyclbr_input.py` is a different class.
+    The class that a call builds is a class the module reaches, and the
+    module the name comes from may be a package that hands the name on:
+    the class that the package takes from its own module is the class
+    the call builds all the same. The body of the member reaches a class
+    as well: an import in the body of the method binds the name there,
+    and the class it names is the one the call builds. A name that
+    neither the module nor the body reaches a class by names no class of
+    the project, and the model holds no member of it: its absence is not
+    a gap in the model.
+    Measured on the same project: the gaps fall from 2 675 to
+    1 973, the references go from 330 416 to 328 295,
+    and the edges of the model go from 225 381 to 224 614.
+    The regression test is `PythonReachedClassTest` (9 cases).
 ## 12. Threshold calibration record
 
 The thresholds of this round were not guessed: they were fixed after the measured distribution on the Java sources of the tool itself (244 types / 1244 members / about 10 000 lines).
