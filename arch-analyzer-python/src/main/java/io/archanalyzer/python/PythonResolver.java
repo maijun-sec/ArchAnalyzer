@@ -1215,6 +1215,14 @@ final class PythonResolver {
             if (member != null) {
                 return new ModuleMember(member, null, false);
             }
+            // The member may be an attribute of the object that holds a
+            // class: "Process = Process" in the class of the context gives
+            // the module the class, and the call of the name builds an
+            // object of it.
+            TypeNode held = fieldType(type, name);
+            if (held != null) {
+                return new ModuleMember(null, held, false);
+            }
         }
         return new ModuleMember(null, null, false);
     }
