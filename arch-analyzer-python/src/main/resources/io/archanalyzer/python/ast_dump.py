@@ -1859,27 +1859,41 @@ class BodyCollector:
                 return narrowing["type"]
         return None
 
-    def guarded_attribute(self, owner, name):
-        """Whether a guard says that the owner has the attribute."""
+    def hasattr_guard_of(self, owner, name):
+        """The guard that says what the owner of an access has.
+
+        The guard is the one that names the owner and the attribute, and
+        the last one of them is the one that is in force.
+        """
         if not owner or not name:
-            return False
+            return None
         head = owner.split(".")[0]
         for guard in reversed(self.hasattr_guards):
             if guard["name"] == head and guard["attribute"] == name:
-                return True
-        return False
+                return guard
+        return None
 
-    def with_guard(self, entry, owner, name):
+    def guarded_attribute(self, owner, name):
+        """Whether a guard says that the owner has the attribute."""
+        return self.hasattr_guard_of(owner, name) is not None
+
+    def with_guard(self, entry, owner, name, write=False):
         """Adds what the guards say about the owner of an access.
 
         The narrowed type is the type that the guard gives the owner, and
         the guard of the builtin hasattr says that the attribute is there
-        at run time.
+        at run time. A guard that says the opposite - "not hasattr(order,
+        'total')" - says that the attribute is not there: the body of
+        such a guard is the place where the attribute comes into being,
+        and the write in it gives the attribute to the class of the
+        object. A write in the body is therefore not a reach into data
+        that the object holds at run time, and it is not marked as one.
         """
         narrowed = self.narrowed_type(owner)
         if narrowed is not None:
             entry["ownerType"] = narrowed
-        if self.guarded_attribute(owner, name):
+        guard = self.hasattr_guard_of(owner, name)
+        if guard is not None and not (write and guard.get("negated")):
             entry["guarded"] = True
         return entry
 
@@ -2247,7 +2261,7 @@ class BodyCollector:
         write = isinstance(node.ctx, (ast.Store, ast.AugStore, ast.Del))
         entry = {"name": node.attr, "owner": owner, "line": node.lineno}
         # The guard says what the object the access is made on is.
-        self.with_guard(entry, owner, node.attr)
+        self.with_guard(entry, owner, node.attr, write)
         if self.is_super_call(node.value):
             # "super().total" reads the attribute of an ancestor. The
             # ancestor is not named by the source, so the access says that
