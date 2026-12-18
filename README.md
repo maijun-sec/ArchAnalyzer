@@ -14,8 +14,8 @@ Current state: **all nine frontends — Java, C/C++, Python, TypeScript, JavaScr
 | Metrics | **109 metric calculators** (105 distinct metric ids) | SIZE / COHESION / COUPLING / INHERITANCE / shape / relations / cross-procedural / package shape / system level / visibility |
 | Bad smells | **30 kinds** (29 rules + the architectural cycle dependency) | more than inFusion's 24 kinds |
 | Language frontends | Java (java-parser), C/C++ (libclang), Python (CPython ast), TypeScript / JavaScript (TS compiler), ArkTS (the official ArkTS compiler), Kotlin (Kotlin compiler), Go (a vendored ANTLR grammar, Go 1.18 generics included), Rust (a vendored ANTLR grammar, the traits, the macros and the generics included) | peers, the main code of one never references another, they only share the core (only the test domain depends on each other) |
-| Reports | JSON (machine contract) + HTML (self-contained review page) | two views of the same data |
-| Tests | 1182 | core 156 / java 59 / cxx 83 / python 327 / typescript 177 / arkts 88 / kotlin 93 / go 97 / rust 68 / audit 35 (including the cross-language consistency checks, the model round-trip losslessness checks, the absolute ground truth of all 105 metric ids, the table of all 105 metric ids in all nine languages over the first program - 202 cells and 1818 numbers - over the second one - 777 cells and 6993 numbers - and over the third one, the reach program, which holds the twelve measures that the two other programs never reach, and over the fourth one, the facets program, which holds the facets that the three other programs never reach - the hand-counted truth of the second program, the 1767 numbers of the report of all nine languages, the 630 findings of the rules in Java, TypeScript, JavaScript, Python, C/C++, ArkTS, Kotlin and Go, the 95 findings of the 27 rules of Rust, the 27 cases that pin the decision points of the complexity in all eight languages, and the capability matrix of the 105 measures in the nine languages - 945 cells, every cell with a verdict and with the facts that justify it) |
+| Reports | JSON (machine contract) + HTML (self-contained review page) + the dependency map (a page of its own) | three views of the same data |
+| Tests | 1275 | core 178 / java 59 / cxx 83 / python 397 / typescript 177 / arkts 88 / kotlin 93 / go 97 / rust 68 / audit 35 (including the cross-language consistency checks, the model round-trip losslessness checks, the absolute ground truth of all 105 metric ids, the table of all 105 metric ids in all nine languages over the first program - 202 cells and 1818 numbers - over the second one - 777 cells and 6993 numbers - and over the third one, the reach program, which holds the twelve measures that the two other programs never reach, and over the fourth one, the facets program, which holds the facets that the three other programs never reach - the hand-counted truth of the second program, the 1767 numbers of the report of all nine languages, the 630 findings of the rules in Java, TypeScript, JavaScript, Python, C/C++, ArkTS, Kotlin and Go, the 95 findings of the 27 rules of Rust, the 27 cases that pin the decision points of the complexity in all eight languages, and the capability matrix of the 105 measures in the nine languages - 945 cells, every cell with a verdict and with the facts that justify it) |
 
 > **Metric definitions**: the definition of every metric, its literature source and the deviations made on purpose are written in
 > [`docs/en/metric-definitions.md`](docs/en/metric-definitions.md). The threshold calibration process is recorded in the same document.
@@ -159,6 +159,11 @@ java --enable-native-access=ALL-UNNAMED -cp $cp io.archanalyzer.core.cli.Main an
 java -cp $cp io.archanalyzer.core.cli.Main analyze `
      -s arch-analyzer-java\src\test\resources\sample --lang java -o build\report-java.json
 
+# the dependency map as a page of its own (the report of the run links to it)
+java -cp $cp io.archanalyzer.core.cli.Main analyze `
+     -s arch-analyzer-java\src\test\resources\sample --lang java `
+     -o build\report-java.json --html build\report-java.html --deps-html build\deps-java.html
+
 # a Python project (the frontend calls the CPython interpreter of this machine to parse the sources)
 java -cp $cp io.archanalyzer.core.cli.Main analyze `
      -s <the Python source directory> --lang python -o build\report-python.json
@@ -191,6 +196,8 @@ CLI options:
 | `-s, --source <dir>` | source root directory (required) |
 | `-o, --output <file>` | JSON report output path (the machine-readable contract) |
 | `--html <file>` | HTML report output path (self-contained single page, can be opened directly) |
+| `--deps-html <file>` | dependency map output path: a self-contained page that draws the dependency graph; the report of the same run links to it |
+| `--deps-level <x>` | the level the dependency map is drawn on: `package` (the default) or `type` |
 | `--rules <file>` | use a custom rule file; the `architecture.yml` in the same directory is read as well |
 | `--lang <id>` | force the use of a given frontend (`java` / `cxx` / `python` / `typescript` / `javascript` / `arkts` / `kotlin` / `go`) |
 | `--compile-commands <file>` | read the `compile_commands.json` generated by CMake and parse every file with its own compile arguments |
@@ -207,13 +214,13 @@ CLI options:
 | `--only-new` | report only the findings the snapshot does not know (needs `--snapshot`; with `--fail-on HIGH` it is the CI gate the mechanism analysis recommends) |
 | `--probe <n>` | how many entities per measure the accuracy audit looks at while measuring what a measure depends on; 0 skips it |
 
-### Two reports, one dataset
+### Three views, one dataset
 
-| | JSON (`-o`) | HTML (`--html`) |
-|---|---|---|
-| Purpose | machine-readable contract: CI gating, regression comparison, consumption by external tools | a review page for humans: overview, pyramid, quality, flaw list, hotspots, dependencies, metrics |
-| Content | `system` / `modelCompleteness` / `thresholdBaseline` / `qualityModel` / `pyramid` / `relations` / `packages` / `qdi` / `flaws` / `metrics` | the same data presented section by section, every flaw can be drilled down to "condition / actual value / threshold" |
-| Dependencies | none | none (styles, scripts and data are all inlined, a double click opens it) |
+| | JSON (`-o`) | HTML (`--html`) | The dependency map (`--deps-html`) |
+|---|---|---|---|
+| Purpose | machine-readable contract: CI gating, regression comparison, consumption by external tools | a review page for humans: overview, pyramid, quality, flaw list, hotspots, dependencies, metrics | the shape of the architecture: the dependency graph, drawn in layers, with the cycles and the hubs |
+| Content | `system` / `modelCompleteness` / `thresholdBaseline` / `qualityModel` / `pyramid` / `relations` / `packages` / `qdi` / `flaws` / `metrics` | the same data presented section by section, every flaw can be drilled down to "condition / actual value / threshold" | the same edges, drawn: move and zoom, search, filter by kind, focus on one node, and the export as a Mermaid diagram |
+| Dependencies | none | none (styles, scripts and data are all inlined, a double click opens it) | none (the drawing is computed on the server and the page carries it) |
 
 ---
 
@@ -471,6 +478,7 @@ switch at its head. English is the default (this README is the English one, the 
 | [`docs/en/rust-support.md`](docs/en/rust-support.md) | the Rust support: the evaluation of the three parser options, the measurement of the grammar over 28 real crates, the two decisions Rust forces on the model, what was built, the truth of its rules and the limits of the parser |
 | [`docs/en/language-frontend-roadmap.md`](docs/en/language-frontend-roadmap.md) | the list of the languages of the rounds (JS / TS / ArkTS / Kotlin / Go / Rust), the frontend shapes and the model contract, the order and the risks |
 | [`docs/en/infusion-mechanics-and-plan.md`](docs/en/infusion-mechanics-and-plan.md) | the complete mechanism analysis of the three-stage reasoning engine of inFusion, the criteria and the threshold sources of the 24 kinds of defect, the implementation mapping table in the Java context |
+| [`docs/en/archguard-benchmark.md`](docs/en/archguard-benchmark.md) | the benchmark against ArchGuard: what the platform of Thoughtworks does, what this tool does not do, the ten gaps that were found, and the dependency map that closed four of them |
 
 ---
 
