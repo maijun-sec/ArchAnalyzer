@@ -552,6 +552,28 @@ class FileDumper(ast.NodeVisitor):
                     "line": node.lineno,
                     "end": getattr(node, "end_lineno", node.lineno),
                 })
+            elif isinstance(target, (ast.Tuple, ast.List)):
+                # The assignment binds several names at once, and each of
+                # them is a global of the module: "KEEP, CONFORM, STRICT
+                # = 0, 1, 2" declares three globals.
+                values = []
+                if isinstance(node.value, (ast.Tuple, ast.List)):
+                    values = node.value.elts
+                for index, element in enumerate(target.elts):
+                    if not isinstance(element, ast.Name):
+                        continue
+                    value = None
+                    if index < len(values):
+                        # The value of the name is the element of the
+                        # value that stands in the same place.
+                        value = self.text_of(values[index])
+                    self.globals.append({
+                        "name": element.id,
+                        "type": None,
+                        "value": value,
+                        "line": node.lineno,
+                        "end": getattr(node, "end_lineno", node.lineno),
+                    })
             elif isinstance(target, ast.Attribute):
                 self.class_fields.append(self.class_field(target, node))
             elif isinstance(target, ast.Subscript):

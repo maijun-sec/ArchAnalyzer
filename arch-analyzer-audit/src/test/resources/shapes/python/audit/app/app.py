@@ -1,6 +1,6 @@
 """The application of the shapes program."""
 
-from audit.core import Contract, Counter
+from audit.core.core import Contract, Counter
 
 
 class App:

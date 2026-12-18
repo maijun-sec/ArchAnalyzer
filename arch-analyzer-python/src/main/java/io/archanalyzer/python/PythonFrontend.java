@@ -846,6 +846,14 @@ public final class PythonFrontend implements SourceFrontend {
                     // of another module.
                     continue;
                 }
+                if (resolver.bindsNameOfModule(method.sourceFile(), name)) {
+                    // The module of the body binds the name itself: a
+                    // function, a class or an import of the module. The
+                    // read reaches what the module binds, and not the
+                    // global variable of another module that carries the
+                    // same name. A wrong edge is worse than no edge.
+                    continue;
+                }
                 builder.recordGlobalAccess(method, candidates.get(0));
             }
         }

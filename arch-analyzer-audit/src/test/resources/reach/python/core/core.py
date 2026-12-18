@@ -8,8 +8,8 @@ three types read, a function at the scope of the module and a global variable
 of another package.
 """
 
-from config import Settings
-from config import budget
+from config.config import Settings
+from config.config import budget
 
 
 class Base:

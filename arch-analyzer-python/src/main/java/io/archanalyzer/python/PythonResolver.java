@@ -958,6 +958,103 @@ final class PythonResolver {
     }
 
     /**
+     * Whether the name stands for a member of a module and not for a global
+     * variable of another module.
+     *
+     * <p>A module may bind a name to a global variable of its own, to a
+     * class of its own or to a function of its own. The name then stands
+     * for what the module binds, and not for the global variable of
+     * another module that carries the same name. A wrong edge is worse
+     * than no edge.
+     *
+     * <p>An import binds a name to a member of another module: a class or a
+     * function of it, or a module of the project. The read of a name that
+     * stands for a class or a function reaches that member, and the read of
+     * a name that stands for a module reaches that module. Only a global
+     * variable is the global state of the module that holds it, and a read
+     * of it is a reach into that state - the dependency the criterion of
+     * the global data access is about.
+     *
+     * @param file the file the module lives in
+     * @param name the name the module may bind
+     * @return whether the name stands for a member and not for a global
+     *         variable of another module
+     */
+    boolean bindsNameOfModule(String file, String name) {
+        if (file == null || name == null || name.isBlank()) {
+            return false;
+        }
+        if (globalOfModule(file, name) != null
+                || typeOfModule(file, name) != null
+                || functionOfModule(file, name, -1) != null) {
+            return true;
+        }
+        return standsForMember(file, name);
+    }
+
+    /**
+     * Whether the name that an import binds stands for a member of another
+     * module and not for a global variable of it.
+     *
+     * <p>An import binds a name to what the module it names holds: a class,
+     * a function or a global variable of it, or a module of the project. A
+     * global variable is the global state of that module, and the read of
+     * it reaches that state. A class, a function and a module are members
+     * of it, and the read of the name reaches the member and not a global
+     * variable of another module that carries the same name.
+     *
+     * @param file the file the module lives in
+     * @param name the name the import may bind
+     * @return whether the name stands for a member and not for a global
+     *         variable of another module
+     */
+    private boolean standsForMember(String file, String name) {
+        Module module = modulesByFile.get(file);
+        if (module == null) {
+            return false;
+        }
+        PythonFacts.Import imported = importOf(module.file(), name);
+        if (imported == null) {
+            return false;
+        }
+        String path = pathOfImportedModule(imported, module);
+        if (path == null) {
+            // The import names no module: the name stands for something
+            // outside of the project, and not for a global variable of it.
+            return true;
+        }
+        ModuleOwner source = ownerOfPath(path, module);
+        if (source == null) {
+            // The module the import names is outside of the project.
+            return true;
+        }
+        if (imported.bindsModule()) {
+            // "import a.b" binds the name of the module it names.
+            return true;
+        }
+        // The import may bind the name under another name: "from ._queues
+        // import create as create_queue" binds the name "create_queue" to
+        // the member "create" of the module it names.
+        String bound = sourceOf(imported, name);
+        ModuleMember member = findModuleMember(source, bound, -1);
+        if (member.member() != null || member.type() != null) {
+            // The name stands for a function or a class of another module.
+            return true;
+        }
+        if (member.value()) {
+            // The name stands for a global variable of another module: the
+            // read of it reaches the global state of that module.
+            return false;
+        }
+        // The module the import names holds no member of that name: the
+        // name stands for a module of the project - "from email import
+        // header" binds the name "header" to the module "email/header.py" -
+        // or for nothing that the model holds.
+        ModuleOwner held = ownerOfPath(path + "." + bound, module);
+        return held != null && held.type() == null;
+    }
+
+    /**
      * The constructor of a class.
      *
      * <p>A class that declares no constructor of its own is built by the

@@ -4,8 +4,8 @@ The three readers take the same pair of parameters, they read the data of a
 type of the other package, and the caller fills their parameters.
 """
 
-from core import Counter
-from core import Helper
+from core.core import Counter
+from core.core import Helper
 
 
 class ReaderOne:
