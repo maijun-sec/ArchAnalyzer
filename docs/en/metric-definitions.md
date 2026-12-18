@@ -1702,15 +1702,23 @@ These are **deliberate** deviations; they are written here so that they can be a
     time hands them on, and the model does not see it** -
     the module "multiprocessing" writes "globals().update((name,
     getattr(context._default_context, name)) for name in __all__)", so the
-    name "Pipe" of the module is the member "Pipe" of the class
+    name "Process" of the module is the attribute "Process" of the class
     "DefaultContext" of the module "multiprocessing/context.py" at run
-    time. The model holds the assignment of the module and not the names it
-    copies, so the call of "mp.Pipe(...)" reaches nothing.
-    Measured on the standard library of Python 3.15 (1384 modules): 3 call
-    gaps are of this kind - the call of "mp.Pipe(duplex=False)" and the
-    two calls of "mp.get_context(...)" in
-    `concurrent/futures/process.py`.
-    This one is not fixed yet.
+    time. The model held the assignment of the module and not the names it
+    copies: the methods of the object were found, and the attributes that
+    hold a class were not, so the call of the name reached nothing.
+    Measured on the standard library of Python 3.15 with its test suite
+    (2052 modules): 27 gaps are of this kind - the calls of
+    "multiprocessing.Process(...)" in "test/_test_multiprocessing.py" and in
+    "test/_test_venv_multiprocessing.py".
+    The frontend looks the name up among the attributes of the object as
+    well, and an attribute that holds a class says that the call of the
+    name builds an object of it.
+    Measured on the same project: the gaps of the corpus fall from
+    2704 to 2677, the references go from 333802 to
+    333802, and the edges of the model go from 229565 to
+    229590.
+    The regression test is `PythonReexportedAttributeTest` (3 cases).
 110. **The attribute behind a call was lost, and the variable was given the
     type of the call** -
     a value may reach an attribute of the result of a call:

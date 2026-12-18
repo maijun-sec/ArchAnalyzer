@@ -1342,13 +1342,20 @@ FQN 是「包 FQN + `.` + 变量名」，`owner()` 为 null。
 109. **模块在运行期把另一个模块的名字抄到自己身上，而模型看不见** ——
     模块 `multiprocessing` 写的是
     `globals().update((name, getattr(context._default_context, name)) for name in __all__)`，
-    于是模块的名字 `Pipe` 在运行期是模块 `multiprocessing/context.py` 的类
-    `DefaultContext` 的成员 `Pipe`。模型拿着模块的赋值，却拿不到它抄过来的那些
-    名字，于是 `mp.Pipe(...)` 的调用哪儿也没到。
-    在 Python 3.15 的标准库（1384 个模块）上实测：这一类的调用缺口有 3 条 ——
-    `concurrent/futures/process.py` 里 `mp.Pipe(duplex=False)` 的调用，以及
-    `mp.get_context(...)` 的两处调用。
-    这一条还没修。
+    于是模块的名字 `Process` 在运行期是模块 `multiprocessing/context.py` 的类
+    `DefaultContext` 的属性 `Process`。模型拿着模块的赋值，却拿不到它抄过来的那些
+    名字：这个对象的方法找到了，而那些拿着类的属性没有找到，于是对那个名字的
+    调用哪儿也没到。
+    在 Python 3.15 的标准库连它的测试套件上实测（2052 个模块）：这一类的缺口
+    有 27 条 —— `test/_test_multiprocessing.py` 与
+    `test/_test_venv_multiprocessing.py` 里对 `multiprocessing.Process(...)`
+    的调用。
+    前端也会到这个对象的属性里去找那个名字，而一个拿着类的属性说明对那个
+    名字的调用是造出那个类的对象。
+    同一份语料再测一遍：那份语料的缺口从 2704 条降到
+    2677 条，引用从 333802 条变成 333802 条，
+    模型的边从 229565 条变成 229590 条。
+    回归测试是 `PythonReexportedAttributeTest`（3 例）。
 110. **调用后面的属性丢了，变量拿到的是调用的类型** ——
     一个值可以取到一次调用的结果的属性：
     `t = get_theme(force_color=True).difflib` 拿住的是主题的 `difflib`
