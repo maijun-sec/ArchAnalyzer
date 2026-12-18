@@ -2067,15 +2067,20 @@ final class PythonResolver {
 
     private boolean bindsForeignName(PythonFacts.SourceFile file, String name,
                                      Module module) {
+        // The import that binds the name says what the name stands for: an
+        // import of a module outside the project binds the name to it, and
+        // the name is not the class of the project that carries the same
+        // simple name. A star import binds every name of the module it
+        // names, and the source does not write them down, but it binds only
+        // the names that no other import binds.
+        PythonFacts.Import direct = importOf(file, name);
+        if (direct != null) {
+            return !namesProjectModule(direct, module);
+        }
         for (PythonFacts.Import imported : file.imports()) {
-            if (!imported.names().contains(name)
-                    && !imported.names().contains("*")) {
-                // A star import binds the names of the module it names, and
-                // the source does not write them down. Every name the
-                // module binds stands for the one the import binds.
-                continue;
+            if (imported.names().contains("*")) {
+                return !namesProjectModule(imported, module);
             }
-            return !namesProjectModule(imported, module);
         }
         return false;
     }
