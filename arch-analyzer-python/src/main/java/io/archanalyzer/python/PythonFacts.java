@@ -383,12 +383,19 @@ public final class PythonFacts {
      * <p>The {@code builtin} component names the type of the standard library
      * the variable holds, when the facts know it: a variable that is given a
      * list holds a list.
+     *
+     * <p>The {@code constructed} component names the class that the value
+     * builds, when the value builds one: "policy = DefaultCookiePolicy()"
+     * builds an object of the class "DefaultCookiePolicy". The name may be
+     * the name of a function all the same, and the frontend looks the name up
+     * among the classes that the module reaches before it believes it.
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Var(@JsonProperty("name") String name,
                       @JsonProperty("type") String type,
                       @JsonProperty("value") String value,
                       @JsonProperty("builtin") String builtin,
+                      @JsonProperty("constructed") String constructed,
                       @JsonProperty("line") int line) {
     }
 

@@ -1417,6 +1417,10 @@ class BodyCollector:
                         # The value may also say that the variable holds an
                         # object of the standard library.
                         "builtin": infer_builtin(node.value),
+                        # The value may build an object of a class of the
+                        # project: "policy = DefaultCookiePolicy()" builds a
+                        # policy of the class "DefaultCookiePolicy".
+                        "constructed": self.constructed_of(node.value),
                         "line": node.lineno,
                     })
                     value_type = self.type_text_of_value(node.value)
@@ -1484,6 +1488,7 @@ class BodyCollector:
                     "type": self.text_of(node.annotation),
                     "value": self.text_of(node.value),
                     "builtin": infer_builtin(node.value),
+                    "constructed": self.constructed_of(node.value),
                     "line": node.lineno,
                 })
                 self.generic_children(node)
@@ -1837,6 +1842,19 @@ class BodyCollector:
         if declared:
             return declared
         return self.parameter_types.get(name)
+
+    def constructed_of(self, node):
+        """The class that a value builds, when the value builds one.
+
+        A name that is called builds an object: "policy =
+        DefaultCookiePolicy()" builds a policy of the class
+        "DefaultCookiePolicy". The name may be the name of a function all
+        the same, and the frontend looks the name up among the classes that
+        the module reaches before it believes it.
+        """
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            return node.func.id
+        return None
 
     def narrowed_value(self, node):
         """The type that a guard gives the value of an assignment.

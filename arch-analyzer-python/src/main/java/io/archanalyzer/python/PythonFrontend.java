@@ -482,14 +482,15 @@ public final class PythonFrontend implements SourceFrontend {
         Map<String, PythonFacts.Var> out = new LinkedHashMap<>();
         for (PythonFacts.Param parameter : callable.params()) {
             out.put(parameter.name(), new PythonFacts.Var(
-                    parameter.name(), parameter.type(), null, null, callable.line()));
+                    parameter.name(), parameter.type(), null, null, null,
+                    callable.line()));
         }
         for (PythonFacts.Var variable : callable.vars()) {
             PythonFacts.Var known = out.get(variable.name());
             if (known != null && known.type() != null && variable.type() == null) {
                 out.put(variable.name(), new PythonFacts.Var(
                         variable.name(), known.type(), variable.value(), variable.builtin(),
-                        variable.line()));
+                        variable.constructed(), variable.line()));
             } else {
                 out.put(variable.name(), variable);
             }
@@ -1117,8 +1118,24 @@ public final class PythonFrontend implements SourceFrontend {
                         }
                     }
                     for (PythonFacts.Param parameter : callable.params()) {
-                        for (String name : attributesHeld(definition, callable, parameter)) {
+                        Map<String, Boolean> written =
+                                attributesHeld(definition, callable, parameter);
+                        for (String name : heldNames(written, parameter)) {
                             TypeNode parameterType = resolver.resolveProjectType(parameter.type(), pkg, module);
+                            boolean built = false;
+                            if (parameterType == null && Boolean.TRUE.equals(written.get(name))) {
+                                // The source names no type for the parameter, and
+                                // the constructor may build an object of the
+                                // project for it: "if policy is None: policy =
+                                // DefaultCookiePolicy()" gives the parameter an
+                                // object of the class "DefaultCookiePolicy". The
+                                // attribute that the constructor gives the
+                                // parameter holds it, and a write through that
+                                // attribute lands on the type of the receiver.
+                                parameterType = builtType(callable, parameter,
+                                        module, resolver);
+                                built = parameterType != null;
+                            }
                             if (parameterType == null) {
                                 // The parameter may hold an object of the
                                 // standard library, as "orders: list" does. Such
@@ -1145,6 +1162,14 @@ public final class PythonFrontend implements SourceFrontend {
                             }
                             field.setTypeFqn(parameterType.fqn());
                             resolver.setFieldType(type, name, parameterType);
+                            if (built) {
+                                // The type is the one the constructor builds, and
+                                // the caller may hand another object to the
+                                // constructor: a member that the class does not
+                                // hold may be a member of that other object, and
+                                // the model does not miss it.
+                                resolver.setBuiltFieldType(type, name, parameterType);
+                            }
                             if (parameterType != type) {
                                 builder.countReference(ReferenceKind.TYPE, true);
                                 builder.recordReference(type, parameterType);
@@ -1289,10 +1314,9 @@ public final class PythonFrontend implements SourceFrontend {
      * @param parameter   the parameter of the constructor
      * @return the names of the attributes the parameter describes
      */
-    private static List<String> attributesHeld(PythonFacts.ClassDef definition,
-                                               PythonFacts.Callable constructor,
-                                               PythonFacts.Param parameter) {
-        List<String> held = new ArrayList<>();
+    private static Map<String, Boolean> attributesHeld(PythonFacts.ClassDef definition,
+                                                       PythonFacts.Callable constructor,
+                                                       PythonFacts.Param parameter) {
         Map<String, Boolean> written = new LinkedHashMap<>();
         for (PythonFacts.Field attribute : definition.fields()) {
             if (attribute.staticMember()) {
@@ -1313,6 +1337,31 @@ public final class PythonFrontend implements SourceFrontend {
                     gives(constructor, parameter, values),
                     (first, second) -> first && second);
         }
+        return written;
+    }
+
+    /**
+     * The names of the attributes that the constructor gives the parameter.
+     *
+     * <p>An attribute that the constructor gives the parameter holds what
+     * the parameter holds, and the type of the parameter is the type of the
+     * attribute. An attribute that the constructor gives something else holds
+     * something else: the parameter says nothing about it, and the guess of
+     * the constructor would be wrong.
+     *
+     * <p>An attribute that carries the name of the parameter and that the
+     * constructor does not give it is the one exception: the parameter is
+     * then the only clue about the attribute, and the name of the attribute
+     * is the name of the parameter.
+     *
+     * @param written   the attributes the constructor writes, and what it
+     *                  gives them
+     * @param parameter the parameter of the constructor
+     * @return the names of the attributes
+     */
+    private static List<String> heldNames(Map<String, Boolean> written,
+                                          PythonFacts.Param parameter) {
+        List<String> held = new ArrayList<>();
         for (Map.Entry<String, Boolean> entry : written.entrySet()) {
             if (entry.getValue()) {
                 held.add(entry.getKey());
@@ -1325,6 +1374,50 @@ public final class PythonFrontend implements SourceFrontend {
             held.add(parameter.name());
         }
         return held;
+    }
+
+    /**
+     * The type of the object that the constructor builds for a parameter.
+     *
+     * <p>A constructor may build an object of the project and give it to a
+     * parameter: "if policy is None: policy = DefaultCookiePolicy()" gives
+     * the parameter "policy" an object of the class "DefaultCookiePolicy" when
+     * the caller gives none. The source names no other type for the parameter,
+     * and the object that the constructor builds is the only one of the
+     * project that it names.
+     *
+     * <p>Two constructions that disagree say nothing about the type, and a
+     * name that no class of the project carries says nothing either.
+     *
+     * @param constructor the constructor of the class
+     * @param parameter   the parameter of the constructor
+     * @param module      the module that declares the class
+     * @param resolver    the resolver of the project
+     * @return the type of the object, or null when the source names none
+     */
+    private static TypeNode builtType(PythonFacts.Callable constructor,
+                                      PythonFacts.Param parameter,
+                                      PythonResolver.Module module,
+                                      PythonResolver resolver) {
+        String built = null;
+        for (PythonFacts.Var variable : constructor.vars()) {
+            if (!variable.name().equals(parameter.name())) {
+                continue;
+            }
+            String name = variable.constructed();
+            if (name == null || name.isBlank()) {
+                continue;
+            }
+            if (built != null && !built.equals(name)) {
+                // Two constructions that disagree say nothing about the type.
+                return null;
+            }
+            built = name;
+        }
+        if (built == null) {
+            return null;
+        }
+        return resolver.resolveBuiltClass(built, module);
     }
 
     /**
@@ -1561,7 +1654,8 @@ public final class PythonFrontend implements SourceFrontend {
                     if (variable != null) {
                         context.variables().put(name, new PythonFacts.Var(
                                 variable.name(), fqn, variable.value(),
-                                variable.builtin(), variable.line()));
+                                variable.builtin(), variable.constructed(),
+                                variable.line()));
                     }
                 }
             }
@@ -1829,6 +1923,16 @@ public final class PythonFrontend implements SourceFrontend {
                         context.method().owner());
                 return;
             }
+            if (resolved.isBuilt()) {
+                // The owner is the object that the constructor builds, and the
+                // caller may hand another object to the constructor: the
+                // attribute may be a member of that other object. The model
+                // holds no attribute for it, and its absence is not a gap in
+                // the model. The reference is counted and resolved, and no
+                // edge is drawn.
+                builder.countReference(ReferenceKind.FIELD, true);
+                return;
+            }
             // The owner is a type of the project, so the attribute belongs
             // to the project and the model does not hold it. The attribute
             // may be one that a library adds to the class at run time, so
@@ -1956,6 +2060,7 @@ public final class PythonFrontend implements SourceFrontend {
                             Map<String, Map<Integer, Set<String>>> given) {
         String owner = call.owner();
         TypeNode ownerType = null;
+        boolean builtOwner = false;
         if (owner != null && !owner.isBlank()) {
             PythonResolver.ModuleOwner moduleOwner =
                     resolver.resolveModuleOwner(owner, context);
@@ -1976,6 +2081,7 @@ public final class PythonFrontend implements SourceFrontend {
                 return;
             }
             ownerType = resolved.type();
+            builtOwner = resolved.isBuilt();
             if (ownerType == null) {
                 // Nothing is known about the owner of the call, so the call
                 // cannot be linked. That is a limit of the language and not
@@ -2128,6 +2234,16 @@ public final class PythonFrontend implements SourceFrontend {
                 // counted and resolved, and no edge is drawn: the frontend
                 // cannot say which member the object answers with, and a
                 // wrong edge is worse than no edge.
+                builder.countReference(ReferenceKind.CALL, true);
+                return;
+            }
+            if (builtOwner) {
+                // The owner is the object that the constructor builds, and the
+                // caller may hand another object to the constructor: the
+                // member may be a member of that other object. The model holds
+                // no member for it, and its absence is not a gap in the
+                // model. The reference is counted and resolved, and no edge
+                // is drawn.
                 builder.countReference(ReferenceKind.CALL, true);
                 return;
             }

@@ -164,26 +164,38 @@ final class PythonResolver {
      * @param element the type of the objects a container of the standard
      *                library holds, null when the owner is not one
      */
-    record Owner(TypeNode type, String builtin, TypeNode element) {
+    record Owner(TypeNode type, String builtin, TypeNode element, boolean built) {
 
         /** The owner is a type of the project. */
         static Owner of(TypeNode type) {
-            return new Owner(type, null, null);
+            return new Owner(type, null, null, false);
+        }
+
+        /**
+         * The owner is a type of the project that the constructor builds.
+         *
+         * <p>The type is the one the constructor gives to the object it
+         * builds for a parameter, and the caller may give another object
+         * instead: the member the object has may be a member of that other
+         * object, and the model does not miss it.
+         */
+        static Owner built(TypeNode type) {
+            return new Owner(type, null, null, true);
         }
 
         /** The owner is an object of the standard library. */
         static Owner builtin(String builtin) {
-            return new Owner(null, builtin, null);
+            return new Owner(null, builtin, null, false);
         }
 
         /** The owner is a container of the standard library. */
         static Owner container(Container container) {
-            return new Owner(null, container.builtin(), container.element());
+            return new Owner(null, container.builtin(), container.element(), false);
         }
 
         /** Nothing is known about the owner. */
         static Owner unknown() {
-            return new Owner(null, null, null);
+            return new Owner(null, null, null, false);
         }
 
         /** Whether the owner belongs to the standard library. */
@@ -194,6 +206,18 @@ final class PythonResolver {
         /** Whether the owner holds objects of a type of the project. */
         boolean hasElement() {
             return element != null;
+        }
+
+        /**
+         * Whether the type of the owner is one the constructor builds.
+         *
+         * <p>The caller may hand another object to the constructor, and the
+         * member that the object has may be a member of that other object.
+         * The model holds no member for it, and its absence is not a gap in
+         * the model.
+         */
+        boolean isBuilt() {
+            return built;
         }
     }
 
@@ -352,6 +376,11 @@ final class PythonResolver {
     private final Map<String, List<BehaviouralNode>> methodsBySimpleName = new LinkedHashMap<>();
     /** The type of every known attribute, by the class that holds it. */
     private final Map<String, Map<String, TypeNode>> fieldTypes = new LinkedHashMap<>();
+    /**
+     * The attributes whose type the constructor builds, by the class that
+     * holds them.
+     */
+    private final Map<String, Map<String, TypeNode>> builtFieldTypes = new LinkedHashMap<>();
     /** The classes that are descriptors, and the ones that are not. */
     private final Map<String, Boolean> descriptorTypes = new LinkedHashMap<>();
     /** The globals of the modules, by the file the modules live in. */
@@ -877,6 +906,62 @@ final class PythonResolver {
             }
         }
         return null;
+    }
+
+    /**
+     * The class of the project that a call of the module builds.
+     *
+     * <p>A call builds an object of a class: "DefaultCookiePolicy()" builds
+     * an object of the class "DefaultCookiePolicy". A call of a function
+     * builds no object of the project: "help = _('text')" calls the function
+     * "gettext" of another module under the name "_", and the project may
+     * hold a class of that simple name that the call does not build.
+     *
+     * <p>The module reaches a class by a name that it declares itself, or by
+     * a name that an import binds to a class of another module of the
+     * project. A name that the module reaches in no other way names no class
+     * of it: the class of another module that carries the same simple name
+     * is a different class.
+     *
+     * @param name   the name of the call, as it was written
+     * @param module the module that declares the call
+     * @return the class, or null when the call builds no object of the project
+     */
+    TypeNode resolveBuiltClass(String name, Module module) {
+        if (name == null || name.isBlank() || module == null) {
+            return null;
+        }
+        PythonFacts.Import imported = importOf(module.file(), name);
+        if (imported == null) {
+            // No import binds the name: the module reaches the class only
+            // when it declares it itself.
+            return typeOfModule(module.file().path(), name);
+        }
+        if (imported.bindsModule()) {
+            // The name stands for a module, and a call of a module builds no
+            // object of the project.
+            return null;
+        }
+        String path = pathOfImportedModule(imported, module);
+        if (path == null) {
+            return null;
+        }
+        String file = fileOfModule(path, module);
+        if (file == null) {
+            // The module the name comes from is outside the project.
+            return null;
+        }
+        TypeNode type = typeOfModule(file, name);
+        if (type != null) {
+            return type;
+        }
+        // The import may bind the name to another name of the module:
+        // "from .policy import DefaultCookiePolicy as Policy".
+        int index = imported.names().indexOf(name);
+        if (index < 0 || index >= imported.sources().size()) {
+            return null;
+        }
+        return typeOfModule(file, imported.sources().get(index));
     }
 
     /**
@@ -1632,6 +1717,44 @@ final class PythonResolver {
         }
         fieldTypes.computeIfAbsent(owner.fqn(), k -> new LinkedHashMap<>())
                 .put(fieldName, type);
+    }
+
+    /**
+     * Records that the type of an attribute is the one the constructor
+     * builds.
+     *
+     * <p>The constructor builds an object of the project for a parameter
+     * and gives it to an attribute: "if policy is None: policy =
+     * DefaultCookiePolicy()" gives the attribute "_policy" the class
+     * "DefaultCookiePolicy". The caller may hand another object to the
+     * constructor, and the member that the object has may be a member of
+     * that other object.
+     *
+     * @param owner      the class that holds the attribute
+     * @param fieldName  the name of the attribute
+     * @param type       the type the constructor builds
+     */
+    void setBuiltFieldType(TypeNode owner, String fieldName, TypeNode type) {
+        if (owner == null || fieldName == null || type == null) {
+            return;
+        }
+        builtFieldTypes.computeIfAbsent(owner.fqn(), k -> new LinkedHashMap<>())
+                .put(fieldName, type);
+    }
+
+    /**
+     * Whether the type of an attribute is the one the constructor builds.
+     *
+     * @param owner     the class that holds the attribute
+     * @param fieldName the name of the attribute
+     * @return whether the constructor builds the object the attribute holds
+     */
+    boolean isBuiltField(TypeNode owner, String fieldName) {
+        if (owner == null || fieldName == null) {
+            return false;
+        }
+        Map<String, TypeNode> fields = builtFieldTypes.get(owner.fqn());
+        return fields != null && fields.containsKey(fieldName);
     }
 
     /** The type of an attribute of a class, inherited attributes included. */
@@ -4221,7 +4344,9 @@ final class PythonResolver {
             }
             TypeNode next = fieldType(currentType, segments[i]);
             if (next != null) {
-                current = Owner.of(next);
+                current = current.isBuilt() || isBuiltField(currentType, segments[i])
+                        ? Owner.built(next)
+                        : Owner.of(next);
                 continue;
             }
             TypeNode called = typeOfCallSegment(currentType, segments[i], context,
