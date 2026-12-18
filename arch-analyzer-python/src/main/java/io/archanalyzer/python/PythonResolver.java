@@ -937,13 +937,47 @@ final class PythonResolver {
             // when it declares it itself.
             return typeOfModule(module.file().path(), name);
         }
-        if (imported.bindsModule()) {
-            // The name stands for a module, and a call of a module builds no
-            // object of the project.
+        return classOfImport(name, imported, module);
+    }
+
+    /**
+     * The class that an import binds a name to.
+     *
+     * <p>An import binds a name to a class of another module of the
+     * project: {@code from shop.models import Order} binds the name
+     * "Order" to the class "Order" of the module "shop.models". The import
+     * may bind the name to another name of that class, as
+     * {@code from .policy import DefaultCookiePolicy as Policy} does, and
+     * the class behind the name is the one the call builds.
+     *
+     * <p>The module the name comes from may be a package that hands the
+     * name on: {@code from .live_collector import LiveStatsCollector}
+     * binds the name to the class that the package
+     * "profiling.sampling.live_collector" takes from its own module
+     * "profiling.sampling.live_collector.collector". The class behind the
+     * name is the class of that module, and not a class of another module
+     * that carries the same simple name. The package may also declare the
+     * class itself, and then the class behind the name is that class.
+     *
+     * @param name     the name the import binds
+     * @param imported the import that binds the name
+     * @param module   the module the import stands in
+     * @return the class, or null when the import binds no class of the
+     *         project
+     */
+    private TypeNode classOfImport(String name,
+                                    PythonFacts.Import imported,
+                                    Module module) {
+        if (imported == null || module == null) {
             return null;
         }
+        // The module the name comes from: "from .live_collector import
+        // LiveStatsCollector" names the module "pkg.live_collector".
         String path = pathOfImportedModule(imported, module);
         if (path == null) {
+            // The import names no module of the project: the name stands
+            // for something the model does not hold, and the model holds
+            // no class of that name.
             return null;
         }
         String file = fileOfModule(path, module);
@@ -951,17 +985,165 @@ final class PythonResolver {
             // The module the name comes from is outside the project.
             return null;
         }
-        TypeNode type = typeOfModule(file, name);
-        if (type != null) {
-            return type;
+        String source = sourceOf(imported, name);
+        // The module declares the class itself.
+        TypeNode declared = typeOfModule(file, source);
+        if (declared != null) {
+            return declared;
         }
-        // The import may bind the name to another name of the module:
-        // "from .policy import DefaultCookiePolicy as Policy".
-        int index = imported.names().indexOf(name);
-        if (index < 0 || index >= imported.sources().size()) {
+        if (!isPackageFile(file)) {
+            // The module holds no class of that name, and it is no package
+            // that hands the name on.
             return null;
         }
-        return typeOfModule(file, imported.sources().get(index));
+        // The module is a package: it may hand the name on to a module of
+        // its own, and the class behind the name is the class of that
+        // module.
+        String handed = handedByPackage(path, source, module);
+        if (handed == null) {
+            return null;
+        }
+        ModuleOwner owner = ownerOfPath(handed, module);
+        return owner == null ? null : owner.type();
+    }
+
+    /**
+     * The path of the class that a package hands a name on to.
+     *
+     * <p>A package may take a class from a module of its own and hand the
+     * name on: the package {@code pkg.live_collector} takes the class
+     * {@code LiveStatsCollector} from its module
+     * {@code pkg.live_collector.collector}, and the name stands for that
+     * class. The path of the class is the path of the module that declares
+     * it and the name of the class.
+     *
+     * @param packagePath the path of the package
+     * @param name        the name the package binds
+     * @param module      the module the name stands in
+     * @return the path of the class, or null when the package hands the
+     *         name to no class of the project
+     */
+    private String handedByPackage(String packagePath,
+                                   String name,
+                                   Module module) {
+        String file = module.files().get(packagePath);
+        if (file == null) {
+            return null;
+        }
+        Module pack = modulesByFile.get(file);
+        if (pack == null) {
+            return null;
+        }
+        for (PythonFacts.Import imported : pack.file().imports()) {
+            if (!imported.names().contains(name)
+                    && !imported.sources().contains(name)) {
+                continue;
+            }
+            String importedModule = imported.module();
+            if (imported.level() > 0) {
+                if (importedModule == null || importedModule.isEmpty()) {
+                    // "from . import Image": the name is a module of the
+                    // package, and a call of a module builds no object.
+                    return null;
+                }
+                String base = packagePath(pack.context(), imported.level());
+                if (base == null) {
+                    return null;
+                }
+                return base.isEmpty()
+                        ? importedModule + "." + name
+                        : base + "." + importedModule + "." + name;
+            }
+            if (importedModule == null || importedModule.isEmpty()) {
+                return null;
+            }
+            // An absolute import: the name comes from another module of the
+            // project, and the class behind it is the class of that module.
+            return importedModule + "." + sourceOf(imported, name);
+        }
+        for (PythonFacts.Global global : pack.file().globals()) {
+            if (global.name().equals(name)) {
+                // The package binds the name to a value of its own, and the
+                // frontend cannot tell what it is.
+                return null;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The class that a call of a module builds.
+     *
+     * <p>A call builds an object of a class: {@code Order()} builds an
+     * object of the class {@code Order}. The class is a class of the
+     * project only when the module reaches it: the module declares it
+     * itself, an import of the module binds the name to it, a global of the
+     * module names it, or a star import of the module hands it on.
+     *
+     * <p>The body of the member reaches a class as well: an import in the
+     * body of the method binds the name there, and the class it names is
+     * the one the call builds.
+     *
+     * <p>A name that neither the module nor the body reaches a class by
+     * stands for something else - a local variable of the body, as
+     * {@code _} does in a method that binds it to a helper of its own - and
+     * the class of another module that carries the same simple name is a
+     * different class. The model does not hold the class the name means,
+     * and the absence of its members is no gap in the model.
+     *
+     * @param name    the name of the call, as it was written
+     * @param context the member the call stands in
+     * @return the class, or null when the call builds no object of the
+     *         project
+     */
+    private TypeNode reachedClass(String name, MethodContext context) {
+        if (name == null || name.isBlank()) {
+            return null;
+        }
+        if (name.indexOf('.') >= 0) {
+            // The name carries a module in front of it: "models.Order(...)"
+            // names the class of the module the name says, and the module
+            // that writes the name says which module that is.
+            return resolveTypeName(name, context);
+        }
+        Module module = moduleOf(context);
+        if (module == null) {
+            return null;
+        }
+        // The body of the member may import the class itself: "from .ansi
+        // import AnsiDecoder" binds the name in the body of the method,
+        // and the class the import names is the one the call builds.
+        PythonFacts.Import local = importOf(context, name);
+        if (local != null) {
+            return classOfImport(name, local, module);
+        }
+        // The module declares the class itself, or an import binds the name
+        // to a class of another module of the project.
+        TypeNode reached = resolveBuiltClass(name, module);
+        if (reached != null) {
+            return reached;
+        }
+        // The module binds the name to a value: the value is what the name
+        // stands for, and the model holds a type for it only when the value
+        // names a class of the project.
+        ModuleBinding binding = moduleBinding(name, context);
+        if (binding.bound()) {
+            return binding.type();
+        }
+        // The name may come from a star import: the module hands on every
+        // name of the module it names.
+        for (PythonFacts.Import imported : starImports(module)) {
+            String path = pathOfImportedModule(imported, module);
+            String file = path == null ? null : fileOfModule(path, module);
+            if (file == null) {
+                continue;
+            }
+            TypeNode type = typeOfModule(file, name);
+            if (type != null) {
+                return type;
+            }
+        }
+        return null;
     }
 
     /**
@@ -4023,7 +4205,10 @@ final class PythonResolver {
             if (base == null) {
                 return null;
             }
-            return importedModule.isEmpty() ? base : base + "." + importedModule;
+            if (importedModule.isEmpty()) {
+                return base;
+            }
+            return base.isEmpty() ? importedModule : base + "." + importedModule;
         }
         return importedModule.isEmpty() ? null : importedModule;
     }
@@ -4833,8 +5018,9 @@ final class PythonResolver {
             // "Order(...)" or "build_order(...)": the name of the class that
             // was built, or the name of a function that says what it returns.
             String callee = value.substring(0, value.indexOf('(')).trim();
-            // "Order(...)": the name of the class that was built.
-            TypeNode type = resolveTypeName(callee, context);
+            // "Order(...)": the name of the class that was built. The class
+            // is a class of the project only when the module reaches it.
+            TypeNode type = reachedClass(callee, context);
             if (type != null) {
                 return Owner.of(type);
             }
@@ -5063,7 +5249,7 @@ final class PythonResolver {
         if (callee.indexOf('(') >= 0 || callee.indexOf('.') >= 0) {
             return null;
         }
-        TypeNode built = resolveTypeName(callee, context);
+        TypeNode built = reachedClass(callee, context);
         if (built != null) {
             return Owner.of(built);
         }
@@ -5093,7 +5279,7 @@ final class PythonResolver {
         if (name.isEmpty() || name.indexOf('.') >= 0) {
             return null;
         }
-        return resolveTypeName(name, context);
+        return reachedClass(name, context);
     }
 
     /**
@@ -5241,7 +5427,7 @@ final class PythonResolver {
         String value = expression.trim();
         if (value.contains("(")) {
             String callee = value.substring(0, value.indexOf('(')).trim();
-            TypeNode built = resolveTypeName(callee, context);
+            TypeNode built = reachedClass(callee, context);
             if (built != null) {
                 return built;
             }
