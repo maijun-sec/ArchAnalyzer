@@ -2204,10 +2204,14 @@ These are **deliberate** deviations; they are written here so that they can be a
     Measured on the standard library of Python 3.15 (1384 modules): 1 gap is
     of this kind - the call of `history.append(line)` in
     `_pyrepl/readline.py` (line 472).
-    **This is still open**: the rule has to be measured on its own, because
-    the chains that fall back to the type of the class they stand in are
-    many, and every edge that is drawn on them has to be looked at one by
-    one.
+    The chain gives the type up when it says nothing about a type: the name
+    holds nothing, and the call made on it reaches nothing that the model
+    holds. The type of the call is not kept in its place - a wrong edge is
+    worse than no edge.
+    Measured on the same project: the gaps of the corpus fall from 9 to 8,
+    the references fall from 64 066 to 64 065, the completeness ratio stays
+    at 0.9999, and the edges of the model stay at 49 649.
+    The regression test is `PythonChainTypeTest` (3 cases).
 146. **A class attribute that the derived classes replace keeps the type
     of the first assignment** -
     `_BaseNetwork._constants = _BaseConstants` gives the class the class of
