@@ -274,14 +274,28 @@ rules:
 
 ```
 score of one flaw = (score of the matching severity band, or the rank of the default severity) × weight of the rule
-QDI total      = Σ flaw score × flaw weight of the quality model (1.0 by default)
-QDI normalized = 1000 × QDI total / LOC
+QDI total                   = Σ flaw score × flaw weight of the quality model (1.0 by default)
+QDI per thousand lines      = 1000 × QDI total / LOC   (the lines of code, the comments and the blank lines included)
+QDI per thousand effective lines = 1000 × QDI total / NLOC   (the lines of code that carry code)
 ```
 
 The ranks of `Severity` are `LOW=1`, `MEDIUM=2`, `HIGH=3`, `CRITICAL=4`.
 Every flaw also carries its `designProperties`, which are mapped to the quality attributes
 (understandability, maintainability, reusability, testability), so the report can say where the
 quality debt of a project sits.
+
+inFusion divides the index by the lines of code, and its line count includes the comments and the blank
+lines, so the index it publishes is the smaller of the two. The mechanism analysis asks for both
+denominators to be written out, because the difference between them is the amount of the commentary and
+it changes the comparison between two projects: the JSON report holds `normalizedPerKloc` and
+`normalizedPerKlocEffective` next to `totalLoc` and `totalEffectiveLoc`, and the
+page shows both figures as cards of their own.
+
+The report also says what one defect of a kind is worth. inFusion shows three columns per kind of defect:
+the number of the defects, what one of them is worth and what they are worth together, and the JSON
+report holds them in the `byFlawImpact` section. The worth of one defect is the mean of the
+instances of the kind, because the instances can carry different severities; when a kind has a single
+severity band, which is the usual case, the mean is the worth of one defect.
 
 ## 8. Measured hits per language
 

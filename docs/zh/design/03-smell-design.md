@@ -250,13 +250,23 @@ rules:
 
 ```
 单条缺陷的分数 = (严重度带的 score，或默认严重度的 rank) × 规则 weight
-QDI total      = Σ 缺陷分数 × 质量模型里的缺陷权重（默认 1.0）
-QDI normalized = 1000 × QDI total / LOC
+QDI total            = Σ 缺陷分数 × 质量模型里的缺陷权重（默认 1.0）
+QDI 每千行代码       = 1000 × QDI total / LOC   （含注释与空行的代码行数）
+QDI 每千有效行       = 1000 × QDI total / NLOC  （真正承载代码的行数）
 ```
 
 `Severity` 的 rank：`LOW=1`、`MEDIUM=2`、`HIGH=3`、`CRITICAL=4`。
 每条缺陷还带着 `designProperties`，它们映射到质量属性（如可理解性、可维护性、可复用性、可测试性），
 因此报告能给出“这个项目的质量债务分布在哪里”。
+
+inFusion 的指数除以代码行数，而它的行数含注释与空行，所以它公布的指数是两个数里较小的那个。机制分析
+要求把两个分母都写出来：它们的差就是注释的量，而它会改变两个项目之间的比较。JSON 报告里
+`normalizedPerKloc` 与 `normalizedPerKlocEffective` 并排放在 `totalLoc` 与
+`totalEffectiveLoc` 旁边，页面上两者各占一张卡片。
+
+报告还会说清某一种缺陷单个值多少。inFusion 对每一类缺陷给三列：缺陷数、单个的值、这一类的总值，
+JSON 报告把它们放在 `byFlawImpact` 一节里。单个的值取该类各实例的均值，因为同一类的实例
+可能带不同的严重度；当某一类只有一个严重度带（通常如此）时，均值就是单个缺陷的值。
 
 ## 8. 各语言的实测命中
 
