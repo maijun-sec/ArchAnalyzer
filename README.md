@@ -15,7 +15,7 @@ Current state: **all nine frontends — Java, C/C++, Python, TypeScript, JavaScr
 | Bad smells | **32 kinds** (31 rules + the architectural cycle dependency) | more than inFusion's 24 kinds |
 | Language frontends | Java (java-parser), C/C++ (libclang), Python (CPython ast), TypeScript / JavaScript (TS compiler), ArkTS (the official ArkTS compiler), Kotlin (Kotlin compiler), Go (a vendored ANTLR grammar, Go 1.18 generics included), Rust (a vendored ANTLR grammar, the traits, the macros and the generics included) | peers, the main code of one never references another, they only share the core (only the test domain depends on each other) |
 | Reports | JSON (machine contract) + HTML (self-contained review page) + the dependency map, the city and the inheritance (a page each of its own) | five views of the same data |
-| Tests | 1440 | core 342 / java 59 / cxx 83 / python 397 / typescript 177 / arkts 88 / kotlin 93 / go 97 / rust 69 / audit 35 (including the cross-language consistency checks, the model round-trip losslessness checks, the absolute ground truth of all 106 metric ids, the table of all 106 metric ids in all nine languages over the first program - 204 cells and 1836 numbers - over the second one - 787 cells and 7083 numbers - and over the third one, the reach program, which holds the twelve measures that the two other programs never reach, and over the fourth one, the facets program, which holds the facets that the three other programs never reach - the hand-counted truth of the second program, the 1767 numbers of the report of all nine languages, the 660 findings of the rules in Java, TypeScript, JavaScript, Python, C/C++, ArkTS, Kotlin and Go, the 99 findings of the 31 rules of Rust, the 27 cases that pin the decision points of the complexity in all eight languages, and the capability matrix of the 106 measures in the nine languages - 954 cells, every cell with a verdict and with the facts that justify it) |
+| Tests | 1457 | core 354 / java 59 / cxx 83 / python 397 / typescript 177 / arkts 88 / kotlin 93 / go 97 / rust 69 / audit 40 (including the cross-language consistency checks, the model round-trip losslessness checks, the absolute ground truth of all 106 metric ids, the table of all 106 metric ids in all nine languages over the first program - 204 cells and 1836 numbers - over the second one - 787 cells and 7083 numbers - and over the third one, the reach program, which holds the twelve measures that the two other programs never reach, and over the fourth one, the facets program, which holds the facets that the three other programs never reach - the hand-counted truth of the second program, the 1767 numbers of the report of all nine languages, the 660 findings of the rules in Java, TypeScript, JavaScript, Python, C/C++, ArkTS, Kotlin and Go, the 99 findings of the 31 rules of Rust, the 27 cases that pin the decision points of the complexity in all eight languages, and the capability matrix of the 106 measures in the nine languages - 954 cells, every cell with a verdict and with the facts that justify it) |
 
 > **Metric definitions**: the definition of every metric, its literature source and the deviations made on purpose are written in
 > [`docs/en/metric-definitions.md`](docs/en/metric-definitions.md). The threshold calibration process is recorded in the same document.
@@ -189,6 +189,11 @@ java -cp $cp io.archanalyzer.core.cli.Main analyze `
 java -cp $cp io.archanalyzer.core.cli.Main analyze `
      -s <the TypeScript source directory> --lang typescript -o build\report-typescript.json
 
+# a system that spans several languages: one run measures the whole of it
+java -cp $cp io.archanalyzer.core.cli.Main analyze `
+     -s <the directory that holds the sources of every language> --lang java,typescript `
+     -o build\report-polyglot.json --html build\report-polyglot.html
+
 # list the registered frontends
 java -cp $cp io.archanalyzer.core.cli.Main frontends
 
@@ -226,7 +231,7 @@ CLI options:
 | `--query-output <file>` | write the answer of the question as JSON, so that a build can read it |
 | `--impact <range>` | the reach of a change: the range of commits to read, for example `HEAD~3..HEAD`; the report names the entities the change reaches and how far it travels |
 | `--rules <file>` | use a custom rule file; the `architecture.yml` in the same directory is read as well |
-| `--lang <id>` | force the use of a given frontend (`java` / `cxx` / `python` / `typescript` / `javascript` / `arkts` / `kotlin` / `go`) |
+| `--lang <ids>` | force the use of a given frontend (`java` / `cxx` / `python` / `typescript` / `javascript` / `arkts` / `kotlin` / `go`); several ids separated by commas make one run measure a system that spans several languages: the models of the languages are merged into one model, every language gets a namespace of its own, and the rules of a language are applied to the entities of that language only |
 | `--compile-commands <file>` | read the `compile_commands.json` generated by CMake and parse every file with its own compile arguments |
 | `--exclude <path>` | skip this path fragment (repeatable). Build output directories (`target` / `build` / `out` / `dist` / `node_modules` / `__pycache__` / `.git` etc.) are excluded by default |
 | `--model <file>` | analyze a model file (the `archanalyzer.model.v4` written by a frontend of another language) |
@@ -240,6 +245,24 @@ CLI options:
 | `--snapshot <file>` | compare this run with the snapshot of an earlier one |
 | `--only-new` | report only the findings the snapshot does not know (needs `--snapshot`; with `--fail-on HIGH` it is the CI gate the mechanism analysis recommends) |
 | `--probe <n>` | how many entities per measure the accuracy audit looks at while measuring what a measure depends on; 0 skips it |
+
+### One run over several languages
+
+A system that spans several languages is one system, so one run measures it as one.
+`--lang java,typescript` reads the sources of both languages, merges the two models
+into one model and analyses the whole of it at once: one pyramid, one quality index,
+one report, one set of findings. Two languages may name their packages and their
+types the same way, and a model that holds two types of the same name measures
+neither of them, so every language gets a namespace of its own - the type
+`core.Service` of the TypeScript sample reads `typescript.core.Service` in the
+merged model. The rules follow the same line: the thresholds of a criterion follow
+the conventions of the language the rule was written for, so the rules of a language
+are applied to the entities of that language only.
+
+Measured on the samples of the repository (8 types of Java and 8 types of TypeScript):
+the packages, the types, the members, the lines of code, the complexity and the
+findings of the one run are the sums of the two runs, and the quality index of the
+system is one number (120.78 per thousand lines) instead of two (116.31 and 123.73).
 
 ### Five views, one dataset
 

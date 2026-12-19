@@ -15,7 +15,7 @@
 | 坏味道 | **32 种**（31 条规则 + 架构层的循环依赖） | 超过 inFusion 的 24 种 |
 | 语言前端 | Java（java-parser）、C/C++（libclang）、Python（CPython ast）、TypeScript / JavaScript（TS 编译器）、ArkTS（ArkTS 官方编译器）、Kotlin（Kotlin 编译器）、Go（内置 ANTLR 文法，含 Go 1.18 泛型）、Rust（内置 ANTLR 文法，含 trait、宏与泛型） | 平级、主代码互不引用，只共享 core（仅测试域互相依赖） |
 | 报告 | JSON（机器契约）+ HTML（自包含评审页）+ 依赖地图、城市图与继承关系图（各独立一页） | 同一份数据的五种看法 |
-| 测试 | 1440 个 | core 342 / java 59 / cxx 83 / python 397 / typescript 177 / arkts 88 / kotlin 93 / go 97 / rust 69 / audit 35（含跨语言一致性核对、模型往返无损核对、106 个指标 id 的绝对真值核对、第一个程序的 106 个度量 id 在九种语言下的逐格取值表（204 格、1836 个数）、第二个程序在九种语言下的同一张表（787 格、7083 个数）、第三个程序——reach 程序，放着另两个程序从未触及的那十二个度量——在九种语言下的同一张表、第四个程序——facets 程序，放着另三个程序从未触及的那些方面——在九种语言下的同一张表、第二个程序的手算真值、九种语言报告层的 1767 个数、Java / TypeScript / JavaScript / Python / C/C++ / ArkTS / Kotlin / Go 八门语言规则在 660 条发现上的逐条核对、Rust 的 31 条规则在 99 条发现上的逐条核对、八种语言里钉住复杂度判定点的 27 例，以及 106 个度量在九种语言里的能力矩阵——954 格，每一格一个判定与它的依据） |
+| 测试 | 1457 个 | core 354 / java 59 / cxx 83 / python 397 / typescript 177 / arkts 88 / kotlin 93 / go 97 / rust 69 / audit 40（含跨语言一致性核对、模型往返无损核对、106 个指标 id 的绝对真值核对、第一个程序的 106 个度量 id 在九种语言下的逐格取值表（204 格、1836 个数）、第二个程序在九种语言下的同一张表（787 格、7083 个数）、第三个程序——reach 程序，放着另两个程序从未触及的那十二个度量——在九种语言下的同一张表、第四个程序——facets 程序，放着另三个程序从未触及的那些方面——在九种语言下的同一张表、第二个程序的手算真值、九种语言报告层的 1767 个数、Java / TypeScript / JavaScript / Python / C/C++ / ArkTS / Kotlin / Go 八门语言规则在 660 条发现上的逐条核对、Rust 的 31 条规则在 99 条发现上的逐条核对、八种语言里钉住复杂度判定点的 27 例，以及 106 个度量在九种语言里的能力矩阵——954 格，每一格一个判定与它的依据） |
 
 > **度量口径**：每个度量的定义、文献出处与有意为之的偏差，写在
 > [`metric-definitions.md`](metric-definitions.md)。阈值标定过程也记在同一份文档里。
@@ -190,6 +190,11 @@ java -cp $cp io.archanalyzer.core.cli.Main analyze `
 java -cp $cp io.archanalyzer.core.cli.Main analyze `
      -s <ts 源码目录> --lang typescript -o build\report-typescript.json
 
+# 跨多种语言的系统：一次运行量完整个系统
+java -cp $cp io.archanalyzer.core.cli.Main analyze `
+     -s <装着各语言源码的目录> --lang java,typescript `
+     -o build\report-polyglot.json --html build\report-polyglot.html
+
 # 查看已注册的前端
 java -cp $cp io.archanalyzer.core.cli.Main frontends
 
@@ -227,7 +232,7 @@ CLI 选项：
 | `--query-output <file>` | 把问题的答案写成 JSON，好让构建来读 |
 | `--impact <range>` | 一次改动的波及范围：要读的 commit 区间，例如 `HEAD~3..HEAD`；报告会点名这次改动波及的实体，以及它走多远 |
 | `--rules <file>` | 使用自定义规则文件；同目录下的 `architecture.yml` 会被一并读取 |
-| `--lang <id>` | 强制使用某个前端（`java` / `cxx` / `python` / `typescript` / `javascript` / `arkts` / `kotlin` / `go`） |
+| `--lang <ids>` | 强制使用某个前端（`java` / `cxx` / `python` / `typescript` / `javascript` / `arkts` / `kotlin` / `go`）；用逗号分隔写上多个 id，就是一次运行量一个跨多种语言的系统：各语言的模型并成一个模型，每种语言拿到自己的命名空间，一种语言的规则只作用在那种语言的实体上 |
 | `--compile-commands <file>` | 读取 CMake 生成的 `compile_commands.json`，按各文件自己的编译参数解析 |
 | `--exclude <path>` | 跳过这个路径片段（可重复）。构建产物目录（`target` / `build` / `out` / `dist` / `node_modules` / `__pycache__` / `.git` 等）默认已排除 |
 | `--model <file>` | 分析一个模型文件（由异语言前端写出的 `archanalyzer.model.v4`） |
@@ -241,6 +246,20 @@ CLI 选项：
 | `--snapshot <file>` | 与上一次快照对比 |
 | `--only-new` | 只报快照里没有的缺陷（需要 `--snapshot`；配合 `--fail-on HIGH` 就是机制分析推荐的 CI 门禁） |
 | `--probe <n>` | 准确性核查时每个度量看多少个实体（用来量「这个度量依赖哪类引用」），0 表示跳过 |
+
+### 一次运行覆盖多种语言
+
+跨多种语言的系统是一个系统，所以一次运行就该一次把它量完。
+`--lang java,typescript` 把两种语言的源码都读进来，把两个模型并成一个模型，
+一次分析整个系统：一份金字塔、一个质量指数、一份报告、一组缺陷。
+两种语言可能把包和类型取成同一个名字，而一个模型里放着两个同名的类型就两个都量不准，
+所以每种语言都拿到自己的命名空间——TypeScript 样例里那个 `core.Service` 类型，
+在合并后的模型里读作 `typescript.core.Service`。规则走的是同一条线：判据的阈值跟着
+写这条规则的那种语言的惯例走，所以一种语言的规则只作用在那种语言的实体上。
+
+在仓库的样例上实测（Java 8 个类型、TypeScript 8 个类型）：一次运行的包、类型、成员、
+代码行数、复杂度与缺陷条数都是两次运行之和，而系统的质量指数是一个数
+（每千行 120.78），不是两个（116.31 与 123.73）。
 
 ### 五种看法，一份数据
 
