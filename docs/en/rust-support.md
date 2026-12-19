@@ -313,10 +313,12 @@ functions of the packages - and both are fixed.
 | The syntax of Rust 2024 is not read | the `gen` blocks, the let chains of 1.88 and the async closures are not in the grammar | a decision: the route of tree-sitter stays open for the day a project needs it |
 
 **The accuracy of the numbers that are computed is a question of its own**, and it is the
-question F3 of the gap list: there is no corpus with a known answer yet, so the recall of
-the tool is unknown. What is known is the direction of the precision: the truth of the
-model, the truth of the measures and the truth of the rules are all checked by hand, and
-the audit compares the nine languages cell by cell.
+question F3 of the gap list: **the corpus with a known answer exists now** (see the smell
+design, section 11 - 42 planted defects, and every rule of the Java rule set finds the defect
+it was planted with and reports nothing else), so the recall of the tool is known for the Java
+rule set. What is known of the other eight languages is the direction of the precision: the
+truth of the model, the truth of the measures and the truth of the rules are all checked by
+hand, and the audit compares the nine languages cell by cell.
 
 The recommendation of the evaluation above was to start with the probe and not with the
 frontend, and not to write the frontend before the two decisions are written down. Both

@@ -472,3 +472,50 @@ sample is in the *Language Frontend Design Report*).
 4. **The languages do not share thresholds**: they share the model and the metrics, nothing else.
 5. **`CYCLIC_DEPENDENCIES` is not a rule**: it is a structural flaw produced by the architecture layer,
    and its threshold (the minimum length of a cycle) lives in `architecture.yml`.
+
+## 11. The accuracy of the rules against a known answer
+
+A rule that is wrong has to be found out. The truth of a rule is the set of the entities it has to
+report, and a corpus whose defects are known gives that truth a body: the corpus of the calibration
+is written by `SeededCorpus` in the `audit` module, and every defect of it was planted on purpose.
+
+| What the corpus holds | Number |
+|---|---|
+| The packages of the corpus | 36 |
+| The planted defects | 42 |
+| The rules of the Java rule set | 31 |
+| The rules that report the planted defect and nothing else | 31 |
+| The false positives | 0 |
+| The false negatives | 0 |
+
+The reading of the corpus:
+
+- one defect per package, and the packages do not depend on each other, so a rule that reports an
+  entity of a package that holds no defect of its own is wrong;
+- the names of the local variables of the packages are of a different length each, because the
+  signature of a line of code keeps the length of its identifiers: two packages whose variables have
+  the same length would write blocks that look the same, and the duplication criteria would find them
+  in each other;
+- the six packages of the package scope are the only ones that depend on each other, because the
+  criteria of that scope (the stable abstractions principle, the stable dependencies principle and the
+  external duplication) are about the dependencies between the packages.
+
+The measurement (`AccuracyCalibrationTest`) runs the rules of the frontend over the corpus and compares
+the findings with the truth. The assertion is strict in both directions: a rule that reports an entity
+the truth does not name is a false positive and fails the test, and a defect the truth names and that
+no rule reports is a false negative and fails the test as well. A rule that no defect of the corpus
+reaches is named apart, so that a rule that was never measured cannot be reported as exact.
+
+The 32nd rule of the tool, `GLOBAL_DATA_ACCESS`, needs a global variable and Java has none (a static
+field belongs to its type, not to the program), so it is measured on a corpus of Python: two modules,
+one of them reading the global of the other.
+
+The measurement was checked to be a measurement: taking one truth entry away makes the test fail (a
+false positive), weakening one planted defect makes it fail as well (a false negative), and the files
+are restored byte for byte afterwards.
+
+**What this does not say**: the corpus measures the rules of the Java rule set. The criteria of the
+other eight languages differ where the language differs (section 4), and those criteria are not
+calibrated against a known answer yet. The accuracy of the *measures* is a different question again:
+it is answered by the accuracy audit of the `audit` command, not by this corpus.
+
