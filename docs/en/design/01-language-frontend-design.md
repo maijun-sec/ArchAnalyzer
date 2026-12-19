@@ -31,7 +31,7 @@ the rule of every language is in the *Metric Definitions* §0.6, and a file of v
 
 ### 1.2 The rule sets
 
-Every frontend ships an externalised YAML file (`resources/rules/<lang>-flaws.yml`). The 29 rules are isomorphic to the core ones; **only the places where the language genuinely differs change the criterion** (see the *Bad Smell Design Report*).
+Every frontend ships an externalised YAML file (`resources/rules/<lang>-flaws.yml`). The 31 rules are isomorphic to the core ones; **only the places where the language genuinely differs change the criterion** (see the *Bad Smell Design Report*).
 
 ### 1.3 The type strategy
 
@@ -58,7 +58,7 @@ Every frontend ships an externalised YAML file (`resources/rules/<lang>-flaws.ym
 | Types | explicit annotations plus symbol solving; the components of a record and the accessors the compiler generates are both part of the model |
 | Packages | the Java packages |
 | Membership | members hang on their type; constructors are named by arity (`ctor(3)`) |
-| Rules | the 28 rules of the core |
+| Rules | the 30 rules of the core |
 | Sample | 3 packages / 8 types / 75 members / 233 lines / 266 references / 18 flaws, completeness 100% |
 
 **Known limits**: same-named overloads are told apart by name plus arity.
@@ -74,7 +74,7 @@ Every frontend ships an externalised YAML file (`resources/rules/<lang>-flaws.ym
 | Packages | directories |
 | Membership | members hang on their type; free functions and global variables **hang on the package**; when one entity is reported several times the larger measurement wins |
 | Templates | **a class template is a type**, a function template is a member, a member template hangs on the type that holds it and a variadic template is a member as well; **an explicitly specialized class template stands on its own as a type** (named by its arguments, such as `Box<bool>`); **a template parameter is a formal parameter and not a type of the project**, so a reference that names it is not a gap |
-| Rules | `cxx-flaws.yml`, **27** |
+| Rules | `cxx-flaws.yml`, **30** |
 | Sample | 2 packages / 2 types / 6 members / 19 lines / 11 references / 0 flaws, completeness 100% |
 
 **Known limits**: the accessors are recognised: a member that only reads or writes one field of its own type and does nothing else is an accessor, either under a get/set/is/has name or under the name of the field it hands out, so `NOM_ACC` and `WMC_SUB` say something for C and C++; this machine has no C compiler, so the standard library headers are missing and code that mentions them loses its types.
@@ -92,7 +92,7 @@ Every frontend ships an externalised YAML file (`resources/rules/<lang>-flaws.ym
 | Types | annotations and `ast`; references to standard library objects are not gaps, and **an owner whose type cannot be inferred is not a gap either** (Python cannot tell a type of a third party package from a type of the project that is missing) |
 | Packages | directories |
 | Membership | methods hang on their class; module functions and module variables hang on the package |
-| Rules | `python-flaws.yml`, **28** (indentation depth, parameter count and accessors differ) |
+| Rules | `python-flaws.yml`, **31** (indentation depth, parameter count and accessors differ) |
 | Sample | 3 packages / 6 types / 23 members / 261 lines / 146 references / 20 flaws, completeness 100% |
 
 **Known limits**: only the literal names of the dynamic attributes are visible (`setattr`, `getattr` and `delattr` with a literal name are in the model; a name that is a variable is not; the dictionary style attributes `obj.__dict__["x"]` are in the model as well); same-named overloads cannot be told apart, so a link is rather missed than guessed wrong.
@@ -108,7 +108,7 @@ Every frontend ships an externalised YAML file (`resources/rules/<lang>-flaws.ym
 | Types | **the real types of `ts.Program` + `TypeChecker`**: inherited fields, cross-file references and aliased imports all come out right |
 | Packages | directories; the source root is the **parent** of the top level directory, because the contract requires a parent package before its children |
 | Membership | members hang on their type; top level functions and global variables hang on the package |
-| Rules | `typescript-flaws.yml`, **28** |
+| Rules | `typescript-flaws.yml`, **31** |
 | Sample | 4 packages / 8 types / 39 members / 354 lines / 230 references / 24 flaws, completeness 100% |
 
 **Known limits**: the language libraries (`lib.*.d.ts`) have to be unpacked as well — without them the checker degrades everything to `any`; node must be on the machine (`ARCHANALYZER_NODE` overrides it).
@@ -121,7 +121,7 @@ Every frontend ships an externalised YAML file (`resources/rules/<lang>-flaws.ym
 | Parser | the same, with `allowJs` + `checkJs` |
 | Types | **the inferred types of `checkJs`** — the sources carry no TypeScript annotation, only JSDoc and inference |
 | Packages | directories |
-| Rules | `javascript-flaws.yml`, **28** |
+| Rules | `javascript-flaws.yml`, **31** |
 | Sample | 3 packages / 8 types / 32 members / 215 lines / 136 references / 13 flaws, completeness 100% |
 
 **Known limits**: a field without JSDoc and without an initial value, and the parameter of a callback, are `any` and are not counted as references; **JavaScript has no interface, so the criterion of `UNDERUTILIZED_INTERFACE` falls on the exported types** (`is_exported == 1 and fanin == 0 and nom >= 1`, see section 4.4 of the *Bad Smell Design Report*) — "exposed but hardly used" is "exported and that no module depends on it" in JavaScript.
@@ -134,7 +134,7 @@ Every frontend ships an externalised YAML file (`resources/rules/<lang>-flaws.ym
 | Parser | **the official ArkTS compiler `@ohos/typescript` 4.2.3-r2** (the OpenHarmony fork of TypeScript 4.2.3, with the ETS paradigm, the OH module system and the ArkTS linter), bundled with the repository under `tools/arkts-compiler` |
 | Types | the real types the compiler gives; a `struct` is **a first-class syntax node of the compiler** (`SyntaxKind.StructDeclaration`) |
 | Packages | directories |
-| Rules | `arkts-flaws.yml`, **28** |
+| Rules | `arkts-flaws.yml`, **31** |
 | Sample | 5 packages / 7 types / 20 members / 81 lines / 41 references / 3 flaws, completeness 100% |
 
 **Known limits**: the builder calls of the declarative ArkUI DSL (`Column() { Text('x') }`) **do not enter the model** — the official compiler parses them cleanly (measured: 0 syntactic diagnostics), but they are neither types nor members, so the UI tree is invisible; a decorated variable always counts as an attribute.
@@ -148,7 +148,7 @@ Every frontend ships an externalised YAML file (`resources/rules/<lang>-flaws.ym
 | Types | **the analysis API is the most accurate**; when it has nothing, the explicit annotation is read (same file → same package → explicit import → star import → the only same-named type in the project); when that has nothing either, it is skipped and never guessed |
 | Packages | directories (the Kotlin `package` declaration is only an index key for resolving names) |
 | Membership | members hang on their type; the components of a `data class` become attributes, together with the accessors the compiler generates |
-| Rules | `kotlin-flaws.yml`, **28** |
+| Rules | `kotlin-flaws.yml`, **31** |
 | Sample | 8 packages / 43 types / 170 members / 625 lines / 430 references / 41 flaws, completeness 100% |
 
 **Known limits**: types that only exist in a `.class` file are invisible. **The default constructor that the compiler generates implicitly is modelled now**: a class that declares no constructor at all holds a no-argument constructor member in the model (`Type(0)`, `isConstructor=true`, with no lines and no source line hashes, so the size of the class does not change); the 5 calls to it used to count as gaps, the sample stood at 98.8% and the audit said INCOMPLETE, and the verdict is COMPLETE now. The Java side still models only the explicitly declared constructors (the symbol solver of Java resolves a constructor call, so the **completeness** of the two agrees).
@@ -162,7 +162,7 @@ Every frontend ships an externalised YAML file (`resources/rules/<lang>-flaws.ym
 | Types | **every type the sources write down is resolved** (fields, parameters, return values, type assertions, composite literals, `make`/`new`, embedded interfaces); **there is no type checker, so no general inference across expressions**, but the **result of a call** does propagate: the frontend records the declared result of the callee, so `a.M().Field` and `r := f(); r.Field` both reach the fields of the result |
 | Packages | the `package` clause; two packages with the same name in different directories are told apart as `<directory>.<package>` |
 | Membership | a method with a receiver hangs on its type; package level functions and variables hang on the package |
-| Rules | `go-flaws.yml`, **26** (see below) |
+| Rules | `go-flaws.yml`, **29** (see below) |
 | Sample | 5 packages / 32 types / 40 members / 263 lines / 199 references / 26 flaws, completeness 100% |
 
 **Known limits**: Go **has no implementation inheritance**; an INHERIT edge only means an embedded interface, so the metrics of the inheritance family measure the depth and the width of interface embedding; `REFUSED_BEQUEST` does not exist at all and was removed; the implementation relation of an interface is structurally implicit and is not turned into an INHERIT edge. The type of the result of a call **does** propagate (the frontend records the declared result of the callee), so `a.M().Field` no longer breaks at the call; apart from that there is still no general inference across expressions.
@@ -176,7 +176,7 @@ Every frontend ships an externalised YAML file (`resources/rules/<lang>-flaws.ym
 | Types | **every type the sources write down is resolved** (the fields, the parameters, the results, the type arguments, the trait bounds); **there is no type checker, so no general inference across expressions**, but the **result of a call** does propagate: the frontend records the declared result of the callee, so the receiver of the next call of a chain has a type and the chains of the calls are recorded |
 | Packages | the `mod` declarations; a file is not a module (`foo.rs` and `foo/mod.rs` are the same module), and the `use` declarations are the dependencies between the packages |
 | Membership | a method of an `impl` block hangs on the type the block is of, a method of a `trait` hangs on the trait, a function of a module hangs on the package, and a macro hangs on the package as well |
-| Rules | `rust-flaws.yml`, **27** (see below) |
+| Rules | `rust-flaws.yml`, **30** (see below) |
 | Sample | the cross-language program of the audit: 4 packages / 10 types / 10 members / 44 lines / 14 references (0 unresolved) / 1 flaw; the Rust module has no sample project with true positives of its own, for its samples are the truth of the abilities and the truth of the rules |
 
 **Known limits**: Rust **has no class inheritance**: the tree of the classes is empty and the tree of the promises (the traits) is the one that has a depth; `REFUSED_BEQUEST` does not exist at all, for a trait brings no state and there is no parent state to refuse. The grammar of `grammars-v4` is the one of Rust v1.60 and of the edition of 2018, and it reads 92.7 % of the files of 28 real crates with the six patches that are written down in the grammar files themselves, and no file is lost to a parse failure. The body of a macro is read, and the members that stand in it are not measured. A type parameter is a known name of the package and a lifetime is not a type at all. The type of a value that the sources do not write down is unknown, and the frontend does not guess it.
@@ -201,7 +201,7 @@ A type of an external library never counts as a reference, and only a name the p
 ## 4. What a new language costs
 
 1. **A frontend**: sources → model, with all five kinds of edge.
-2. **A rule set**: one `<lang>-flaws.yml`, 28 rules as the baseline, changed only where the language genuinely differs.
+2. **A rule set**: one `<lang>-flaws.yml`, 30 rules as the baseline, changed only where the language genuinely differs.
 3. **A cross-language consistency test**: the same code in two languages must produce the same complexity, nesting, parameter count, attribute count and type weight.
 4. **A sample project**: true positives and true negatives — without a true negative there is no proof that the rules do not cry wolf.
 5. **A rule evaluability test**: the condition and the severity bands of every rule must be evaluable.

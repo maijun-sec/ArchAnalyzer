@@ -12,10 +12,10 @@
 | | 数量 | 说明 |
 |---|---|---|
 | 度量 | **109 个度量计算器**（105 个不重复的度量 id） | SIZE / COHESION / COUPLING / INHERITANCE / 形态 / 关系 / 跨过程 / 包形态 / 系统级 / 可见性 |
-| 坏味道 | **30 种**（29 条规则 + 架构层的循环依赖） | 超过 inFusion 的 24 种 |
+| 坏味道 | **32 种**（31 条规则 + 架构层的循环依赖） | 超过 inFusion 的 24 种 |
 | 语言前端 | Java（java-parser）、C/C++（libclang）、Python（CPython ast）、TypeScript / JavaScript（TS 编译器）、ArkTS（ArkTS 官方编译器）、Kotlin（Kotlin 编译器）、Go（内置 ANTLR 文法，含 Go 1.18 泛型）、Rust（内置 ANTLR 文法，含 trait、宏与泛型） | 平级、主代码互不引用，只共享 core（仅测试域互相依赖） |
 | 报告 | JSON（机器契约）+ HTML（自包含评审页）+ 依赖地图（独立一页） | 同一份数据的三种看法 |
-| 测试 | 1393 个 | core 296 / java 59 / cxx 83 / python 397 / typescript 177 / arkts 88 / kotlin 93 / go 97 / rust 68 / audit 35（含跨语言一致性核对、模型往返无损核对、105 个指标 id 的绝对真值核对、第一个程序的 105 个度量 id 在九种语言下的逐格取值表（202 格、1818 个数）、第二个程序在九种语言下的同一张表（777 格、6993 个数）、第三个程序——reach 程序，放着另两个程序从未触及的那十二个度量——在九种语言下的同一张表、第四个程序——facets 程序，放着另三个程序从未触及的那些方面——在九种语言下的同一张表、第二个程序的手算真值、九种语言报告层的 1767 个数、Java / TypeScript / JavaScript / Python / C/C++ / ArkTS / Kotlin / Go 八门语言规则在 630 条发现上的逐条核对、Rust 的 27 条规则在 95 条发现上的逐条核对、八种语言里钉住复杂度判定点的 27 例，以及 105 个度量在九种语言里的能力矩阵——945 格，每一格一个判定与它的依据） |
+| 测试 | 1403 个 | core 305 / java 59 / cxx 83 / python 397 / typescript 177 / arkts 88 / kotlin 93 / go 97 / rust 69 / audit 35（含跨语言一致性核对、模型往返无损核对、105 个指标 id 的绝对真值核对、第一个程序的 105 个度量 id 在九种语言下的逐格取值表（202 格、1818 个数）、第二个程序在九种语言下的同一张表（777 格、6993 个数）、第三个程序——reach 程序，放着另两个程序从未触及的那十二个度量——在九种语言下的同一张表、第四个程序——facets 程序，放着另三个程序从未触及的那些方面——在九种语言下的同一张表、第二个程序的手算真值、九种语言报告层的 1767 个数、Java / TypeScript / JavaScript / Python / C/C++ / ArkTS / Kotlin / Go 八门语言规则在 660 条发现上的逐条核对、Rust 的 31 条规则在 99 条发现上的逐条核对、八种语言里钉住复杂度判定点的 27 例，以及 105 个度量在九种语言里的能力矩阵——945 格，每一格一个判定与它的依据） |
 
 > **度量口径**：每个度量的定义、文献出处与有意为之的偏差，写在
 > [`metric-definitions.md`](metric-definitions.md)。阈值标定过程也记在同一份文档里。
@@ -44,19 +44,19 @@ ArchAnalyzer/
 │   ├── src/test/resources/sample/ #   样例工程（真阳性一组）
 │   └── src/test/resources/clean/  #   真阴性样例（干净的代码必须不被报）
 ├── arch-analyzer-cxx/             # C/C++ 前端（libclang，FFM 绑定）
-│   └── src/main/resources/rules/  #   ★ C++ 专属规则集（28 条）
+│   └── src/main/resources/rules/  #   ★ C++ 专属规则集（30 条）
 ├── arch-analyzer-python/          # Python 前端（CPython 自带 ast）
-│   └── src/main/resources/rules/  #   ★ Python 专属规则集（29 条）
+│   └── src/main/resources/rules/  #   ★ Python 专属规则集（31 条）
 ├── arch-analyzer-typescript/      # TypeScript / JavaScript 前端（TS 编译器，第一个进程外前端）
-│   └── src/main/resources/rules/  #   ★ 两份专属规则集（各 29 条）
+│   └── src/main/resources/rules/  #   ★ 两份专属规则集（各 31 条）
 ├── arch-analyzer-arkts/           # ArkTS 前端（ArkTS 官方编译器，独立模块）
-│   └── src/main/resources/rules/  #   ★ ArkTS 专属规则集（29 条）
+│   └── src/main/resources/rules/  #   ★ ArkTS 专属规则集（31 条）
 ├── arch-analyzer-kotlin/          # Kotlin 前端（嵌入 Kotlin 编译器，形态 A）
-│   └── src/main/resources/rules/  #   ★ Kotlin 专属规则集（29 条）
+│   └── src/main/resources/rules/  #   ★ Kotlin 专属规则集（31 条）
 ├── arch-analyzer-go/              # Go 前端（内置 ANTLR 文法，形态 A，含 Go 1.18 泛型）
-│   └── src/main/resources/rules/  #   ★ Go 专属规则集（27 条）
+│   └── src/main/resources/rules/  #   ★ Go 专属规则集（29 条）
 ├── arch-analyzer-rust/            # Rust 前端（内置 ANTLR 文法，形态 B：含 trait、宏、泛型与生命周期）
-│   └── src/main/resources/rules/  #   ★ Rust 专属规则集（27 条）
+│   └── src/main/resources/rules/  #   ★ Rust 专属规则集（30 条）
 ├── arch-analyzer-audit/           # 度量审计模块（没有产品：九种语言写的四个程序，和它们在九种语言下的每个度量的取值表）
 ├── tools/libclang/                #   libclang 18.1.1（win_amd64），不入库；目录为空时回落到系统 libclang
 ├── tools/arkts-compiler/          #   内置的 ArkTS 编译器（@ohos/typescript 4.2.3-r2）
@@ -73,7 +73,7 @@ ArchAnalyzer/
 │   │   └── design/                 #   ★ 四份设计报告
 │   │       ├── 01-language-frontend-design.md  #   按语言：九种语言各一节 + 横向对照
 │   │       ├── 02-metric-design.md  #   按指标：109 个计算器、105 个 id、四种作用域
-│   │       ├── 03-smell-design.md  #   按坏味道：29 条规则 + 架构层 1 条 + 跨语言差异
+│   │       ├── 03-smell-design.md  #   按坏味道：31 条规则 + 架构层 1 条 + 跨语言差异
 │   │       └── 04-usage-design.md  #   按使用方式：CLI / 库 / CI / 契约 / 环境要求
 │   └── zh/                          #   中文文档（同名文件，中文正文）
 │       ├── README.md               #   中文 README（英文版是仓库根目录的 README.md）
@@ -245,16 +245,17 @@ CLI 选项：
 
 | 文件 | 条数 | 覆盖的缺陷 |
 |---|---|---|
-| `core rules/class-flaws.yml` | 19 | God Class、God Class（inFusion 口径）、Blob Class、Data Class、Schizophrenic Class、Distorted Hierarchy、Unnecessary Coupling、Underutilized Interface、Excessive Coupling、Data Clumps、Refused Bequest、Tradition Breaker、Middle Man、Utility Class、Duplicated Code、Significant Sibling Duplication、Divergent Change、Speculative Generality、Shotgun Surgery |
-| `core rules/method-flaws.yml` | 7 | Feature Envy、Intensive Coupling、Long Method、Complex Method、Long Parameter List、Message Chains、Deep Nesting |
+| `core rules/class-flaws.yml` | 20 | God Class、God Class（inFusion 口径）、Blob Class、Data Class、Schizophrenic Class、Distorted Hierarchy、Unnecessary Coupling、Underutilized Interface、Excessive Coupling、Data Clumps、Refused Bequest、Tradition Breaker、Middle Man、Utility Class、Duplicated Code、Significant Sibling Duplication、Significant Internal Duplication、Divergent Change、Speculative Generality、Shotgun Surgery |
+| `core rules/method-flaws.yml` | 8 | Feature Envy、Intensive Coupling、Long Method、Blob Operation、Complex Method、Long Parameter List、Message Chains、Deep Nesting |
 | `core rules/package-flaws.yml` | 2 | SAP Breaker、Unstable Dependencies |
-| `cxx rules/cxx-flaws.yml` | 28 | 与上面一一对应，判据按 C/C++ 语义调整 |
-| `python rules/python-flaws.yml` | 29 | 与上面一一对应，判据按 Python 语义调整（缩进、参数、属性） |
-| `typescript rules/typescript-flaws.yml` | 29 | 与上面一一对应，判据按 TypeScript 语义调整（属性访问、类成员） |
-| `typescript rules/javascript-flaws.yml` | 29 | 与上面一一对应，判据按 JavaScript 语义调整（无接口、无访问器惯例） |
-| `arkts rules/arkts-flaws.yml` | 29 | 与上面一一对应，判据按 ArkTS 语义调整（`build()` 是 UI 构建方法） |
-| `kotlin rules/kotlin-flaws.yml` | 29 | 与上面一一对应，判据按 Kotlin 语义调整（`val`/`var`、`data class`） |
-| `go rules/go-flaws.yml` | 27 | 与上面一一对应；Go 没有实现继承，`REFUSED_BEQUEST` 不适用而删除，其余按 Go 语义改判据 |
+| `cxx rules/cxx-flaws.yml` | 30 | 与上面一一对应，判据按 C/C++ 语义调整 |
+| `python rules/python-flaws.yml` | 31 | 与上面一一对应，判据按 Python 语义调整（缩进、参数、属性） |
+| `typescript rules/typescript-flaws.yml` | 31 | 与上面一一对应，判据按 TypeScript 语义调整（属性访问、类成员） |
+| `typescript rules/javascript-flaws.yml` | 31 | 与上面一一对应，判据按 JavaScript 语义调整（无接口、无访问器惯例） |
+| `arkts rules/arkts-flaws.yml` | 31 | 与上面一一对应，判据按 ArkTS 语义调整（`build()` 是 UI 构建方法） |
+| `kotlin rules/kotlin-flaws.yml` | 31 | 与上面一一对应，判据按 Kotlin 语义调整（`val`/`var`、`data class`） |
+| `go rules/go-flaws.yml` | 29 | 与上面一一对应；Go 没有实现继承，`REFUSED_BEQUEST` 不适用而删除，其余按 Go 语义改判据 |
+| `rust rules/rust-flaws.yml` | 30 | 与上面一一对应；Rust 没有类继承，`REFUSED_BEQUEST` 不适用而删除，其余按 Rust 语义改判据 |
 | `core rules/architecture.yml` | — | 架构层（结构判定）的阈值 |
 
 阈值住在基线文件里，规则按名字引用它：
@@ -442,7 +443,7 @@ TCC 的 P10；样本不足时回退到学术基线）。报告头部会写明本
   因此一个**没有导入**就使用的工程内类型不再按名字串联 —— 这是「不猜」的代价，不是缺陷；
 - TypeScript 前端要求本机有 node（在 PATH 上，或用 `ARCHANALYZER_NODE` 指定）；
 - Go 没有实现继承：INHERIT 边只表示接口嵌入，继承族度量量的因此是接口嵌入的深度与宽度；
-  `REFUSED_BEQUEST` 在 Go 上不适用，已从 Go 的规则集里删除（27 条而非 29 条）；
+  `REFUSED_BEQUEST` 在 Go 上不适用，已从 Go 的规则集里删除（29 条而非 31 条）；
 - Go 不做跨表达式推断（`x := f()` 的类型不推），调用结果类型不传播，
   这些位置的 ATFD / FDP 偏小；
 - ArkTS 的 UI 树不可见：ArkUI 声明式 DSL 里的构建调用既不是类型也不是成员，不进模型 ——
@@ -473,11 +474,11 @@ TCC 的 P10；样本不足时回退到学术基线）。报告头部会写明本
 | 文档 | 内容 |
 |---|---|
 | [`metric-definitions.md`](metric-definitions.md) | 每个度量的口径、文献出处、有意为之的偏差，以及阈值标定记录 |
-| [`metric-provenance.md`](metric-provenance.md) | 出处台账：105 个度量 id 与 29 条坏味道规则逐条指到文献、工具帮助文档或坏味道目录，并区分「文献 / 派生 / 本工具自定义」三档 |
+| [`metric-provenance.md`](metric-provenance.md) | 出处台账：105 个度量 id 与 31 条坏味道规则逐条指到文献、工具帮助文档或坏味道目录，并区分「文献 / 派生 / 本工具自定义」三档 |
 | [`gap-list.md`](gap-list.md) | 欠缺清单：还差什么、卡在哪、代价多少，按模型 / 规则 / 度量 / 前端 / 引擎 / 测试 / 文档七类列出 |
 | [`design/01-language-frontend-design.md`](design/01-language-frontend-design.md) | 按语言：九种语言各一节（形态、解析器、类型策略、样例数字、已知限制）+ 横向对照 + 新增一种语言的代价 |
 | [`design/02-metric-design.md`](design/02-metric-design.md) | 按指标：109 个计算器 / 105 个 id / 四种作用域、完整指标表、同一 id 的多作用域、恒为 0 的指标 |
-| [`design/03-smell-design.md`](design/03-smell-design.md) | 按坏味道：30 种的逐条判据与严重度带、12 条有跨语言差异的规则、表达式语言、QDI 算法 |
+| [`design/03-smell-design.md`](design/03-smell-design.md) | 按坏味道：32 种的逐条判据与严重度带、13 条有跨语言差异的规则、表达式语言、QDI 算法 |
 | [`design/04-usage-design.md`](design/04-usage-design.md) | 按使用方式：命令行、库嵌入、CI 门禁、模型契约、环境要求、扩展步骤、故障排查 |
 | [`cpp-frontend-guide.md`](cpp-frontend-guide.md) | C++ 前端的实现记录与实测 ABI 结论 |
 | [`frontend-capability-audit.md`](frontend-capability-audit.md) | 九种语言前端能力审计：每种语言能测什么、测不了什么、为什么 |

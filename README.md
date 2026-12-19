@@ -12,10 +12,10 @@ Current state: **all nine frontends — Java, C/C++, Python, TypeScript, JavaScr
 | | Count | Description |
 |---|---|---|
 | Metrics | **109 metric calculators** (105 distinct metric ids) | SIZE / COHESION / COUPLING / INHERITANCE / shape / relations / cross-procedural / package shape / system level / visibility |
-| Bad smells | **30 kinds** (29 rules + the architectural cycle dependency) | more than inFusion's 24 kinds |
+| Bad smells | **32 kinds** (31 rules + the architectural cycle dependency) | more than inFusion's 24 kinds |
 | Language frontends | Java (java-parser), C/C++ (libclang), Python (CPython ast), TypeScript / JavaScript (TS compiler), ArkTS (the official ArkTS compiler), Kotlin (Kotlin compiler), Go (a vendored ANTLR grammar, Go 1.18 generics included), Rust (a vendored ANTLR grammar, the traits, the macros and the generics included) | peers, the main code of one never references another, they only share the core (only the test domain depends on each other) |
 | Reports | JSON (machine contract) + HTML (self-contained review page) + the dependency map (a page of its own) | three views of the same data |
-| Tests | 1393 | core 296 / java 59 / cxx 83 / python 397 / typescript 177 / arkts 88 / kotlin 93 / go 97 / rust 68 / audit 35 (including the cross-language consistency checks, the model round-trip losslessness checks, the absolute ground truth of all 105 metric ids, the table of all 105 metric ids in all nine languages over the first program - 202 cells and 1818 numbers - over the second one - 777 cells and 6993 numbers - and over the third one, the reach program, which holds the twelve measures that the two other programs never reach, and over the fourth one, the facets program, which holds the facets that the three other programs never reach - the hand-counted truth of the second program, the 1767 numbers of the report of all nine languages, the 630 findings of the rules in Java, TypeScript, JavaScript, Python, C/C++, ArkTS, Kotlin and Go, the 95 findings of the 27 rules of Rust, the 27 cases that pin the decision points of the complexity in all eight languages, and the capability matrix of the 105 measures in the nine languages - 945 cells, every cell with a verdict and with the facts that justify it) |
+| Tests | 1403 | core 305 / java 59 / cxx 83 / python 397 / typescript 177 / arkts 88 / kotlin 93 / go 97 / rust 69 / audit 35 (including the cross-language consistency checks, the model round-trip losslessness checks, the absolute ground truth of all 105 metric ids, the table of all 105 metric ids in all nine languages over the first program - 202 cells and 1818 numbers - over the second one - 777 cells and 6993 numbers - and over the third one, the reach program, which holds the twelve measures that the two other programs never reach, and over the fourth one, the facets program, which holds the facets that the three other programs never reach - the hand-counted truth of the second program, the 1767 numbers of the report of all nine languages, the 660 findings of the rules in Java, TypeScript, JavaScript, Python, C/C++, ArkTS, Kotlin and Go, the 99 findings of the 31 rules of Rust, the 27 cases that pin the decision points of the complexity in all eight languages, and the capability matrix of the 105 measures in the nine languages - 945 cells, every cell with a verdict and with the facts that justify it) |
 
 > **Metric definitions**: the definition of every metric, its literature source and the deviations made on purpose are written in
 > [`docs/en/metric-definitions.md`](docs/en/metric-definitions.md). The threshold calibration process is recorded in the same document.
@@ -43,19 +43,19 @@ ArchAnalyzer/
 │   ├── src/test/resources/sample/ #   the sample project (one set of true positives)
 │   └── src/test/resources/clean/  #   the true-negative samples (clean code must not be reported)
 ├── arch-analyzer-cxx/             # the C/C++ frontend (libclang, FFM binding)
-│   └── src/main/resources/rules/  #   ★ the C++ rule set (28 rules)
+│   └── src/main/resources/rules/  #   ★ the C++ rule set (30 rules)
 ├── arch-analyzer-python/          # the Python frontend (the ast of the CPython that is installed)
-│   └── src/main/resources/rules/  #   ★ the Python rule set (29 rules)
+│   └── src/main/resources/rules/  #   ★ the Python rule set (31 rules)
 ├── arch-analyzer-typescript/      # the TypeScript / JavaScript frontend (the TS compiler, the first out-of-process frontend)
-│   └── src/main/resources/rules/  #   ★ two rule sets of their own (29 rules each)
+│   └── src/main/resources/rules/  #   ★ two rule sets of their own (31 rules each)
 ├── arch-analyzer-arkts/           # the ArkTS frontend (the official ArkTS compiler, a module of its own)
-│   └── src/main/resources/rules/  #   ★ the ArkTS rule set (29 rules)
+│   └── src/main/resources/rules/  #   ★ the ArkTS rule set (31 rules)
 ├── arch-analyzer-kotlin/          # the Kotlin frontend (the Kotlin compiler embedded, shape A)
-│   └── src/main/resources/rules/  #   ★ the Kotlin rule set (29 rules)
+│   └── src/main/resources/rules/  #   ★ the Kotlin rule set (31 rules)
 ├── arch-analyzer-go/              # the Go frontend (a vendored ANTLR grammar, shape A, Go 1.18 generics included)
-│   └── src/main/resources/rules/  #   ★ the Go rule set (27 rules)
+│   └── src/main/resources/rules/  #   ★ the Go rule set (29 rules)
 ├── arch-analyzer-rust/            # the Rust frontend (a vendored ANTLR grammar, shape B: the traits, the macros, the generics and the lifetimes included)
-│   └── src/main/resources/rules/  #   ★ the Rust rule set (27 rules)
+│   └── src/main/resources/rules/  #   ★ the Rust rule set (30 rules)
 ├── arch-analyzer-audit/           # the audit of the measures (no product: four programs in all nine languages and the table of every measure of every entity of them in all nine of them)
 ├── tools/libclang/                #   libclang 18.1.1 (win_amd64), not in the repository; the system libclang is used when the directory is empty
 ├── tools/arkts-compiler/          #   the bundled ArkTS compiler (@ohos/typescript 4.2.3-r2)
@@ -72,7 +72,7 @@ ArchAnalyzer/
 │   │   └── design/                 #   ★ the four design reports
 │   │       ├── 01-language-frontend-design.md  #   by language: one section per language + the comparison
 │   │       ├── 02-metric-design.md  #   by metric: 109 calculators, 105 ids, four scopes
-│   │       ├── 03-smell-design.md  #   by smell: 29 rules + 1 at the architecture layer + the differences between the languages
+│   │       ├── 03-smell-design.md  #   by smell: 31 rules + 1 at the architecture layer + the differences between the languages
 │   │       └── 04-usage-design.md  #   by use: CLI / library / CI / contract / environment
 │   └── zh/                          #   the Chinese documents (the same file names, the Chinese text)
 │       ├── README.md               #   the Chinese readme (the English one is the root README.md)
@@ -245,16 +245,17 @@ worth of one of them and the worth of all of them.
 
 | File | Count | Covered defects |
 |---|---|---|
-| `core rules/class-flaws.yml` | 19 | God Class, God Class (inFusion form), Blob Class, Data Class, Schizophrenic Class, Distorted Hierarchy, Unnecessary Coupling, Underutilized Interface, Excessive Coupling, Data Clumps, Refused Bequest, Tradition Breaker, Middle Man, Utility Class, Duplicated Code, Significant Sibling Duplication, Divergent Change, Speculative Generality, Shotgun Surgery |
-| `core rules/method-flaws.yml` | 7 | Feature Envy, Intensive Coupling, Long Method, Complex Method, Long Parameter List, Message Chains, Deep Nesting |
+| `core rules/class-flaws.yml` | 20 | God Class, God Class (inFusion form), Blob Class, Data Class, Schizophrenic Class, Distorted Hierarchy, Unnecessary Coupling, Underutilized Interface, Excessive Coupling, Data Clumps, Refused Bequest, Tradition Breaker, Middle Man, Utility Class, Duplicated Code, Significant Sibling Duplication, Significant Internal Duplication, Divergent Change, Speculative Generality, Shotgun Surgery |
+| `core rules/method-flaws.yml` | 8 | Feature Envy, Intensive Coupling, Long Method, Blob Operation, Complex Method, Long Parameter List, Message Chains, Deep Nesting |
 | `core rules/package-flaws.yml` | 2 | SAP Breaker, Unstable Dependencies |
-| `cxx rules/cxx-flaws.yml` | 28 | one to one with the above, the criteria are adjusted to C/C++ semantics |
-| `python rules/python-flaws.yml` | 29 | one to one with the above, the criteria are adjusted to Python semantics (indentation, parameters, attributes) |
-| `typescript rules/typescript-flaws.yml` | 29 | one to one with the above, the criteria are adjusted to TypeScript semantics (attribute access, class members) |
-| `typescript rules/javascript-flaws.yml` | 29 | one to one with the above, the criteria are adjusted to JavaScript semantics (no interfaces, no accessor conventions) |
-| `arkts rules/arkts-flaws.yml` | 29 | one to one with the above, the criteria are adjusted to ArkTS semantics (`build()` is the UI building method) |
-| `kotlin rules/kotlin-flaws.yml` | 29 | one to one with the above, the criteria are adjusted to Kotlin semantics (`val`/`var`, `data class`) |
-| `go rules/go-flaws.yml` | 27 | one to one with the above; Go has no implementation inheritance, so `REFUSED_BEQUEST` does not apply and was deleted, the remaining criteria are adjusted to Go semantics |
+| `cxx rules/cxx-flaws.yml` | 30 | one to one with the above, the criteria are adjusted to C/C++ semantics |
+| `python rules/python-flaws.yml` | 31 | one to one with the above, the criteria are adjusted to Python semantics (indentation, parameters, attributes) |
+| `typescript rules/typescript-flaws.yml` | 31 | one to one with the above, the criteria are adjusted to TypeScript semantics (attribute access, class members) |
+| `typescript rules/javascript-flaws.yml` | 31 | one to one with the above, the criteria are adjusted to JavaScript semantics (no interfaces, no accessor conventions) |
+| `arkts rules/arkts-flaws.yml` | 31 | one to one with the above, the criteria are adjusted to ArkTS semantics (`build()` is the UI building method) |
+| `kotlin rules/kotlin-flaws.yml` | 31 | one to one with the above, the criteria are adjusted to Kotlin semantics (`val`/`var`, `data class`) |
+| `go rules/go-flaws.yml` | 29 | one to one with the above; Go has no implementation inheritance, so `REFUSED_BEQUEST` does not apply and was deleted, the remaining criteria are adjusted to Go semantics |
+| `rust rules/rust-flaws.yml` | 30 | one to one with the above; Rust has no class inheritance, so `REFUSED_BEQUEST` does not apply and was deleted, the remaining criteria are adjusted to Rust semantics |
 | `core rules/architecture.yml` | — | the thresholds of the architecture layer (structural decisions) |
 
 The thresholds live in a baseline file, and the rules refer to them by name:
@@ -446,7 +447,7 @@ The condition expression language (**no script engine**, it only does numeric co
   therefore a project-internal type that is used **without an import** is no longer linked by name —— that is the price of "never guessing", not a defect;
 - The TypeScript frontend requires node on this machine (on the PATH, or pointed at by `ARCHANALYZER_NODE`);
 - Go has no implementation inheritance: an INHERIT edge only means an interface embedding, so the inheritance family of metrics measures the depth and the width of the interface embedding;
-  `REFUSED_BEQUEST` does not apply to Go and has been deleted from the rule set of Go (27 rules instead of 29);
+  `REFUSED_BEQUEST` does not apply to Go and has been deleted from the rule set of Go (29 rules instead of 31);
 - Go does no cross-expression inference (the type of `x := f()` is not inferred), the type of a call result is not propagated,
   and the ATFD / FDP of these places are too small;
 - The UI tree of ArkTS is invisible: the builder calls of the declarative ArkUI DSL are neither types nor members, so they do not enter the model —
@@ -482,11 +483,11 @@ switch at its head. English is the default (this README is the English one, the 
 | Document | Content |
 |---|---|
 | [`docs/en/metric-definitions.md`](docs/en/metric-definitions.md) | the definition of every metric, its literature source, the deviations made on purpose, and the threshold calibration record |
-| [`docs/en/metric-provenance.md`](docs/en/metric-provenance.md) | the provenance ledger: every one of the 105 measure ids and of the 29 bad smell rules points at a paper, at the help documentation of a tool or at a catalogue of smells, sorted into the three grades literature / derived / defined by this tool |
+| [`docs/en/metric-provenance.md`](docs/en/metric-provenance.md) | the provenance ledger: every one of the 105 measure ids and of the 31 bad smell rules points at a paper, at the help documentation of a tool or at a catalogue of smells, sorted into the three grades literature / derived / defined by this tool |
 | [`docs/en/gap-list.md`](docs/en/gap-list.md) | the gap list: what is still missing, what blocks it and what it costs, in the seven areas model / rules / metrics / frontends / engine / tests / documentation |
 | [`docs/en/design/01-language-frontend-design.md`](docs/en/design/01-language-frontend-design.md) | by language: one section for each of the nine languages (shape, parser, type strategy, sample numbers, known limits) + the side-by-side comparison + the cost of adding a language |
 | [`docs/en/design/02-metric-design.md`](docs/en/design/02-metric-design.md) | by metric: 109 calculators / 105 ids / four scopes, the complete metric table, one id in several scopes, the metrics that are always 0 |
-| [`docs/en/design/03-smell-design.md`](docs/en/design/03-smell-design.md) | by bad smell: the criterion and the severity band of each of the 30 kinds, the twelve cross-language differences, the dead rules, the expression language, the QDI algorithm |
+| [`docs/en/design/03-smell-design.md`](docs/en/design/03-smell-design.md) | by bad smell: the criterion and the severity band of each of the 32 kinds, the thirteen cross-language differences, the dead rules, the expression language, the QDI algorithm |
 | [`docs/en/design/04-usage-design.md`](docs/en/design/04-usage-design.md) | by usage: command line, library embedding, CI gating, model contract, environment requirements, extension steps, troubleshooting |
 | [`docs/en/cpp-frontend-guide.md`](docs/en/cpp-frontend-guide.md) | the implementation record of the C++ frontend and the measured ABI conclusions |
 | [`docs/en/frontend-capability-audit.md`](docs/en/frontend-capability-audit.md) | the audit of the frontend capability of the nine languages: what every language can measure, what it cannot, and why |

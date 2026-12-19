@@ -10,7 +10,7 @@ The Provenance Ledger of the Measures and the Bad Smells
 > criteria that have a source of their own.
 
 This ledger is the account of that rule. It lists the source of every one of the 105
-measure ids and of the 29 bad smell rules, and it sorts the sources into three grades,
+measure ids and of the 31 bad smell rules, and it sorts the sources into three grades,
 so that it is visible at a glance which measures were learned, which were derived and
 which were written here.
 
@@ -256,13 +256,13 @@ repository.
 
 ## 3. The bad smells: the source of every rule and of its numbers
 
-> The criteria of the table below were **checked one by one against the rule files**: the 29 rules of
-> section 2 of the code smell design report, the 29 rules of section 9 of the Metric Definitions and
-> the cross-language criteria of section 4.1 of the code smell design report (28 rows, **96 "rule x
-> language" pairs**) are **the same** as the eight rule files - the criteria of 92 of the pairs are
-> word for word the ones of the rule files, and the other four are the "does not apply to this
-> language" rows that the document writes down (Go has no implementation inheritance; Go and C/C++
-> have no unused import; Java has no global variable).
+> The criteria of the table below were **checked one by one against the rule files**: the 31 rules of
+> section 2 of the code smell design report, the 31 rules of section 9 of the Metric Definitions and
+> the cross-language criteria of section 4.1 of the code smell design report (32 rows, **117 "rule x
+> language" pairs**) are **the same** as the eight rule files - the criteria of 112 of the pairs are
+> word for word the ones of the rule files, and the other five are the "does not apply to this
+> language" rows that the document writes down (Go and Rust have no implementation inheritance; Go
+> and C/C++ have no unused import; Java has no global variable).
 
 | Rule | Name | Source | Source of the numbers |
 |---|---|---|---|
@@ -281,6 +281,7 @@ repository.
 | `UTILITY_CLASS` | Utility Class | the class level form of the Utility Function of Fowler, Refactoring; the rule UseUtilityClass of PMD | calibrated by this tool (neither Fowler nor PMD gives a number) |
 | `DUPLICATED_CODE` | Duplicated Code | Duplicated Code of Lanza & Marinescu 2006; the three kinds of duplication of the inFusion help documentation v1.8.0; Duplicated Code of Fowler, Refactoring | calibrated by this tool: a duplicated block is a normalised run of 5 lines |
 | `SIGNIFICANT_SIBLING_DUPLICATION` | Significant Sibling Duplication | the sibling duplication (Significant Sibling Duplication), one of the three kinds of duplication of the inFusion help documentation v1.8.0; Duplicated Code of Lanza & Marinescu 2006 (the duplication across types) | calibrated by this tool: the same definition as DUPLICATED_CODE (a duplicated block is a normalised run of 5 lines, the threshold is 10 lines); the reading of "sibling" (two types that share a direct supertype) is defined by this tool |
+| `SIGNIFICANT_INTERNAL_DUPLICATION` | Significant Internal Duplication | the internal duplication (Significant Internal Duplication) of the inFusion help documentation v1.8.0 (the code that is written twice inside one type); Duplicated Code of Lanza & Marinescu 2006 | calibrated by this tool: the same definition as DUPLICATED_CODE (a duplicated block is a normalised run of 5 lines, the threshold is 10 lines) |
 | `DIVERGENT_CHANGE` | Divergent Change | Divergent Change of Fowler, Refactoring (one class changes in different ways for different reasons) | calibrated by this tool (Fowler gives no number) |
 | `SPECULATIVE_GENERALITY` | Speculative Generality | Speculative Generality of Fowler, Refactoring (an abstraction that is kept for a need that never comes) | calibrated by this tool (Fowler gives no number) |
 | `SHOTGUN_SURGERY` | Shotgun Surgery | Shotgun Surgery of Fowler, Refactoring; Shotgun Surgery of the inFusion help documentation v1.8.0 | calibrated by this tool (inFusion gives no number) |
@@ -289,6 +290,7 @@ repository.
 | `FEATURE_ENVY` | Feature Envy | Feature Envy of Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006) (inFusion and iPlasma apply the very same criterion) | academic baseline: FEW=5, LAA=1/3 (Lanza & Marinescu 2006) |
 | `INTENSIVE_COUPLING` | Intensive Coupling | Intensive Coupling of the inFusion help documentation v1.8.0 | calibrated by this tool (inFusion gives no number) |
 | `LONG_METHOD` | Long Method | Long Method of Fowler, Refactoring | calibrated per language by this tool, after the line width of the language |
+| `BLOB_OPERATION` | Blob Operation | Blob Operation of the inFusion help documentation v1.8.0 (a method that is long and complicated at the same time) | academic baseline: CYCLOMATIC_HIGH=10 (the high band of the cyclomatic complexity of Lanza & Marinescu 2006); the length of 40 lines is calibrated by this tool (half of the 80 lines at which a method of this language counts as long) |
 | `COMPLEX_METHOD` | Complex Method | the cyclomatic complexity CYCLO of Lanza & Marinescu 2006; the rule CyclomaticComplexity of PMD | academic baseline: CYCLOMATIC_HIGH=10; this tool takes one band stricter |
 | `LONG_PARAMETER_LIST` | Long Parameter List | Long Parameter List of Fowler, Refactoring; Lanza & Marinescu 2006 | calibrated by this tool (neither Fowler nor the literature gives a number) |
 | `MESSAGE_CHAINS` | Message Chains | Message Chains of Fowler, Refactoring; Message Chains of the inFusion help documentation v1.8.0 | academic baseline: a chain longer than 3; this tool takes 5 |
@@ -305,7 +307,7 @@ repository.
 | **Source filled** | `D` | the source cell was empty; it is now the distance from the main sequence of Martin, Agile Software Development (2002) |
 | **Sources filled** | 28 measures with an empty source | `LOC`, `NLOC`, `MAX_*`, `AVG_*` and `SYS_*` are derived from the measures of the pyramid; `NPARAM` belongs to Lanza & Marinescu 2006; `IS_*` are structural predicates; `NSTATIC` is declared as defined by this tool |
 | **Source filled** | `LCOM` | it was marked as defined by this tool; it is the flavour of `1 - LCC`, so its source is Lanza & Marinescu 2006 |
-| **Carried along** | 29 rules in 8 rule files | the rule files gained the two fields `source` and `thresholdSource`, and the JSON and the HTML report show them, so that every finding says where it stands |
+| **Carried along** | 31 rules in 8 rule files | the rule files gained the two fields `source` and `thresholdSource`, and the JSON and the HTML report show them, so that every finding says where it stands |
 | **Added** | the measure `CPFD` and the rule `GOD_CLASS_INFUSION` (8 rule files) | the mechanism analysis states that the God Class criterion of the inFusion form (CPFD many and WOC > 65 and TCC < 1/3) and the one of Lanza exist side by side and are calibrated separately. With the measure `CPFD` and the second set of thresholds, the two forms become two rules, and a team can keep only one of them in its own rule file. The reading of "unrelated" and the threshold 3 of the CPFD are defined by this tool, and both say so |
 
 ## 5. References

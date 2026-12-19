@@ -7,7 +7,7 @@
 > 或者一本坏味道目录。指不到的，就不是度量，是本工具自己发明的东西：它要么被撤掉，
 > 要么被明确标注为「本工具自定义」，并且只许去支撑那些本身有出处的判据。
 
-这份台账是这条铁律的账本。它逐条列出 105 个度量 id 与 29 条坏味道规则的出处，
+这份台账是这条铁律的账本。它逐条列出 105 个度量 id 与 31 条坏味道规则的出处，
 并把出处分成三档，让「哪些是学来的、哪些是推来的、哪些是本工具自己写的」一眼可辨。
 
 ## 1. 出处的三档
@@ -233,12 +233,12 @@ P10；样本不足时回退到学术基线。方案只规定了「样本不足�
 允许支撑**本身有出处的判据** —— 这条规矩已经写在本仓库的规则文件与度量口径里。
 
 
-## 3. 坏味道：29 条规则的出处与阈值出处
+## 3. 坏味道：31 条规则的出处与阈值出处
 
-> 下表的判定式与代码里的规则文件**逐条核对过**：《坏味道设计报告》§2 的 29 条、
-> 《度量口径》§9 的 29 条，以及《坏味道设计报告》§4.1 的跨语言判定式（28 行、
-> **96 个「规则 × 语言」组合**）与八份规则文件**一致** —— 其中 92 个组合的判定式与规则文件
-> 一字不差，另外 4 个是文档写明的「该语言不适用」（Go 没有实现继承；Go 与 C/C++ 没有
+> 下表的判定式与代码里的规则文件**逐条核对过**：《坏味道设计报告》§2 的 31 条、
+> 《度量口径》§9 的 31 条，以及《坏味道设计报告》§4.1 的跨语言判定式（32 行、
+> **117 个「规则 × 语言」组合**）与八份规则文件**一致** —— 其中 112 个组合的判定式与规则文件
+> 一字不差，另外 5 个是文档写明的「该语言不适用」（Go 与 Rust 没有实现继承；Go 与 C/C++ 没有
 > 未使用的 import；Java 没有全局变量）。
 
 | 规则 | 名称 | 出处 | 阈值出处 |
@@ -258,6 +258,7 @@ P10；样本不足时回退到学术基线。方案只规定了「样本不足�
 | `UTILITY_CLASS` | 工具类 (Utility Class) | Fowler《Refactoring》 Utility Function 的类级形态；PMD 规则 UseUtilityClass | 本工具标定（Fowler 与 PMD 均未给出数值） |
 | `DUPLICATED_CODE` | 重复代码 (Duplicated Code) | Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) Duplicated Code；inFusion 帮助文档 v1.8.0 内部/外部/兄弟三型重复；Fowler《Refactoring》 Duplicated Code | 本工具标定：重复块口径为连续 5 行的规范化块 |
 | `SIGNIFICANT_SIBLING_DUPLICATION` | 显著兄弟重复 (Significant Sibling Duplication) | inFusion 帮助文档 v1.8.0 三型重复之一（兄弟重复 Significant Sibling Duplication）；Lanza & Marinescu 2006 Duplicated Code（跨类重复） | 本工具标定：与 DUPLICATED_CODE 同口径（重复块为连续 5 行的规范化块，阈值 10 行）；「兄弟」的读法（共享同一个直接父类型）是本工具自定 |
+| `SIGNIFICANT_INTERNAL_DUPLICATION` | 类内显著重复 (Significant Internal Duplication) | inFusion 帮助文档 v1.8.0 类内重复（一个类型内部被写了两遍的代码）；Lanza & Marinescu 2006 Duplicated Code | 本工具标定：与 DUPLICATED_CODE 同口径（重复块为连续 5 行的规范化块，阈值 10 行） |
 | `DIVERGENT_CHANGE` | 发散式修改 (Divergent Change) | Fowler《Refactoring》 Divergent Change（一个类因不同的原因而以不同的方式变化） | 本工具标定（Fowler 未给出数值） |
 | `SPECULATIVE_GENERALITY` | 夸夸其谈的通用性 (Speculative Generality) | Fowler《Refactoring》 Speculative Generality（为永远不会出现的需求预留的抽象） | 本工具标定（Fowler 未给出数值） |
 | `SHOTGUN_SURGERY` | 霰弹式修改 (Shotgun Surgery) | Fowler《Refactoring》 Shotgun Surgery；inFusion 帮助文档 v1.8.0 Shotgun Surgery | 本工具标定（inFusion 未给出数值） |
@@ -266,6 +267,7 @@ P10；样本不足时回退到学术基线。方案只规定了「样本不足�
 | `FEATURE_ENVY` | 特性依恋 (Feature Envy) | Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) Feature Envy（inFusion 与 iPlasma 采用同一套判据） | 学术基线：FEW=5、LAA=1/3（Lanza & Marinescu 2006） |
 | `INTENSIVE_COUPLING` | 过度紧密耦合 (Intensive Coupling) | inFusion 帮助文档 v1.8.0 Intensive Coupling | 本工具标定（inFusion 未给出数值） |
 | `LONG_METHOD` | 过长方法 (Long Method) | Fowler《Refactoring》 Long Method | 本工具按语言行宽标定 |
+| `BLOB_OPERATION` | 臃肿操作 (Blob Operation) | inFusion 帮助文档 v1.8.0 Blob Operation（又长又复杂的方法） | 学术基线：CYCLOMATIC_HIGH=10（Lanza & Marinescu 2006 的圈复杂度高带）；40 行是本工具标定（该语言「长方法」上限 80 行的一半） |
 | `COMPLEX_METHOD` | 复杂方法 (Complex Method) | Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) 圈复杂度 CYCLO；PMD 规则 CyclomaticComplexity | 学术基线：CYCLOMATIC_HIGH=10；本工具取更严一档 |
 | `LONG_PARAMETER_LIST` | 过长参数列表 (Long Parameter List) | Fowler《Refactoring》 Long Parameter List；Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) | 本工具标定（Fowler 与文献均未给出数值） |
 | `MESSAGE_CHAINS` | 过长的消息链 (Message Chains) | Fowler《Refactoring》 Message Chains；inFusion 帮助文档 v1.8.0 Message Chains | 学术基线：链长 >3；本工具取 5 |
@@ -282,7 +284,7 @@ P10；样本不足时回退到学术基线。方案只规定了「样本不足�
 | **补源** | `D` | 来源列原本是空的，补为 Martin《Agile Software Development》(2002) 的主序列距离 |
 | **补源** | 28 个空来源的度量 | `LOC`、`NLOC`、`MAX_*`、`AVG_*`、`SYS_*` 归为派生自金字塔度量；`NPARAM` 归 Lanza & Marinescu 2006；`IS_*` 归为结构性谓词；`NSTATIC` 明确标为本工具自定义 |
 | **补源** | `LCOM` | 原标本工具自定义，它是 `1 − LCC` 的口径，来源应为 Lanza & Marinescu 2006 |
-| **带出处** | 29 条规则 × 8 份规则文件 | 规则文件新增 `source` 与 `thresholdSource` 两个字段，报告的 JSON 与 HTML 都会显示，于是每一条告警都自带出处 |
+| **带出处** | 31 条规则 × 8 份规则文件 | 规则文件新增 `source` 与 `thresholdSource` 两个字段，报告的 JSON 与 HTML 都会显示，于是每一条告警都自带出处 |
 | **新增** | `CPFD` 度量与 `GOD_CLASS_INFUSION` 规则（八份规则文件） | 机制分析指出 inFusion 口径的 God Class 判据（CPFD 多 ∧ WOC > 65 ∧ TCC < 1/3）与 Lanza 口径并存、且各自标定。补上 `CPFD` 度量与第二套阈值之后，两套判据各自成一条规则，团队可以在自己的规则文件里只留一条。「不相关」的读法与 CPFD 的阈值 3 是本工具自定的，两处都写明 |
 
 ## 5. 参考文献

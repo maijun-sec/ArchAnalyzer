@@ -20,12 +20,12 @@ threshold and why" is therefore a question that can be argued about in a pull re
 
 | | Count | Note |
 |---|---|---|
-| Code smells | **30** | 29 rules + 1 structural flaw of the architecture layer (cyclic dependencies) |
+| Code smells | **32** | 31 rules + 1 structural flaw of the architecture layer (cyclic dependencies) |
 | Rule sets | 9 | three in the core (class / method / package) + one per frontend |
-| Rules per set | 28 / 28 / 29 / 29 / 29 / 29 / 29 / 27 | Go has two fewer and C/C++ one fewer (see §4.3) |
+| Rules per set | Java 30 / C/C++ 30 / Python 31 / TypeScript 31 / JavaScript 31 / ArkTS 31 / Kotlin 31 / Go 29 / Rust 30 | Go is two rules shorter, Rust one and C/C++ one (see §4.3) |
 
 > inFusion knows 24 smells; this tool has one more. A cyclic dependency is a structural flaw in
-> inFusion too, but here it is listed next to the 29 rules and enters the same QDI.
+> inFusion too, but here it is listed next to the 31 rules and enters the same QDI.
 
 ### 1.3 The layers
 
@@ -41,10 +41,10 @@ The **decision trace** is the most important part of this design: every flaw car
 criterion, the actual value and the threshold, and the report drills down to each sub-condition.
 That is the technical condition for "this can be argued about".
 
-## 2. The 29 rules
+## 2. The 31 rules
 
 The criterion column shows the **Java rule set** (the baseline of the core); the differences of the
-other seven languages are in §4.
+other eight languages are in §4.
 
 | id | Name | Scope | Baseline criterion (Java) | Severity | Weight | Advice | Design properties | Source | Source of the numbers |
 |---|---|---|---|---|---|---|---|---|---|
@@ -53,7 +53,7 @@ other seven languages are in §4.
 | `BLOB_CLASS` | Blob Class | TYPE | `loc > ${LOC_BLOB_CLASS} and cyclo > 100` | MEDIUM | 0.7 | Split the class by responsibility, or extract the big method into a method of its own | [SIZE_COMPLEXITY] | Blob Class of the inFusion help documentation v1.8.0 (a large body + a high cyclomatic complexity + deep nesting) | Academic baseline (baselines/academic-baseline.yml): LOC_BLOB_CLASS=1000; the threshold of the cyclomatic complexity is calibrated by this tool |
 | `DATA_CLASS` | Data Class | TYPE | `noa >= 3 and nom_acc >= 4 and nom_nonacc <= 2 and wmc_sub <= 3` | LOW | 0.4 | Move the behaviour into the data class, or replace it with a Record | [ENCAPSULATION] | Data Class of the inFusion help documentation v1.8.0 (a light class + many getters and setters or public attributes + a low complexity + many references) | The threshold of 3 for the getters follows the DataClass rule of PMD; the rest is calibrated by this tool per language |
 | `SCHIZOPHRENIC_CLASS` | Schizophrenic Class | TYPE | `tcc < 0.2 and cbo > 10` | MEDIUM | 0.8 | Split the different responsibilities into other classes | [COHESION, COUPLING] | Schizophrenic Class of the inFusion help documentation v1.8.0 (a low cohesion + many interfaces + different clients use it) | Calibrated by this tool (inFusion gives no number) |
-| `DISTORTED_HIERARCHY` | Distorted Hierarchy | TYPE | `dit > ${DEPTH_HIERARCHY_MAX}` | MEDIUM | 0.6 | Reduce the depth of the inheritance and widen the hierarchy | [HIERARCHIES] | Distorted Hierarchy of the inFusion help documentation v1.8.0 (an inheritance that is too narrow or too deep) | Academic baseline (baselines/academic-baseline.yml): DEPTH_HIERARCHY_MAX=6 (research says that a human mind does not hold more than six levels) |
+| `DISTORTED_HIERARCHY` | Distorted Hierarchy | TYPE | `dit > ${DEPTH_HIERARCHY_MAX} or ndd > 10` | MEDIUM | 0.6 | Reduce the depth of the inheritance and widen the hierarchy | [HIERARCHIES] | Distorted Hierarchy of the inFusion help documentation v1.8.0 (an inheritance that is too narrow or too deep) | Academic baseline (baselines/academic-baseline.yml): DEPTH_HIERARCHY_MAX=6 (research says that a human mind does not hold more than six levels); the width of ten direct subclasses is calibrated by this tool (the documentation of inFusion says 'too narrow' and gives no number) |
 | `UNDERUTILIZED_INTERFACE` | Underutilized Interface | TYPE | `is_interface == 1 and fanin == 0 and nom >= 1` | LOW | 0.3 | An interface that no outside code uses should not be provided in advance | [ENCAPSULATION] | Underutilized Interface of the inFusion help documentation v1.8.0 (it is exposed but hardly any other module uses it) | Calibrated by this tool (inFusion gives no number) |
 | `EXCESSIVE_COUPLING` | Excessive Coupling | TYPE | `cbo > 20` | MEDIUM | 0.7 | Introduce a layer of abstraction, extract the operation that is depended on and encapsulate it | [COUPLING] | Intensive Coupling of the inFusion help documentation v1.8.0 (it calls many external methods and they are concentrated in a few classes) | Calibrated by this tool (inFusion gives no number) |
 | `DATA_CLUMPS` | Data Clumps | TYPE | `clump_params >= 2` | MEDIUM | 0.8 | Extract the parameters that appear as a group into an object (Extract Class) and let them become a type | [COUPLING, ENCAPSULATION] | Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), Data Clumps; Fowler, Refactoring: Data Clumps | Academic baseline: an item set size of 2 to 4 and a support of at least 3; this tool is calibrated on 'in how many members the same group of parameters appears' |
@@ -62,6 +62,7 @@ other seven languages are in §4.
 | `MIDDLE_MAN` | Middle Man | TYPE | `nom >= 2 and delegations >= nom - 1` | LOW | 0.4 | This class only forwards; delete it and let the callers depend on the real provider | [COHESION] | Fowler, Refactoring: Middle Man (almost every method forwards to another class) | Calibrated by this tool (Fowler gives no number) |
 | `UTILITY_CLASS` | Utility Class | TYPE | `nom >= 3 and nstatic == nom and noa == 0` | LOW | 0.3 | A class of nothing but static members and no state is hard to replace; it should carry a real responsibility | [COHESION] | The class level form of Utility Function of Fowler, Refactoring; the PMD rule UseUtilityClass | Calibrated by this tool (neither Fowler nor PMD gives a number) |
 | `DUPLICATED_CODE` | Duplicated Code | TYPE | `dup_lines >= 10` | MEDIUM | 0.9 | Extract the common part (Extract Method / Extract Class) | [SIZE_COMPLEXITY, COHESION] | Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), Duplicated Code; the three kinds of duplication (inside, across and between siblings) of the inFusion help documentation v1.8.0; Fowler, Refactoring: Duplicated Code | Calibrated by this tool: a duplicated block is a normalised block of five consecutive lines |
+| `SIGNIFICANT_INTERNAL_DUPLICATION` | Significant Internal Duplication | TYPE | `dup_lines_local >= 10` | MEDIUM | 0.8 | Extract the part that the class writes twice (Extract Method), so that it is written once | [SIZE_COMPLEXITY, COHESION] | Significant Internal Duplication of the inFusion help documentation v1.8.0 (the code that is written twice inside one class); Duplicated Code of Lanza & Marinescu 2006 | Calibrated by this tool: the same definition as DUPLICATED_CODE (a duplicated block is a normalised block of five consecutive lines, the threshold is ten lines) |
 | `SIGNIFICANT_SIBLING_DUPLICATION` | Significant Sibling Duplication | TYPE | `dup_lines_sibling >= 10` | MEDIUM | 0.8 | Lift the part that the two siblings write twice into the common parent class (Pull Up), or extract it into a shared helper type | [SIZE_COMPLEXITY, COHESION, HIERARCHIES] | One of the three kinds of duplication of the inFusion help documentation v1.8.0 (Significant Sibling Duplication); Duplicated Code of Lanza & Marinescu 2006 (the duplication across classes) | Calibrated by this tool: the same definition as DUPLICATED_CODE (a duplicated block is a normalised block of five consecutive lines, the threshold is ten lines); the reading of 'siblings' (sharing one direct supertype) is defined by this tool |
 | `DIVERGENT_CHANGE` | Divergent Change | TYPE | `nom >= 8 and client_classes >= 5` | MEDIUM | 0.8 | Split the class by responsibility, or give the needs of the different clients to different collaborators | [COHESION, SIZE_COMPLEXITY] | Fowler, Refactoring: Divergent Change (one class changes for different reasons and in different ways) | Calibrated by this tool (Fowler gives no number) |
 | `SPECULATIVE_GENERALITY` | Speculative Generality | TYPE | `nom >= 8 and unused_members >= 5` | LOW | 0.4 | Delete the members that nobody calls and keep the ones that are really called | [SIZE_COMPLEXITY] | Fowler, Refactoring: Speculative Generality (an abstraction kept for a requirement that will never come) | Calibrated by this tool (Fowler gives no number) |
@@ -71,6 +72,7 @@ other seven languages are in §4.
 | `FEATURE_ENVY` | Feature Envy | METHOD | `fdp <= ${FEW} and atfd > ${FEW} and laa < ${TIGHT_COHESION}` | MEDIUM | 1.0 | Move the method into the class it accesses the most (Move Method / Move Field) | [COUPLING, COHESION] | Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), Feature Envy (inFusion and iPlasma use the same criterion) | Academic baseline (baselines/academic-baseline.yml): FEW=5, LAA=1/3 (Lanza & Marinescu 2006) |
 | `INTENSIVE_COUPLING` | Intensive Coupling | METHOD | `atfd > 10 and fdp <= 3` | MEDIUM | 0.8 | Extract the external dependencies and abstract them into the providing class | [COUPLING] | Intensive Coupling of the inFusion help documentation v1.8.0 | Calibrated by this tool (inFusion gives no number) |
 | `LONG_METHOD` | Long Method | METHOD | `loc > 80` | LOW | 0.4 | Extract the method (Extract Method) | [SIZE_COMPLEXITY] | Fowler, Refactoring: Long Method | Calibrated by this tool on the width of a line of the language |
+| `BLOB_OPERATION` | Blob Operation | METHOD | `cyclo > ${CYCLOMATIC_HIGH} and loc > 40` | MEDIUM | 0.8 | Extract the method (Extract Method), or split it into steps that each do one thing | [SIZE_COMPLEXITY] | Blob Operation of the inFusion help documentation v1.8.0 (a method that is long and complicated at the same time) | Academic baseline (baselines/academic-baseline.yml): CYCLOMATIC_HIGH=10 (the high band of the cyclomatic complexity of Lanza & Marinescu 2006); the length of 40 lines is calibrated by this tool (half of the 80 lines at which a method of this language counts as long, so that the blob operation is found before the single limits are reached) |
 | `COMPLEX_METHOD` | Complex Method | METHOD | `cyclo > 20` | LOW | 0.4 | Extract the method (Extract Method), or rewrite it with a simpler control structure | [SIZE_COMPLEXITY] | The cyclomatic complexity CYCLO of Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006); the PMD rule CyclomaticComplexity | Academic baseline (baselines/academic-baseline.yml): CYCLOMATIC_HIGH=10; this tool takes the stricter one |
 | `LONG_PARAMETER_LIST` | Long Parameter List | METHOD | `nparam > 5` | LOW | 0.4 | Pack the parameters into an object (Introduce Parameter Object) | [COUPLING, ENCAPSULATION] | Fowler, Refactoring: Long Parameter List; Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006) | Calibrated by this tool (neither Fowler nor the literature gives a number) |
 | `MESSAGE_CHAINS` | Message Chains | METHOD | `chain_length >= 5` | MEDIUM | 0.8 | Shorten the chain of calls and let the object in the middle provide the service that is really needed | [COUPLING, ENCAPSULATION] | Fowler, Refactoring: Message Chains; Message Chains of the inFusion help documentation v1.8.0 | Academic baseline: a chain length > 3; this tool takes 5 |
@@ -94,10 +96,12 @@ continuous number that enters the QDI.
 | `DATA_CLUMPS` \| `clump_params >= 4` \| HIGH | 3.0 | Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), Data Clumps; Fowler, Refactoring: Data Clumps | Academic baseline: an item set size of 2 to 4 and a support of at least 3; this tool is calibrated on 'in how many members the same group of parameters appears' |
 | `DUPLICATED_CODE` \| `dup_lines >= 20 and dup_ratio >= 0.3` \| MEDIUM | 2.0 | Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), Duplicated Code; the three kinds of duplication (inside, across and between siblings) of the inFusion help documentation v1.8.0; Fowler, Refactoring: Duplicated Code | Calibrated by this tool: a duplicated block is a normalised block of five consecutive lines |
 | `DUPLICATED_CODE` \| `dup_lines >= 40 and dup_ratio >= 0.4` \| HIGH | 3.0 | Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), Duplicated Code; the three kinds of duplication (inside, across and between siblings) of the inFusion help documentation v1.8.0; Fowler, Refactoring: Duplicated Code | Calibrated by this tool: a duplicated block is a normalised block of five consecutive lines |
+| `SIGNIFICANT_INTERNAL_DUPLICATION` \| `dup_lines_local >= 20` \| HIGH | 3.0 | Significant Internal Duplication of the inFusion help documentation v1.8.0 (the code that is written twice inside one class); Duplicated Code of Lanza & Marinescu 2006 | Calibrated by this tool: the same definition as DUPLICATED_CODE (a duplicated block is a normalised block of five consecutive lines, the threshold is ten lines) |
 | `DIVERGENT_CHANGE` \| `nom >= 15 and client_classes >= 12` \| HIGH | 3.0 | Fowler, Refactoring: Divergent Change (one class changes for different reasons and in different ways) | Calibrated by this tool (Fowler gives no number) |
 | `FEATURE_ENVY` \| `atfd > 15 and laa < 0.2` \| HIGH | 3.0 | Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), Feature Envy (inFusion and iPlasma use the same criterion) | Academic baseline (baselines/academic-baseline.yml): FEW=5, LAA=1/3 (Lanza & Marinescu 2006) |
 | `LONG_METHOD` \| `loc > 150` \| MEDIUM | 2.0 | Fowler, Refactoring: Long Method | Calibrated by this tool on the width of a line of the language |
 | `LONG_METHOD` \| `loc > 300` \| HIGH | 3.0 | Fowler, Refactoring: Long Method | Calibrated by this tool on the width of a line of the language |
+| `BLOB_OPERATION` \| `cyclo > 20 and loc > 80` \| HIGH | 3.0 | Blob Operation of the inFusion help documentation v1.8.0 (a method that is long and complicated at the same time) | Academic baseline (baselines/academic-baseline.yml): CYCLOMATIC_HIGH=10 (the high band of the cyclomatic complexity of Lanza & Marinescu 2006); the length of 80 lines is the limit at which a method of this language counts as long |
 | `COMPLEX_METHOD` \| `cyclo > 40` \| MEDIUM | 2.0 | The cyclomatic complexity CYCLO of Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006); the PMD rule CyclomaticComplexity | Academic baseline (baselines/academic-baseline.yml): CYCLOMATIC_HIGH=10; this tool takes the stricter one |
 | `COMPLEX_METHOD` \| `cyclo > 80` \| HIGH | 3.0 | The cyclomatic complexity CYCLO of Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006); the PMD rule CyclomaticComplexity | Academic baseline (baselines/academic-baseline.yml): CYCLOMATIC_HIGH=10; this tool takes the stricter one |
 | `LONG_PARAMETER_LIST` \| `nparam > 8` \| MEDIUM | 2.0 | Fowler, Refactoring: Long Parameter List; Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006) | Calibrated by this tool (neither Fowler nor the literature gives a number) |
@@ -109,39 +113,42 @@ continuous number that enters the QDI.
 
 ### 4.1 At a glance
 
-Of the 29 rules, **17 have exactly the same criterion in all eight languages**, 9 differ because
-the semantics of the language differ, and 3 are not held by all eight of them (one of them is "not applicable to Go, therefore deleted", one is "not applicable to Go and to C/C++", one is "not applicable to Java").
+Of the 31 rules, **18 have exactly the same criterion in all nine languages**, 10 differ because
+the semantics of the language differ, and 3 are not held by all nine of them (one of them is "not applicable to Go and to Rust, therefore deleted", one is "not applicable to Go and to C/C++", one is "not applicable to Java").
 
 | Rule | Language | Criterion |
 |---|---|---|
-| `GOD_CLASS` \| Java / C/C++ / Python / TypeScript / JavaScript / ArkTS / Go \| `wmc >= ${VERY_HIGH} and afd > ${FEW} and tcc < ${TIGHT_COHESION}` | The God Class criterion of Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006); God Class of the inFusion help documentation v1.8.0 | Academic baseline (baselines/academic-baseline.yml): VERY_HIGH=47, FEW=5, TIGHT_COHESION=1/3 (Lanza & Marinescu 2006) |
+| `GOD_CLASS` \| Java / C/C++ / Python / TypeScript / JavaScript / ArkTS / Go / Rust \| `wmc >= ${VERY_HIGH} and afd > ${FEW} and tcc < ${TIGHT_COHESION}` | The God Class criterion of Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006); God Class of the inFusion help documentation v1.8.0 | Academic baseline (baselines/academic-baseline.yml): VERY_HIGH=47, FEW=5, TIGHT_COHESION=1/3 (Lanza & Marinescu 2006) |
 | `GOD_CLASS` \| Kotlin \| `wmc >= ${VERY_HIGH} and afd > 2 and tcc < ${TIGHT_COHESION}` | The God Class criterion of Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006); God Class of the inFusion help documentation v1.8.0 | Academic baseline (baselines/academic-baseline.yml): VERY_HIGH=47, TIGHT_COHESION=1/3 (Lanza & Marinescu 2006); **the threshold of `afd` is calibrated for Kotlin as 2**: the compiler writes an accessor for every attribute, the accessor is a member of the class and AFD divides by the number of the members, so the accessors dilute the average |
 | `DATA_CLASS` \| Java / TypeScript \| `noa >= 3 and nom_acc >= 4 and nom_nonacc <= 2 and wmc_sub <= 3` | Data Class of the inFusion help documentation v1.8.0 (a light class + many getters and setters or public attributes + a low complexity + many references) | The threshold of 3 for the getters follows the DataClass rule of PMD; the rest is calibrated by this tool per language |
-| `DATA_CLASS` \| C/C++ / Python / Go \| `noa >= 3 and nom_nonacc <= 2 and wmc_sub <= 3` | Data Class of the inFusion help documentation v1.8.0 (a light class + many getters and setters or public attributes + a low complexity + many references) | The threshold of 3 for the getters follows the DataClass rule of PMD; the rest is calibrated by this tool per language |
+| `DATA_CLASS` \| C/C++ / Python / Go / Rust \| `noa >= 3 and nom_nonacc <= 2 and wmc_sub <= 3` | Data Class of the inFusion help documentation v1.8.0 (a light class + many getters and setters or public attributes + a low complexity + many references) | The threshold of 3 for the getters follows the DataClass rule of PMD; the rest is calibrated by this tool per language |
 | `DATA_CLASS` \| JavaScript \| `noa >= 3 and nom_acc >= 2 and nom_nonacc <= 2 and wmc_sub <= 3` | Data Class of the inFusion help documentation v1.8.0 (a light class + many getters and setters or public attributes + a low complexity + many references) | The threshold of 3 for the getters follows the DataClass rule of PMD; the rest is calibrated by this tool per language |
 | `DATA_CLASS` \| ArkTS \| `noa >= 3 and nom_acc >= 3 and nom_nonacc <= 1 and wmc_sub <= 3` | Data Class of the inFusion help documentation v1.8.0 (a light class + many getters and setters or public attributes + a low complexity + many references) | The threshold of 3 for the getters follows the DataClass rule of PMD; the rest is calibrated by this tool per language |
 | `DATA_CLASS` \| Kotlin \| `noa >= 3 and nom_acc >= 3 and nom_nonacc <= 2 and wmc_sub <= 3` | Data Class of the inFusion help documentation v1.8.0 (a light class + many getters and setters or public attributes + a low complexity + many references) | The threshold of 3 for the getters follows the DataClass rule of PMD; the rest is calibrated by this tool per language |
-| `DISTORTED_HIERARCHY` \| Java / C/C++ / Python / TypeScript / JavaScript / ArkTS / Kotlin \| `dit > ${DEPTH_HIERARCHY_MAX}` | Distorted Hierarchy of the inFusion help documentation v1.8.0 (an inheritance that is too narrow or too deep) | Academic baseline (baselines/academic-baseline.yml): DEPTH_HIERARCHY_MAX=6 (research says that a human mind does not hold more than six levels) |
-| `DISTORTED_HIERARCHY` \| Go \| `dit > 2` | Distorted Hierarchy of the inFusion help documentation v1.8.0 (an inheritance that is too narrow or too deep) | Academic baseline (baselines/academic-baseline.yml): DEPTH_HIERARCHY_MAX=6 (research says that a human mind does not hold more than six levels) |
-| `UNDERUTILIZED_INTERFACE` \| Java / TypeScript / ArkTS / Kotlin / Go \| `is_interface == 1 and fanin == 0 and nom >= 1` | Underutilized Interface of the inFusion help documentation v1.8.0 (it is exposed but hardly any other module uses it) | Calibrated by this tool (inFusion gives no number) |
+| `DISTORTED_HIERARCHY` \| Java / C/C++ / Python / TypeScript / JavaScript / ArkTS / Kotlin \| `dit > ${DEPTH_HIERARCHY_MAX} or ndd > 10` | Distorted Hierarchy of the inFusion help documentation v1.8.0 (an inheritance that is too narrow or too deep) | Academic baseline (baselines/academic-baseline.yml): DEPTH_HIERARCHY_MAX=6 (research says that a human mind does not hold more than six levels); the width of ten direct subclasses is calibrated by this tool (the documentation of inFusion says 'too narrow' and gives no number) |
+| `DISTORTED_HIERARCHY` \| Go / Rust \| `dit > 2 or ndd > 10` | Distorted Hierarchy of the inFusion help documentation v1.8.0 (an inheritance that is too narrow or too deep) | Academic baseline (baselines/academic-baseline.yml): DEPTH_HIERARCHY_MAX=6 (research says that a human mind does not hold more than six levels); the width of ten direct subclasses is calibrated by this tool (the documentation of inFusion says 'too narrow' and gives no number) |
+| `UNDERUTILIZED_INTERFACE` \| Java / TypeScript / ArkTS / Kotlin / Go / Rust \| `is_interface == 1 and fanin == 0 and nom >= 1` | Underutilized Interface of the inFusion help documentation v1.8.0 (it is exposed but hardly any other module uses it) | Calibrated by this tool (inFusion gives no number) |
 | `UNDERUTILIZED_INTERFACE` \| JavaScript \| `is_exported == 1 and fanin == 0 and nom >= 1` | Underutilized Interface of the inFusion help documentation v1.8.0 (it is exposed but hardly any other module uses it); JavaScript has no interface syntax, so the criterion falls on the **exported types** | Calibrated by this tool (inFusion gives no number); "is exported" is a fact that the frontend fills in (it reads the `export` modifier), see §4.4 |
 | `UNDERUTILIZED_INTERFACE` \| C/C++ / Python \| `is_abstract == 1 and fanin == 0 and nom >= 1` | Underutilized Interface of the inFusion help documentation v1.8.0 (it is exposed but hardly any other module uses it) | Calibrated by this tool (inFusion gives no number) |
 | `REFUSED_BEQUEST` \| Java / C/C++ / Python / TypeScript / JavaScript / ArkTS / Kotlin \| `ancestors >= 1 and inherited_fields > 0 and inherited_used == 0 and inherited_ops_used == 0` | Refused Parent Bequest of the inFusion help documentation v1.8.0; Fowler, Refactoring: Refused Bequest | Calibrated by this tool (inFusion gives no number) |
-| `REFUSED_BEQUEST` \| Go \| `— (not applicable to this language)` | Refused Parent Bequest of the inFusion help documentation v1.8.0; Fowler, Refactoring: Refused Bequest | Calibrated by this tool (inFusion gives no number) |
+| `REFUSED_BEQUEST` \| Go / Rust \| `— (not applicable to this language)` | Refused Parent Bequest of the inFusion help documentation v1.8.0; Fowler, Refactoring: Refused Bequest | Calibrated by this tool (inFusion gives no number) |
 | `TRADITION_BREAKER` \| Java / C/C++ / Python / TypeScript / JavaScript / ArkTS / Kotlin \| `noo_superclass >= 1 and nnew == 0` | Tradition Breaker of the inFusion help documentation v1.8.0; Fowler, Refactoring | Calibrated by this tool (inFusion gives no number) |
-| `TRADITION_BREAKER` \| Go \| `is_interface == 1 and noi >= 1 and nnew == 0` | Tradition Breaker of the inFusion help documentation v1.8.0; Fowler, Refactoring | Calibrated by this tool (inFusion gives no number) |
+| `TRADITION_BREAKER` \| Go / Rust \| `is_interface == 1 and noi >= 1 and nnew == 0` | Tradition Breaker of the inFusion help documentation v1.8.0; Fowler, Refactoring | Calibrated by this tool (inFusion gives no number) |
 | `UTILITY_CLASS` \| Java / C/C++ / Python / TypeScript / JavaScript / ArkTS / Kotlin \| `nom >= 3 and nstatic == nom and noa == 0` | The class level form of Utility Function of Fowler, Refactoring; the PMD rule UseUtilityClass | Calibrated by this tool (neither Fowler nor PMD gives a number) |
-| `UTILITY_CLASS` \| Go \| `nom >= 3 and noa == 0` | The class level form of Utility Function of Fowler, Refactoring; the PMD rule UseUtilityClass | Calibrated by this tool (neither Fowler nor PMD gives a number) |
+| `UTILITY_CLASS` \| Go / Rust \| `nom >= 3 and noa == 0` | The class level form of Utility Function of Fowler, Refactoring; the PMD rule UseUtilityClass | Calibrated by this tool (neither Fowler nor PMD gives a number) |
 | `LONG_METHOD` \| Java / C/C++ / TypeScript / JavaScript / Kotlin \| `loc > 80` | Fowler, Refactoring: Long Method | Calibrated by this tool on the width of a line of the language |
-| `LONG_METHOD` \| Python / Go \| `loc > 70` | Fowler, Refactoring: Long Method | Calibrated by this tool on the width of a line of the language |
+| `LONG_METHOD` \| Python / Go / Rust \| `loc > 70` | Fowler, Refactoring: Long Method | Calibrated by this tool on the width of a line of the language |
 | `LONG_METHOD` \| ArkTS \| `loc > 120` | Fowler, Refactoring: Long Method | Calibrated by this tool on the width of a line of the language |
+| `BLOB_OPERATION` \| Java / C/C++ / TypeScript / JavaScript / Kotlin \| `cyclo > ${CYCLOMATIC_HIGH} and loc > 40` | Blob Operation of the inFusion help documentation v1.8.0 (a method that is long and complicated at the same time) | Academic baseline (baselines/academic-baseline.yml): CYCLOMATIC_HIGH=10 (the high band of the cyclomatic complexity of Lanza & Marinescu 2006); the length of 40 lines is calibrated by this tool (half of the 80 lines at which a method of this language counts as long, so that the blob operation is found before the single limits are reached) |
+| `BLOB_OPERATION` \| Python / Go / Rust \| `cyclo > ${CYCLOMATIC_HIGH} and loc > 35` | Blob Operation of the inFusion help documentation v1.8.0 (a method that is long and complicated at the same time) | Academic baseline (baselines/academic-baseline.yml): CYCLOMATIC_HIGH=10 (the high band of the cyclomatic complexity of Lanza & Marinescu 2006); the length of 35 lines is calibrated by this tool (half of the 70 lines at which a method of this language counts as long, so that the blob operation is found before the single limits are reached) |
+| `BLOB_OPERATION` \| ArkTS \| `cyclo > ${CYCLOMATIC_HIGH} and loc > 60` | Blob Operation of the inFusion help documentation v1.8.0 (a method that is long and complicated at the same time) | Academic baseline (baselines/academic-baseline.yml): CYCLOMATIC_HIGH=10 (the high band of the cyclomatic complexity of Lanza & Marinescu 2006); the length of 60 lines is calibrated by this tool (half of the 120 lines at which a method of this language counts as long, so that the blob operation is found before the single limits are reached) |
 | `LONG_PARAMETER_LIST` \| Java / C/C++ / TypeScript / JavaScript / ArkTS \| `nparam > 5` | Fowler, Refactoring: Long Parameter List; Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006) | Calibrated by this tool (neither Fowler nor the literature gives a number) |
-| `LONG_PARAMETER_LIST` \| Python / Kotlin / Go \| `nparam > 4` | Fowler, Refactoring: Long Parameter List; Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006) | Calibrated by this tool (neither Fowler nor the literature gives a number) |
+| `LONG_PARAMETER_LIST` \| Python / Kotlin / Go / Rust \| `nparam > 4` | Fowler, Refactoring: Long Parameter List; Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006) | Calibrated by this tool (neither Fowler nor the literature gives a number) |
 | `DEEP_NESTING` \| Java / C/C++ / TypeScript / JavaScript / ArkTS / Kotlin \| `max_nesting >= 4` | The deep nesting of the Blob Class criterion of the inFusion help documentation v1.8.0; Fowler, Refactoring: Long Method | Calibrated by this tool per language |
-| `DEEP_NESTING` \| Python / Go \| `max_nesting >= 3` | The deep nesting of the Blob Class criterion of the inFusion help documentation v1.8.0; Fowler, Refactoring: Long Method | Calibrated by this tool per language |
-| `UNNECESSARY_COUPLING` \| Java / Python / Kotlin / TypeScript / JavaScript / ArkTS \| `unused_imports >= 1` | Unnecessary Coupling of the inFusion help documentation v1.8.0 (the file imports a class that it does not use) | A structural criterion, no threshold |
+| `DEEP_NESTING` \| Python / Go / Rust \| `max_nesting >= 3` | The deep nesting of the Blob Class criterion of the inFusion help documentation v1.8.0; Fowler, Refactoring: Long Method | Calibrated by this tool per language |
+| `UNNECESSARY_COUPLING` \| Java / Python / Kotlin / TypeScript / JavaScript / ArkTS / Rust \| `unused_imports >= 1` | Unnecessary Coupling of the inFusion help documentation v1.8.0 (the file imports a class that it does not use) | A structural criterion, no threshold |
 | `UNNECESSARY_COUPLING` \| Go / C/C++ \| `— (not applicable to this language)` | Unnecessary Coupling of the inFusion help documentation v1.8.0 (the file imports a class that it does not use) | A structural criterion, no threshold |
-| `GLOBAL_DATA_ACCESS` \| Python / Kotlin / TypeScript / JavaScript / ArkTS / Go / C/C++ \| `cross_package_global_accesses >= 1` | The GAGD family of the inFusion help documentation v1.8.0 (Global Access of Global Data) | A structural criterion, no threshold |
+| `GLOBAL_DATA_ACCESS` \| Python / Kotlin / TypeScript / JavaScript / ArkTS / Go / C/C++ / Rust \| `cross_package_global_accesses >= 1` | The GAGD family of the inFusion help documentation v1.8.0 (Global Access of Global Data) | A structural criterion, no threshold |
 | `GLOBAL_DATA_ACCESS` \| Java \| `— (not applicable to this language)` | The GAGD family of the inFusion help documentation v1.8.0 (Global Access of Global Data) | A structural criterion, no threshold |
 
 ### 4.2 Why each one differs
@@ -155,24 +162,32 @@ the semantics of the language differ, and 3 are not held by all eight of them (o
    method accessor and `data class` is an explicit data class, so `nom_acc >= 3`; a C++ attribute is usually public, so the criterion takes the "many public attributes" branch of the inFusion wording and has no `nom_acc` term - the C/C++ accessors are recognised now (a member that only reads or writes one field of its own type and does nothing else), but the criterion does not use them; the accessors of Python are its `@property`, and the criterion there also looks at the state and at the behaviour.
 2. **`DEEP_NESTING`** — Python and Go reach a nesting depth of 3 more easily (indented syntax,
    chained `if`), so the threshold drops from 4 to 3, otherwise every ordinary file would be reported.
+   Rust counts the `if`, the `if let`, the `match`, the `while`, the `while let`, the `for` and the
+   `loop`, and it uses the same threshold of 3.
 3. **`DISTORTED_HIERARCHY`** — in Go an inheritance edge only means an embedded interface, so the
    hierarchy is shallow by nature; `dit > ${DEPTH_HIERARCHY_MAX}` could never fire there, hence `dit > 2`.
+   Rust has no tree of the classes at all (a trait is a promise and not an ancestor), so the depth of a
+   type is one there as well; it keeps the threshold of Go and its criterion reads the tree of the
+   promises alone.
 4. **`LONG_METHOD`** — the indented layout of Python and Go packs more statements per line, so the
    threshold drops from 80 to 70; the declarative UI syntax of ArkTS is naturally long, so the
-   threshold rises to 120.
+   threshold rises to 120. Rust indents with four spaces as well, so it uses the threshold of 70.
 5. **`LONG_PARAMETER_LIST`** — Python, Kotlin and Go pass parameters by keyword all the time, so the
-   threshold drops from 5 to 4.
-6. **`REFUSED_BEQUEST`** — Go has no implementation inheritance, so the rule is **deleted** (§4.3).
+   threshold drops from 5 to 4. Rust uses four parameters as well.
+6. **`REFUSED_BEQUEST`** — Go and Rust have no implementation inheritance, so the rule is **deleted**
+   (§4.3).
 7. **`TRADITION_BREAKER`** — in Go nothing overrides a method of a parent (an embedded interface is
    not an override), so `is_interface == 1 and noi >= 1` (an interface that only forwards another
-   interface) replaces `noo_superclass >= 1`; the other seven languages use `noo_superclass` and not
-   `noo`, because implementing an interface is not inheriting behaviour.
+   interface) replaces `noo_superclass >= 1`; Rust reads it the same way, for a trait is a promise and not
+   an ancestor; the other seven languages use `noo_superclass` and not `noo`, because implementing an
+   interface is not inheriting behaviour.
 8. **`UNDERUTILIZED_INTERFACE`** — C/C++ and Python have no Java-style interface, so they use
    `is_abstract == 1`; JavaScript has no interface either, so it uses the **exported types**
    (`is_exported == 1`, see §4.4); the other five use `is_interface == 1`.
 9. **`UTILITY_CLASS`** — package level functions of Go belong to no type, so "all methods are
-   static" cannot hold; Go keeps `nom >= 3 and noa == 0`.
-10. **`UNNECESSARY_COUPLING`** — an unused import in Go is a compile error and C/C++ uses `#include` rather than an import, so there is no "unnecessary coupling" in those two languages and the rule does not apply there.
+   static" cannot hold; Go keeps `nom >= 3 and noa == 0`. Rust has no static methods either and its free
+   functions belong to no type, so it keeps the same criterion.
+10. **`UNNECESSARY_COUPLING`** — an unused import in Go is a compile error and C/C++ uses `#include` rather than an import, so there is no "unnecessary coupling" in those two languages and the rule does not apply there. In Rust an unused `use` declaration is a **warning** and the code still compiles, and the frontend of Rust reads the use declarations and tells the names that nothing of the file mentions - so the rule **does** apply to Rust, and it is in its rule set.
 11. **`GLOBAL_DATA_ACCESS`** — Java has **no global variables**: a field at file scope is not legal Java, and a static field of a class is an attribute of that class (which the model holds already). The rule is therefore not in the rule set of Java.
 12. **`GOD_CLASS`** — the `afd` threshold of Kotlin drops from 5 to 2: the compiler writes an accessor
     for every property, an accessor is a member of the class, and the AFD divides by the number of the
@@ -180,8 +195,12 @@ the semantics of the language differ, and 3 are not held by all eight of them (o
     **This one was not written down in this section** — it was found while the rule files were checked
     one by one in this round (the `afd` threshold of Kotlin differs from the one of the other seven
     languages), and it is added now.
+13. **`BLOB_OPERATION`** — the length of a blob operation is half of the limit at which a method of the
+    language counts as long (40 lines for Java, 35 for Python and Go, 60 for ArkTS), so that the method
+    that is long **and** complicated is found before the single limits of the long method and of the
+    complex method are reached.
 
-### 4.3 Why Go has two rules less: `REFUSED_BEQUEST` and `UNNECESSARY_COUPLING`
+### 4.3 Why Go has two rules less and Rust one: `REFUSED_BEQUEST` and `UNNECESSARY_COUPLING`
 
 Go has no implementation inheritance: a type cannot extend the implementation of another type.
 An `INHERIT` edge in Go only means an embedded interface, or the **implicit satisfaction of an interface**
@@ -194,8 +213,18 @@ type FileReader struct{ f *os.File }   // does not extend Reader, it contains it
 ```
 
 Such code cannot "refuse an inheritance": it inherits no state and has nothing to override. Keeping
-the rule would make it a rule that can never fire. The Go rule set therefore has **27 rules**, not 29.
+the rule would make it a rule that can never fire. The Go rule set therefore has **29 rules**, not 31.
 Deleting a rule that does not apply and writing down the reason is more honest than keeping a dead rule.
+
+Rust is the same in the first part: a trait is a promise and not an ancestor, so there is no parent
+state to refuse either, and the `REFUSED_BEQUEST` is not in the rule set of Rust for the same reason.
+That is why Rust has **30 rules** and not 31.
+
+The second rule is a different story. An unused import in Go is a compile error, so there is nothing
+to find there, and C/C++ uses `#include` rather than an import: the rule does not apply to those two
+languages. In Rust an unused `use` declaration is a **warning** and the code still compiles, and the
+frontend of Rust reads the use declarations and tells the names that nothing of the file mentions -
+so the rule **does** apply to Rust, and it is in its rule set.
 **How the metric layer reads those edges**: only the edges whose two ends belong to the same family count as
 an inheritance (two classes, or two contracts) - a struct that satisfies an interface keeps a promise and does
 not inherit, so a struct is not a descendant of the interface it satisfies (see section 4 and item 31 of
@@ -304,40 +333,54 @@ sample is in the *Language Frontend Design Report*).
 
 | Smell | Java | C/C++ | Python | TypeScript | JavaScript | ArkTS | Kotlin | Go | Total |
 |---|---|---|---|---|---|---|---|---|---|
-| `COMPLEX_METHOD` \| 0 \| 0 | 0 | 0 | 0 | 0 | 1 | 1 | 2 | The cyclomatic complexity CYCLO of Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006); the PMD rule CyclomaticComplexity | Academic baseline (baselines/academic-baseline.yml): CYCLOMATIC_HIGH=10; this tool takes the stricter one |
+| `BLOB_CLASS` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `BLOB_OPERATION` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
+| `COMPLEX_METHOD` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 2 |
 | `CYCLIC_DEPENDENCIES` | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
-| `DATA_CLASS` \| 3 \| 0 | 4 | 1 | 2 | 1 | 4 | 8 | 23 | Data Class of the inFusion help documentation v1.8.0 (a light class + many getters and setters or public attributes + a low complexity + many references) | The threshold of 3 for the getters follows the DataClass rule of PMD; the rest is calibrated by this tool per language |
-| `DATA_CLUMPS` \| 0 \| 0 | 2 | 4 | 0 | 0 | 5 | 0 | 11 | Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), Data Clumps; Fowler, Refactoring: Data Clumps | Academic baseline: an item set size of 2 to 4 and a support of at least 3; this tool is calibrated on 'in how many members the same group of parameters appears' |
-| `DEEP_NESTING` \| 0 \| 0 | 1 | 1 | 0 | 0 | 1 | 1 | 4 | The deep nesting of the Blob Class criterion of the inFusion help documentation v1.8.0; Fowler, Refactoring: Long Method | Calibrated by this tool per language |
-| `DISTORTED_HIERARCHY` \| 0 \| 0 | 0 | 0 | 0 | 0 | 2 | 1 | 3 | Distorted Hierarchy of the inFusion help documentation v1.8.0 (an inheritance that is too narrow or too deep) | Academic baseline (baselines/academic-baseline.yml): DEPTH_HIERARCHY_MAX=6 (research says that a human mind does not hold more than six levels) |
-| `DIVERGENT_CHANGE` \| 0 \| 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 | Fowler, Refactoring: Divergent Change (one class changes for different reasons and in different ways) | Calibrated by this tool (Fowler gives no number) |
-| `DUPLICATED_CODE` \| 0 \| 0 | 0 | 2 | 0 | 0 | 2 | 2 | 6 | Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), Duplicated Code; the three kinds of duplication (inside, across and between siblings) of the inFusion help documentation v1.8.0; Fowler, Refactoring: Duplicated Code | Calibrated by this tool: a duplicated block is a normalised block of five consecutive lines |
-| `FEATURE_ENVY` \| 8 \| 0 | 9 | 11 | 6 | 1 | 4 | 2 | 41 | Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), Feature Envy (inFusion and iPlasma use the same criterion) | Academic baseline (baselines/academic-baseline.yml): FEW=5, LAA=1/3 (Lanza & Marinescu 2006) |
-| `GOD_CLASS` \| 1 \| 0 | 1 | 1 | 0 | 0 | 1 | 1 | 5 | The God Class criterion of Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006); God Class of the inFusion help documentation v1.8.0 | Academic baseline (baselines/academic-baseline.yml): VERY_HIGH=47, FEW=5, TIGHT_COHESION=1/3 (Lanza & Marinescu 2006) |
-| `GLOBAL_DATA_ACCESS` \| 0 \| 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | The GAGD family of the inFusion help documentation v1.8.0 (Global Access of Global Data) | A structural criterion, no threshold |
-| `INTENSIVE_COUPLING` \| 0 \| 0 | 0 | 0 | 0 | 0 | 1 | 1 | 2 | Intensive Coupling of the inFusion help documentation v1.8.0 | Calibrated by this tool (inFusion gives no number) |
-| `LONG_METHOD` \| 0 \| 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 | Fowler, Refactoring: Long Method | Calibrated by this tool on the width of a line of the language |
-| `LONG_PARAMETER_LIST` \| 0 \| 0 | 1 | 1 | 1 | 0 | 1 | 2 | 6 | Fowler, Refactoring: Long Parameter List; Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006) | Calibrated by this tool (neither Fowler nor the literature gives a number) |
-| `MESSAGE_CHAINS` \| 0 \| 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 | Fowler, Refactoring: Message Chains; Message Chains of the inFusion help documentation v1.8.0 | Academic baseline: a chain length > 3; this tool takes 5 |
-| `MIDDLE_MAN` \| 0 \| 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 | Fowler, Refactoring: Middle Man (almost every method forwards to another class) | Calibrated by this tool (Fowler gives no number) |
-| `REFUSED_BEQUEST` \| 0 \| 0 | 0 | 0 | 1 | 0 | 1 | 0 | 2 | Refused Parent Bequest of the inFusion help documentation v1.8.0; Fowler, Refactoring: Refused Bequest | Calibrated by this tool (inFusion gives no number) |
-| `SAP_BREAKER` \| 1 \| 0 | 1 | 1 | 0 | 1 | 6 | 0 | 10 | The Stable Abstraction Principle (SAP) of Martin, Design Principles and Code Packages (1979); SAP Breaker of the inFusion help documentation v1.8.0 | Academic baseline: the tolerance 0.3 (inFusion help documentation v1.8.0) |
-| `SCHIZOPHRENIC_CLASS` \| 0 \| 0 | 0 | 0 | 0 | 0 | 1 | 1 | 2 | Schizophrenic Class of the inFusion help documentation v1.8.0 (a low cohesion + many interfaces + different clients use it) | Calibrated by this tool (inFusion gives no number) |
-| `SHOTGUN_SURGERY` \| 0 \| 0 | 0 | 1 | 0 | 0 | 2 | 1 | 4 | Fowler, Refactoring: Shotgun Surgery; Shotgun Surgery of the inFusion help documentation v1.8.0 | Calibrated by this tool (inFusion gives no number) |
-| `SIGNIFICANT_SIBLING_DUPLICATION` \| 0 \| 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | One of the three kinds of duplication of the inFusion help documentation v1.8.0 (Significant Sibling Duplication); Duplicated Code of Lanza & Marinescu 2006 (the duplication across classes) | Calibrated by this tool: the same definition as DUPLICATED_CODE (a duplicated block is a normalised block of five consecutive lines, the threshold is ten lines); the reading of 'siblings' (sharing one direct supertype) is defined by this tool |
-| `SPECULATIVE_GENERALITY` \| 1 \| 0 | 1 | 1 | 0 | 0 | 1 | 0 | 4 | Fowler, Refactoring: Speculative Generality (an abstraction kept for a requirement that will never come) | Calibrated by this tool (Fowler gives no number) |
-| `TRADITION_BREAKER` \| 0 \| 0 | 0 | 0 | 0 | 0 | 1 | 3 | 4 | Tradition Breaker of the inFusion help documentation v1.8.0; Fowler, Refactoring | Calibrated by this tool (inFusion gives no number) |
-| `UNDERUTILIZED_INTERFACE` \| 1 \| 0 | 0 | 0 | 3 | 0 | 1 | 1 | 6 | Underutilized Interface of the inFusion help documentation v1.8.0 (it is exposed but hardly any other module uses it) | Calibrated by this tool (inFusion gives no number) |
-| `UNNECESSARY_COUPLING` \| 0 \| 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | Unnecessary Coupling of the inFusion help documentation v1.8.0 (the file imports a class that it does not use) | A structural criterion, no threshold |
-| `UNSTABLE_DEPENDENCIES` \| 2 \| 0 | 0 | 0 | 0 | 0 | 1 | 0 | 3 | The Stable Dependencies Principle (SDP) of Martin, Design Principles and Code Packages (1979); Unstable Dependencies of the inFusion help documentation v1.8.0 | A structural criterion, no threshold |
-| `UTILITY_CLASS` \| 0 \| 0 | 0 | 0 | 0 | 0 | 1 | 1 | 2 | The class level form of Utility Function of Fowler, Refactoring; the PMD rule UseUtilityClass | Calibrated by this tool (neither Fowler nor PMD gives a number) |
-| **Total** | **18** | **0** | **20** | **24** | **13** | **3** | **41** | **26** | **145** |
+| `DATA_CLASS` | 3 | 0 | 4 | 1 | 2 | 1 | 4 | 8 | 23 |
+| `DATA_CLUMPS` | 0 | 0 | 2 | 4 | 0 | 0 | 5 | 0 | 11 |
+| `DEEP_NESTING` | 0 | 0 | 1 | 1 | 0 | 0 | 1 | 1 | 4 |
+| `DISTORTED_HIERARCHY` | 0 | 0 | 0 | 0 | 0 | 0 | 2 | 1 | 3 |
+| `DIVERGENT_CHANGE` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `DUPLICATED_CODE` | 0 | 0 | 0 | 2 | 0 | 0 | 2 | 2 | 6 |
+| `EXCESSIVE_COUPLING` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `FEATURE_ENVY` | 8 | 0 | 9 | 11 | 6 | 1 | 4 | 2 | 41 |
+| `GLOBAL_DATA_ACCESS` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `GOD_CLASS` | 1 | 0 | 1 | 1 | 0 | 0 | 1 | 1 | 5 |
+| `GOD_CLASS_INFUSION` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `INTENSIVE_COUPLING` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 2 |
+| `LONG_METHOD` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `LONG_PARAMETER_LIST` | 0 | 0 | 1 | 1 | 1 | 0 | 1 | 2 | 6 |
+| `MESSAGE_CHAINS` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `MIDDLE_MAN` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `REFUSED_BEQUEST` | 0 | 0 | 0 | 0 | 1 | 0 | 1 | 0 | 2 |
+| `SAP_BREAKER` | 1 | 0 | 1 | 1 | 0 | 1 | 6 | 0 | 10 |
+| `SCHIZOPHRENIC_CLASS` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 2 |
+| `SHOTGUN_SURGERY` | 0 | 0 | 0 | 1 | 0 | 0 | 2 | 1 | 4 |
+| `SIGNIFICANT_INTERNAL_DUPLICATION` | 0 | 0 | 1 | 1 | 0 | 0 | 1 | 0 | 3 |
+| `SIGNIFICANT_SIBLING_DUPLICATION` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `SPECULATIVE_GENERALITY` | 1 | 0 | 1 | 1 | 0 | 0 | 1 | 0 | 4 |
+| `TRADITION_BREAKER` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 3 | 4 |
+| `UNDERUTILIZED_INTERFACE` | 1 | 0 | 0 | 0 | 3 | 0 | 1 | 1 | 6 |
+| `UNNECESSARY_COUPLING` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `UNSTABLE_DEPENDENCIES` | 2 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 3 |
+| `UTILITY_CLASS` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 2 |
+| **Total** | 18 | 0 | 21 | 25 | 13 | 3 | 42 | 27 | 149 |
 
 > Note: the numbers of this table were **checked one by one against the reports that the current
-> code writes** (`build/report-<lang>.json`). Two of them changed: the `UNDERUTILIZED_INTERFACE` of
-> JavaScript went from 0 to **3** (the export marker of section 4.4 is at work), and the
-> `SAP_BREAKER` of Kotlin went from 5 to **6** - that one was a **stale number** of an earlier round
-> and is corrected here.
+> code writes** (`build/report-<lang>.json`), and the sum of every column was checked against the
+> number of the findings of the same report. The table holds the **hits alone**: the source of every
+> smell and the source of its numbers are in §2, and the criterion of every language is in §4.1.
+>
+> What this round changed: the two rules that were added fire on the samples -
+> `SIGNIFICANT_INTERNAL_DUPLICATION` three times (Python 1, TypeScript 1, Kotlin 1) and
+> `BLOB_OPERATION` once (Go 1). The width branch of the `DISTORTED_HIERARCHY` (ten direct
+> subclasses) adds no hit here: no class of the eight samples has ten of them. The row of the
+> `COMPLEX_METHOD` was **wrong before** - it read ArkTS 1 and Go 2 and carried no total; the
+> measured row is ArkTS 1, Go 1 and a total of 2.
+>
+> Note: Rust has no column here: the Rust module has no sample project with true positives of its
+> own (see the *Language Frontend Design Report* §2.9), so there is nothing to measure there.
 >
 > Note: the C/C++ sample holds one class and three members, so it has almost no structure that a
 > rule could hit. Zero is the normal outcome there, not a sign that the frontend is broken.

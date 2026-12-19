@@ -129,7 +129,7 @@ Measured on the ground-truth sample of the Kotlin module, where the numbers are 
 | `LCOM` | 1 - 1/15 | **1 - 6/15** |
 | `LCOM_H` | 4/6 | **0** |
 
-The rule layer of Kotlin is not changed by the fix: the same 95 findings come out of the samples
+The rule layer of Kotlin is not changed by the fix: the same 102 findings come out of the samples
 of the module. The fix removes an understatement, not a finding.
 
 ### 3.2 JavaScript hid the whole family of the coupling - fixed
