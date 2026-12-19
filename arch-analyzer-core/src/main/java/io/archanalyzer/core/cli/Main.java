@@ -29,6 +29,7 @@ import io.archanalyzer.core.architecture.ArchitectureConfig;
 import io.archanalyzer.core.architecture.DependencyGraph;
 import io.archanalyzer.core.architecture.DesignTopology;
 import io.archanalyzer.core.architecture.ServiceTopology;
+import io.archanalyzer.core.city.City;
 import io.archanalyzer.core.detection.AdaptiveBaseline;
 import io.archanalyzer.core.detection.Baseline;
 import io.archanalyzer.core.detection.BaselineLoader;
@@ -58,6 +59,7 @@ import io.archanalyzer.core.trend.SnapshotComparison;
 import io.archanalyzer.core.trend.SnapshotIO;
 import io.archanalyzer.core.report.AccuracyHtmlWriter;
 import io.archanalyzer.core.report.AccuracyReportWriter;
+import io.archanalyzer.core.report.CityHtmlWriter;
 import io.archanalyzer.core.report.DependencyGraphHtmlWriter;
 import io.archanalyzer.core.report.HtmlReportWriter;
 import io.archanalyzer.core.report.ReportFacts;
@@ -333,6 +335,8 @@ public final class Main {
         Path htmlOutput = null;
         Path depsHtmlOutput = null;
         String depsLevelOption = null;
+        Path cityOutput = null;
+        String cityLevelOption = null;
         Path rulesFile = null;
         Path compileDatabase = null;
         Path modelFile = null;
@@ -358,6 +362,8 @@ public final class Main {
                 case "--html" -> htmlOutput = Path.of(args[++i]);
                 case "--deps-html" -> depsHtmlOutput = Path.of(args[++i]);
                 case "--deps-level" -> depsLevelOption = args[++i];
+                case "--city" -> cityOutput = Path.of(args[++i]);
+                case "--city-level" -> cityLevelOption = args[++i];
                 case "--query" -> queryOption = args[++i];
                 case "--query-output" -> queryOutput = Path.of(args[++i]);
                 case "--impact" -> impactOption = args[++i];
@@ -441,6 +447,20 @@ public final class Main {
                 depsLevel = DependencyGraph.Level.parse(depsLevelOption);
             } catch (IllegalArgumentException ex) {
                 System.err.println("Invalid dependency level: " + ex.getMessage());
+                printUsage();
+                return 2;
+            }
+        }
+
+        // The level of the city is read the same way: a level nobody knows
+        // is a mistake of the command line, and it is found before the work
+        // is done.
+        City.Level cityLevel = City.Level.PACKAGE;
+        if (cityLevelOption != null) {
+            try {
+                cityLevel = City.Level.parse(cityLevelOption);
+            } catch (IllegalArgumentException ex) {
+                System.err.println("Invalid city level: " + ex.getMessage());
                 printUsage();
                 return 2;
             }
@@ -582,8 +602,18 @@ public final class Main {
                     graphLink = relativeLink(htmlOutput, depsHtmlOutput);
                 }
             }
+            // The city is written before the report, so that the report of
+            // the run can point at it as well.
+            String cityLink = "";
+            if (cityOutput != null) {
+                new CityHtmlWriter().write(result, cityOutput, cityLevel);
+                System.out.println("City written to " + cityOutput.toAbsolutePath());
+                if (htmlOutput != null) {
+                    cityLink = relativeLink(htmlOutput, cityOutput);
+                }
+            }
             if (htmlOutput != null) {
-                new HtmlReportWriter(graphLink, depsLevel, facts)
+                new HtmlReportWriter(graphLink, depsLevel, facts, cityLink)
                         .write(result, htmlOutput);
                 System.out.println("HTML report written to " + htmlOutput.toAbsolutePath());
             }
@@ -863,6 +893,8 @@ public final class Main {
                       --deps-html <file>  write the dependency map as a page of its own
                       --deps-level <x>  the level of the dependency map: "package", "type",
                                        "service" or "container"
+                      --city <file>   write the city of the system as a page of its own
+                      --city-level <x>  the level of the city: "package" or "type"
                       --query <text>    ask a question about the analysis and print the answer
                       --query-output <file>  write the answer of the question as JSON
                       --impact <range>  the reach of a change: the range of commits to read

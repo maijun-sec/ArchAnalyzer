@@ -79,6 +79,9 @@ public final class HtmlReportWriter {
     /** The link to the dependency map of the same run, when there is one. */
     private final String graphHref;
 
+    /** The link to the city of the same run, when there is one. */
+    private final String cityHref;
+
     /**
      * The level the dependency map of the same run was drawn on.
      *
@@ -185,7 +188,26 @@ public final class HtmlReportWriter {
     public HtmlReportWriter(String graphHref,
                             DependencyGraph.Level graphLevel,
                             ReportFacts facts) {
+        this(graphHref, graphLevel, facts, "");
+    }
+
+    /**
+     * Writes a report that points at the dependency map and at the city of
+     * the same run.
+     *
+     * @param graphHref the link to the dependency map, empty when the run
+     *                  did not write one
+     * @param graphLevel the level the map was drawn on
+     * @param facts     what the project declared and what the change reaches
+     * @param cityHref  the link to the city, empty when the run did not
+     *                  write one
+     */
+    public HtmlReportWriter(String graphHref,
+                            DependencyGraph.Level graphLevel,
+                            ReportFacts facts,
+                            String cityHref) {
         this.graphHref = graphHref == null ? "" : graphHref;
+        this.cityHref = cityHref == null ? "" : cityHref;
         this.graphLevel = graphLevel == null
                 ? DependencyGraph.Level.PACKAGE : graphLevel;
         ReportFacts chosen = facts == null ? ReportFacts.empty() : facts;
@@ -283,6 +305,23 @@ public final class HtmlReportWriter {
                 "Bad-smell instances");
         card(html, "QDI", round(result.qdi().normalized(), 2), "Per thousand lines");
         html.append("</div>\n");
+        if (!graphHref.isBlank() || !cityHref.isBlank()) {
+            html.append("<p class=\"note\">Other views of this run: ");
+            boolean first = true;
+            if (!graphHref.isBlank()) {
+                html.append("<a href=\"").append(escape(graphHref))
+                        .append("\">the dependency map</a>");
+                first = false;
+            }
+            if (!cityHref.isBlank()) {
+                if (!first) {
+                    html.append(" · ");
+                }
+                html.append("<a href=\"").append(escape(cityHref))
+                        .append("\">the city</a>");
+            }
+            html.append(".</p>\n");
+        }
 
         double ratio = model.resolutionRatio();
         html.append("<p class=\"note\">Model completeness: ")
