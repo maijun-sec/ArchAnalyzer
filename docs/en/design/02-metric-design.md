@@ -39,7 +39,7 @@ same thing about the sum.
 | `InheritanceMetrics` | Inheritance | 7 |
 | `MethodShapeMetrics` | Method shape | 12 |
 | `RelationShapeMetrics` | Relations | 19 |
-| `CrossProceduralMetrics` | Cross-procedural | 7 |
+| `CrossProceduralMetrics` | Cross-procedural | 9 |
 | `PackageShapeMetrics` | Package shape | 5 |
 | `SystemShapeMetrics` | System | 15 |
 | `TypeMetrics` | Type markers | 5 |
@@ -62,7 +62,7 @@ The metrics never rescan the member collections; **they read the edges of the mo
 `MetricContext` builds the index once per analysis and five metric chains share it.
 Fixing one place fixes five at once: that was the main conclusion of the accuracy audit.
 
-## 2. The complete metric list (112 calculators)
+## 2. The complete metric list (114 calculators)
 
 The table follows the implementation groups. The **definition** column is the javadoc of the
 calculator, taken from the code; the Chinese edition of this table lives in the first part and
@@ -156,6 +156,8 @@ carries the literature source and the deliberate deviations.
 | Cross-procedural | `RECURSIVE` | METHOD | Whether a member calls itself.  A recursive member is not wrong by itself, but it is the place where a cycle in the call graph starts, and a cycle that was meant to be recursive is the place where an endless loop starts. | `CrossProceduralMetrics.Recursive` |
 | Cross-procedural | `AFFECTED_CALLERS` | TYPE | The number of members of the system that call a member.  It is the type level counterpart of the number of callers: how many places in the system would have to be looked at when the member changes. | `CrossProceduralMetrics.AffectedCallers` |
 | Cross-procedural | `SHARED_ATTRIBUTES` | TYPE | The number of attributes of a type that are read by many other types.  An attribute that three different types reach into is a change hotspot: changing it means changing all of them, which is exactly the scattered change that the ... | `CrossProceduralMetrics.SharedAttributes` |
+| Cross-procedural | `EXTERNAL_CALLS` | METHOD | The number of the external methods a method calls.  A call is external when the callee is declared by a type of the project and is not a member of the type of the method itself: a free function is not external, and a call that the frontend could not resolve is not counted at all.  The measure is defined by this tool, and it is the measure behind the Intensive Coupling of the inFusion help documentation v1.8.0. | `CrossProceduralMetrics.ExternalCalls` |
+| Cross-procedural | `EXTERNAL_TYPES` | METHOD | The number of the types the external calls concentrate in.  It is the second half of the criterion of the Intensive Coupling: many external calls that sit in a few classes.  The measure is defined by this tool, and it is the second half of the criterion of the inFusion help documentation v1.8.0. | `CrossProceduralMetrics.ExternalTypes` |
 | Package shape | `D` | PACKAGE | The distance from the main sequence of the package hierarchy.  The main sequence is the line where the abstractness and the instability of a package add up to one. A package far from that line is either too concrete or too dependent. | `PackageShapeMetrics.Distance` |
 | Package shape | `MIF` | PACKAGE | The modified instability factor: the share of the dependencies of a package that reaches the packages outside of it. | `PackageShapeMetrics.ModifiedInstability` |
 | Package shape | `PACKAGE_LOC` | PACKAGE | The number of lines of code of a package. | `PackageShapeMetrics.PackageLoc` |

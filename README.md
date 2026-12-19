@@ -11,11 +11,11 @@ Current state: **all nine frontends — Java, C/C++, Python, TypeScript, JavaScr
 
 | | Count | Description |
 |---|---|---|
-| Metrics | **112 metric calculators** (108 distinct metric ids) | SIZE / COHESION / COUPLING / INHERITANCE / shape / relations / cross-procedural / package shape / system level / visibility |
+| Metrics | **114 metric calculators** (110 distinct metric ids) | SIZE / COHESION / COUPLING / INHERITANCE / shape / relations / cross-procedural / package shape / system level / visibility |
 | Bad smells | **32 kinds** (31 rules + the architectural cycle dependency) | more than inFusion's 24 kinds |
 | Language frontends | Java (java-parser), C/C++ (libclang), Python (CPython ast), TypeScript / JavaScript (TS compiler), ArkTS (the official ArkTS compiler), Kotlin (Kotlin compiler), Go (a vendored ANTLR grammar, Go 1.18 generics included), Rust (a vendored ANTLR grammar, the traits, the macros and the generics included) | peers, the main code of one never references another, they only share the core (only the test domain depends on each other) |
 | Reports | JSON (machine contract) + HTML (self-contained review page) + the dependency map, the city and the inheritance (a page each of its own) | five views of the same data |
-| Tests | 1483 | core 377 / java 59 / cxx 83 / python 397 / typescript 177 / arkts 88 / kotlin 93 / go 97 / rust 69 / audit 43 (including the cross-language consistency checks, the model round-trip losslessness checks, the absolute ground truth of all 108 metric ids, the table of all 108 metric ids in all nine languages over the first program - 208 cells and 1872 numbers - over the second one - 807 cells and 7193 numbers - and over the third one, the reach program, which holds the twelve measures that the two other programs never reach, and over the fourth one, the facets program, which holds the facets that the three other programs never reach - the hand-counted truth of the second program, the 1767 numbers of the report of all nine languages, the 660 findings of the rules in Java, TypeScript, JavaScript, Python, C/C++, ArkTS, Kotlin and Go, the 99 findings of the 31 rules of Rust, the 27 cases that pin the decision points of the complexity in all eight languages, and the capability matrix of the 108 measures in the nine languages - 972 cells, every cell with a verdict and with the facts that justify it) |
+| Tests | 1488 | core 382 / java 59 / cxx 83 / python 397 / typescript 177 / arkts 88 / kotlin 93 / go 97 / rust 69 / audit 43 (including the cross-language consistency checks, the model round-trip losslessness checks, the absolute ground truth of all 110 metric ids, the table of all 110 metric ids in all nine languages over the first program - 208 cells and 1872 numbers - over the second one - 807 cells and 7193 numbers - and over the third one, the reach program, which holds the twelve measures that the two other programs never reach, and over the fourth one, the facets program, which holds the facets that the three other programs never reach - the hand-counted truth of the second program, the 1767 numbers of the report of all nine languages, the 622 findings of the rule samples of Java, TypeScript, JavaScript, Python, C/C++, ArkTS, Kotlin and Go, the 95 findings of the 31 rules of Rust, the 27 cases that pin the decision points of the complexity in all eight languages, and the capability matrix of the 110 measures in the nine languages - 990 cells, every cell with a verdict and with the facts that justify it) |
 
 > **Metric definitions**: the definition of every metric, its literature source and the deviations made on purpose are written in
 > [`docs/en/metric-definitions.md`](docs/en/metric-definitions.md). The threshold calibration process is recorded in the same document.
@@ -30,7 +30,7 @@ ArchAnalyzer/
 ├── arch-analyzer-core/            # the language-neutral core (no code of any concrete language)
 │   ├── model/                     #   the FAMIX-style intermediate model
 │   ├── frontend/                  #   the SourceFrontend SPI + the ServiceLoader discovery
-│   ├── metrics/                   #   the metric engine with 112 metric calculators (108 distinct ids)
+│   ├── metrics/                   #   the metric engine with 114 metric calculators (110 distinct ids)
 │   ├── detection/                 #   the expression language, the rule loader, the detection engine
 │   ├── quality/                   #   the quality model and the QDI
 │   ├── architecture/              #   the package graph, the cyclic dependencies
@@ -71,7 +71,7 @@ ArchAnalyzer/
 │   │   ├── infusion-mechanics-and-plan.md  #   the mechanism analysis of inFusion and the implementation plan
 │   │   └── design/                 #   ★ the four design reports
 │   │       ├── 01-language-frontend-design.md  #   by language: one section per language + the comparison
-│   │       ├── 02-metric-design.md  #   by metric: 112 calculators, 108 ids, four scopes
+│   │       ├── 02-metric-design.md  #   by metric: 114 calculators, 110 ids, four scopes
 │   │       ├── 03-smell-design.md  #   by smell: 31 rules + 1 at the architecture layer + the differences between the languages
 │   │       └── 04-usage-design.md  #   by use: CLI / library / CI / contract / environment
 │   └── zh/                          #   the Chinese documents (the same file names, the Chinese text)
@@ -109,7 +109,7 @@ ArchAnalyzer/
    │                                                                                                                 │
    │   model/       the FAMIX model (Type/Method/Field +                                                             │
    │                ACCESS/CALL/REFER/INHERIT edges)                                                                 │
-   │   metrics/     112 measures (SIZE / COHESION / COUPLING /                                                       │
+   │   metrics/     114 measures (SIZE / COHESION / COUPLING /                                                       │
    │                INHERITANCE / shape / relation / package / system)                                               │
    │   detection/   the rule language + the rule loading + the engine                                                │
    │   quality/     the quality model + QDI                                                                          │
@@ -402,7 +402,7 @@ The condition expression language (**no script engine**, it only does numeric co
    **The coupling family is compared across the languages as well** (the number of call relations, FANOUT / FANIN / CBO / AFD / ATFD / FDP / LAA):
    each pair of samples carries a collaborator that the sample calls into and whose state it reads, so the coupling is a fact of the model rather than a number that has to be taken on trust.
    **Every measure has an absolute truth of its own**: the hand-built model of the core engine carries a
-   hand-computed expectation for each of the 108 metric ids, and the meta test
+   hand-computed expectation for each of the 110 metric ids, and the meta test
    `everyMeasureHasAValueCountedByHand` turns "a metric that is added without one" into a failing build;
    each of the eight frontends reads a sample small enough to be counted with a pencil and asserts the
    complexity, the nesting depth, LOC/NLOC, the visibility, the decision about an accessor and the
@@ -554,15 +554,15 @@ switch at its head. English is the default (this README is the English one, the 
 | Document | Content |
 |---|---|
 | [`docs/en/metric-definitions.md`](docs/en/metric-definitions.md) | the definition of every metric, its literature source, the deviations made on purpose, and the threshold calibration record |
-| [`docs/en/metric-provenance.md`](docs/en/metric-provenance.md) | the provenance ledger: every one of the 108 measure ids and of the 31 bad smell rules points at a paper, at the help documentation of a tool or at a catalogue of smells, sorted into the three grades literature / derived / defined by this tool |
+| [`docs/en/metric-provenance.md`](docs/en/metric-provenance.md) | the provenance ledger: every one of the 110 measure ids and of the 31 bad smell rules points at a paper, at the help documentation of a tool or at a catalogue of smells, sorted into the three grades literature / derived / defined by this tool |
 | [`docs/en/gap-list.md`](docs/en/gap-list.md) | the gap list: what is still missing, what blocks it and what it costs, in the seven areas model / rules / metrics / frontends / engine / tests / documentation |
 | [`docs/en/design/01-language-frontend-design.md`](docs/en/design/01-language-frontend-design.md) | by language: one section for each of the nine languages (shape, parser, type strategy, sample numbers, known limits) + the side-by-side comparison + the cost of adding a language |
-| [`docs/en/design/02-metric-design.md`](docs/en/design/02-metric-design.md) | by metric: 112 calculators / 108 ids / four scopes, the complete metric table, one id in several scopes, the metrics that are always 0 |
+| [`docs/en/design/02-metric-design.md`](docs/en/design/02-metric-design.md) | by metric: 114 calculators / 110 ids / four scopes, the complete metric table, one id in several scopes, the metrics that are always 0 |
 | [`docs/en/design/03-smell-design.md`](docs/en/design/03-smell-design.md) | by bad smell: the criterion and the severity band of each of the 32 kinds, the thirteen cross-language differences, the dead rules, the expression language, the QDI algorithm |
 | [`docs/en/design/04-usage-design.md`](docs/en/design/04-usage-design.md) | by usage: command line, library embedding, CI gating, model contract, environment requirements, extension steps, troubleshooting |
 | [`docs/en/cpp-frontend-guide.md`](docs/en/cpp-frontend-guide.md) | the implementation record of the C++ frontend and the measured ABI conclusions |
 | [`docs/en/frontend-capability-audit.md`](docs/en/frontend-capability-audit.md) | the audit of the frontend capability of the nine languages: what every language can measure, what it cannot, and why |
-| [`docs/en/metric-audit.md`](docs/en/metric-audit.md) | the audit of the measures: every one of the 108 measure ids in every language, cell by cell - 208 cells and 1872 numbers for the first program, 807 cells and 7193 numbers for the second one, the twelve measures of the third one and the eleven measures of the fourth one, all of them written in all nine languages - and the findings it produced |
+| [`docs/en/metric-audit.md`](docs/en/metric-audit.md) | the audit of the measures: every one of the 110 measure ids in every language, cell by cell - 208 cells and 1872 numbers for the first program, 807 cells and 7193 numbers for the second one, the twelve measures of the third one and the eleven measures of the fourth one, all of them written in all nine languages - and the findings it produced |
 | [`docs/en/metric-capability-audit.md`](docs/en/metric-capability-audit.md) | the capability audit of the measures: what each of the 108 measures can mean in each of the nine languages - 972 cells, a verdict for every cell - and the gaps it found | 
 | [`docs/en/rust-support.md`](docs/en/rust-support.md) | the Rust support: the evaluation of the three parser options, the measurement of the grammar over 28 real crates, the two decisions Rust forces on the model, what was built, the truth of its rules and the limits of the parser |
 | [`docs/en/language-frontend-roadmap.md`](docs/en/language-frontend-roadmap.md) | the list of the languages of the rounds (JS / TS / ArkTS / Kotlin / Go / Rust), the frontend shapes and the model contract, the order and the risks |

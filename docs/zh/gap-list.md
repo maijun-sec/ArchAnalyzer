@@ -21,13 +21,13 @@
 | 领域 | 未决 | 部分修复 | 本轮修复 |
 |---|---|---|---|
 | A. 模型与记录下来的事实 | 1 (A2) | 0 | 1 (A1) |
-| B. 规则与坏味道 | 2 (B7, B10) | 1 (B5) | 10 (B1, B2, B3, B6, B8, B9, B11, B12, B13, B14) |
+| B. 规则与坏味道 | 1 (B10) | 1 (B5) | 11 (B1, B2, B3, B6, B7, B8, B9, B11, B12, B13, B14) |
 | C. 度量及其出处 | 0 | 0 | 5 (C1, C2, C3, C4, C5) |
 | D. 各语言的前端 | 2 (D9, D11) | 3 (D4, D6, D10) | 201 (D1, D2, D3, D5, D7, D8, D12, D13, D14, D15, D16, D17 to D174, D175 to D197, D198 to D206) |
 | E. 引擎、命令行与产品面 | 1 (E15) | 0 | 14 (E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13, E14) |
 | F. 测试与验证 | 1 (F3) | 0 | 12 (F1, F2, F4, F5, F6, F7, F8, F9, F10, F11, F12, F13) |
 | G. 文档一致性 | 0 | 0 | 28 |
-| **合计** | **7 未决** | **4 部分修复** | **271 已修** |
+| **合计** | **6 未决** | **4 部分修复** | **272 已修** |
 
 > **三种状态**：*未决*表示这个缺口整个还在；*部分修复*表示本轮能关掉的那部分已经关掉，剩下的写在
 > 这一行里；*已修*表示这一行已经关掉。表里的数字是从下面各行数出来的，不是先有数字再凑行。
@@ -55,7 +55,7 @@ H 节列出的是有意**不做**的事，以及不做的理由。已经修掉�
 | **B3** | JavaScript 的 UNDERUTILIZED_INTERFACE 是一条死规则：`is_interface` 结构上恒为 0，判据永远不会触发。 | 已修复 |
 | **B5** | 三层阈值里有两层还缺，已经存在的那一层也从未在真实工程上验证过。 | 部分修复：三层都在了，自适应层本身还没有被标定。自适应层在 Python 3.15 标准库上实测过一次：它给 `FEW` 与 `TIGHT_COHESION` 算出的零界会让两条规则（`FEATURE_ENVY`、`GOD_CLASS_INFUSION`）一声不响地消失（14 390 条缺陷变成 14 275 条）；修好之后零界改用学术基线，缺陷回到 14 390 条、31 种。 |
 | **B6** | 质量模型写死在代码里。 | 已修复 |
-| **B7** | Intensive Coupling 没有按 inFusion 文档的定义实现。 | 未决 |
+| **B7** | Intensive Coupling 没有按 inFusion 文档的定义实现。 | 本轮已修：inFusion 的帮助文档说 Intensive Coupling 是「调用大量外部方法、且这些调用集中在少数几个类里的方法」，它的判据表写的是「方法调用的外部类型数 > 阈值 ∧ 集中在少数几个类型里 \| 自定义」。本工具里叫这个名字的规则（`INTENSIVE_COUPLING`，方法作用域）数的是方法的**外部数据**（`atfd > 10 and fdp <= 3`），而带着 inFusion 那句原文的规则（`EXCESSIVE_COUPLING`，类型作用域）数的是一个类型依赖了几个类（`cbo > 20`）：两者都没数方法调用了多少外部方法，而那个作用域上原本没有任何度量 —— `FANOUT` 是类型级度量，`CALLERS` 数的是调用者。**现在有两个核心里新增的度量承载这个判据**：`EXTERNAL_CALLS`（方法调用的外部方法数）与 `EXTERNAL_TYPES`（这些调用集中的类型数），都是方法作用域。调用算作外部的条件是：被调用者由工程内的类型声明，且不是方法自身所属类型的成员；自由函数不算外部，前端没能解析出来的调用一律不计入。九个规则文件的判据现在是 `external_calls > 10 and external_types <= 3` —— 超过十次外部调用且集中在至多三个类型里（inFusion 未给数值，由本工具标定）。回归测试是核心里的 `IntensiveCouplingCallsTest`（5 例），两个度量的手算真值在 `MetricGroundTruthTest` 里。**实测**：把修法关掉，核心的 15 个用例里有 4 个失败（`IntensiveCouplingCallsTest` 2 个、`MetricGroundTruthTest` 2 个），Java 真值测试的 7 个用例里有 2 个失败；修法打开后全绿。九个规则样例程序上，改动前这条规则一条缺陷都没报，改动后报出 2 到 3 条 —— 正是那些真的调用了大量外部方法的方法（Java、C/C++、TypeScript、JavaScript、ArkTS 各三条，Python、Kotlin、Go、Rust 各两条）；八个样例工程上，改动前 Kotlin 与 Go 各有一条，改动后一条都没有 —— 那两条都是读了 12 个外部属性、却一个外部方法也没调的方法。 在 Python 3.15 标准库上，改动前这条规则命中 17 条，改动后命中 16 条，两批命中没有一条是同一个方法：旧的那些是读了很多外部状态的方法（标准库的测试类，比如 `test.test_zipfile.OtherTests.test_create_empty_zipinfo_default_attributes`），新的那些是调用了很多少数几个类型的操作的方法（`test.test_concurrent_futures.FutureTests.test_get_snapshot`）。 |
 | **B8** | Distorted Hierarchy 只有深度这一支。 | 已修复 |
 | **B9** | Significant Internal Duplication 没有规则。 | 已修复 |
 | **B10** | Significant External Duplication 没有对应作用域的度量。 | 未决 |

@@ -2,31 +2,35 @@
 
 # Capability Audit - What Every Measure Can Say in Every Language
 
-> **Question**: of the 108 measure ids of the core, is there one that cannot mean the same
+> **Question**: of the 110 measure ids of the core, is there one that cannot mean the same
 > thing in one of the nine languages - either because the language has no such thing, or
 > because the tool cannot see it?
 
-> **Method**: the registry of the core was read and every one of its 112 calculators was
+> **Method**: the registry of the core was read and every one of its 114 calculators was
 > read with it, so that the model fact each measure rests on is known. The nine frontends
 > were then run over the three programs of the audit and over five little programs that
-> hold one fact each, and the facts of their models were measured. Every one of the 108 ids
+> hold one fact each, and the facts of their models were measured. Every one of the 110 ids
 > was then given a verdict in each of the nine languages.
 
-> **The result**: **972 cells** - 108 measures x 9 languages. **919 are full**, **none is
-> degraded**, **53 do not apply** and **none is unreliable**. The measures that do not apply
-> are facts of the languages and nothing is wrong with them. No measure is degraded any
-> more: the thirty-four cells that were degraded were the ones of JavaScript, and they rest
-> on the type of a receiver - a type that the call sites of a program now tell.
+> **The result**: **990 cells** - 110 measures x 9 languages. **935 are full**, **two are
+> degraded** (both of them in JavaScript), **53 do not apply** and **none is unreliable**.
+> The measures that do not apply are facts of the languages and nothing is wrong with them.
+> The thirty-four cells that were degraded once were the ones of JavaScript, and they rest
+> on the type of a receiver - a type that the call sites of a program now tell. The two cells
+> that are degraded now are the two new measures of the coupling: a JavaScript source writes no
+> type for a parameter, so the receiver of a call is known only when a call site hands the
+> object over, and the method that nobody calls has no external call at all - the shapes
+> program of the audit reads 0 there where the eight other languages read 2.
 
 ## 1. What was audited
 
 | | |
 |---|---|
-| Measures in the registry | **112 calculators, 108 distinct ids** |
+| Measures in the registry | **114 calculators, 110 distinct ids** |
 | Languages | Java, Python, C/C++, TypeScript, JavaScript, ArkTS, Kotlin, Go, Rust |
-| Cells | **972** (108 measures x 9 languages) |
-| Full | **919** |
-| Degraded | **0** |
+| Cells | **990** (110 measures x 9 languages) |
+| Full | **935** |
+| Degraded | **2** |
 | Not applicable | **53** |
 | Unreliable | **0** |
 | Programs | the cross program, the shapes program, the reach program and the facets program of the audit - the third one holds the twelve measures that the two other programs never reach, and the fourth one holds the facets that the three other programs never reach - and five little programs that hold one fact each |
@@ -52,15 +56,15 @@ sign of a broken measure looks like a clean bill of health.
 
 | Language | Full | Degraded | Not applicable | Unreliable | What the degraded ones are |
 |---|---|---|---|---|---|
-| Java | 101 | 0 | 7 | 0 | - |
-| Python | 104 | 0 | 4 | 0 | - |
-| C/C++ | 105 | 0 | 3 | 0 | - |
-| TypeScript | **108** | 0 | 0 | 0 | - |
-| JavaScript | 101 | 0 | 7 | 0 | - |
-| ArkTS | **108** | 0 | 0 | 0 | - |
-| Kotlin | 106 | 0 | 2 | 0 | - |
-| Go | 92 | 0 | 16 | 0 | - |
-| Rust | 94 | 0 | 14 | 0 | - |
+| Java | 103 | 0 | 7 | 0 | - |
+| Python | 106 | 0 | 4 | 0 | - |
+| C/C++ | 107 | 0 | 3 | 0 | - |
+| TypeScript | **110** | 0 | 0 | 0 | - |
+| JavaScript | 101 | 2 | 7 | 0 | `EXTERNAL_CALLS`, `EXTERNAL_TYPES` |
+| ArkTS | **110** | 0 | 0 | 0 | - |
+| Kotlin | 108 | 0 | 2 | 0 | - |
+| Go | 94 | 0 | 16 | 0 | - |
+| Rust | 96 | 0 | 14 | 0 | - |
 
 **Python holds every measure that its language has a use for**: the global data of Python is
 read with the parse tree and not with a text scan (D86), the read of a field of an ancestor
@@ -68,13 +72,21 @@ goes through the call of super (D87) and the chains of the calls are found in th
 tree (D88). The four measures that Python has no use for are the interface, the enumeration,
 the structure and the export mark.
 
-**TypeScript and ArkTS are the two languages in which every one of the 108 measures means
+**TypeScript and ArkTS are the two languages in which every one of the 110 measures means
 what it says.** They have an interface, an enumeration, a structure (a type alias), an
 export mark, a static member, a global variable, an import and a type for every parameter,
 and the frontend of the TypeScript compiler reads all of them. The seven other languages
 have the measures that their language has no use for, and **JavaScript takes the type of a
 parameter from the call sites that fill it**, so the thirty-four cells of the coupling that
 were degraded are full as well; what every language loses is written down below.
+
+**JavaScript is the one language in which two measures are degraded**: a JavaScript source
+writes no type for a parameter, so the receiver of a call is known only when a call site
+hands the object over. The shapes program of the audit calls `App.use` from nowhere, so
+the two external calls of that method are not counted: JavaScript reads 0 where the eight
+other languages read 2. The measures of the coupling keep their verdict of full, for the
+programs of the audit hand the receiver over - the facets program reads the same coupling in
+JavaScript as in Java.
 
 ## 3. The matrix
 
@@ -101,6 +113,8 @@ were degraded are full as well; what every language loses is written down below.
 | `FANOUT` | full | full | full | full | full | full | full | full | full |
 | `FANIN` | full | full | full | full | full | full | full | full | full |
 | `CALLERS` | full | full | full | full | full | full | full | full | full |
+| `EXTERNAL_CALLS` | full | full | full | full | degraded | full | full | full | full |
+| `EXTERNAL_TYPES` | full | full | full | full | degraded | full | full | full | full |
 | `AFD` | full | full | full | full | full | full | full | full | full |
 | `ATFD_MAX` | full | full | full | full | full | full | full | full | full |
 | `FDP_MAX` | full | full | full | full | full | full | full | full | full |

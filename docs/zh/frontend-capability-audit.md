@@ -189,7 +189,7 @@
 
 > **测试资源的覆盖缺口**：`arch-analyzer-cxx/src/test/resources` 里 `switch`/`case`、`try`/`catch`、三元、`&&`/`||`、lambda、enum、union、匿名聚合体、`operator` 重载、转换运算符、`friend`、`typedef`/`using`、`#define`/`#if`、多重继承、位域、函数指针、`noexcept`、`constexpr`、`goto`、VLA **一次都没出现**。上面几条高严重度缺口之所以能长期存在，原因就在这里。
 
-### 3.4 TypeScript / JavaScript（`arch-analyzer-typescript`，19 条）
+### 3.4 TypeScript / JavaScript（`arch-analyzer-typescript`，20 条）
 
 TypeScript 与 JavaScript 共用同一个提取器（`ts_model.js`），规则阈值不同。
 
@@ -207,6 +207,7 @@ TypeScript 与 JavaScript 共用同一个提取器（`ts_model.js`），规则�
 | 对象字面量 | `ObjectLiteralExpression` | 全文件没有 `isObjectLiteralExpression` | DATA_CLASS（匿名数据类）、字面量状态上的 ATFD/LAA、DATA_CLUMPS、DUPLICATED_CODE | 中 | 把对象字面量当匿名类型（至少把成员计进去） |
 | `implements` 当成继承 | `HeritageClause.token`（`ImplementsKeyword` vs `ExtendsKeyword`） | 所有 heritage 子句都变成父类型（`:736-743`）→ INHERIT 边（`:2258-2260`） | DIT/HIT/NDD、DISTORTED_HIERARCHY、REFUSED_BEQUEST（`implements` 边把 DIT 灌大） | 中 | ✅ 已定案：**模型照记**（接口就是那个类的父类型，`INHERIT` 边在 —— 那是源码说的话），**度量层按「层次边」判**：两端同族才算继承（类↔类、契约↔契约），类↔接口是**守约**不是继承，接口因此不是实现者的祖先。**耦合没丢**：`CBO` / `FANIN` 仍然算接口，`NOO` / `NOI` / `NNEW` 仍然数着接口的操作。回归测试 `TypeScriptContractsTest`（5 例） |
 | 可选链 `?.` 不算分支 | `questionDotToken` | `isShortCircuit` 只含 `&&`、`\|\|`、`??`（`:2336-2340`） | CYCLO/WMC、COMPLEX_METHOD、BLOB_CLASS、GOD_CLASS —— 与已被计数的 `??` 不一致 | 中 | 把 `QuestionDotToken` 计入分支（或写进口径文档） |
+| 没有人递过来的接收者 | 调用的接收者的类型，当参数不带类型时 | JavaScript 源码里参数的类型取自填充它的调用点，于是没有人调用的方法没有已知的接收者：调用边根本没建起来 | `EXTERNAL_CALLS`、`EXTERNAL_TYPES` —— 数「方法发出了多少调用」的两个度量在 JavaScript 上偏小，Intensive Coupling 的判据读的就是它们 | 高 | 未决：接收者必须经调用点传入的对象的类型去解析，而没有人调用的方法根本没有接收者 —— 审计的 shapes 程序在 JavaScript 上读到 0 次外部调用，另外八种语言读到 2 |
 | 低严重度（7 条） | 环境声明污染模型、装饰器被忽略、元素访问 `a[0]` 没有一等处理、泛型类型参数、接口成员被算作行为、映射/条件/字面量类型、枚举成员没有值、`satisfies` 与非空断言 | | | 低 | 逐条见 §3.4 附录 |
 
 ### 3.5 ArkTS（`arch-analyzer-arkts`，18 条）

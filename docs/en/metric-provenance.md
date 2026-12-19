@@ -9,7 +9,7 @@ The Provenance Ledger of the Measures and the Bad Smells
 > withdrawn, or it is declared as defined by this tool, and then it may only support
 > criteria that have a source of their own.
 
-This ledger is the account of that rule. It lists the source of every one of the 108
+This ledger is the account of that rule. It lists the source of every one of the 110
 measure ids and of the 31 bad smell rules, and it sorts the sources into three grades,
 so that it is visible at a glance which measures were learned, which were derived and
 which were written here.
@@ -133,6 +133,8 @@ none of them carries an invented percentage.
 | `FANOUT` | Coupling | Chidamber & Kemerer 1994 | literature |
 | `FANIN` | Coupling | Chidamber & Kemerer 1994 | literature |
 | `CALLERS` | Coupling | defined by this tool | defined by this tool |
+| `EXTERNAL_CALLS` | Coupling | the number of the external methods a method calls (the definition is in the Metric Definitions, section 3); the wording of the criterion is the Intensive Coupling of the inFusion help documentation v1.8.0 | defined by this tool |
+| `EXTERNAL_TYPES` | Coupling | the number of the types the external calls concentrate in (the definition is in the Metric Definitions, section 3); the wording of the criterion is the Intensive Coupling of the inFusion help documentation v1.8.0 | defined by this tool |
 | `UNUSED_IMPORTS` | Coupling | the fact behind Unnecessary Coupling of the inFusion help documentation v1.8.0 (the counting is defined in the Metric Definitions, section 0.7) | literature |
 | `GAGD` | Coupling | the inFusion help documentation v1.8.0, GAGD (Global Access of Global Data): the number of the distinct global variables a type accesses (the definition is in the Metric Definitions, section 0.8) | literature |
 | `GLOBAL_ACCESSES` | Coupling | the number of the distinct global variables a member accesses (the definition is in the Metric Definitions, section 0.8) | defined by this tool |
@@ -216,13 +218,13 @@ none of them carries an invented percentage.
 | `IS_EXPORTED` | Type markers | whether the type is exposed to the other modules (1 or 0; the frontend reads the `export` modifier, see the Metric Definitions section 0.6) | defined by this tool |
 | `NPA` | Visibility | the NPA of the defect prediction literature (the number of public attributes; the Lanza & Marinescu 2006 catalogue calls it NOPA) | literature |
 
-### 2.1 The sixteen measures this tool defines: one by one
+### 2.1 The eighteen measures this tool defines: one by one
 
 The measures of the table above that are declared as defined by this tool come in two
 kinds: the ones that are only **intermediate quantities for a criterion that has a source**
 (`GLOBAL_ACCESSES`, `CROSS_PACKAGE_GLOBAL_ACCESSES`, `NOO_SUPERCLASS`, `IS_EXPORTED`), which
 by definition cannot be a criterion on their own, and the ones that **can be assessed on their
-own**, sixteen of them. The question of gap-list C1 is about the latter: whether each of them
+own**, eighteen of them. The question of gap-list C1 is about the latter: whether each of them
 can be replaced by a measure that has a name in the literature. **They were assessed one by one
 this round, and the answer is that almost none of them has a traceable counterpart**: only two
 or three have a nearest neighbour, and the neighbour does not count the same thing. The table
@@ -231,6 +233,8 @@ below reads the **implementation** (from the code), not an impression.
 | Measure | What the implementation counts | Nearest named measure | The difference | Verdict |
 |---|---|---|---|---|
 | `CALLERS` | the number of distinct **methods** that call this method | the type level fan in `FANIN` (Chidamber & Kemerer 1994) counts **types** | a different granularity: the fan in is per type, this one is per method | no named measure; it is the fan in on the level of the method |
+| `EXTERNAL_CALLS` | the number of the **external methods** a method calls: the callee is declared by a type of the project and is not a member of the type of the method itself | none (the coupling family of the literature counts the data a method reads, not the calls it makes) | the literature has no measure of the calls a method makes | no named measure; it is the measure behind the Intensive Coupling of the inFusion help documentation v1.8.0 |
+| `EXTERNAL_TYPES` | the number of the types the external calls concentrate in | none (the fan out of the literature counts the types a **type** depends on, not the types a method calls) | the literature has no measure of the concentration of the calls | no named measure; it is the second half of the criterion of the inFusion help documentation v1.8.0 |
 | `ANCESTORS` | the **number of the ancestors** of a type, on every path (only the **hierarchy edges** count - implementing an interface is not an inheritance, see section 4 of the Metric Definitions) | `DIT` (Chidamber & Kemerer 1994) counts the **depth** | the depth and the count are not the same number | no named measure that could be traced |
 | `DESCENDANT_RATIO` | the share of the **transitive descendants** of the types of a package in the number of the types of the package | `DIT`/`NDD`/`HIT` of the inheritance family | those are per type, this one is per package | no named measure; it is the shape of the hierarchy at the level of the package |
 | `NSTATIC` | the number of **static members** of a type (methods and fields) | `DSM` (Chidamber & Kemerer 1994, the number of static methods) | DSM counts the static methods only, this one counts the static fields as well | `NSTATIC` = DSM + the number of the static fields |
@@ -247,7 +251,7 @@ below reads the **implementation** (from the code), not an impression.
 | `PACKAGE_LOC` | the sum of the lines of the members of a package (the free functions included) | none (the literature has the LOC of a type) | another level | the **sum of measures that have a name** (the sum of the LOC) |
 | `PACKAGE_CYCLO` | the sum of the complexity of the members of a package | none (the literature has the complexity of a type) | another level | the **sum of measures that have a name** (the sum of the complexity) |
 
-**The verdict**: twelve of the sixteen have no traceable counterpart in the literature (of them
+**The verdict**: fourteen of the eighteen have no traceable counterpart in the literature (of them
 `ATFD_W` is the weighted variant of `ATFD` and its weights have no source that can be checked),
 two are the sum of a measure that has a name on another level (`PACKAGE_LOC`, `PACKAGE_CYCLO`), one
 differs from a measure of the literature by one field (`NSTATIC` = DSM + the static fields),
@@ -291,7 +295,7 @@ repository.
 | `UNNECESSARY_COUPLING` | Unnecessary Coupling | Unnecessary Coupling of the inFusion help documentation v1.8.0 (the file imports a class it never uses) | a structural decision, no threshold: one unused import is one finding |
 | `GLOBAL_DATA_ACCESS` | Global Data Access | the inFusion help documentation v1.8.0, the family GAGD (Global Access of Global Data): a type reads a global variable of another package | a structural decision, no threshold: one access is one finding |
 | `FEATURE_ENVY` | Feature Envy | Feature Envy of Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006) (inFusion and iPlasma apply the very same criterion) | academic baseline: FEW=5, LAA=1/3 (Lanza & Marinescu 2006) |
-| `INTENSIVE_COUPLING` | Intensive Coupling | Intensive Coupling of the inFusion help documentation v1.8.0 | calibrated by this tool (inFusion gives no number) |
+| `INTENSIVE_COUPLING` | Intensive Coupling | Intensive Coupling of the inFusion help documentation v1.8.0 | calibrated by this tool: more than ten external calls that concentrate in at most three types (inFusion gives no number) |
 | `LONG_METHOD` | Long Method | Long Method of Fowler, Refactoring | calibrated per language by this tool, after the line width of the language |
 | `BLOB_OPERATION` | Blob Operation | Blob Operation of the inFusion help documentation v1.8.0 (a method that is long and complicated at the same time) | academic baseline: CYCLOMATIC_HIGH=10 (the high band of the cyclomatic complexity of Lanza & Marinescu 2006); the length of 40 lines is calibrated by this tool (half of the 80 lines at which a method of this language counts as long) |
 | `COMPLEX_METHOD` | Complex Method | the cyclomatic complexity CYCLO of Lanza & Marinescu 2006; the rule CyclomaticComplexity of PMD | academic baseline: CYCLOMATIC_HIGH=10; this tool takes one band stricter |

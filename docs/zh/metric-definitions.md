@@ -5,9 +5,9 @@
 > 每个度量在这里写清三件事：**它到底数的是什么**、**它出自哪一篇文献**、**本实现与文献有哪些可查的差别**。
 > 目的只有一个：任何一个结论都能被审查、被质疑、在别的实现上被复现。
 
-统计口径：core 的度量注册表里有 **112 个度量计算器、108 个不重复的度量 id**
-（方法作用域 13 / 包作用域 14 / 系统作用域 15 / 类型作用域 68；
-其中 `cyclo`、`loc`、`max_nesting`、`nloc` 这 4 个 id 同时属于方法与类型两个作用域）。
+统计口径：core 的度量注册表里有 **114 个度量计算器、110 个不重复的度量 id**
+（方法作用域 15 / 包作用域 14 / 系统作用域 15 / 类型作用域 70；
+其中 `cyclo`、`loc`、`nloc`、`max_nesting` 这 4 个 id 同时属于方法与类型两个作用域）。
 所有阈值都写在 `resources/rules/*.yml` 里，代码里不写死数字。
 
 ---
@@ -252,6 +252,8 @@ FQN 是「包 FQN + `.` + 变量名」，`owner()` 为 null。
 | `GAGD` | 类型 | 成员读到的**不同全局变量**数 | inFusion 帮助文档 v1.8.0 GAGD（Global Access of Global Data） | 只有前端能判定，口径见 §0.8；Java 不适用（没有全局变量） |
 | `GLOBAL_ACCESSES` | 方法 | 成员读到的不同全局变量数 | 本工具自定义 | 口径见 §0.8；Java 不适用 |
 | `CROSS_PACKAGE_GLOBAL_ACCESSES` | 类型 | 成员读到的**别的包**的全局变量数 | 本工具自定义 | `GLOBAL_DATA_ACCESS` 判据所依据的事实；口径见 §0.8 |
+| `EXTERNAL_CALLS` | 方法 | 方法调用的**外部方法**数：被调用者由工程内的某个类型声明，且不是方法自身所属类型的成员 | 本工具自定义；inFusion 帮助文档 v1.8.0 的 Intensive Coupling 所依据的度量 | 自由函数不算外部方法；前端没能解析出来的调用一律不计入 |
+| `EXTERNAL_TYPES` | 方法 | 外部调用所集中的类型数 | 本工具自定义；inFusion 帮助文档 v1.8.0 该判据的后半句 | 标准库的类型不是工程的类型，它们的调用同样不计入 |
 
 > 全局数据访问（GAGD 族）也归在耦合族里：它说的是一个类型与系统全局状态之间的依赖。
 
@@ -379,7 +381,7 @@ FQN 是「包 FQN + `.` + 变量名」，`owner()` 为 null。
 | UNNECESSARY_COUPLING | TYPE | `unused_imports >= 1` | inFusion 帮助文档 v1.8.0 Unnecessary Coupling（结构判定，无阈值） |
 | GLOBAL_DATA_ACCESS | TYPE | `cross_package_global_accesses >= 1` | inFusion 帮助文档 v1.8.0 GAGD 族（结构判定，无阈值） |
 | FEATURE_ENVY | METHOD | `fdp <= ${FEW} and atfd > ${FEW} and laa < ${TIGHT_COHESION}` | Lanza & Marinescu 2006（FEW=5） |
-| INTENSIVE_COUPLING | METHOD | `atfd > 10 and fdp <= 3` | 严于文献的 ATFD>5 ∧ FDP≤2.5，工具策略 |
+| INTENSIVE_COUPLING | METHOD | `external_calls > 10 and external_types <= 3` | inFusion 帮助文档 v1.8.0 的判据：方法调用大量外部方法，且这些调用集中在少数几个类型里；inFusion 未给数值，故两个数字由本工具标定 |
 | LONG_METHOD | METHOD | `loc > 80` | 工具策略 |
 | BLOB_OPERATION | METHOD | `cyclo > ${CYCLOMATIC_HIGH} and loc > 40` | Lanza & Marinescu 2006 的圈复杂度高带（CYCLOMATIC_HIGH=10）；长度由本工具标定（该语言「长方法」上限 80 行的一半） |
 | COMPLEX_METHOD | METHOD | `cyclo > 20` | 工具策略 |
@@ -412,7 +414,7 @@ FQN 是「包 FQN + `.` + 变量名」，`owner()` 为 null。
 | 3 | `MIF` 没有可核到的出处 | 按工具自定义声明。**本轮定案**：第三轮检索（Crossref、Springer Link、arXiv，对照检索均有效）仍找不到可引用的原文；与 Martin 1994 的不稳定度 `I` 的关系是 `1 / (1 + 类型数 / (CE + CA))`，而 MOOD 的 Method Inheritance Factor 与本度量同缩写、不同度量。此项不再是「待查」，而是**定案**：没有可核到的出处，按工具自定义声明，缩写冲突写在本表里 |
 | 4 | `ATFD_W` 的权重（直访 2 / 访问器 1）没有可核到的出处 | 按工具自定义声明。**本轮定案**：此前引用的 Berg & Zazworka 2012（HITZ/METRIC）在 Crossref 与 Springer Link 两个索引里都查不到（对照检索有效），作者首字母与可查记录不符（可查记录是 N. Zazworka），本仓两份文档对同一来源的写法也不一致（「HITZ/METRIC」与「HIT-MEP metric」），因此该引用撤下；权重是**本工具自己的约定**：直访 2 / 访问器 1 |
 | 5 | `CHAIN_LENGTH` 的阈值比文献基线严一档 | 链长按「链上的调用数」记，与文献的 NSD 同口径；阈值取 5 而非 4，是为了压掉短链噪声 |
-| 6 | `INTENSIVE_COUPLING` / `COMPLEX_METHOD` / `LONG_METHOD` 的阈值严于或宽于文献 | 工具策略，按工程经验取值 |
+| 6 | `COMPLEX_METHOD` / `LONG_METHOD` 的阈值严于或宽于文献 | 工具策略，按工程经验取值 |
 | 7 | `SYS_AVG_FANOUT`（每行为体）与类型级 `FANOUT`（每类型）同名异义 | 历史命名，改名会破坏既有报告契约 |
 | 8 | `PACKAGE_LOC` / `PACKAGE_CYCLO` 不含属性声明行 | 口径与成员级 LOC 对齐 |
 | 9 | `DUP_LINES` 区分跨类型与同类型两块 | Lanza 只说跨类型；类内复制粘贴单列一个 id |
@@ -425,6 +427,8 @@ FQN 是「包 FQN + `.` + 变量名」，`owner()` 为 null。
 | 16 | `CPFD` 的「不相关」读作「不在同包、且不是祖先」，阈值取 3 | inFusion 帮助文档 v1.8.0 只说「CPFD 多」「从多个**不相关**的类中获取数据」，既没有给定义也没有给数字。本工具把「不相关」读作「来自另一个包且不是祖先」，阈值取 3，两处都在规则与基线里写明是本工具自定。代价：CPFD 跨语言可比（同包与否取决于各前端对「包」的定义），但它与文献的「不相关」不是同一个概念 |
 | 17 | **继承族只把「层次边」当继承**：类与接口之间的边（`implements`）不算继承边，类的树与契约的树是两棵独立的树 | 文献的 `DIT` 与继承树把**实现的接口**也算进继承树（Chidamber & Kemerer 1994 的 DIT 是「到继承树根的深度」，实现接口的类深度至少为 2）。本工具认为接口只带契约、不带实现，类实现接口并不从接口继承任何东西（接口没有状态可继承），所以那条边是**守约**而不是继承。代价：同一段代码上的 `DIT` / `ANCESTORS` / `NDD` / `HIT` 与文献口径不同（本工具更小）；文献口径在 `NOO` / `NOI` / `NNEW` 上仍然保留 —— 那里数的是「替换了哪些操作」，而接口确实被替换了。规则里用到这些度量的判据（`DISTORTED_HIERARCHY` / `REFUSED_BEQUEST`）因此按本工具的口径读 |
 | 18 | **被拒绝的继承是继承成员所占的比例，比例的阈值取一半** | inFusion 帮助文档 v1.8.0 把 Refused Parent Bequest 的判据写成「既没被使用也没被重写的继承成员所占的比例」，但没有给出数字。「继承成员」的读法（父类的属性与操作，契约不算——见偏差 17）与一半这个阈值都是**本工具定义的**。代价：判据会在「拒绝了一部分继承」的子类上触发，而不只是在「完全不用继承」的子类上触发，因此它的命中集合比 Lanza & Marinescu 的读法（子类一个继承成员都不用）更宽：在 Python 3.15 标准库上，新判据命中 9 220 个类型里的 6 354 个（68.92%），旧判据命中 1 864 个（20.22%）—— 标准库的测试套件占了语料三分之二的类型，而测试类继承被测类的 API、一个都不用；在 `test` 包之外规则命中 1 662 个类型（占全部类型的 18.03%），在本仓库的 Java 源码上命中 942 个类型里的 8 个（0.85%）。 |
+| 19 | `EXTERNAL_CALLS` 与 `EXTERNAL_TYPES` 两个度量在文献里没有对应物 | 按工具自定义声明。inFusion 帮助文档 v1.8.0 的措辞（"the method calls a large number of external methods, and those external methods concentrate in a few classes"）是判据的出处，inFusion 未给数字，故两个数字（超过十次外部调用、集中在至多三个类型里）由本工具标定。代价：「外部」的读法是本工具的读法 —— 被调用者由工程内的类型声明，且不是方法自身所属类型的成员；自由函数不算外部方法，前端没能解析出来的调用一律不计入，因此解析调用较少的前端报出的外部调用也较少 |
+
 
 ---
 
@@ -2163,7 +2167,7 @@ Python 的 31 条规则在这份语料上的命中（分母是规则作用域里
 | EXCESSIVE_COUPLING | TYPE | 51 | 9 220 | 0.55% |
 | UNNECESSARY_COUPLING | TYPE | 46 | 9 220 | 0.50% |
 | UNSTABLE_DEPENDENCIES | PACKAGE | 41 | 173 | 23.70% |
-| INTENSIVE_COUPLING | METHOD | 17 | 60 055 | 0.03% |
+| INTENSIVE_COUPLING | METHOD | 16 | 60 055 | 0.03% |
 | GOD_CLASS_INFUSION | TYPE | 12 | 9 220 | 0.13% |
 | UNDERUTILIZED_INTERFACE | TYPE | 9 | 9 220 | 0.10% |
 | UTILITY_CLASS | TYPE | 2 | 9 220 | 0.02% |
@@ -2173,6 +2177,13 @@ Python 的 31 条规则在这份语料上的命中（分母是规则作用域里
 | GOD_CLASS | TYPE | 0 | 9 220 | 0.00% |
 
 （`CYCLIC_DEPENDENCIES` 来自 core 的规则集，不在 Python 的规则文件里：它在这份语料上命中 1 次。）
+
+本轮改了过度紧密耦合这条判据，上面的表就是这次改动的测量：旧判据数的是方法的**外部数据**
+（`atfd > 10 and fdp <= 3`），在这份语料上命中 17 次；新判据数的是方法调用的**外部方法**
+以及这些调用集中的类型（`external_calls > 10 and external_types <= 3`），命中 16 次。
+两条判据找到的不是同一批东西：旧判据找到的是「读了很多外部状态、且外部状态集中在少数几个类型里」的方法，
+新判据找到的是「调用了很多外部方法、且这些调用集中在少数几个类型里」的方法 —— 那些调用很多、却什么外部
+数据也不读的方法，正是旧判据看不见的那一批。
 
 本轮改了被拒绝的继承这条判据，上面的表就是这次改动的测量：旧判据在这份语料上命中 1 864 条（20.22%），新判据命中 6 354 条（68.92%）。两条判据找到的不是同一批东西：旧判据要的是「什么都没用的子类」，新判据找的是「拒绝了自己继承的一半以上的子类」——只继承操作的类，旧判据根本看不见，现在它们也在命中里面。
 

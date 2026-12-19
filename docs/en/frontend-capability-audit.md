@@ -227,7 +227,7 @@ measure, only what the model can express, so they are not listed row by row.
 > `friend`, `typedef`, `using`, `#define` and `#if` appear **zero times**. That
 > is why the high severity gaps above could stay in the code for so long.
 
-### 3.4 TypeScript and JavaScript (`arch-analyzer-typescript`, 19 gaps)
+### 3.4 TypeScript and JavaScript (`arch-analyzer-typescript`, 20 gaps)
 
 TypeScript and JavaScript share one extractor (`ts_model.js`); only the
 thresholds of the rules differ.
@@ -246,6 +246,7 @@ thresholds of the rules differ.
 | Object literals | `ObjectLiteralExpression` | No handling anywhere in the file | DATA_CLASS (anonymous data classes), ATFD and LAA on literal state, DATA_CLUMPS, DUPLICATED_CODE | Medium | treat an object literal as an anonymous type with attributes, or at least count its members |
 | `implements` treated as inheritance | the token of the `HeritageClause` | Every heritage clause becomes a supertype (`:736-743`), and the INHERIT edge follows (`:2258-2260`) | DIT, HIT and NDD, DISTORTED_HIERARCHY, REFUSED_BEST - an `implements` edge inflates DIT and the ancestor counts | Medium | settled: the **model keeps the edge** (the interface is a parent type of the class and the INHERIT edge is there - that is what the source says), and the **metric layer judges by the hierarchy edge**: the edge counts when the two ends belong to the same family (class to class, contract to contract), while a class to an interface is the keeping of a promise and not an inheritance, so the interface is not an ancestor of the class that implements it. **The coupling is not lost**: `CBO` / `FANIN` still count the interface, and `NOO` / `NOI` / `NNEW` still count the operations of the interface. The regression test is `TypeScriptContractsTest` (5 cases) |
 | The optional chain `?.` is not a branch | the `questionDotToken` | `isShortCircuit` covers only `&&`, `\|\|` and `??` (`:2336-2340`) | CYCLO and WMC, COMPLEX_METHOD, BLOB_CLASS, GOD_CLASS - inconsistent with `??`, which **is** counted | Medium | count `QuestionDotToken` as a branch, or write the convention down |
+| A receiver that nobody hands over | the type of the receiver of a call, when the parameter carries no type | The type of a parameter of a JavaScript source is taken from the call sites that fill it, so a method that nobody calls has no known receiver: the call edge is never built | `EXTERNAL_CALLS`, `EXTERNAL_TYPES` - the two measures that count the calls a method makes are too small in JavaScript, and the criterion of the Intensive Coupling reads them | High | open: the receiver has to be resolved through the type of the object the call site passes, and a method that nobody calls has no receiver at all - the shapes program of the audit reads 0 external calls in JavaScript where the eight other languages read 2 |
 | Low severity (7 gaps) | ambient declarations pollute the model, decorators are ignored, element access `a[0]` has no first class handling, generic type parameters, interface members counted as behaviour, mapped and conditional and literal types, enum members without a value, `satisfies` and the non null assertion | | | Low | listed row by row in the appendix of section 3.4 |
 
 ### 3.5 ArkTS (`arch-analyzer-arkts`, 18 gaps)
@@ -429,6 +430,7 @@ stages. A stage is finished and verified before the next one starts.
 | A local variable initialised with `&T{}` or `new(T)` has no type | Go | **done** (`GoLocalTypeTest`, 4 cases) |
 | Global access found by a text scan | Go | **done** (`GoGlobalMentionTest`, 3 cases) |
 | The type of the result of a call does not propagate, so `a.M().Field` breaks at the call | Go | **done** (`GoChainTypeTest`, 3 cases) |
+| A receiver that nobody hands over has no type, so the calls of that method are not counted | JavaScript | **open** (the two measures that count the calls a method makes are too small: the shapes program of the audit reads 0 external calls in JavaScript where the eight other languages read 2) |
 
 ### Stage 2: the contract gaps (the core contract comes first)
 

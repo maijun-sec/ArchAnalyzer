@@ -70,7 +70,7 @@ other eight languages are in §4.
 | `UNNECESSARY_COUPLING` | Unnecessary Coupling | TYPE | `unused_imports >= 1` | LOW | 0.3 | Delete the imports that nothing uses | [COUPLING] | Unnecessary Coupling of the inFusion help documentation v1.8.0 (the file imports a class that it does not use) | A structural criterion, no threshold |
 | `GLOBAL_DATA_ACCESS` | Global Data Access | TYPE | `cross_package_global_accesses >= 1` | MEDIUM | 0.4 | Put the global variable into the module that owns it; do not read it from another package | [COUPLING] | The GAGD family of the inFusion help documentation v1.8.0 (Global Access of Global Data) | A structural criterion, no threshold |
 | `FEATURE_ENVY` | Feature Envy | METHOD | `fdp <= ${FEW} and atfd > ${FEW} and laa < ${TIGHT_COHESION}` | MEDIUM | 1.0 | Move the method into the class it accesses the most (Move Method / Move Field) | [COUPLING, COHESION] | Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), Feature Envy (inFusion and iPlasma use the same criterion) | Academic baseline (baselines/academic-baseline.yml): FEW=5, LAA=1/3 (Lanza & Marinescu 2006) |
-| `INTENSIVE_COUPLING` | Intensive Coupling | METHOD | `atfd > 10 and fdp <= 3` | MEDIUM | 0.8 | Extract the external dependencies and abstract them into the providing class | [COUPLING] | Intensive Coupling of the inFusion help documentation v1.8.0 | Calibrated by this tool (inFusion gives no number) |
+| `INTENSIVE_COUPLING` | Intensive Coupling | METHOD | `external_calls > 10 and external_types <= 3` | MEDIUM | 0.8 | Extract the external dependencies and abstract them into the providing class | [COUPLING] | Intensive Coupling of the inFusion help documentation v1.8.0 | Calibrated by this tool: more than ten external calls that concentrate in at most three types (inFusion gives no number) |
 | `LONG_METHOD` | Long Method | METHOD | `loc > 80` | LOW | 0.4 | Extract the method (Extract Method) | [SIZE_COMPLEXITY] | Fowler, Refactoring: Long Method | Calibrated by this tool on the width of a line of the language |
 | `BLOB_OPERATION` | Blob Operation | METHOD | `cyclo > ${CYCLOMATIC_HIGH} and loc > 40` | MEDIUM | 0.8 | Extract the method (Extract Method), or split it into steps that each do one thing | [SIZE_COMPLEXITY] | Blob Operation of the inFusion help documentation v1.8.0 (a method that is long and complicated at the same time) | Academic baseline (baselines/academic-baseline.yml): CYCLOMATIC_HIGH=10 (the high band of the cyclomatic complexity of Lanza & Marinescu 2006); the length of 40 lines is calibrated by this tool (half of the 80 lines at which a method of this language counts as long, so that the blob operation is found before the single limits are reached) |
 | `COMPLEX_METHOD` | Complex Method | METHOD | `cyclo > 20` | LOW | 0.4 | Extract the method (Extract Method), or rewrite it with a simpler control structure | [SIZE_COMPLEXITY] | The cyclomatic complexity CYCLO of Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006); the PMD rule CyclomaticComplexity | Academic baseline (baselines/academic-baseline.yml): CYCLOMATIC_HIGH=10; this tool takes the stricter one |
@@ -377,7 +377,7 @@ sample is in the *Language Frontend Design Report*).
 | `GLOBAL_DATA_ACCESS` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `GOD_CLASS` | 1 | 0 | 1 | 1 | 0 | 0 | 1 | 1 | 5 |
 | `GOD_CLASS_INFUSION` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `INTENSIVE_COUPLING` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 2 |
+| `INTENSIVE_COUPLING` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `LONG_METHOD` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
 | `LONG_PARAMETER_LIST` | 0 | 0 | 1 | 1 | 1 | 0 | 1 | 2 | 6 |
 | `MESSAGE_CHAINS` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
@@ -394,7 +394,7 @@ sample is in the *Language Frontend Design Report*).
 | `UNNECESSARY_COUPLING` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `UNSTABLE_DEPENDENCIES` | 2 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 3 |
 | `UTILITY_CLASS` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 2 |
-| **Total** | 18 | 0 | 21 | 25 | 13 | 3 | 42 | 26 | 148 |
+| **Total** | 18 | 0 | 21 | 25 | 13 | 3 | 41 | 25 | 146 |
 
 > What this round changed for `REFUSED_BEQUEST`: the criterion is now the **share** of the
 > inherited members that are neither used nor overridden, and not a yes-or-no answer. The

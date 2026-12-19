@@ -68,7 +68,7 @@
 | `UNNECESSARY_COUPLING` | 多余耦合 (Unnecessary Coupling) | TYPE | `unused_imports >= 1` | LOW | 0.3 | 删除没有被用到的 import | [COUPLING] | inFusion 帮助文档 v1.8.0 Unnecessary Coupling（文件 import 了它没有用到的类） | 结构判定，无阈值 |
 | `GLOBAL_DATA_ACCESS` | 全局数据访问 (Global Data Access) | TYPE | `cross_package_global_accesses >= 1` | MEDIUM | 0.4 | 把全局变量收进它所属的模块，不要从别的包直接读它 | [COUPLING] | inFusion 帮助文档 v1.8.0 GAGD 族（Global Access of Global Data） | 结构判定，无阈值 |
 | `FEATURE_ENVY` | 特性依恋 (Feature Envy) | METHOD | `fdp <= ${FEW} and atfd > ${FEW} and laa < ${TIGHT_COHESION}` | MEDIUM | 1.0 | 将方法移动到它最常访问的类中 (Move Method / Move Field) | [COUPLING, COHESION] | Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) Feature Envy（inFusion 与 iPlasma 采用同一套判据） | 学术基线（baselines/academic-baseline.yml）：FEW=5、LAA=1/3（Lanza & Marinescu 2006） |
-| `INTENSIVE_COUPLING` | 过度紧密耦合 (Intensive Coupling) | METHOD | `atfd > 10 and fdp <= 3` | MEDIUM | 0.8 | 将外部依赖提取并抽象到提供方类中 | [COUPLING] | inFusion 帮助文档 v1.8.0 Intensive Coupling | 本工具标定（inFusion 未给出数值） |
+| `INTENSIVE_COUPLING` | 过度紧密耦合 (Intensive Coupling) | METHOD | `external_calls > 10 and external_types <= 3` | MEDIUM | 0.8 | 将外部依赖提取并抽象到提供方类中 | [COUPLING] | inFusion 帮助文档 v1.8.0 Intensive Coupling | 本工具标定：超过十次外部调用，且集中在至多三个类型里（inFusion 未给出数值） |
 | `LONG_METHOD` | 过长方法 (Long Method) | METHOD | `loc > 80` | LOW | 0.4 | 提取方法 (Extract Method) | [SIZE_COMPLEXITY] | Fowler《Refactoring》 Long Method | 本工具按语言行宽标定 |
 | `BLOB_OPERATION` | 臃肿操作 (Blob Operation) | METHOD | `cyclo > ${CYCLOMATIC_HIGH} and loc > 40` | MEDIUM | 0.8 | 提取方法 (Extract Method)，或拆成每一步只做一件事的若干步 | [SIZE_COMPLEXITY] | inFusion 帮助文档 v1.8.0 Blob Operation（又长又复杂的方法） | 学术基线（baselines/academic-baseline.yml）：CYCLOMATIC_HIGH=10（Lanza & Marinescu 2006 的圈复杂度高带）；40 行是本工具标定（长方法上限 80 行的一半，这样臃肿操作先于两个单值规则被找到） |
 | `COMPLEX_METHOD` | 复杂方法 (Complex Method) | METHOD | `cyclo > 20` | LOW | 0.4 | 提取方法 (Extract Method)，或用更简单的控制结构重写 | [SIZE_COMPLEXITY] | Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) 圈复杂度 CYCLO；PMD 规则 CyclomaticComplexity | 学术基线（baselines/academic-baseline.yml）：CYCLOMATIC_HIGH=10；本工具取更严一档 |
@@ -325,7 +325,7 @@ JSON 报告把它们放在 `byFlawImpact` 一节里。单个的值取该类各�
 | `GLOBAL_DATA_ACCESS` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `GOD_CLASS` | 1 | 0 | 1 | 1 | 0 | 0 | 1 | 1 | 5 |
 | `GOD_CLASS_INFUSION` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `INTENSIVE_COUPLING` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 2 |
+| `INTENSIVE_COUPLING` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `LONG_METHOD` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
 | `LONG_PARAMETER_LIST` | 0 | 0 | 1 | 1 | 1 | 0 | 1 | 2 | 6 |
 | `MESSAGE_CHAINS` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
@@ -342,7 +342,7 @@ JSON 报告把它们放在 `byFlawImpact` 一节里。单个的值取该类各�
 | `UNNECESSARY_COUPLING` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `UNSTABLE_DEPENDENCIES` | 2 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 3 |
 | `UTILITY_CLASS` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 2 |
-| **合计** | 18 | 0 | 21 | 25 | 13 | 3 | 42 | 26 | 148 |
+| **合计** | 18 | 0 | 21 | 25 | 13 | 3 | 41 | 25 | 146 |
 
 > 本轮 `REFUSED_BEQUEST` 的变化：判据改成**被继承成员里既没被使用也没被重写的那一份**，
 > 不再是是非题。Kotlin 样例因此命中两条而不是一条：样例里的 `Repeater` 继承了父类的三个成员，

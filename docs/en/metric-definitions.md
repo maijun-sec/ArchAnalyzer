@@ -5,9 +5,9 @@ Metric Definitions
 > Every metric states three things here: **what exactly it counts**, **which paper it comes from** and **which verifiable differences this implementation has from the paper**.
 > There is only one purpose: so that every conclusion can be audited, questioned and reproduced on another implementation.
 
-Statistical basis: the metric registry of the core holds **112 metric calculators and 108 distinct metric ids**
-(method scope 13 / package scope 14 / system scope 15 / type scope 68;
-the ids `cyclo`, `loc`, `max_nesting` and `nloc` belong to the method scope and to the type scope at the same time).
+Statistical basis: the metric registry of the core holds **114 metric calculators and 110 distinct metric ids**
+(method scope 15 / package scope 14 / system scope 15 / type scope 70;
+the ids `cyclo`, `loc`, `nloc` and `max_nesting` belong to the method scope and to the type scope at the same time).
 All the thresholds are written in `resources/rules/*.yml`; no number is hard-coded in the code.
 
 ---
@@ -254,6 +254,8 @@ Java, which has no global variables.
 | `FANIN` | type | the number of the types that depend on this type | Chidamber & Kemerer 1994 | the REFER and the INHERIT are counted: otherwise an interface that appears only in the signature of others would be mistaken for something nobody uses |
 | `AFD` | type | ΣATFD / the number of the members that take part in the analysis | Lanza & Marinescu 2006 (the God Class criterion) | the denominator is now the number of the instance methods, not of all the members |
 | `CALLERS` | method | the number of the **distinct methods** that call this method | defined by this tool | the meaning is a "high fan-in bottleneck", **not** the shotgun surgery; the latter is the type level `SHARED_ATTRIBUTES`; the free functions are behavioural entities as well, so a free function that calls a member is one of its callers |
+| `EXTERNAL_CALLS` | method | the number of the **external methods** the method calls: the callee is declared by a type of the project and is not a member of the type of the method itself | defined by this tool; the measure behind the Intensive Coupling of the inFusion help documentation v1.8.0 | a free function is not external, and a call that the frontend could not resolve is not counted at all |
+| `EXTERNAL_TYPES` | method | the number of the types the external calls concentrate in | defined by this tool; the second half of the criterion of the inFusion help documentation v1.8.0 | the types of the standard library are not types of the project, so their calls are not counted either |
 | `UNUSED_IMPORTS` | type | the number of the imports of the file that nothing uses | the inFusion help documentation v1.8.0 (the fact behind Unnecessary Coupling) | only the frontend can decide it, the definition is in §0.7; it does not apply to Go and to C/C++ |
 | `GAGD` | type | the number of the **distinct global variables** the members access | the inFusion help documentation v1.8.0, GAGD (Global Access of Global Data) | only the frontend can decide it, the definition is in §0.8; it does not apply to Java (it has no global variables) |
 | `GLOBAL_ACCESSES` | method | the number of the distinct global variables a member accesses | defined by this tool | the definition is in §0.8; it does not apply to Java |
@@ -387,7 +389,7 @@ All the thresholds live in the YAML; the criteria and the source of the threshol
 | UNNECESSARY_COUPLING | TYPE | `unused_imports >= 1` | the inFusion help documentation v1.8.0, Unnecessary Coupling (a structural decision, no threshold) |
 | GLOBAL_DATA_ACCESS | TYPE | `cross_package_global_accesses >= 1` | the inFusion help documentation v1.8.0, the family GAGD (a structural decision, no threshold) |
 | FEATURE_ENVY | METHOD | `fdp <= ${FEW} and atfd > ${FEW} and laa < ${TIGHT_COHESION}` | Lanza & Marinescu 2006 (FEW=5) |
-| INTENSIVE_COUPLING | METHOD | `atfd > 10 and fdp <= 3` | stricter than the ATFD>5 ∧ FDP≤2.5 of the paper, tool strategy |
+| INTENSIVE_COUPLING | METHOD | `external_calls > 10 and external_types <= 3` | the criterion of the inFusion help documentation v1.8.0: the method calls a large number of external methods and those calls concentrate in a few types; inFusion gives no number, so the two numbers are calibrated by this tool |
 | LONG_METHOD | METHOD | `loc > 80` | tool strategy |
 | BLOB_OPERATION | METHOD | `cyclo > ${CYCLOMATIC_HIGH} and loc > 40` | the high band of the cyclomatic complexity of Lanza & Marinescu 2006 (CYCLOMATIC_HIGH=10); the length is calibrated by this tool (half of the 80 lines at which a method of this language counts as long) |
 | COMPLEX_METHOD | METHOD | `cyclo > 20` | tool strategy |
@@ -420,7 +422,7 @@ These are **deliberate** deviations; they are written here so that they can be a
 | 3 | `MIF` has no source that can be checked | it is declared as defined by the tool. **Settled this round**: a third round of searching (Crossref, Springer Link and arXiv, each with a control query that returned results, so the negative is meaningful) still found no citable text; the relation to the instability of Martin 1994 is `1 / (1 + types / (CE + CA))`, and the Method Inheritance Factor of MOOD carries the same abbreviation for a different measure. The item is no longer "waiting to be looked for" but **settled**: there is no source that can be checked, the measure is declared as defined by the tool, and the clash of the abbreviation stands written in this table |
 | 4 | the weights of `ATFD_W` (2 for a direct access / 1 for an accessor) have no source that can be checked | they are declared as defined by this tool. **Settled this round**: the attribution used before (Berg & Zazworka 2012, HITZ/METRIC) is in neither of the two bibliographic indexes that could be reached (Crossref and Springer Link, with a working control query), the initial of the author does not match the record that can be found (it is N. Zazworka), and the two documents of this repository described that one source in two different ways ("HITZ/METRIC" and "HIT-MEP metric"), so the attribution is withdrawn; the weights are a **convention of this tool**: 2 for a direct access, 1 for an accessor |
 | 5 | the threshold of `CHAIN_LENGTH` is one notch stricter than the baseline of the paper | the length of the chain counts "the number of the calls on the chain" and has the same definition as the NSD of the paper; the threshold is 5 rather than 4, to suppress the noise of the short chains |
-| 6 | the thresholds of `INTENSIVE_COUPLING` / `COMPLEX_METHOD` / `LONG_METHOD` are stricter or looser than the ones of the paper | tool strategy; the values follow the experience of the projects |
+| 6 | the thresholds of `COMPLEX_METHOD` / `LONG_METHOD` are stricter or looser than the ones of the paper | tool strategy; the values follow the experience of the projects |
 | 7 | `SYS_AVG_FANOUT` (per behavioural entity) and the type level `FANOUT` (per type) have the same name but a different meaning | the historical name; renaming it would break the contract of the existing reports |
 | 8 | `PACKAGE_LOC` / `PACKAGE_CYCLO` do not contain the attribute declaration lines | the definition is aligned with the member level LOC |
 | 9 | `DUP_LINES` distinguishes the cross-type block from the same-type block | Lanza speaks of the cross-type case only; the copy and paste inside a class has an id of its own |
@@ -433,6 +435,8 @@ These are **deliberate** deviations; they are written here so that they can be a
 | 16 | the reading of "unrelated" of `CPFD` is "in another package and not an ancestor", and its threshold is 3 | the inFusion help documentation v1.8.0 says only "CPFD many" and "takes data from several **unrelated** classes"; it gives neither a definition nor a number. This tool reads "unrelated" as "from another package and not an ancestor" and takes 3; both are marked as defined by this tool in the rule and in the baseline. The price: CPFD is comparable across the languages (the decision of "the same package" depends on the definition of a package of each frontend), but it is not the same concept as the "unrelated" of the literature |
 | 17 | **the inheritance family treats only the hierarchy edge as an inheritance**: the edge between a class and an interface (`implements`) is not an inheritance edge, and the tree of the classes and the tree of the contracts are two trees of their own | the `DIT` and the inheritance tree of the literature count the **implemented interface** as well (the DIT of Chidamber & Kemerer 1994 is the depth to the root of the inheritance tree, so a class that implements an interface has a depth of at least 2). This tool holds that an interface carries a contract and not an implementation, and that a class which implements an interface inherits nothing from it (an interface carries no state to inherit), so that edge is the keeping of a promise and not an inheritance. The price: the `DIT` / `ANCESTORS` / `NDD` / `HIT` of the same code differ from the reading of the literature (they are smaller here); the figures of the literature are still kept in `NOO` / `NOI` / `NNEW`, where what is counted is "which operations were replaced", and the interface really was replaced. The criteria that use these measures (`DISTORTED_HIERARCHY` / `REFUSED_BEQUEST`) are therefore read in the convention of this tool |
 | 18 | **the refused bequest is a share of the inherited members, and the threshold of the share is a half** | the inFusion help documentation v1.8.0 gives the criterion of the refused parent bequest as "the share of the inherited members that are neither used nor overridden" and gives no number for it. The reading of "the inherited members" (the attributes and the operations of the parent classes, the contract apart - deviation 17) and the threshold of a half are **defined by this tool**. The price: the criterion fires on a child that refuses a part of what it inherits and not only on a child that uses none of it, so its set of hits is wider than the set of the hits of the reading of Lanza & Marinescu, where the child has to use none of the inherited memberson the standard library of Python 3.15 the criterion fires on 6 354 of the 9 220 types (68.92%) where the old one fired on 1 864 (20.22%): the test suite of the library is two thirds of the corpus, and a test class inherits the API of the class it tests and uses none of it; outside the `test` package the rule fires on 1 662 types (18.03% of all the types), and on the Java sources of this repository on 8 of the 942 types (0.85%). |
+| 19 | the two measures `EXTERNAL_CALLS` and `EXTERNAL_TYPES` have no source in the literature | they are defined by this tool. The wording of the inFusion help documentation v1.8.0 ("the method calls a large number of external methods, and those external methods concentrate in a few classes") is the source of the criterion, and inFusion gives no number, so the two numbers (more than ten external calls, at most three types) are calibrated by this tool. The price: the reading of "external" is the reading of this tool - the callee is declared by a type of the project and is not a member of the type of the method itself; a free function is not external, and a call that the frontend could not resolve is not counted at all, so a language whose frontends resolve fewer calls reports fewer external calls |
+
 
 ---
 
@@ -2721,7 +2725,7 @@ scope of the rule):
 | EXCESSIVE_COUPLING | TYPE | 51 | 9 220 | 0.55% |
 | UNNECESSARY_COUPLING | TYPE | 46 | 9 220 | 0.50% |
 | UNSTABLE_DEPENDENCIES | PACKAGE | 41 | 173 | 23.70% |
-| INTENSIVE_COUPLING | METHOD | 17 | 60 055 | 0.03% |
+| INTENSIVE_COUPLING | METHOD | 16 | 60 055 | 0.03% |
 | GOD_CLASS_INFUSION | TYPE | 12 | 9 220 | 0.13% |
 | UNDERUTILIZED_INTERFACE | TYPE | 9 | 9 220 | 0.10% |
 | UTILITY_CLASS | TYPE | 2 | 9 220 | 0.02% |
@@ -2732,6 +2736,16 @@ scope of the rule):
 
 (`CYCLIC_DEPENDENCIES` comes from the rule set of the core and is not in the rule file of
 Python: it fires once on this corpus.)
+
+The criterion of the intensive coupling changed in this round, and the table above is the
+measurement of the change: the old criterion counted the foreign **data** of a method
+(`atfd > 10 and fdp <= 3`), and it fired 17 times on this corpus;
+the new one counts the external **methods** a method calls and the types they concentrate in
+(`external_calls > 10 and external_types <= 3`), and it fires 16 times.
+The two sets do not find the same things: the old one found the methods that read a lot of
+state of a few types, and the new one finds the methods that call a lot of the operations of
+a few types - the methods that call a lot of operations and read nothing are the ones that
+the old criterion missed.
 
 The criterion of the refused bequest changed in this round, and the table above is the measurement of the change: the old criterion fired 1 864 times on this corpus (20.22% of the types) and the new one fires 6 354 times (68.92%). The two criteria do not find the same things: the old one wanted a child that uses none of what it inherits, and the new one finds the child that refuses more than half of it - the classes that inherit only operations, which the old criterion could not see at all, are among the hits now.
 

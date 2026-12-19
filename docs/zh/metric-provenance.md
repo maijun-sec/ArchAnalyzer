@@ -7,7 +7,7 @@
 > 或者一本坏味道目录。指不到的，就不是度量，是本工具自己发明的东西：它要么被撤掉，
 > 要么被明确标注为「本工具自定义」，并且只许去支撑那些本身有出处的判据。
 
-这份台账是这条铁律的账本。它逐条列出 108 个度量 id 与 31 条坏味道规则的出处，
+这份台账是这条铁律的账本。它逐条列出 110 个度量 id 与 31 条坏味道规则的出处，
 并把出处分成三档，让「哪些是学来的、哪些是推来的、哪些是本工具自己写的」一眼可辨。
 
 ## 1. 出处的三档
@@ -118,6 +118,8 @@ P10；样本不足时回退到学术基线。方案只规定了「样本不足�
 | `FANOUT` | COUPLING 族 | Chidamber & Kemerer 1994 | 文献 |
 | `FANIN` | COUPLING 族 | Chidamber & Kemerer 1994 | 文献 |
 | `CALLERS` | COUPLING 族 | 本工具自定义 | 本工具自定义 |
+| `EXTERNAL_CALLS` | COUPLING 族 | 方法调用的外部方法数（口径见《度量口径》§3）；判据的措辞出自 inFusion 帮助文档 v1.8.0 的 Intensive Coupling | 本工具自定义 |
+| `EXTERNAL_TYPES` | COUPLING 族 | 外部调用所集中的类型数（口径见《度量口径》§3）；判据的措辞出自 inFusion 帮助文档 v1.8.0 的 Intensive Coupling | 本工具自定义 |
 | `UNUSED_IMPORTS` | COUPLING 族 | inFusion 帮助文档 v1.8.0 Unnecessary Coupling 所依据的事实（计数口径见《度量口径》§0.7） | 文献 |
 | `GAGD` | COUPLING 族 | inFusion 帮助文档 v1.8.0 GAGD（Global Access of Global Data）：一个类型读到的不同全局变量数（口径见《度量口径》§0.8） | 文献 |
 | `GLOBAL_ACCESSES` | COUPLING 族 | 一个成员读到的不同全局变量数（口径见《度量口径》§0.8） | 本工具自定义 |
@@ -201,11 +203,11 @@ P10；样本不足时回退到学术基线。方案只规定了「样本不足�
 | `IS_EXPORTED` | 类型标记族 | 是否对外导出（1 / 0；前端读 `export` 修饰符，见《度量口径》§0.6） | 本工具自定义 |
 | `NPA` | 可见性族 | 缺陷预测文献的 NPA（公开属性数；Lanza & Marinescu 2006 的目录中作 NOPA） | 文献 |
 
-### 2.1 十六个本工具自定义的度量：逐条评估
+### 2.1 十八个本工具自定义的度量：逐条评估
 
 上表里标着「本工具自定义」的度量有两类：一类是**只为有出处的判据落的中间量**
 （`GLOBAL_ACCESSES`、`CROSS_PACKAGE_GLOBAL_ACCESSES`、`NOO_SUPERCLASS`、`IS_EXPORTED`），
-它们按定义不能单独当判据；另一类是**能独立评价的度量**，共 16 个。gap-list 的 C1 问的是
+它们按定义不能单独当判据；另一类是**能独立评价的度量**，共 18 个。gap-list 的 C1 问的是
 后者：每一个能不能换成文献里有名字的度量。**本轮逐条评估过了，结论是：绝大多数没有可追溯的
 同名度量**，只有两三个能说出最接近的邻居，而邻居的口径并不一样。下表写的是**实现本身**
 （读代码读出来的），不是印象。
@@ -213,6 +215,8 @@ P10；样本不足时回退到学术基线。方案只规定了「样本不足�
 | 度量 | 实现是什么 | 最接近的有名字的度量 | 差在哪 | 结论 |
 |---|---|---|---|---|
 | `CALLERS` | 调用这个方法的**不同方法**数 | 类型级扇入 `FANIN`（Chidamber & Kemerer 1994）计的是**类型** | 粒度不同：扇入是类型级，本度量是方法级 | 无同名度量；它是扇入在方法上的对应物 |
+| `EXTERNAL_CALLS` | 方法调用的**外部方法**数：被调用者由工程内的类型声明，且不是方法自身所属类型的成员 | 无（文献的耦合族计的是方法读到的数据，不是方法发出的调用） | 文献里没有度量方法调用数的度量 | 无同名度量；它是 inFusion 帮助文档 v1.8.0 的 Intensive Coupling 所依据的度量 |
+| `EXTERNAL_TYPES` | 外部调用所集中的类型数 | 无（文献的扇出计的是**类型**依赖的类型，不是方法调用的类型） | 文献里没有度量调用集中度的度量 | 无同名度量；它是 inFusion 帮助文档 v1.8.0 该判据的后半句 |
 | `ANCESTORS` | 继承树上的**祖先个数**（所有路径；只算**层次边** —— 实现接口不算继承，见《度量口径》§4） | `DIT`（Chidamber & Kemerer 1994）计的是**深度** | 深度与个数不是同一个数 | 无同名度量可追溯 |
 | `DESCENDANT_RATIO` | 包内类型的**传递后代**占包内类型数的比 | 继承族的 `DIT`/`NDD`/`HIT` | 那些是类型级，这一个是包级 | 无同名度量；是包级的继承形态 |
 | `NSTATIC` | 类型的**静态成员**数（方法 + 字段） | `DSM`（Chidamber & Kemerer 1994，静态方法数） | DSM 只数静态方法，本度量还数静态字段 | `NSTATIC` = DSM + 静态字段数 |
@@ -229,7 +233,7 @@ P10；样本不足时回退到学术基线。方案只规定了「样本不足�
 | `PACKAGE_LOC` | 包内成员的行数之和（含自由函数） | 无（文献有类型级 LOC） | 层级不同 | 是**有名字度量的和**（LOC 的和） |
 | `PACKAGE_CYCLO` | 包内成员的复杂度之和（含自由函数） | 无（文献有类型级复杂度） | 层级不同 | 是**有名字度量的和**（复杂度的和） |
 
-**结论**：16 个里，12 个在文献里找不到可追溯的同名度量（其中 `ATFD_W` 是 `ATFD` 的加权变体，
+**结论**：18 个里，14 个在文献里找不到可追溯的同名度量（其中 `ATFD_W` 是 `ATFD` 的加权变体，
 权重本身没有可核到的出处），2 个是已有度量在另一层级的和
 （`PACKAGE_LOC`、`PACKAGE_CYCLO`），1 个与文献度量只差一个字段（`NSTATIC` = DSM + 静态
 字段），1 个没有可核到的出处（`MIF`）。因此**它们继续按「本工具自定义」声明**，并且仍然只被
@@ -268,7 +272,7 @@ P10；样本不足时回退到学术基线。方案只规定了「样本不足�
 | `UNNECESSARY_COUPLING` | 多余耦合 (Unnecessary Coupling) | inFusion 帮助文档 v1.8.0 Unnecessary Coupling（文件 import 了它没有用到的类） | 结构判定，无阈值：有一个没被用到的 import 就是一条 |
 | `GLOBAL_DATA_ACCESS` | 全局数据访问 (Global Data Access) | inFusion 帮助文档 v1.8.0 GAGD 族（Global Access of Global Data）：一个类型读了别的包的全局变量 | 结构判定，无阈值：读到一个就是一条 |
 | `FEATURE_ENVY` | 特性依恋 (Feature Envy) | Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) Feature Envy（inFusion 与 iPlasma 采用同一套判据） | 学术基线：FEW=5、LAA=1/3（Lanza & Marinescu 2006） |
-| `INTENSIVE_COUPLING` | 过度紧密耦合 (Intensive Coupling) | inFusion 帮助文档 v1.8.0 Intensive Coupling | 本工具标定（inFusion 未给出数值） |
+| `INTENSIVE_COUPLING` | 过度紧密耦合 (Intensive Coupling) | inFusion 帮助文档 v1.8.0 Intensive Coupling | 本工具标定：超过十次外部调用，且集中在至多三个类型里（inFusion 未给出数值） |
 | `LONG_METHOD` | 过长方法 (Long Method) | Fowler《Refactoring》 Long Method | 本工具按语言行宽标定 |
 | `BLOB_OPERATION` | 臃肿操作 (Blob Operation) | inFusion 帮助文档 v1.8.0 Blob Operation（又长又复杂的方法） | 学术基线：CYCLOMATIC_HIGH=10（Lanza & Marinescu 2006 的圈复杂度高带）；40 行是本工具标定（该语言「长方法」上限 80 行的一半） |
 | `COMPLEX_METHOD` | 复杂方法 (Complex Method) | Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) 圈复杂度 CYCLO；PMD 规则 CyclomaticComplexity | 学术基线：CYCLOMATIC_HIGH=10；本工具取更严一档 |
