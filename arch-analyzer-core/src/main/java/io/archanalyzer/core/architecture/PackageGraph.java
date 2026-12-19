@@ -159,6 +159,66 @@ public final class PackageGraph {
     }
 
     /**
+     * The edge that closes a cycle: the dependency of a member of the cycle on
+     * another member of it, whose removal breaks the cycle.
+     *
+     * <p>An edge closes a cycle when the member it starts at reaches the member
+     * it ends at only through it. That edge is the one that caused the cycle,
+     * and it is the one a reader has to look at - the members of the cycle and
+     * the place to break it do not name it.
+     *
+     * @param cycle the members of the cycle
+     * @return the two ends of the edge, or an empty list when the cycle has no
+     *     such edge
+     */
+    public List<String> closingEdge(List<String> cycle) {
+        Set<String> members = new HashSet<>(cycle);
+        for (String from : cycle) {
+            for (String to : dependenciesOf(from)) {
+                if (members.contains(to) && !reachesWithout(from, to)) {
+                    return List.of(from, to);
+                }
+            }
+        }
+        return List.of();
+    }
+
+    /**
+     * Whether the graph reaches the target from the source without the edge
+     * between them: the edge that is tested is the one that is left out.
+     */
+    private boolean reachesWithout(String source, String target) {
+        if (source.equals(target)) {
+            return false;
+        }
+        Deque<String> queue = new ArrayDeque<>();
+        Set<String> seen = new HashSet<>();
+        queue.add(source);
+        seen.add(source);
+        while (!queue.isEmpty()) {
+            String current = queue.poll();
+            for (String next : dependenciesOf(current)) {
+                if (current.equals(source) && next.equals(target)) {
+                    continue;
+                }
+                if (seen.add(next)) {
+                    if (next.equals(target)) {
+                        return true;
+                    }
+                    queue.add(next);
+                }
+            }
+        }
+        return false;
+    }
+
+    /** The types that cause the dependency of one package on another. */
+    public Set<String> originsOf(String from, String to) {
+        PackageNode node = nodes.get(from);
+        return node == null ? Set.of() : node.originsFor(to);
+    }
+
+    /**
      * Suggests where to break a cycle: the member with the fewest external
      * dependencies is the cheapest to extract.
      */

@@ -118,10 +118,20 @@ public final class ArchitectureAnalyzer {
                 continue;
             }
             String breakPoint = graph.bestBreakPoint(cycle);
+            // The edge that closes the cycle is the one that caused it: the
+            // members of the cycle and the place to break it do not name it,
+            // and a reader had to find it in the dependency map himself.
+            List<String> closing = graph.closingEdge(cycle);
+            String closingEdge = closing.isEmpty() ? "" : String.join(" -> ", closing);
+            List<String> origins = closing.isEmpty()
+                    ? List.of()
+                    : new ArrayList<>(graph.originsOf(closing.get(0), closing.get(1)));
             Map<String, Object> evidence = Map.of(
                     "cycleSize", cycle.size(),
                     "cycleMembers", cycle,
-                    "suggestedBreakPoint", breakPoint == null ? "" : breakPoint);
+                    "suggestedBreakPoint", breakPoint == null ? "" : breakPoint,
+                    "closingEdge", closingEdge,
+                    "closingEdgeOrigins", origins);
             findings.add(new FlawInstance(
                     "CYCLIC_DEPENDENCIES",
                     "Cyclic Dependencies",
@@ -131,7 +141,10 @@ public final class ArchitectureAnalyzer {
                     settings.score() + cycle.size() * 0.1,
                     evidence,
                     List.of(),
-                    "Extract a common abstraction or turn the dependency around to break the cycle; start from " + breakPoint,
+                    "Extract a common abstraction or turn the dependency around to break the cycle; start from "
+                            + breakPoint
+                            + (closingEdge.isBlank() ? "" : ", and look at the edge " + closingEdge
+                                    + " - it is the one that closes the cycle"),
                     "Cyclic Dependencies of the inFusion help documentation v1.8.0; the Acyclic Dependencies Principle of Martin, Design Principles and Code Packages (1979)",
                     "A structural criterion, no threshold"));
         }

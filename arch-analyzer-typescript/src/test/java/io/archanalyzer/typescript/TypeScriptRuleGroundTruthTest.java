@@ -208,8 +208,9 @@ class TypeScriptRuleGroundTruthTest {
     @Test
     @DisplayName("the rule of the architecture fires on a cycle of two packages")
     void theRuleOfTheArchitectureFiresOnACycleOfTwoPackages(@TempDir Path dir) throws Exception {
-        JsonNode flaws = findings(dir.resolve("architecture.json"),
+        JsonNode root = report(dir.resolve("architecture.json"),
                 RULES.resolve("architecture"));
+        JsonNode flaws = root.get("flaws");
 
         // The finding set: the cycle itself, and the two package rules
         // that fire on the same two packages - the packages of a cycle
@@ -239,6 +240,25 @@ class TypeScriptRuleGroundTruthTest {
         String breakPoint = cycle.get("evidence").get("suggestedBreakPoint").asText();
         assertTrue(members.contains(breakPoint),
                 "the break point is one of the packages of the cycle");
+
+        // The edge that closes the cycle is named, and the origin of the edge
+        // as well: that is the drill-down to the cause that inFusion asks for.
+        String closingEdge = cycle.get("evidence").get("closingEdge").asText();
+        String[] ends = closingEdge.split(" -> ");
+        assertEquals(2, ends.length, "the edge that closes the cycle has two ends");
+        assertTrue(members.contains(ends[0]) && members.contains(ends[1]),
+                "the two ends of the edge that closes the cycle are the packages of the cycle");
+        JsonNode origins = cycle.get("evidence").get("closingEdgeOrigins");
+        assertTrue(origins.isArray() && origins.size() > 0,
+                "the edge that closes the cycle has an origin");
+        boolean originInPackage = false;
+        for (JsonNode origin : origins) {
+            if (holdsEntity(root, ends[0], origin.asText())) {
+                originInPackage = true;
+            }
+        }
+        assertTrue(originInPackage,
+                "the origin of the edge is an entity of the package the edge starts at");
 
         // The package that breaks the stable abstraction: it is not
         // abstract, it depends on one package and one package depends on
@@ -297,7 +317,8 @@ class TypeScriptRuleGroundTruthTest {
     private static void assertFindings(Path report, Path source,
                                        List<Map<String, Object>> expected)
             throws IOException, InterruptedException {
-        JsonNode flaws = findings(report, source);
+        JsonNode root = report(report, source);
+        JsonNode flaws = root.get("flaws");
 
         TreeSet<String> wanted = new TreeSet<>();
         for (Map<String, Object> finding : expected) {
@@ -327,14 +348,43 @@ class TypeScriptRuleGroundTruthTest {
         }
     }
 
-    /** Runs the command line over the sample and returns the findings of the report. */
-    private static JsonNode findings(Path report, Path source)
+    /** Runs the command line over the sample and returns the report. */
+    private static JsonNode report(Path report, Path source)
             throws IOException, InterruptedException {
         run(source, report);
         JsonNode root = new ObjectMapper().readTree(report.toFile());
-        JsonNode flaws = root.get("flaws");
-        assertTrue(flaws != null, "the report holds no findings");
-        return flaws;
+        assertTrue(root.get("flaws") != null, "the report holds no findings");
+        return root;
+    }
+
+    /**
+     * Whether the package of the report holds the entity.
+     *
+     * <p>The entity is the type itself or one of its members: the name of a
+     * member begins with the name of its type. The name of a type does not
+     * begin with the name of its package in every language - in C/C++ the
+     * package is the directory of the file that names the type - so the
+     * report is asked, and not the naming convention.
+     */
+    private static boolean holdsEntity(JsonNode root, String packageFqn, String entityFqn) {
+        for (JsonNode pkg : root.get("packages").get("items")) {
+            if (!packageFqn.equals(pkg.get("fqn").asText())) {
+                continue;
+            }
+            for (JsonNode type : pkg.get("types")) {
+                String typeFqn = type.asText();
+                if (entityFqn.equals(typeFqn)) {
+                    return true;
+                }
+                if (entityFqn.length() > typeFqn.length() && entityFqn.startsWith(typeFqn)) {
+                    char next = entityFqn.charAt(typeFqn.length());
+                    if (!Character.isLetterOrDigit(next) && next != '_') {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /** The entity of a finding; a finding of the architecture layer has none. */
