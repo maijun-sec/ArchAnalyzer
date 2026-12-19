@@ -60,7 +60,7 @@ the pictures are part of the product and not a report that is exported from it.
 | Change impact analysis (a commit range) | yes | no | the reach of a change: the diff of the range, the entities in the files it touched and everything that uses them |
 | Design state (the target architecture) | yes, as a DSL | no | a design the project declares, and the dependencies of the code that go against it |
 | Insight (a query language over the data) | yes | no | closed this round |
-| Metrics | the five dimensions as dashboards | 106 measure ids, 30 kinds of defect, the QDI | the same, and the QDI is aggregated by the quality model |
+| Metrics | the five dimensions as dashboards | 108 measure ids, 30 kinds of defect, the QDI | the same, and the QDI is aggregated by the quality model |
 | Custom rules | pluggable rules | YAML rule files, every threshold editable | the same |
 | Languages | Java, Kotlin, C#, TypeScript, JavaScript, Go, Python | nine frontends | the same nine frontends |
 | The form of the report | a web application with a database | a command line that writes a self-contained page and a JSON report | the same, plus the dependency map |

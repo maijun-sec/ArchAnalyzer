@@ -55,7 +55,7 @@
 | `UNDERUTILIZED_INTERFACE` | 未充分利用的接口 (Underutilized Interface) | TYPE | `is_interface == 1 and fanin == 0 and nom >= 1` | LOW | 0.3 | 未被外部使用的接口不应预先提供 | [ENCAPSULATION] | inFusion 帮助文档 v1.8.0 Underutilized Interface（对外暴露但大量未被其他模块使用） | 本工具标定（inFusion 未给出数值） |
 | `EXCESSIVE_COUPLING` | 过度耦合 (Excessive Coupling) | TYPE | `cbo > 20` | MEDIUM | 0.7 | 引入抽象层，提取并封装被依赖的操作 | [COUPLING] | inFusion 帮助文档 v1.8.0 Intensive Coupling（调用大量外部方法，且集中于少数几个类） | 本工具标定（inFusion 未给出数值） |
 | `DATA_CLUMPS` | 数据泥团 (Data Clumps) | TYPE | `clump_params >= 2` | MEDIUM | 0.8 | 将成组出现的参数提取为对象 (Extract Class)，让它们成为一个类型 | [COUPLING, ENCAPSULATION] | Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) Data Clumps；Fowler《Refactoring》 Data Clumps | 学术基线：项集大小 2~4、支持度 ≥3；本工具按「同一组参数出现于几个成员」标定 |
-| `REFUSED_BEQUEST` | 被拒绝的继承 (Refused Bequest) | TYPE | `ancestors >= 1 and inherited_fields > 0 and inherited_used == 0 and inherited_ops_used == 0` | MEDIUM | 0.9 | 子类并未使用父类的状态，应改用组合或接口 | [HIERARCHIES, COHESION] | inFusion 帮助文档 v1.8.0 Refused Parent Bequest；Fowler《Refactoring》 Refused Bequest | 本工具标定（inFusion 未给出数值） |
+| `REFUSED_BEQUEST` | 被拒绝的继承 (Refused Bequest) | TYPE | `ancestors >= 1 and inherited_members > 0 and inherited_refused / inherited_members > 0.5` | MEDIUM | 0.9 | 子类并未使用父类的状态与行为，应改用组合或接口 | [HIERARCHIES, COHESION] | inFusion 帮助文档 v1.8.0 Refused Parent Bequest；Fowler《Refactoring》 Refused Bequest | 本工具标定：被继承的成员里超过一半既没被使用也没被重写（inFusion 未给出数值） |
 | `TRADITION_BREAKER` | 传统破坏者 (Tradition Breaker) | TYPE | `noo_superclass >= 1 and nnew == 0` | LOW | 0.4 | 子类只重写父类行为却没有贡献任何新东西，应重新设计继承关系 | [HIERARCHIES] | inFusion 帮助文档 v1.8.0 Tradition Breaker；Fowler《Refactoring》 | 本工具标定（inFusion 未给出数值） |
 | `MIDDLE_MAN` | 中间人 (Middle Man) | TYPE | `nom >= 2 and delegations >= nom - 1` | LOW | 0.4 | 此类只做转发，应删除它并让调用方直接依赖真正的提供方 | [COHESION] | Fowler《Refactoring》 Middle Man（几乎全部方法都转交给另一个类） | 本工具标定（Fowler 未给出数值） |
 | `UTILITY_CLASS` | 工具类 (Utility Class) | TYPE | `nom >= 3 and nstatic == nom and noa == 0` | LOW | 0.3 | 全部为静态成员且没有状态的类难以被替换，应改为真正的职责 | [COHESION] | Fowler《Refactoring》 Utility Function 的类级形态；PMD 规则 UseUtilityClass | 本工具标定（Fowler 与 PMD 均未给出数值） |
@@ -134,7 +134,7 @@ inFusion 把影响度的内部公式留在了产品里。
 | `UNDERUTILIZED_INTERFACE` \| Java / TypeScript / ArkTS / Kotlin / Go / Rust \| `is_interface == 1 and fanin == 0 and nom >= 1` | inFusion 帮助文档 v1.8.0 Underutilized Interface（对外暴露但大量未被其他模块使用） | 本工具标定（inFusion 未给出数值） |
 | `UNDERUTILIZED_INTERFACE` \| JavaScript \| `is_exported == 1 and fanin == 0 and nom >= 1` | inFusion 帮助文档 v1.8.0 Underutilized Interface（对外暴露但大量未被其他模块使用）；JavaScript 没有接口语法，判据落在**导出的类型**上 | 本工具标定（inFusion 未给出数值）；「是否导出」是前端填的事实（读 `export` 修饰符），见 §4.4 |
 | `UNDERUTILIZED_INTERFACE` \| C/C++ / Python \| `is_abstract == 1 and fanin == 0 and nom >= 1` | inFusion 帮助文档 v1.8.0 Underutilized Interface（对外暴露但大量未被其他模块使用） | 本工具标定（inFusion 未给出数值） |
-| `REFUSED_BEQUEST` \| Java / C/C++ / Python / TypeScript / JavaScript / ArkTS / Kotlin \| `ancestors >= 1 and inherited_fields > 0 and inherited_used == 0 and inherited_ops_used == 0` | inFusion 帮助文档 v1.8.0 Refused Parent Bequest；Fowler《Refactoring》 Refused Bequest | 本工具标定（inFusion 未给出数值） |
+| `REFUSED_BEQUEST` \| Java / C/C++ / Python / TypeScript / JavaScript / ArkTS / Kotlin \| `ancestors >= 1 and inherited_members > 0 and inherited_refused / inherited_members > 0.5` | inFusion 帮助文档 v1.8.0 Refused Parent Bequest；Fowler《Refactoring》 Refused Bequest | 本工具标定：被继承的成员里超过一半既没被使用也没被重写（inFusion 未给出数值） |
 | `REFUSED_BEQUEST` \| Go / Rust \| `—（该语言不适用）` | inFusion 帮助文档 v1.8.0 Refused Parent Bequest；Fowler《Refactoring》 Refused Bequest | 本工具标定（inFusion 未给出数值） |
 | `TRADITION_BREAKER` \| Java / C/C++ / Python / TypeScript / JavaScript / ArkTS / Kotlin \| `noo_superclass >= 1 and nnew == 0` | inFusion 帮助文档 v1.8.0 Tradition Breaker；Fowler《Refactoring》 | 本工具标定（inFusion 未给出数值） |
 | `TRADITION_BREAKER` \| Go / Rust \| `is_interface == 1 and noi >= 1 and nnew == 0` | inFusion 帮助文档 v1.8.0 Tradition Breaker；Fowler《Refactoring》 | 本工具标定（inFusion 未给出数值） |
@@ -330,7 +330,7 @@ JSON 报告把它们放在 `byFlawImpact` 一节里。单个的值取该类各�
 | `LONG_PARAMETER_LIST` | 0 | 0 | 1 | 1 | 1 | 0 | 1 | 2 | 6 |
 | `MESSAGE_CHAINS` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
 | `MIDDLE_MAN` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
-| `REFUSED_BEQUEST` | 0 | 0 | 0 | 0 | 1 | 0 | 1 | 0 | 2 |
+| `REFUSED_BEQUEST` | 0 | 0 | 0 | 0 | 1 | 0 | 2 | 0 | 3 |
 | `SAP_BREAKER` | 1 | 0 | 1 | 1 | 0 | 1 | 6 | 0 | 10 |
 | `SCHIZOPHRENIC_CLASS` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `SHOTGUN_SURGERY` | 0 | 0 | 0 | 1 | 0 | 0 | 2 | 1 | 4 |
@@ -342,8 +342,13 @@ JSON 报告把它们放在 `byFlawImpact` 一节里。单个的值取该类各�
 | `UNNECESSARY_COUPLING` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `UNSTABLE_DEPENDENCIES` | 2 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 3 |
 | `UTILITY_CLASS` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 2 |
-| **合计** | 18 | 0 | 21 | 25 | 13 | 3 | 41 | 26 | 147 |
+| **合计** | 18 | 0 | 21 | 25 | 13 | 3 | 42 | 26 | 148 |
 
+> 本轮 `REFUSED_BEQUEST` 的变化：判据改成**被继承成员里既没被使用也没被重写的那一份**，
+> 不再是是非题。Kotlin 样例因此命中两条而不是一条：样例里的 `Repeater` 继承了父类的三个成员，
+> 替换了其中一个、拒绝了另外两个（占比三分之二），而旧判据要求「一个什么都没用的子类」，
+> 在它身上是安静的。JavaScript 样例命中一条，其余六个没有继承的样例仍然是零。
+>
 > 注：本表的数字是**逐条按当前代码重生成的报告核对过的**（`build/report-<lang>.json`），
 > 每一列的合计也与同一份报告的缺陷条数对过。本表只放**命中数**：每种坏味道的出处与阈值出处见 §2，
 > 各语言的判定式见 §4.1。

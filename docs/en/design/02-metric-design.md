@@ -38,7 +38,7 @@ same thing about the sum.
 | `CouplingMetrics` | Coupling | 16 |
 | `InheritanceMetrics` | Inheritance | 7 |
 | `MethodShapeMetrics` | Method shape | 12 |
-| `RelationShapeMetrics` | Relations | 17 |
+| `RelationShapeMetrics` | Relations | 19 |
 | `CrossProceduralMetrics` | Cross-procedural | 7 |
 | `PackageShapeMetrics` | Package shape | 5 |
 | `SystemShapeMetrics` | System | 15 |
@@ -62,7 +62,7 @@ The metrics never rescan the member collections; **they read the edges of the mo
 `MetricContext` builds the index once per analysis and five metric chains share it.
 Fixing one place fixes five at once: that was the main conclusion of the accuracy audit.
 
-## 2. The complete metric list (110 calculators)
+## 2. The complete metric list (112 calculators)
 
 The table follows the implementation groups. The **definition** column is the javadoc of the
 calculator, taken from the code; the Chinese edition of this table lives in the first part and
@@ -147,6 +147,8 @@ carries the literature source and the deliberate deviations.
 | Relations | `DUP_RATIO` | TYPE | The share of the code lines of a type that belong to a duplicated block.  The denominator is the number of code lines of the type, so the number reads as "how much of this class was written twice". | `RelationShapeMetrics.DuplicationRatio` |
 | Relations | `CHAIN_LENGTH` | METHOD | The length of the longest chain of calls of a member.  A chain is a call on the result of another call, as in {@code a.b().c()}. The longer the chain, the more of the structure of the code the caller has to know. | `RelationShapeMetrics.ChainLength` |
 | Relations | `INHERITED_FIELDS` | TYPE | The number of attributes that the type could inherit.  It is the size of the state that the ancestors of the type carry. A type that has an ancestor with state and uses none of it is the case that the refused bequest criterion describes. | `RelationShapeMetrics.InheritedFields` |
+| Relations | `INHERITED_MEMBERS` | TYPE | The number of the **inherited members** of the type: the attributes and the operations of its parent classes.  A contract is not counted - an interface carries a promise and not an implementation, so there is nothing in it to inherit. | `RelationShapeMetrics.InheritedMembers` |
+| Relations | `INHERITED_REFUSED` | TYPE | The number of the inherited members that the type **neither uses nor overrides**.  An inherited attribute is used when a member of the type reads or writes it, an inherited operation is used when the type replaces it or calls it. | `RelationShapeMetrics.InheritedRefused` |
 | Cross-procedural | `ATFD_W` | METHOD | The weighted Access To Foreign Data.  The plain ATFD counts the foreign attributes a method reads. The weighted variant counts them by how the data was reached, by the convention of this tool: touching the field of another object directly ... | `CrossProceduralMetrics.AtfdWeighted` |
 | Cross-procedural | `CLIENT_CLASSES` | TYPE | The number of types that call the members of a type.  It is the number of clients of a type, the measure Lanza and Marinescu use for the divergent change criterion: a type that is used by many different clients is a type that has to be ... | `CrossProceduralMetrics.ClientClasses` |
 | Cross-procedural | `INDIRECT_DEPS` | TYPE | The number of types that a type depends on besides its own members.  The dependencies are followed through the types they depend on, so the count is the size of the part of the system that the type can reach. A type with many direct ... | `CrossProceduralMetrics.IndirectDependencies` |
@@ -220,7 +222,7 @@ For every metric id, the number of entities on which it was computed with a non-
 from the measured reports of the eight sample projects. `0` means the metric was zero everywhere in
 that language's sample, which mostly means the sample holds no such construct. Only the ids that
 live in a single scope are listed; the ids with several scopes are in section 3.
-**The table was recomputed from the reports**: 102 ids x 8 languages, cell by cell (the system
+**The table was recomputed from the reports**: 104 ids x 8 languages, cell by cell (the system
 scope holds one entity, so it reads 1/1). It was recomputed again this round, because the
 sample projects were changed in the rounds after the first recomputation.
 
@@ -268,6 +270,8 @@ sample projects were changed in the rounds after the first recomputation.
 | `IF` | 2/3 | 0 | 2/3 | 2/4 | 0 | 2/5 | 6/8 | 0 |
 | `INDIRECT_DEPS` | 3/8 | 0 | 4/6 | 6/8 | 5/8 | 5/7 | 28/43 | 14/32 |
 | `INHERITED_FIELDS` | 0 | 0 | 0 | 0 | 1/8 | 1/7 | 2/43 | 0 |
+| `INHERITED_MEMBERS` | 0 | 0 | 0 | 0 | 1/8 | 1/7 | 2/43 | 0 |
+| `INHERITED_REFUSED` | 0 | 0 | 0 | 0 | 1/8 | 1/7 | 2/43 | 0 |
 | `INHERITED_OPS_USED` | 0 | 0 | 0 | 0 | 0 | 1/7 | 2/43 | 2/32 |
 | `INHERITED_USED` | 0 | 0 | 0 | 0 | 0 | 1/7 | 0 | 0 |
 | `IS_ABSTRACT` | 1/8 | 0 | 0 | 0 | 0 | 0 | 3/43 | 12/32 |

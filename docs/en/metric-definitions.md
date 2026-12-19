@@ -5,7 +5,7 @@ Metric Definitions
 > Every metric states three things here: **what exactly it counts**, **which paper it comes from** and **which verifiable differences this implementation has from the paper**.
 > There is only one purpose: so that every conclusion can be audited, questioned and reproduced on another implementation.
 
-Statistical basis: the metric registry of the core holds **110 metric calculators and 106 distinct metric ids**
+Statistical basis: the metric registry of the core holds **112 metric calculators and 108 distinct metric ids**
 (method scope 13 / package scope 14 / system scope 15 / type scope 68;
 the ids `cyclo`, `loc`, `max_nesting` and `nloc` belong to the method scope and to the type scope at the same time).
 All the thresholds are written in `resources/rules/*.yml`; no number is hard-coded in the code.
@@ -310,6 +310,8 @@ inherit", the other says "what does it replace".
 | `INHERITED_USED` | the number of the **inherited attributes** that are used | the Refused Bequest criterion | only data is counted; the operations have an `INHERITED_OPS_USED` of their own |
 | `INHERITED_OPS_USED` | the number of the **inherited operations** that are used (overridden or called) | the Refused Bequest criterion | it is kept apart from the attributes, because "having read the state of the parent" and "having used the contract of the parent" are two different questions |
 | `INHERITED_FIELDS` | the number of the inheritable attributes | the Refused Bequest criterion | it lets the criterion decide that "the parent class really has state" |
+| `INHERITED_MEMBERS` | the number of the **inherited members** of the type: the attributes and the operations of its parent classes | the Refused Bequest criterion of the inFusion help documentation v1.8.0 (the share of the inherited members that are neither used nor overridden) | a contract is not counted: an interface carries a promise and not an implementation, so there is nothing in it to inherit (deviation 17); the reading of "the inherited members" is defined by this tool |
+| `INHERITED_REFUSED` | the number of the inherited members that the type **neither uses nor overrides** | the Refused Bequest criterion of the inFusion help documentation v1.8.0 | an inherited attribute is used when a member of the type reads or writes it, an inherited operation is used when the type replaces it or calls it; the criterion reads the share of the two measures, and the reading of "used" is defined by this tool |
 | `ATTR` | the number of the distinct attributes accessed (own + foreign) | defined by this tool | — |
 | `ACCESSED_TYPES` | the number of the types the accessed attributes belong to (own excluded) | defined by this tool | the inheritance relations are not included |
 | `CPFD` | the number of the **unrelated types** the members take data from (in another package and not an ancestor) | the inFusion help documentation v1.8.0 (the CPFD of the God Class criterion) | the reading of "unrelated" and the threshold 3 are both defined by this tool, see the deviation 16 of §10 |
@@ -372,7 +374,7 @@ All the thresholds live in the YAML; the criteria and the source of the threshol
 | UNDERUTILIZED_INTERFACE | TYPE | `is_interface == 1 and fanin == 0 and nom >= 1` (JavaScript uses `is_exported == 1 and fanin == 0 and nom >= 1`; C/C++ and Python use `is_abstract == 1`) | tool strategy |
 | EXCESSIVE_COUPLING | TYPE | `cbo > 20` | the threshold in common use in Briand 1996 |
 | DATA_CLUMPS | TYPE | `clump_params >= 2` | tool strategy (the parameter group definition, see below) |
-| REFUSED_BEQUEST | TYPE | `ancestors >= 1 and inherited_fields > 0 and inherited_used == 0 and inherited_ops_used == 0` | Lanza & Marinescu 2006 |
+| REFUSED_BEQUEST | TYPE | `ancestors >= 1 and inherited_members > 0 and inherited_refused / inherited_members > 0.5` | Lanza & Marinescu 2006 |
 | TRADITION_BREAKER | TYPE | `noo_superclass >= 1 and nnew == 0` | Lanza & Marinescu 2006 (only the overrides of the superclasses are counted, see deviation 15) |
 | MIDDLE_MAN | TYPE | `nom >= 2 and delegations >= nom - 1` | Fowler 1999 |
 | UTILITY_CLASS | TYPE | `nom >= 3 and nstatic == nom and noa == 0` | Fowler 1999 |
@@ -430,6 +432,7 @@ These are **deliberate** deviations; they are written here so that they can be a
 | 15 | the `TRADITION_BREAKER` of the other seven languages counts only the overrides of a **superclass** (`noo_superclass`) and not the ones of an interface | the criterion of the literature is "inherits from **a class**, only overrides the methods of the parent and adds nothing of its own". A type that implements an interface does replace the methods of that interface, but an interface carries a contract and not an implementation, so it inherits no behaviour at all. The price: `NOO` still counts the methods of an interface as overridden operations, as the literature does, so `NOO` and `NOO_SUPERCLASS` differ on a type that implements an interface |
 | 16 | the reading of "unrelated" of `CPFD` is "in another package and not an ancestor", and its threshold is 3 | the inFusion help documentation v1.8.0 says only "CPFD many" and "takes data from several **unrelated** classes"; it gives neither a definition nor a number. This tool reads "unrelated" as "from another package and not an ancestor" and takes 3; both are marked as defined by this tool in the rule and in the baseline. The price: CPFD is comparable across the languages (the decision of "the same package" depends on the definition of a package of each frontend), but it is not the same concept as the "unrelated" of the literature |
 | 17 | **the inheritance family treats only the hierarchy edge as an inheritance**: the edge between a class and an interface (`implements`) is not an inheritance edge, and the tree of the classes and the tree of the contracts are two trees of their own | the `DIT` and the inheritance tree of the literature count the **implemented interface** as well (the DIT of Chidamber & Kemerer 1994 is the depth to the root of the inheritance tree, so a class that implements an interface has a depth of at least 2). This tool holds that an interface carries a contract and not an implementation, and that a class which implements an interface inherits nothing from it (an interface carries no state to inherit), so that edge is the keeping of a promise and not an inheritance. The price: the `DIT` / `ANCESTORS` / `NDD` / `HIT` of the same code differ from the reading of the literature (they are smaller here); the figures of the literature are still kept in `NOO` / `NOI` / `NNEW`, where what is counted is "which operations were replaced", and the interface really was replaced. The criteria that use these measures (`DISTORTED_HIERARCHY` / `REFUSED_BEQUEST`) are therefore read in the convention of this tool |
+| 18 | **the refused bequest is a share of the inherited members, and the threshold of the share is a half** | the inFusion help documentation v1.8.0 gives the criterion of the refused parent bequest as "the share of the inherited members that are neither used nor overridden" and gives no number for it. The reading of "the inherited members" (the attributes and the operations of the parent classes, the contract apart - deviation 17) and the threshold of a half are **defined by this tool**. The price: the criterion fires on a child that refuses a part of what it inherits and not only on a child that uses none of it, so its set of hits is wider than the set of the hits of the reading of Lanza & Marinescu, where the child has to use none of the inherited memberson the standard library of Python 3.15 the criterion fires on 6 354 of the 9 220 types (68.92%) where the old one fired on 1 864 (20.22%): the test suite of the library is two thirds of the corpus, and a test class inherits the API of the class it tests and uses none of it; outside the `test` package the rule fires on 1 662 types (18.03% of all the types), and on the Java sources of this repository on 8 of the 942 types (0.85%). |
 
 ---
 
@@ -2434,7 +2437,7 @@ for the first time** (§12.1).
 | SHOTGUN_SURGERY | method level `callers >= 3 and atfd > 5 and cyclo > 10` | type level `shared_attributes >= 2 and noa >= 3` | the old condition measured a "high fan-in bottleneck", which is not the same thing as the shotgun surgery of Fowler |
 | EXCESSIVE_COUPLING | `cbo > 30` | `cbo > 20` | the dimension of the CBO changed after the "named by others" was removed, so it was reset with the threshold in common use in Briand |
 | MESSAGE_CHAINS | `chain_length >= 4` | `chain_length >= 5` | the length of the chain has the same definition as the NSD of the paper (both count the calls), and the threshold of 5 is there to suppress the noise of the short chains in this repository |
-| REFUSED_BEQUEST | `dit >= 1 and noa > 0 and inherited_used == 0` | `ancestors >= 1 and inherited_fields > 0 and inherited_used == 0 and inherited_ops_used == 0` | the old form `dit >= 1` is always true and the `noa` looks at the fields of the subclass itself, so almost every class fired |
+| REFUSED_BEQUEST | `dit >= 1 and noa > 0 and inherited_used == 0` | `ancestors >= 1 and inherited_members > 0 and inherited_refused / inherited_members > 0.5` | the old form `dit >= 1` is always true and the `noa` looks at the fields of the subclass itself, so almost every class fired; the criterion is now the share of the inherited members that are neither used nor overridden and its threshold is a half (deviation 18) |
 
 Before and after the calibration, the number of the hits of the whole rule set in this repository went from 300+ down to 174 (the code tree at the time of the calibration); the noisy rules (the message chains, the duplicated code, the speculative generality) each fell by thirty to fifty percent,
 while the real flaws (the copy between the three frontends, the divergent change of the model centre classes) still all fire.
@@ -2695,11 +2698,11 @@ scope of the rule):
 
 | Rule | Scope | Hits | Denominator | Share |
 |---|---|---|---|---|
-| DEEP_NESTING | METHOD | 2 060 | 60 055 | 3.43% |
-| REFUSED_BEQUEST | TYPE | 1 864 | 9 220 | 20.22% |
-| SPECULATIVE_GENERALITY | TYPE | 1 598 | 9 220 | 17.33% |
-| GLOBAL_DATA_ACCESS | TYPE | 1 344 | 9 220 | 14.58% |
-| SIGNIFICANT_INTERNAL_DUPLICATION | TYPE | 1 035 | 9 220 | 11.23% |
+| REFUSED_BEQUEST | TYPE | 6 354 | 9 220 | 68.92% |
+| DEEP_NESTING | METHOD | 2 060 | 60 055 | 3.43% |
+| SPECULATIVE_GENERALITY | TYPE | 1 598 | 9 220 | 17.33% |
+| GLOBAL_DATA_ACCESS | TYPE | 1 344 | 9 220 | 14.58% |
+| SIGNIFICANT_INTERNAL_DUPLICATION | TYPE | 1 035 | 9 220 | 11.23% |
 | TRADITION_BREAKER | TYPE | 883 | 9 220 | 9.58% |
 | LONG_PARAMETER_LIST | METHOD | 879 | 60 055 | 1.46% |
 | LONG_METHOD | METHOD | 868 | 60 055 | 1.45% |
@@ -2730,20 +2733,11 @@ scope of the rule):
 (`CYCLIC_DEPENDENCIES` comes from the rule set of the core and is not in the rule file of
 Python: it fires once on this corpus.)
 
-Two things are to be read out of this table. First, **no rule floods**: the noisiest one,
-`REFUSED_BEQUEST`, reaches 20.22% because the standard library really does have a lot of
-classes that inherit members they never use; the second one, `GLOBAL_DATA_ACCESS`, reaches
-14.58% because the module-level global variables of the standard library are many (the
-resolution of the GLOBAL kind of reference is 100%, it misses none) - the noise of both is real
-and is not built out of failed resolutions. Second, **one rule does not fire at all on this
-real project**: `GOD_CLASS` (the form of Lanza: WMC, AFD and TCC at the same time). It does
-fire in the self analysis of this repository (`GOD_CLASS` 3 times), so it is not a dead rule -
-it is simply **hard to meet in the way Python is written**. It is written down here so that a
-reader of a report knows that "nothing was reported" does not mean "nothing is wrong". The
-corpus holds **14 390 findings of 31 kinds** in total, the QDI is **16 032.8** and **19.92** per
-thousand lines (23.2 per thousand effective lines) (the same ruler on this repository gives
-2376.6 / 36.03 - the standard library is quieter, because its module boundaries are clearer
-than the ones of this repository).
+The criterion of the refused bequest changed in this round, and the table above is the measurement of the change: the old criterion fired 1 864 times on this corpus (20.22% of the types) and the new one fires 6 354 times (68.92%). The two criteria do not find the same things: the old one wanted a child that uses none of what it inherits, and the new one finds the child that refuses more than half of it - the classes that inherit only operations, which the old criterion could not see at all, are among the hits now.
+
+Two things are to be read out of this table. First, **the noisiest rule is the refused bequest, and it is loud because of the corpus rather than because of the criterion**: it reaches 68.92% of the types, while the second one, `GLOBAL_DATA_ACCESS`, reaches 14.58% because the module-level global variables of the standard library are many (the resolution of the GLOBAL kind of reference is 100%, it misses none). The reason for the size of the first number is the composition of the corpus: **the test suite of the library is two thirds of its types** (6 318 of the 9 220), and a test class inherits the API of the class it tests and uses almost none of it - `test.test_pathlib.WindowsPathTest` inherits 346 members, the whole API of `pathlib.Path` and of the base class of the test, and refuses every one of them. **Outside the `test` package the rule fires on 1 662 types (18.03% of all the types)**, and on the Java sources of this repository it fires on 8 of the 942 types (0.85%): the rule is quiet on the code that is written to be used and loud on the code that is written to be inherited.
+
+Second, **one rule does not fire at all on this real project**: `GOD_CLASS` (the form of Lanza: WMC, AFD and TCC at the same time). It does fire in the self analysis of this repository (`GOD_CLASS` 3 times), so it is not a dead rule - it is simply **hard to meet in the way Python is written**. It is written down here so that a reader of a report knows that "nothing was reported" does not mean "nothing is wrong". The corpus holds **18 880 findings of 31 kinds** in total, the QDI is **41 498.94** and **51.56** per thousand lines (60.06 per thousand effective lines) (the same ruler on this repository gives 3 777.82 / 53.49 - the standard library is quieter, because its module boundaries are clearer than the ones of this repository).
 
 ### 12.4 The third layer of thresholds on a real project: the adaptive baseline found a defect of its own
 
@@ -2773,6 +2767,8 @@ layer made two rules disappear without a sound:
 | findings in total | 14 390 | 14 275 (115 fewer, two kinds fewer) |
 | QDI | 16 032.8 (19.92 per thousand lines) | 15 802.8 (19.64 per thousand lines) |
 
+The two QDI figures and the two counts of findings of this table were measured before the degree was added to the score of a finding (the round that wrote the degree into the impact) and before the criterion of the refused bequest became a share (this round); the ruler of §12.3 is the current one.
+
 **A bound of zero now keeps the academic value, and the report says why** (and it says so when
 there are too few samples as well). On the same corpus after the repair:
 
@@ -2782,7 +2778,7 @@ there are too few samples as well). On the same corpus after the repair:
 | `VERY_HIGH` | 25 | the P90 of WMC = 25 (the academic baseline is 47) |
 | `TIGHT_COHESION` | 0.333 | the P10 of TCC = 0 → a zero bound … the academic value 0.333 is used |
 
-The findings are back to **14 390 of 31 kinds**, the same as under the academic baseline. Taking
+The findings are back to **14 390 of 31 kinds** on that ruler, the same as under the academic baseline. Taking
 `VERY_HIGH` from 47 down to 25 changed no finding at all, because `GOD_CLASS` is held back by
 `afd > 5` and not by the WMC - a fact about where a criterion is blocked says as much about
 thresholds as the number of findings does.
@@ -4420,7 +4416,7 @@ does not open its operations to the world.
 The shapes program - a hierarchy of three types, a contract and the type that keeps
 it, an enumeration, the counter of the module, a recursion, two members with the same
 body and a call across the modules - is written in Rust as well, and the table of the
-audit holds **787 cells** for the nine languages. **70** of them differ from the
+audit holds **807 cells** for the nine languages. **74** of them differ from the
 column of Java, and every one of them is a fact of Rust:
 
 | The measure | Java | Rust | The fact of the language |

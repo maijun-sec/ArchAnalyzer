@@ -9,7 +9,7 @@ The Provenance Ledger of the Measures and the Bad Smells
 > withdrawn, or it is declared as defined by this tool, and then it may only support
 > criteria that have a source of their own.
 
-This ledger is the account of that rule. It lists the source of every one of the 106
+This ledger is the account of that rule. It lists the source of every one of the 108
 measure ids and of the 31 bad smell rules, and it sorts the sources into three grades,
 so that it is visible at a glance which measures were learned, which were derived and
 which were written here.
@@ -180,6 +180,8 @@ none of them carries an invented percentage.
 | `DUP_RATIO` | Relations | defined by this tool | defined by this tool |
 | `CHAIN_LENGTH` | Relations | Lanza & Marinescu 2006 (NSD) | literature |
 | `INHERITED_FIELDS` | Relations | the criterion of Refused Bequest | literature |
+| `INHERITED_MEMBERS` | Relations | the Refused Parent Bequest criterion of the inFusion help documentation v1.8.0 (the inherited members the share is taken of); **the reading of "the inherited members" is defined by this tool** | literature (the measure itself; the reading is defined by this tool) |
+| `INHERITED_REFUSED` | Relations | the Refused Parent Bequest criterion of the inFusion help documentation v1.8.0 (the members that are neither used nor overridden); **the reading of "used" is defined by this tool** | literature (the measure itself; the reading is defined by this tool) |
 | `ATFD_W` | Cross-procedural | defined by this tool (the weighted form); the measure itself from Hitz & Montazeri 1998; **the weights (direct 2 / accessor 1) are a convention of this tool and have no source that can be checked** (checked this round: neither Crossref nor Springer Link holds the attribution used before, Berg & Zazworka 2012) | defined by this tool (the weighted form) |
 | `CLIENT_CLASSES` | Cross-procedural | Lanza & Marinescu 2006 (Divergent Change) | literature |
 | `INDIRECT_DEPS` | Cross-procedural | defined by this tool | defined by this tool |

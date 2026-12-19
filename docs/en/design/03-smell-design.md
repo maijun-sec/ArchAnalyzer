@@ -57,7 +57,7 @@ other eight languages are in §4.
 | `UNDERUTILIZED_INTERFACE` | Underutilized Interface | TYPE | `is_interface == 1 and fanin == 0 and nom >= 1` | LOW | 0.3 | An interface that no outside code uses should not be provided in advance | [ENCAPSULATION] | Underutilized Interface of the inFusion help documentation v1.8.0 (it is exposed but hardly any other module uses it) | Calibrated by this tool (inFusion gives no number) |
 | `EXCESSIVE_COUPLING` | Excessive Coupling | TYPE | `cbo > 20` | MEDIUM | 0.7 | Introduce a layer of abstraction, extract the operation that is depended on and encapsulate it | [COUPLING] | Intensive Coupling of the inFusion help documentation v1.8.0 (it calls many external methods and they are concentrated in a few classes) | Calibrated by this tool (inFusion gives no number) |
 | `DATA_CLUMPS` | Data Clumps | TYPE | `clump_params >= 2` | MEDIUM | 0.8 | Extract the parameters that appear as a group into an object (Extract Class) and let them become a type | [COUPLING, ENCAPSULATION] | Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), Data Clumps; Fowler, Refactoring: Data Clumps | Academic baseline: an item set size of 2 to 4 and a support of at least 3; this tool is calibrated on 'in how many members the same group of parameters appears' |
-| `REFUSED_BEQUEST` | Refused Bequest | TYPE | `ancestors >= 1 and inherited_fields > 0 and inherited_used == 0 and inherited_ops_used == 0` | MEDIUM | 0.9 | The child does not use the state of the parent; use composition or an interface instead | [HIERARCHIES, COHESION] | Refused Parent Bequest of the inFusion help documentation v1.8.0; Fowler, Refactoring: Refused Bequest | Calibrated by this tool (inFusion gives no number) |
+| `REFUSED_BEQUEST` | Refused Bequest | TYPE | `ancestors >= 1 and inherited_members > 0 and inherited_refused / inherited_members > 0.5` | MEDIUM | 0.9 | The child does not use the state and the behaviour of the parent; use composition or an interface instead | [HIERARCHIES, COHESION] | Refused Parent Bequest of the inFusion help documentation v1.8.0; Fowler, Refactoring: Refused Bequest | Calibrated by this tool: more than half of the inherited members are neither used nor overridden (inFusion gives no number) |
 | `TRADITION_BREAKER` | Tradition Breaker | TYPE | `noo_superclass >= 1 and nnew == 0` | LOW | 0.4 | The child only overrides the behaviour of the parent and contributes nothing of its own; the inheritance has to be designed again | [HIERARCHIES] | Tradition Breaker of the inFusion help documentation v1.8.0; Fowler, Refactoring | Calibrated by this tool (inFusion gives no number) |
 | `MIDDLE_MAN` | Middle Man | TYPE | `nom >= 2 and delegations >= nom - 1` | LOW | 0.4 | This class only forwards; delete it and let the callers depend on the real provider | [COHESION] | Fowler, Refactoring: Middle Man (almost every method forwards to another class) | Calibrated by this tool (Fowler gives no number) |
 | `UTILITY_CLASS` | Utility Class | TYPE | `nom >= 3 and nstatic == nom and noa == 0` | LOW | 0.3 | A class of nothing but static members and no state is hard to replace; it should carry a real responsibility | [COHESION] | The class level form of Utility Function of Fowler, Refactoring; the PMD rule UseUtilityClass | Calibrated by this tool (neither Fowler nor PMD gives a number) |
@@ -142,7 +142,7 @@ the semantics of the language differ, and 3 are not held by all nine of them (on
 | `UNDERUTILIZED_INTERFACE` \| Java / TypeScript / ArkTS / Kotlin / Go / Rust \| `is_interface == 1 and fanin == 0 and nom >= 1` | Underutilized Interface of the inFusion help documentation v1.8.0 (it is exposed but hardly any other module uses it) | Calibrated by this tool (inFusion gives no number) |
 | `UNDERUTILIZED_INTERFACE` \| JavaScript \| `is_exported == 1 and fanin == 0 and nom >= 1` | Underutilized Interface of the inFusion help documentation v1.8.0 (it is exposed but hardly any other module uses it); JavaScript has no interface syntax, so the criterion falls on the **exported types** | Calibrated by this tool (inFusion gives no number); "is exported" is a fact that the frontend fills in (it reads the `export` modifier), see §4.4 |
 | `UNDERUTILIZED_INTERFACE` \| C/C++ / Python \| `is_abstract == 1 and fanin == 0 and nom >= 1` | Underutilized Interface of the inFusion help documentation v1.8.0 (it is exposed but hardly any other module uses it) | Calibrated by this tool (inFusion gives no number) |
-| `REFUSED_BEQUEST` \| Java / C/C++ / Python / TypeScript / JavaScript / ArkTS / Kotlin \| `ancestors >= 1 and inherited_fields > 0 and inherited_used == 0 and inherited_ops_used == 0` | Refused Parent Bequest of the inFusion help documentation v1.8.0; Fowler, Refactoring: Refused Bequest | Calibrated by this tool (inFusion gives no number) |
+| `REFUSED_BEQUEST` \| Java / C/C++ / Python / TypeScript / JavaScript / ArkTS / Kotlin \| `ancestors >= 1 and inherited_members > 0 and inherited_refused / inherited_members > 0.5` | Refused Parent Bequest of the inFusion help documentation v1.8.0; Fowler, Refactoring: Refused Bequest | Calibrated by this tool: more than half of the inherited members are neither used nor overridden (inFusion gives no number) |
 | `REFUSED_BEQUEST` \| Go / Rust \| `— (not applicable to this language)` | Refused Parent Bequest of the inFusion help documentation v1.8.0; Fowler, Refactoring: Refused Bequest | Calibrated by this tool (inFusion gives no number) |
 | `TRADITION_BREAKER` \| Java / C/C++ / Python / TypeScript / JavaScript / ArkTS / Kotlin \| `noo_superclass >= 1 and nnew == 0` | Tradition Breaker of the inFusion help documentation v1.8.0; Fowler, Refactoring | Calibrated by this tool (inFusion gives no number) |
 | `TRADITION_BREAKER` \| Go / Rust \| `is_interface == 1 and noi >= 1 and nnew == 0` | Tradition Breaker of the inFusion help documentation v1.8.0; Fowler, Refactoring | Calibrated by this tool (inFusion gives no number) |
@@ -382,7 +382,7 @@ sample is in the *Language Frontend Design Report*).
 | `LONG_PARAMETER_LIST` | 0 | 0 | 1 | 1 | 1 | 0 | 1 | 2 | 6 |
 | `MESSAGE_CHAINS` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
 | `MIDDLE_MAN` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
-| `REFUSED_BEQUEST` | 0 | 0 | 0 | 0 | 1 | 0 | 1 | 0 | 2 |
+| `REFUSED_BEQUEST` | 0 | 0 | 0 | 0 | 1 | 0 | 2 | 0 | 3 |
 | `SAP_BREAKER` | 1 | 0 | 1 | 1 | 0 | 1 | 6 | 0 | 10 |
 | `SCHIZOPHRENIC_CLASS` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `SHOTGUN_SURGERY` | 0 | 0 | 0 | 1 | 0 | 0 | 2 | 1 | 4 |
@@ -394,8 +394,16 @@ sample is in the *Language Frontend Design Report*).
 | `UNNECESSARY_COUPLING` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `UNSTABLE_DEPENDENCIES` | 2 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 3 |
 | `UTILITY_CLASS` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 2 |
-| **Total** | 18 | 0 | 21 | 25 | 13 | 3 | 41 | 26 | 147 |
+| **Total** | 18 | 0 | 21 | 25 | 13 | 3 | 42 | 26 | 148 |
 
+> What this round changed for `REFUSED_BEQUEST`: the criterion is now the **share** of the
+> inherited members that are neither used nor overridden, and not a yes-or-no answer. The
+> Kotlin sample therefore fires twice and not once: the `Repeater` of the sample inherits
+> three members of its parent, replaces one of them and refuses the other two - a share of
+> two thirds - and the old criterion, which wanted a child that uses none of what it
+> inherits, stayed quiet on it. The JavaScript sample fires once, and the six samples that
+> hold no inheritance at all stay at zero.
+>
 > Note: the numbers of this table were **checked one by one against the reports that the current
 > code writes** (`build/report-<lang>.json`), and the sum of every column was checked against the
 > number of the findings of the same report. The table holds the **hits alone**: the source of every

@@ -36,7 +36,7 @@ id 少于计算器，是因为**同一个 id 可以存在于多个作用域**：
 | `CouplingMetrics` | COUPLING 族 | 16 |
 | `InheritanceMetrics` | INHERITANCE 族 | 7 |
 | `MethodShapeMetrics` | 形态族 | 12 |
-| `RelationShapeMetrics` | 关系族 | 17 |
+| `RelationShapeMetrics` | 关系族 | 19 |
 | `CrossProceduralMetrics` | 跨过程族 | 7 |
 | `PackageShapeMetrics` | 包形态族 | 5 |
 | `SystemShapeMetrics` | 系统族 | 15 |
@@ -60,7 +60,7 @@ id 少于计算器，是因为**同一个 id 可以存在于多个作用域**：
 `MetricContext` 在分析开始时建一次索引，五条度量链路共用。
 修一处，五处同时变准 —— 这是 2025 年那次指标准确性审计的核心结论。
 
-## 2. 完整指标清单（110 个计算器）
+## 2. 完整指标清单（112 个计算器）
 
 下表按实现分组排列。**口径**一栏来自 [`../metric-definitions.md`](../metric-definitions.md)，
 **出处**是文献来源，**偏差**是本实现有意为之、与文献不同的地方。
@@ -144,6 +144,8 @@ id 少于计算器，是因为**同一个 id 可以存在于多个作用域**：
 | 关系族 | `DUP_RATIO` | TYPE | `DUP_LINES` / 类型 NLOC | 本工具自定义 | 分母是代码行数，不是去重后的签名数 | `RelationShapeMetrics.DuplicationRatio` |
 | 关系族 | `CHAIN_LENGTH` | METHOD | 方法作用域：最长调用链长度 | Lanza & Marinescu 2006（NSD） | 链长 = 链上的调用数，与文献的 NSD 同口径；阈值取 5，比文献基线 4 严一档（见 §9） | `RelationShapeMetrics.ChainLength` |
 | 关系族 | `INHERITED_FIELDS` | TYPE | 可继承的属性数 | Refused Bequest 判据 | 供判据判断「父类确实有状态」 | `RelationShapeMetrics.InheritedFields` |
+| 关系族 | `INHERITED_MEMBERS` | TYPE | 类型**可继承的成员**数：父类的属性与操作 | inFusion 帮助文档 v1.8.0（被拒绝的继承判据） | 契约不算在内：接口带的是承诺而不是实现，它里面没有可继承的东西（见 §10 偏差 17） | `RelationShapeMetrics.InheritedMembers` |
+| 关系族 | `INHERITED_REFUSED` | TYPE | 类型**既没被使用也没被重写**的继承成员数 | inFusion 帮助文档 v1.8.0（被拒绝的继承判据） | 「使用」的口径由本工具定义：继承来的属性被读过或写过就算被使用，继承来的操作被替换或被调用就算被使用 | `RelationShapeMetrics.InheritedRefused` |
 | 跨过程族 | `ATFD_W` | METHOD | 加权 ATFD：直接读字段记 2，经访问器记 1 | 本工具自定义（加权形式）；度量本身见 Hitz & Montazeri 1998 | **权重是本工具的约定**，没有可核到的出处（本轮核实：Crossref 与 Springer Link 都查不到此前引用的 Berg & Zazworka 2012），取直访 2 / 访问器 1 | `CrossProceduralMetrics.AtfdWeighted` |
 | 跨过程族 | `CLIENT_CLASSES` | TYPE | 调用本类型成员的不同类型数 | Lanza & Marinescu 2006（Divergent Change） | 作为「有多少种客户端」的代理指标 | `CrossProceduralMetrics.ClientClasses` |
 | 跨过程族 | `INDIRECT_DEPS` | TYPE | 沿依赖可达的类型数（传递闭包） | 本工具自定义 | 跨过程耦合的度量，CBO/FANOUT 都是一阶的 | `CrossProceduralMetrics.IndirectDependencies` |
@@ -222,7 +224,7 @@ id 少于计算器，是因为**同一个 id 可以存在于多个作用域**：
 
 下面是从八个样例工程的实测报告里统计出来的：**每个度量 id 在多少个实体上被算出过非零值**（只列只有一种作用域的 id，多作用域的 id 见 §3）。
 `0` 表示该度量在该语言的报告里恒为 0（多为样例里没有对应构造，不等于该语言不支持）。
-**这张表是按报告重算出来的**：102 个 id × 8 种语言，逐格核对过（系统作用域只有一个实体，所以写的是 1/1）。
+**这张表是按报告重算出来的**：104 个 id × 8 种语言，逐格核对过（系统作用域只有一个实体，所以写的是 1/1）。
 这一轮又重算了一遍——样例工程在第一次重算之后的那些轮次里改过。
 
 | id | java | cxx | python | typescript | javascript | arkts | kotlin | go |
@@ -269,6 +271,8 @@ id 少于计算器，是因为**同一个 id 可以存在于多个作用域**：
 | `IF` | 2/3 | 0 | 2/3 | 2/4 | 0 | 2/5 | 6/8 | 0 |
 | `INDIRECT_DEPS` | 3/8 | 0 | 4/6 | 6/8 | 5/8 | 5/7 | 28/43 | 14/32 |
 | `INHERITED_FIELDS` | 0 | 0 | 0 | 0 | 1/8 | 1/7 | 2/43 | 0 |
+| `INHERITED_MEMBERS` | 0 | 0 | 0 | 0 | 1/8 | 1/7 | 2/43 | 0 |
+| `INHERITED_REFUSED` | 0 | 0 | 0 | 0 | 1/8 | 1/7 | 2/43 | 0 |
 | `INHERITED_OPS_USED` | 0 | 0 | 0 | 0 | 0 | 1/7 | 2/43 | 2/32 |
 | `INHERITED_USED` | 0 | 0 | 0 | 0 | 0 | 1/7 | 0 | 0 |
 | `IS_ABSTRACT` | 1/8 | 0 | 0 | 0 | 0 | 0 | 3/43 | 12/32 |

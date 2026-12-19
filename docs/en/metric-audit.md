@@ -2,12 +2,12 @@
 
 # Metric Audit - Every Measure, Every Language
 
-> **Question**: of the 106 measure ids of the core, is there one that is not computed, or not
+> **Question**: of the 108 measure ids of the core, is there one that is not computed, or not
 > checked, in one of the nine frontends?
 >
 > **Method**: the registry of the core was read, the nine frontends were run over the same
 > program in their own language, and the value of every measure of every entity of that program
-> was written down for each of the nine languages. The result is a table of 204 cells and 1836
+> was written down for each of the nine languages. The result is a table of 208 cells and 1872
 > numbers, and it lives in the code: the module `arch-analyzer-audit` holds the program and the
 > test that compares the table with what the nine frontends produce.
 
@@ -15,17 +15,17 @@
 
 | | |
 |---|---|
-| Measures in the registry | **110 calculators, 106 distinct ids** |
+| Measures in the registry | **112 calculators, 108 distinct ids** |
 | Scope of the measures | METHOD 13 / PACKAGE 14 / SYSTEM 15 / TYPE 68 |
 | Frontends | Java, C/C++, Python, TypeScript, JavaScript, ArkTS, Kotlin, Go, Rust |
 | Program | the cross-language sample of the repository, written in all nine languages |
 | Entities compared | the system, the package, the two types and three of their methods (7 entities) |
-| Cells | **204** (every measure that applies to one of the seven entities) |
-| Numbers | **1836** (204 cells x 9 languages) |
+| Cells | **208** (every measure that applies to one of the seven entities) |
+| Numbers | **1872** (208 cells x 9 languages) |
 | Second program | the **shapes** program: a hierarchy of three types, a contract and the type that keeps it, an enumeration, the counter of the module, a recursion, two members with the same body and a call across the packages - written in all nine languages as well |
 | Entities of the second program | the system, the package of the core, ten types and six of their members (17 entities) |
-| Cells of the second program | **787** |
-| Numbers of the second program | **7083** (787 cells x 9 languages, of which 68 are empty because JavaScript has no enumeration in the program) |
+| Cells of the second program | **807** |
+| Numbers of the second program | **7193** (807 cells x 9 languages, of which 70 are empty because JavaScript has no enumeration in the program) |
 | Third program | the **reach** program: a call made on the result of another call, a group of parameter types that travel together, a type that takes its data from a type of another package, a type that reads a global variable of another package, two types that write the same lines, a member that reads a field of an ancestor, a static member and a function at the scope of the module - written in all nine languages as well |
 | Cells of the third program | **12** (the twelve measures that the two other programs never reach) |
 | Numbers of the third program | **108** (12 cells x 9 languages) |
@@ -77,11 +77,11 @@ class Helper {
 
 | Question | Answer |
 |---|---|
-| Is there a measure that one of the nine frontends does not compute? | **No.** Every one of the 106 ids computes in every one of the nine languages, on every entity of the right scope. |
-| Is there a measure that throws, or that returns a value that is not a number? | **No.** Not one of the 1836 numbers is `NaN`, infinite or missing. |
-| Do the nine languages agree? | **125 of the 204 cells are the same in all nine languages.** The other 79 differ, and every one of them is a fact of the language. |
+| Is there a measure that one of the nine frontends does not compute? | **No.** Every one of the 108 ids computes in every one of the nine languages, on every entity of the right scope. |
+| Is there a measure that throws, or that returns a value that is not a number? | **No.** Not one of the 1872 numbers is `NaN`, infinite or missing. |
+| Do the nine languages agree? | **129 of the 208 cells are the same in all nine languages.** The other 79 differ, and every one of them is a fact of the language. |
 | Is a measure that is never compared with another language able to drift? | **No.** The table lives in the test of the module `arch-analyzer-audit`, and a measure that is added to the core later fails the build until it is in the table. |
-| Does every measure mean the same thing in every language? | **No, and it is written down.** The capability audit gives a verdict for each of the 954 cells - 905 full, no degraded cell at all, 49 not applicable and none unreliable - and the verdict is compared with the documentation by the test (`metric-capability-audit.md`). |
+| Does every measure mean the same thing in every language? | **No, and it is written down.** The capability audit gives a verdict for each of the 972 cells - 919 full, no degraded cell at all, 53 not applicable and none unreliable - and the verdict is compared with the documentation by the test (`metric-capability-audit.md`). |
 | Can a measure compute a number that does not mean what it says? | **No cell can.** The first run of the audit found three that could - the three measures of the global data of Python, which were computed from a text scan of the body of the member and took an attribute of the own type for a read of the global variable of the same name (D86). The global data of Python is read from the parse tree now, and the second run of the audit found no other. |
 
 The counts of the cells that differ from the column of Java:
@@ -284,7 +284,7 @@ The cells are the measures of the seven entities of the program. The column of J
 counted by hand; the other columns are the behaviour of the other languages, and every
 difference from the column of Java is one of the facts of the table above.
 
-The second program has a table of its own, and it is the bigger one: **787 cells and 7083
+The second program has a table of its own, and it is the bigger one: **807 cells and 7193
 numbers**, over seventeen entities. It lives in the same module, in
 `ShapesMetricAuditTest`, and it is read the same way. The counts of the cells of that second
 program that differ from the column of Java:
@@ -293,12 +293,12 @@ program that differ from the column of Java:
 |---|---|---|
 | TypeScript | **20** | the enumeration is exported and the counter is a variable of the module |
 | ArkTS | **20** | as TypeScript |
-| Go | **66** | Go has no class inheritance, so the measures of the hierarchy read zero; the enumeration is a type of an integer; the constants are globals; and the types are structures that are exported, where Java has classes that are not |
-| C/C++ | **66** | the namespace stands above the file, the destructor is a member and the enumeration is a type of the language |
-| JavaScript | **67** | the enumeration is not a type at all, the parameters carry no type and the members are exported |
-| Python | **83** | the constructor is written down, the enumeration is a class of the standard library, the contract is a class, the attributes of an instance are public, and the global variable of the module is read |
-| Kotlin | **92** | the compiler writes an accessor for every property and a constructor for every type, and the accessors are members |
-| Rust | **70** | Rust has no class inheritance, its types are structures that are exported, the state of the module is a `static`, the accessor is decided on the body and the member of a trait implementation is private |
+| Go | **70** | Go has no class inheritance, so the measures of the hierarchy read zero and the inherited members are none; the enumeration is a type of an integer; the constants are globals; and the types are structures that are exported, where Java has classes that are not |
+| C/C++ | **72** | the namespace stands above the file, the destructor is a member and the enumeration is a type of the language; the destructor is an inherited member of the child class as well |
+| JavaScript | **68** | the enumeration is not a type at all, the parameters carry no type and the members are exported; the contract of the program is a class there, so the class that keeps it inherits its members |
+| Python | **84** | the constructor is written down, the enumeration is a class of the standard library, the contract is a class, the attributes of an instance are public, and the global variable of the module is read; the contract is a class, so the class that keeps it inherits its members |
+| Kotlin | **96** | the compiler writes an accessor for every property and a constructor for every type, and the accessors are members; they are inherited members of the child class as well |
+| Rust | **74** | Rust has no class inheritance, its types are structures that are exported, the state of the module is a `static`, the accessor is decided on the body and the member of a trait implementation is private; the inherited members read zero |
 
 The third program - the reach program - has a table of its own: **12 cells and 108 numbers**,
 over the twelve measures that the two other programs never reach. It lives in
@@ -537,7 +537,7 @@ program, which holds the twelve measures that the two other programs never reach
 four in `ReachMetricAuditTest`, and the fourth program - the facets program, which holds the
 facets that the three other programs never reach - has its own four in `FacetsMetricAuditTest`:
 
-1. **every measure of the program has the value of the table in every language** - the 1836
+1. **every measure of the program has the value of the table in every language** - the 1872
    numbers are compared one by one;
 2. **every measure of the registry is in the table** - a measure that is added to the core
    later and is not in the table fails the build;
@@ -551,7 +551,7 @@ The chain of the verification is therefore:
 
 | Level | What it holds |
 |---|---|
-| The core | a hand-built model with an expectation counted by hand for **every one of the 106 ids** (`MetricGroundTruthTest`) |
+| The core | a hand-built model with an expectation counted by hand for **every one of the 108 ids** (`MetricGroundTruthTest`) |
 | Every frontend | a sample small enough to be counted with a pencil, with an absolute expectation for the measures of the size, the shape, the cohesion, the coupling and the inheritance (`MetricGroundTruthTest` of the module) |
 | All nine frontends together | the tables of this document: **every measure of the registry, in every language**, over three programs (`arch-analyzer-audit`) |
 | The second program | the truth of the shapes program in Java, counted by hand (`ShapesGroundTruthTest`): ten types, ten members, forty two lines, five calls, one decision, a hierarchy of three levels, a contract, an enumeration, a copy of seven lines and a call across the packages |
@@ -562,10 +562,10 @@ The chain of the verification is therefore:
 | | |
 |---|---|
 | A measure that is never computed in a language | none |
-| A measure whose value is checked against another language | none: all 106 |
-| A measure whose value is checked against a hand-counted number | all 106, on the model of the core, and 52 to 54 of them again on a real sample of each of the eight frontends |
+| A measure whose value is checked against another language | none: all 108 |
+| A measure whose value is checked against a hand-counted number | all 108, on the model of the core, and 52 to 54 of them again on a real sample of each of the eight frontends |
 | The coupling of a JavaScript project whose types are not written down | **closed.** The type of the parameter is taken from the call sites that fill it, and the coupling of the facets program of JavaScript is the coupling of the same program in Java (D72) |
 | The corpus that says how many findings a rule set misses | still missing (F3) |
-| The measures that the sample does not exercise - the inheritance family, the enumerations, the globals, the duplicated code | **closed.** The second program of the audit - the shapes - holds a hierarchy of three levels, a contract, an enumeration, the counter of the module, a recursion and a copy of seven lines, and it is written in all nine languages: **787 cells and 7083 numbers** are compared across the languages, and the truth of the Java program is counted by hand in `ShapesGroundTruthTest`. The third program holds the twelve measures that the two other programs never reach, and the fourth one the facets that the three other programs never reach |
+| The measures that the sample does not exercise - the inheritance family, the enumerations, the globals, the duplicated code | **closed.** The second program of the audit - the shapes - holds a hierarchy of three levels, a contract, an enumeration, the counter of the module, a recursion and a copy of seven lines, and it is written in all nine languages: **807 cells and 7193 numbers** are compared across the languages, and the truth of the Java program is counted by hand in `ShapesGroundTruthTest`. The third program holds the twelve measures that the two other programs never reach, and the fourth one the facets that the three other programs never reach |
 | The Rust frontend | **closed.** The route was measured (the ANTLR grammar of Rust reads 92.7 % of the files of 28 real crates, with the six patches that are written down), the two decisions that Rust forces on the model are written down in the metric definitions (chapter 24), the frontend exists, and Rust is the ninth column of the table of the second program |
-| The capability of the measures in the nine languages | **closed.** A third audit asks what every one of the 106 measures can mean in each of the nine languages and gives a verdict for each of the **954 cells**: 905 are full, none is degraded, 49 do not apply and none is unreliable. The matrix lives in the test of the module and is compared with the documentation, so the two cannot drift apart. The gaps it found are **D81 to D86**, the second run of it found **D87 to D89** and the third run found **D90 to D92**; all twelve of them are fixed (`metric-capability-audit.md`) |
+| The capability of the measures in the nine languages | **closed.** A third audit asks what every one of the 108 measures can mean in each of the nine languages and gives a verdict for each of the **972 cells**: 919 are full, none is degraded, 53 do not apply and none is unreliable. The matrix lives in the test of the module and is compared with the documentation, so the two cannot drift apart. The gaps it found are **D81 to D86**, the second run of it found **D87 to D89** and the third run found **D90 to D92**; all twelve of them are fixed (`metric-capability-audit.md`) |
