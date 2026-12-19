@@ -162,6 +162,15 @@ class MetricGroundTruthStructureTest {
         assertMetric(context, covered, "NOO_SUPERCLASS", impl, 0);
 
         assertMetric(context, covered, "NNEW", base, 2);
+        // The base of the tree is an abstract class and the contract is an
+        // interface, so the middle class and the implementation fulfil one
+        // contract each; the leaf fulfils none, because the middle class is
+        // not an abstraction.
+        assertMetric(context, covered, "NIF", base, 0);
+        assertMetric(context, covered, "NIF", mid, 1);
+        assertMetric(context, covered, "NIF", leaf, 0);
+        assertMetric(context, covered, "NIF", contract, 0);
+        assertMetric(context, covered, "NIF", impl, 1);
         assertMetric(context, covered, "NNEW", mid, 1);
         assertMetric(context, covered, "NNEW", leaf, 1);
         assertMetric(context, covered, "NNEW", contract, 1);

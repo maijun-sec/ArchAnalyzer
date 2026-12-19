@@ -61,7 +61,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * whether the measure can mean the same thing at all. A measure that computes is not
  * necessarily a measure that says something.
  *
- * <p>Every one of the 105 ids is given a verdict in each of the nine languages, and the
+ * <p>Every one of the 106 ids is given a verdict in each of the nine languages, and the
  * verdict is one of three:
  *
  * <ul>
@@ -132,6 +132,10 @@ class MetricCapabilityAuditTest {
         // A language without an interface has no contract: the predicate is without an
         // object. Python, C/C++ and JavaScript have no interface syntax.
         map.put("IS_INTERFACE", List.of("python", "cxx", "javascript"));
+        // The number of the contracts a type fulfils: JavaScript has neither an interface
+        // nor an abstract class, so the number of the contracts is zero there and the
+        // criterion that reads it may not be used in that language.
+        map.put("NIF", List.of("javascript"));
         // A language without an enumeration: Python has a class that derives from the
         // enumeration of the standard library, Go has a type of an integer and JavaScript
         // has an object of constants.
@@ -349,7 +353,7 @@ class MetricCapabilityAuditTest {
     @DisplayName("every measure of the registry has a verdict in every language")
     void everyMeasureOfTheRegistryHasAVerdictInEveryLanguage() {
         List<String> ids = idsOfRegistry();
-        assertEquals(105, ids.size(), "the number of the ids of the registry");
+        assertEquals(106, ids.size(), "the number of the ids of the registry");
         for (String id : ids) {
             for (String language : LANGUAGES) {
                 String verdict = verdict(id, language);
@@ -393,15 +397,15 @@ class MetricCapabilityAuditTest {
     @DisplayName("the numbers of the verdicts are the ones the audit writes down")
     void theNumbersOfTheVerdictsAreTheOnesTheAuditWritesDown() {
         Map<String, int[]> expected = new LinkedHashMap<>();
-        expected.put("java", new int[] {98, 0, 7, 0});
-        expected.put("python", new int[] {101, 0, 4, 0});
-        expected.put("cxx", new int[] {102, 0, 3, 0});
-        expected.put("typescript", new int[] {105, 0, 0, 0});
-        expected.put("javascript", new int[] {99, 0, 6, 0});
-        expected.put("arkts", new int[] {105, 0, 0, 0});
-        expected.put("kotlin", new int[] {103, 0, 2, 0});
-        expected.put("go", new int[] {91, 0, 14, 0});
-        expected.put("rust", new int[] {93, 0, 12, 0});
+        expected.put("java", new int[] {99, 0, 7, 0});
+        expected.put("python", new int[] {102, 0, 4, 0});
+        expected.put("cxx", new int[] {103, 0, 3, 0});
+        expected.put("typescript", new int[] {106, 0, 0, 0});
+        expected.put("javascript", new int[] {99, 0, 7, 0});
+        expected.put("arkts", new int[] {106, 0, 0, 0});
+        expected.put("kotlin", new int[] {104, 0, 2, 0});
+        expected.put("go", new int[] {92, 0, 14, 0});
+        expected.put("rust", new int[] {94, 0, 12, 0});
         for (String language : LANGUAGES) {
             int full = 0;
             int degraded = 0;
@@ -559,10 +563,10 @@ class MetricCapabilityAuditTest {
     void theMeasuresThatTheProgramsOfTheAuditNeverExerciseAreTheOnesItWritesDown() {
         Map<String, Integer> expected = new LinkedHashMap<>();
         expected.put("java", 7);
-        expected.put("python", 4);
+        expected.put("python", 5);
         expected.put("cxx", 4);
         expected.put("typescript", 0);
-        expected.put("javascript", 6);
+        expected.put("javascript", 7);
         expected.put("arkts", 0);
         expected.put("kotlin", 2);
         expected.put("go", 13);

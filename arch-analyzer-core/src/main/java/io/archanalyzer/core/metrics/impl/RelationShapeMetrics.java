@@ -132,6 +132,45 @@ public final class RelationShapeMetrics {
         }
     }
 
+    /**
+     * The number of the contracts the type declares it fulfils.
+     *
+     * <p>It is the count of the direct supertypes of the type that are
+     * abstractions: an interface, an annotation, or an abstract type. The
+     * name is the one of the measure of the FAMIX level that inFusion uses
+     * for its criterion of the schizophrenic class, and the meaning is the
+     * one that every language can hold:
+     *
+     * <ul>
+     *   <li>Java, Kotlin, TypeScript and ArkTS count the interfaces of the
+     *       implements clause and the abstract classes the type extends.</li>
+     *   <li>Go counts the interfaces the type satisfies and Rust counts the
+     *       traits it implements.</li>
+     *   <li>C/C++ and Python have no interface, so they count the abstract
+     *       base classes, which are the interfaces of those languages.</li>
+     *   <li>JavaScript has neither an interface nor an abstract class, so
+     *       the count is zero there; the rule set of the language says what
+     *       it reads instead.</li>
+     * </ul>
+     */
+    public static final class Nif implements MetricCalculator<TypeNode, Integer> {
+        @Override public String id() { return "NIF"; }
+        @Override public MetricScope scope() { return MetricScope.TYPE; }
+
+        @Override
+        public Integer compute(TypeNode type, MetricContext ctx) {
+            int count = 0;
+            for (TypeNode superType : type.superTypes()) {
+                if (superType.kind() == TypeKind.INTERFACE
+                        || superType.kind() == TypeKind.ANNOTATION
+                        || superType.isAbstract()) {
+                    count++;
+                }
+            }
+            return count;
+        }
+    }
+
     /** The number of inherited operations. */
     public static final class Noi implements MetricCalculator<TypeNode, Integer> {
         @Override public String id() { return "NOI"; }

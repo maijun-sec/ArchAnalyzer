@@ -184,6 +184,7 @@ public final class Analyzer {
                 new RelationShapeMetrics.Rfc(),
                 new RelationShapeMetrics.Noo(),
                 new RelationShapeMetrics.NooSuperclass(),
+                new RelationShapeMetrics.Nif(),
                 new RelationShapeMetrics.Noi(),
                 new RelationShapeMetrics.Nnew(),
                 new RelationShapeMetrics.InheritedUsed(),

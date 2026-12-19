@@ -242,6 +242,7 @@ class CrossLanguageMetricAuditTest {
         table.put("type:Sample|WMC", new double[] {4.0,5.0,4.0,5.0,5.0,5.0,9.0,4.0,4.0});
         table.put("type:Sample|WMC_SUB", new double[] {4.0,5.0,4.0,5.0,5.0,5.0,5.0,4.0,4.0});
         table.put("type:Sample|WOC", new double[] {4.0,5.0,4.0,5.0,5.0,5.0,9.0,4.0,4.0});
+        table.put("type:Sample|NIF", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Helper|ACCESSED_TYPES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Helper|AFD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Helper|AFFECTED_CALLERS", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
@@ -309,6 +310,7 @@ class CrossLanguageMetricAuditTest {
         table.put("type:Helper|WMC", new double[] {1.0,2.0,1.0,2.0,2.0,2.0,4.0,1.0,1.0});
         table.put("type:Helper|WMC_SUB", new double[] {1.0,2.0,1.0,2.0,2.0,2.0,2.0,1.0,1.0});
         table.put("type:Helper|WOC", new double[] {1.0,2.0,1.0,2.0,2.0,2.0,4.0,1.0,1.0});
+        table.put("type:Helper|NIF", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Sample.run|ATFD", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
         table.put("method:Sample.run|ATFD_W", new double[] {2.0,2.0,2.0,2.0,0.0,2.0,1.0,2.0,2.0});
         table.put("method:Sample.run|CALLERS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});

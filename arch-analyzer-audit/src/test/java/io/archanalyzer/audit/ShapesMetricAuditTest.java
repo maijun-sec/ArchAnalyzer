@@ -128,8 +128,8 @@ class ShapesMetricAuditTest {
      * documentation of the audit.
      */
     private static final Map<String, Integer> DIFFERING = Map.of(
-            "java", 0, "python", 81, "cxx", 65, "typescript", 20,
-            "javascript", 65, "arkts", 20, "kotlin", 92, "go", 65, "rust", 69);
+            "java", 0, "python", 83, "cxx", 66, "typescript", 20,
+            "javascript", 67, "arkts", 20, "kotlin", 92, "go", 66, "rust", 70);
 
     /** The measures of the model. */
     private static final MetricRegistry REGISTRY = Analyzer.defaultMetrics();
@@ -242,6 +242,7 @@ class ShapesMetricAuditTest {
         table.put("type:Base|LCOM_H", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,0.0,1.0,1.0});
         table.put("type:Base|CLUMP_PARAMS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Base|NPA", new double[] {0.0,1.0,1.0,0.0,1.0,0.0,0.0,0.0,0.0});
+        table.put("type:Base|NIF", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Middle|NOM", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,2.0,1.0,1.0});
         table.put("type:Middle|NOA", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,1.0});
         table.put("type:Middle|NOPUBM", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,2.0,1.0,1.0});
@@ -309,6 +310,7 @@ class ShapesMetricAuditTest {
         table.put("type:Middle|LCOM_H", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("type:Middle|CLUMP_PARAMS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Middle|NPA", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,0.0});
+        table.put("type:Middle|NIF", new double[] {1.0,0.0,0.0,1.0,0.0,1.0,1.0,0.0,0.0});
         table.put("type:Leaf|NOM", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,2.0,1.0,1.0});
         table.put("type:Leaf|NOA", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,1.0});
         table.put("type:Leaf|NOPUBM", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,2.0,1.0,1.0});
@@ -376,6 +378,7 @@ class ShapesMetricAuditTest {
         table.put("type:Leaf|LCOM_H", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("type:Leaf|CLUMP_PARAMS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Leaf|NPA", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,0.0});
+        table.put("type:Leaf|NIF", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Contract|NOM", new double[] {1.0,1.0,2.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("type:Contract|NOA", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Contract|NOPUBM", new double[] {0.0,1.0,2.0,1.0,1.0,1.0,1.0,1.0,0.0});
@@ -443,6 +446,7 @@ class ShapesMetricAuditTest {
         table.put("type:Contract|LCOM_H", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("type:Contract|CLUMP_PARAMS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Contract|NPA", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("type:Contract|NIF", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:ContractImpl|NOM", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,2.0,1.0,1.0});
         table.put("type:ContractImpl|NOA", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:ContractImpl|NOPUBM", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,2.0,1.0,0.0});
@@ -510,6 +514,7 @@ class ShapesMetricAuditTest {
         table.put("type:ContractImpl|LCOM_H", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("type:ContractImpl|CLUMP_PARAMS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:ContractImpl|NPA", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("type:ContractImpl|NIF", new double[] {1.0,0.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
         table.put("type:Color|NOM", new double[] {0.0,0.0,0.0,0.0,Double.NaN,0.0,0.0,0.0,0.0});
         table.put("type:Color|NOA", new double[] {3.0,3.0,3.0,3.0,Double.NaN,3.0,3.0,0.0,0.0});
         table.put("type:Color|NOPUBM", new double[] {0.0,0.0,0.0,0.0,Double.NaN,0.0,0.0,0.0,0.0});
@@ -577,6 +582,7 @@ class ShapesMetricAuditTest {
         table.put("type:Color|LCOM_H", new double[] {0.0,0.0,0.0,0.0,Double.NaN,0.0,0.0,0.0,0.0});
         table.put("type:Color|CLUMP_PARAMS", new double[] {0.0,0.0,0.0,0.0,Double.NaN,0.0,0.0,0.0,0.0});
         table.put("type:Color|NPA", new double[] {3.0,3.0,3.0,3.0,Double.NaN,3.0,3.0,0.0,0.0});
+        table.put("type:Color|NIF", new double[] {0.0,0.0,0.0,0.0,Double.NaN,0.0,0.0,0.0,0.0});
         table.put("type:Counter|NOM", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,2.0,1.0,1.0});
         table.put("type:Counter|NOA", new double[] {1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Counter|NOPUBM", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,2.0,1.0,1.0});
@@ -644,6 +650,7 @@ class ShapesMetricAuditTest {
         table.put("type:Counter|LCOM_H", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("type:Counter|CLUMP_PARAMS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Counter|NPA", new double[] {1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("type:Counter|NIF", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Recur|NOM", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,2.0,1.0,1.0});
         table.put("type:Recur|NOA", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Recur|NOPUBM", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,2.0,1.0,1.0});
@@ -711,6 +718,7 @@ class ShapesMetricAuditTest {
         table.put("type:Recur|LCOM_H", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("type:Recur|CLUMP_PARAMS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Recur|NPA", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("type:Recur|NIF", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Twin|NOM", new double[] {2.0,2.0,2.0,2.0,2.0,2.0,3.0,2.0,2.0});
         table.put("type:Twin|NOA", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Twin|NOPUBM", new double[] {2.0,2.0,2.0,2.0,2.0,2.0,3.0,2.0,2.0});
@@ -778,6 +786,7 @@ class ShapesMetricAuditTest {
         table.put("type:Twin|LCOM_H", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("type:Twin|CLUMP_PARAMS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Twin|NPA", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("type:Twin|NIF", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:App|NOM", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,2.0,1.0,1.0});
         table.put("type:App|NOA", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:App|NOPUBM", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,2.0,1.0,1.0});
@@ -845,6 +854,7 @@ class ShapesMetricAuditTest {
         table.put("type:App|LCOM_H", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("type:App|CLUMP_PARAMS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:App|NPA", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("type:App|NIF", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Base.value|CYCLO", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("method:Base.value|LOC", new double[] {3.0,2.0,3.0,3.0,3.0,3.0,3.0,3.0,3.0});
         table.put("method:Base.value|ATFD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});

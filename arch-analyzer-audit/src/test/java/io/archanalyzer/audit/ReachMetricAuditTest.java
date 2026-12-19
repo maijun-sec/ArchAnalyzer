@@ -53,7 +53,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The audit of the twelve measures that the two other programs never reach.
  *
- * <p>The shapes program and the cross program of the audit hold 85 of the 105
+ * <p>The shapes program and the cross program of the audit hold 86 of the 106
  * measures in Java, and a measure that never leaves zero is compared with the
  * other languages at zero: a change in it would not turn the build red. This
  * program holds the twelve features that those two programs do not have, and
