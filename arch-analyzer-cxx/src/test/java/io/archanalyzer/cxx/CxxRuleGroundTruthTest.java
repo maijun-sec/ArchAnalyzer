@@ -137,9 +137,9 @@ class CxxRuleGroundTruthTest {
                         "ancestors", 1.0, "inherited_fields", 1.0,
                         "inherited_used", 0.0, "inherited_ops_used", 0.0),
                 finding("DISTORTED_HIERARCHY", "Level6", "MEDIUM", 1.2,
-                        "dit", 7.0),
+                        "dit", 7.0, "ndd", 1.0),
                 finding("DISTORTED_HIERARCHY", "Level7", "MEDIUM", 1.2,
-                        "dit", 8.0),
+                        "dit", 8.0, "ndd", 0.0),
                 finding("TRADITION_BREAKER", "Child", "LOW", 0.4,
                         "nnew", 0.0, "noo_superclass", 1.0)));
     }
@@ -148,6 +148,8 @@ class CxxRuleGroundTruthTest {
     @DisplayName("the rules of the members fire on their own samples")
     void theRulesOfTheMembersFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("method.json"), RULES.resolve("method"), List.of(
+                finding("BLOB_OPERATION", "ComplexOne::complex(1)",
+                        "MEDIUM", 1.6, "cyclo", 22.0, "loc", 67.0),
                 finding("MESSAGE_CHAINS", "Chained::length(0)", "HIGH", 2.4,
                         "chain_length", 7.0),
                 finding("FEATURE_ENVY", "Envious::total(1)", "MEDIUM", 2.0,
@@ -178,6 +180,8 @@ class CxxRuleGroundTruthTest {
     @DisplayName("the rules of the coupling fire on their own samples")
     void theRulesOfTheCouplingFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         List<Map<String, Object>> expected = new ArrayList<>();
+        expected.add(finding("SIGNIFICANT_INTERNAL_DUPLICATION", "GodClass",
+                "HIGH", 2.4, "dup_lines_local", 255.0));
         // The package of the capsules holds five concrete types that one
         // package depends on, so it breaks the stable abstraction principle:
         // C and C++ have no abstract class that could hold the promise.
@@ -335,6 +339,8 @@ class CxxRuleGroundTruthTest {
                 StandardCharsets.UTF_8);
 
         assertFindings(dir.resolve("blob.json"), source, List.of(
+                finding("SIGNIFICANT_INTERNAL_DUPLICATION", "Blob",
+                        "HIGH", 2.4, "dup_lines_local", 1500.0),
                 finding("BLOB_CLASS", "Blob", "MEDIUM", 1.4,
                         "loc", 1600.0, "cyclo", 500.0),
                 finding("SPECULATIVE_GENERALITY", "Blob", "LOW", 0.4,

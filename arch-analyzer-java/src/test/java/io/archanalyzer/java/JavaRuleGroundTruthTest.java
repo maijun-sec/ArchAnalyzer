@@ -37,6 +37,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <p>The set is compared and not only the list of the rules, so that a
  * criterion that starts firing where it should not shows up here as well.
+ * <p>The blob operation has a sample of its own as well: a method that is
+ * forty-five lines long and that decides twelve times - long and complicated at
+ * the same time, and over the limit of the long method and of the complex
+ * method neither of them.
  */
 class JavaRuleGroundTruthTest {
 
@@ -46,6 +50,8 @@ class JavaRuleGroundTruthTest {
     @DisplayName("the rules of the simple kinds fire on their own samples")
     void theRulesOfTheSimpleKindsFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("simple.json"), RULES.resolve("simple"), List.of(
+                finding("SIGNIFICANT_INTERNAL_DUPLICATION", "rules.simple.dup.CopyPaste",
+                        "MEDIUM", 1.6, "dup_lines_local", 10.0),
                 finding("DUPLICATED_CODE", "rules.simple.dup.CopyPaste", "MEDIUM", 1.8,
                         "dup_lines", 10.0, "dup_ratio", 0.625),
                 finding("DUPLICATED_CODE", "rules.simple.sibling.SiblingOne", "MEDIUM", 1.8,
@@ -90,9 +96,9 @@ class JavaRuleGroundTruthTest {
                         "ancestors", 1.0, "inherited_fields", 1.0,
                         "inherited_ops_used", 0.0, "inherited_used", 0.0),
                 finding("DISTORTED_HIERARCHY", "rules.hierarchy.deep.Level6", "MEDIUM", 1.2,
-                        "dit", 7.0),
+                        "dit", 7.0, "ndd", 1.0),
                 finding("DISTORTED_HIERARCHY", "rules.hierarchy.deep.Level7", "MEDIUM", 1.2,
-                        "dit", 8.0),
+                        "dit", 8.0, "ndd", 0.0),
                 finding("TRADITION_BREAKER", "rules.hierarchy.tradition.Child", "LOW", 0.4,
                         "nnew", 0.0, "noo_superclass", 1.0)));
     }
@@ -107,6 +113,8 @@ class JavaRuleGroundTruthTest {
                         "atfd", 12.0, "fdp", 3.0, "laa", 0.0),
                 finding("INTENSIVE_COUPLING", "rules.method.intensive.Intensive.total(3)",
                         "MEDIUM", 1.6, "atfd", 12.0, "fdp", 3.0),
+                finding("BLOB_OPERATION", "rules.method.blob.Blob.blob(1)",
+                        "MEDIUM", 1.6, "cyclo", 12.0, "loc", 45.0),
                 finding("MESSAGE_CHAINS", "rules.method.chains.Chained.length(0)", "MEDIUM", 1.6,
                         "chain_length", 6.0),
                 finding("DEEP_NESTING", "rules.method.nesting.DeeplyNested.nested(1)",
@@ -123,6 +131,8 @@ class JavaRuleGroundTruthTest {
     @DisplayName("the rules of the coupling fire on their own samples")
     void theRulesOfTheCouplingFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         List<Map<String, Object>> expected = new ArrayList<>();
+        expected.add(finding("SIGNIFICANT_INTERNAL_DUPLICATION", "rules.coupling.god.GodClass",
+                "HIGH", 2.4, "dup_lines_local", 255.0));
         // The seventeen members of the god class read ten attributes of five
         // capsules and nothing of their own class, so every one of them is
         // a feature envy as well.
@@ -251,6 +261,8 @@ class JavaRuleGroundTruthTest {
         Files.writeString(source.resolve("Blob.java"), text.toString());
 
         assertFindings(dir.resolve("blob.json"), source, List.of(
+                finding("SIGNIFICANT_INTERNAL_DUPLICATION", "blob.Blob",
+                        "HIGH", 2.4, "dup_lines_local", 1200.0),
                 finding("BLOB_CLASS", "blob.Blob", "MEDIUM", 1.4, "loc", 1300.0, "cyclo", 400.0),
                 finding("SPECULATIVE_GENERALITY", "blob.Blob", "LOW", 0.4,
                         "nom", 100.0, "unused_members", 100.0)));

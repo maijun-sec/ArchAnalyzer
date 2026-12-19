@@ -62,6 +62,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *       of the compiler - a parameter without a type would be an
  *       {@code any} and would count as no reference at all.</li>
  * </ul>
+ * <p>The blob operation has a sample of its own as well: a method that is
+ * forty-five lines long and that decides twelve times - long and complicated at
+ * the same time, and over the limit of the long method and of the complex
+ * method neither of them.
  */
 class JavaScriptRuleGroundTruthTest {
 
@@ -71,6 +75,8 @@ class JavaScriptRuleGroundTruthTest {
     @DisplayName("the rules of the simple kinds fire on their own samples")
     void theRulesOfTheSimpleKindsFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("simple.json"), RULES.resolve("simple"), List.of(
+                finding("SIGNIFICANT_INTERNAL_DUPLICATION", "dup.CopyPaste",
+                        "MEDIUM", 1.6, "dup_lines_local", 10.0),
                 finding("DUPLICATED_CODE", "dup.CopyPaste", "MEDIUM", 1.8,
                         "dup_lines", 10.0, "dup_ratio", 0.625),
                 finding("DUPLICATED_CODE", "sibling.SiblingOne", "MEDIUM", 1.8,
@@ -117,9 +123,9 @@ class JavaScriptRuleGroundTruthTest {
                         "ancestors", 1.0, "inherited_fields", 1.0,
                         "inherited_used", 0.0, "inherited_ops_used", 0.0),
                 finding("DISTORTED_HIERARCHY", "deep.Level6", "MEDIUM", 1.2,
-                        "dit", 7.0),
+                        "dit", 7.0, "ndd", 1.0),
                 finding("DISTORTED_HIERARCHY", "deep.Level7", "MEDIUM", 1.2,
-                        "dit", 8.0),
+                        "dit", 8.0, "ndd", 0.0),
                 finding("TRADITION_BREAKER", "tradition.Child", "LOW", 0.4,
                         "nnew", 0.0, "noo_superclass", 1.0)));
     }
@@ -136,6 +142,8 @@ class JavaScriptRuleGroundTruthTest {
                         "atfd", 12.0, "fdp", 3.0, "laa", 0.0),
                 finding("INTENSIVE_COUPLING", "intensive.Intensive.total(3)",
                         "MEDIUM", 1.6, "atfd", 12.0, "fdp", 3.0),
+                finding("BLOB_OPERATION", "blob.Blob.blob(1)",
+                        "MEDIUM", 1.6, "cyclo", 12.0, "loc", 45.0),
                 finding("DEEP_NESTING", "nesting.DeeplyNested.nested(1)", "MEDIUM", 1.4,
                         "max_nesting", 4.0),
                 finding("COMPLEX_METHOD", "complex.ComplexOne.complex(1)", "LOW", 0.4,
@@ -150,6 +158,8 @@ class JavaScriptRuleGroundTruthTest {
     @DisplayName("the rules of the coupling fire on their own samples")
     void theRulesOfTheCouplingFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         List<Map<String, Object>> expected = new ArrayList<>();
+        expected.add(finding("SIGNIFICANT_INTERNAL_DUPLICATION", "god.GodClass",
+                "HIGH", 2.4, "dup_lines_local", 238.0));
         // The package of the capsules holds five concrete types that one
         // package depends on, so it breaks the stable abstraction principle:
         // JavaScript has no abstract class that could hold the promise.
@@ -290,6 +300,8 @@ class JavaScriptRuleGroundTruthTest {
         Files.writeString(source.resolve("Blob.js"), text.toString());
 
         assertFindings(dir.resolve("blob.json"), source, List.of(
+                finding("SIGNIFICANT_INTERNAL_DUPLICATION", "_root.Blob",
+                        "HIGH", 2.4, "dup_lines_local", 1200.0),
                 finding("BLOB_CLASS", "_root.Blob", "MEDIUM", 1.4, "loc", 1300.0, "cyclo", 400.0),
                 finding("SPECULATIVE_GENERALITY", "_root.Blob", "LOW", 0.4,
                         "nom", 100.0, "unused_members", 100.0)));

@@ -114,9 +114,9 @@ rules:
   - id: DISTORTED_HIERARCHY
     name: Distorted Hierarchy
     scope: TYPE
-    condition: "dit > ${DEPTH_HIERARCHY_MAX}"
+    condition: "dit > ${DEPTH_HIERARCHY_MAX} or ndd > 10"
     source: "Distorted Hierarchy of the inFusion help documentation v1.8.0 (an inheritance that is too narrow or too deep)"
-    thresholdSource: "Academic baseline (baselines/academic-baseline.yml): DEPTH_HIERARCHY_MAX=6 (research says that a human mind does not hold more than six levels)"
+    thresholdSource: "Academic baseline (baselines/academic-baseline.yml): DEPTH_HIERARCHY_MAX=6 (research says that a human mind does not hold more than six levels); the width of ten direct subclasses is calibrated by this tool (the documentation of inFusion says 'too narrow' and gives no number)"
     severity: MEDIUM
     weight: 0.6
     designProperties: [HIERARCHIES]
@@ -250,6 +250,21 @@ rules:
     weight: 0.8
     designProperties: [SIZE_COMPLEXITY, COHESION, HIERARCHIES]
     advice: Lift the part that the two siblings write twice into the common parent class (Pull Up), or extract it into a shared helper type
+
+  - id: SIGNIFICANT_INTERNAL_DUPLICATION
+    name: Significant Internal Duplication
+    scope: TYPE
+    condition: "dup_lines_local >= 10"
+    source: "Significant Internal Duplication of the inFusion help documentation v1.8.0 (the code that is written twice inside one class); Duplicated Code of Lanza & Marinescu 2006"
+    thresholdSource: "Calibrated by this tool: the same definition as DUPLICATED_CODE (a duplicated block is a normalised block of five consecutive lines, the threshold is ten lines)"
+    severity: MEDIUM
+    weight: 0.8
+    designProperties: [SIZE_COMPLEXITY, COHESION]
+    advice: Extract the part that the class writes twice (Extract Method), so that it is written once
+    severityBands:
+      - when: "dup_lines_local >= 20"
+        severity: HIGH
+        score: 3.0
 
   - id: DIVERGENT_CHANGE
     name: Divergent Change

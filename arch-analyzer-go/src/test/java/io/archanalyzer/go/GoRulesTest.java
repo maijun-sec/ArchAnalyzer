@@ -58,14 +58,13 @@ class GoRulesTest {
 
     private static final List<String> EXPECTED_RULES = List.of(
             "GOD_CLASS", "GOD_CLASS_INFUSION", "BLOB_CLASS", "DATA_CLASS",
-            "SCHIZOPHRENIC_CLASS",
-            "DISTORTED_HIERARCHY", "UNDERUTILIZED_INTERFACE", "EXCESSIVE_COUPLING",
-            "DATA_CLUMPS", "TRADITION_BREAKER", "MIDDLE_MAN", "UTILITY_CLASS",
-            "DUPLICATED_CODE", "SIGNIFICANT_SIBLING_DUPLICATION", "FEATURE_ENVY", "INTENSIVE_COUPLING",
-            "LONG_METHOD", "COMPLEX_METHOD", "LONG_PARAMETER_LIST", "MESSAGE_CHAINS",
-            "DEEP_NESTING", "DIVERGENT_CHANGE", "SPECULATIVE_GENERALITY",
-            "SHOTGUN_SURGERY", "SAP_BREAKER", "UNSTABLE_DEPENDENCIES",
-            "GLOBAL_DATA_ACCESS");
+            "SCHIZOPHRENIC_CLASS", "DISTORTED_HIERARCHY", "UNDERUTILIZED_INTERFACE",
+            "EXCESSIVE_COUPLING", "DATA_CLUMPS", "TRADITION_BREAKER", "MIDDLE_MAN",
+            "UTILITY_CLASS", "DUPLICATED_CODE", "SIGNIFICANT_SIBLING_DUPLICATION",
+            "SIGNIFICANT_INTERNAL_DUPLICATION", "FEATURE_ENVY", "INTENSIVE_COUPLING",
+            "LONG_METHOD", "BLOB_OPERATION", "COMPLEX_METHOD", "LONG_PARAMETER_LIST",
+            "MESSAGE_CHAINS", "DEEP_NESTING", "DIVERGENT_CHANGE", "SPECULATIVE_GENERALITY",
+            "SHOTGUN_SURGERY", "SAP_BREAKER", "UNSTABLE_DEPENDENCIES", "GLOBAL_DATA_ACCESS");
 
     private final MetricRegistry registry = Analyzer.defaultMetrics();
 
@@ -153,8 +152,10 @@ class GoRulesTest {
         // carries only behaviour and no state.
         assertEquals("(nom >= 3.0 and noa == 0.0)", conditionOf("UTILITY_CLASS"));
         // Go has no class inheritance: the only hierarchy is the embedding of
-        // an interface, and three levels are already deep.
-        assertEquals("dit > 2.0", conditionOf("DISTORTED_HIERARCHY"));
+        // an interface, and three levels are already deep. The width of the
+        // hierarchy is read as well: a type with more than ten direct
+        // descendants is a distorted hierarchy on both branches.
+        assertEquals("(dit > 2.0 or ndd > 10.0)", conditionOf("DISTORTED_HIERARCHY"));
         // An interface that only forwards another one is the Go counterpart
         // of a subclass that adds nothing. A concrete type that implements
         // an interface and adds nothing is the ordinary way of writing Go,

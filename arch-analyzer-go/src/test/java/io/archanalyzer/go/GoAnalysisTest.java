@@ -219,7 +219,7 @@ class GoAnalysisTest {
         // The rules that the sample does not trigger are asked as well: a
         // rule that is never evaluated would look like a rule that never
         // fires.
-        assertEquals(26, result.flaws().size(), "the hits of the sample: " + hits);
+        assertEquals(27, result.flaws().size(), "the hits of the sample: " + hits);
     }
 
     private FlawInstance flaw(String id, String entityFqn) {

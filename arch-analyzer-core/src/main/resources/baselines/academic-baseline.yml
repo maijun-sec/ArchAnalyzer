@@ -33,21 +33,17 @@
 # meaning: an inheritance that is too wide is as wrong as one that is too
 # narrow.
 #
-# The file holds fourteen constants. Seven of them are read by the rule files:
-# FEW, VERY_HIGH, TIGHT_COHESION, WOC_GOD_CLASS, CPFD_MANY, LOC_BLOB_CLASS and
-# DEPTH_HIERARCHY_MAX. Four of them are read by the report: the ends of the
-# two industry ranges of the inheritance ratios, ND_RANGE_LOW, ND_RANGE_HIGH,
-# HIT_RANGE_LOW and HIT_RANGE_HIGH. The three that are not read by a rule are
-# the academic
-# reference points of the criteria whose operative number this tool
-# calibrated: ATFD_FEATURE_ENVY (5) and LAA_FEATURE_ENVY (0.333) are the
-# thresholds of the feature envy of Lanza & Marinescu, the same numbers as
-# FEW and TIGHT_COHESION, and CYCLOMATIC_HIGH (10) is the academic high value
-# of the cyclomatic complexity, while the criterion of the complex method uses
-# the stricter 20 that this tool calibrated. They stay here because the
-# threshold of a criterion and the number it was derived from belong together,
-# and because a team that wants the academic form has to be able to point at
-# it.
+# The file holds fourteen constants. Eight of them are read by the rule files:
+# FEW, VERY_HIGH, TIGHT_COHESION, WOC_GOD_CLASS, CPFD_MANY, LOC_BLOB_CLASS,
+# DEPTH_HIERARCHY_MAX and CYCLOMATIC_HIGH. Four of them are read by the report:
+# the ends of the two industry ranges of the inheritance ratios, ND_RANGE_LOW,
+# ND_RANGE_HIGH, HIT_RANGE_LOW and HIT_RANGE_HIGH. The two that are not read by
+# a rule are the academic reference points of the criteria whose operative
+# number this tool calibrated: ATFD_FEATURE_ENVY (5) and LAA_FEATURE_ENVY
+# (0.333) are the thresholds of the feature envy of Lanza & Marinescu, the same
+# numbers as FEW and TIGHT_COHESION. They stay here because the threshold of a
+# criterion and the number it was derived from belong together, and because a
+# team that wants the academic form has to be able to point at it.
 #
 # Every constant below has a source in the "sources" block. A threshold that
 # cannot be traced is a guess, and a guess does not belong in this file.

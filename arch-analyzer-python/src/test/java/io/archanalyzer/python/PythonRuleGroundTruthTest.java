@@ -80,6 +80,8 @@ class PythonRuleGroundTruthTest {
     @DisplayName("the rules of the simple kinds fire on their own samples")
     void theRulesOfTheSimpleKindsFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("simple.json"), RULES.resolve("simple"), List.of(
+                finding("SIGNIFICANT_INTERNAL_DUPLICATION", "dup.CopyPaste",
+                        "MEDIUM", 1.6, "dup_lines_local", 10.0),
                 finding("DUPLICATED_CODE", "dup.CopyPaste", "MEDIUM", 1.8,
                         "dup_lines", 10.0, "dup_ratio", 0.625),
                 finding("DUPLICATED_CODE", "sibling.SiblingOne", "MEDIUM", 1.8,
@@ -126,9 +128,9 @@ class PythonRuleGroundTruthTest {
                         "ancestors", 1.0, "inherited_fields", 1.0,
                         "inherited_used", 0.0, "inherited_ops_used", 0.0),
                 finding("DISTORTED_HIERARCHY", "deep.Level6", "MEDIUM", 1.2,
-                        "dit", 7.0),
+                        "dit", 7.0, "ndd", 1.0),
                 finding("DISTORTED_HIERARCHY", "deep.Level7", "MEDIUM", 1.2,
-                        "dit", 8.0),
+                        "dit", 8.0, "ndd", 0.0),
                 finding("TRADITION_BREAKER", "tradition.Child", "LOW", 0.4,
                         "nnew", 0.0, "noo_superclass", 1.0)));
     }
@@ -137,6 +139,8 @@ class PythonRuleGroundTruthTest {
     @DisplayName("the rules of the members fire on their own samples")
     void theRulesOfTheMembersFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("method.json"), RULES.resolve("method"), List.of(
+                finding("BLOB_OPERATION", "complex.ComplexOne.complex(1)",
+                        "MEDIUM", 1.6, "cyclo", 22.0, "loc", 46.0),
                 finding("MESSAGE_CHAINS", "chains.Chained.length(0)", "HIGH", 2.4,
                         "chain_length", 7.0),
                 finding("FEATURE_ENVY", "envy.Envious.total(1)", "MEDIUM", 2.0,
@@ -167,6 +171,8 @@ class PythonRuleGroundTruthTest {
     @DisplayName("the rules of the coupling fire on their own samples")
     void theRulesOfTheCouplingFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         List<Map<String, Object>> expected = new ArrayList<>();
+        expected.add(finding("SIGNIFICANT_INTERNAL_DUPLICATION", "god.GodClass",
+                "HIGH", 2.4, "dup_lines_local", 221.0));
         // The package of the capsules holds five concrete types that one
         // package depends on, so it breaks the stable abstraction principle:
         // Python has no abstract class that could hold the promise.
@@ -317,6 +323,8 @@ class PythonRuleGroundTruthTest {
         Files.writeString(source.resolve("Blob.py"), text.toString());
 
         assertFindings(dir.resolve("blob.json"), source, List.of(
+                finding("SIGNIFICANT_INTERNAL_DUPLICATION", "_root.Blob",
+                        "HIGH", 2.4, "dup_lines_local", 1200.0),
                 finding("BLOB_CLASS", "_root.Blob", "MEDIUM", 1.4, "loc", 1200.0, "cyclo", 500.0),
                 finding("SPECULATIVE_GENERALITY", "_root.Blob", "LOW", 0.4,
                         "nom", 100.0, "unused_members", 100.0)));

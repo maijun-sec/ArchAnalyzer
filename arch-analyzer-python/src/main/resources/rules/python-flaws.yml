@@ -118,9 +118,9 @@ rules:
   - id: DISTORTED_HIERARCHY
     name: Distorted Hierarchy
     scope: TYPE
-    condition: "dit > ${DEPTH_HIERARCHY_MAX}"
+    condition: "dit > ${DEPTH_HIERARCHY_MAX} or ndd > 10"
     source: "Distorted Hierarchy of the inFusion help documentation v1.8.0 (an inheritance that is too narrow or too deep)"
-    thresholdSource: "Academic baseline (baselines/academic-baseline.yml): DEPTH_HIERARCHY_MAX=6 (research says that a human mind does not hold more than six levels)"
+    thresholdSource: "Academic baseline (baselines/academic-baseline.yml): DEPTH_HIERARCHY_MAX=6 (research says that a human mind does not hold more than six levels); the width of ten direct subclasses is calibrated by this tool (the documentation of inFusion says 'too narrow' and gives no number)"
     severity: MEDIUM
     weight: 0.6
     designProperties: [HIERARCHIES]
@@ -232,6 +232,21 @@ rules:
     designProperties: [SIZE_COMPLEXITY, COHESION, HIERARCHIES]
     advice: Lift the part that the two siblings write twice into the common base class, or extract it into a mixin or a shared helper class
 
+  - id: SIGNIFICANT_INTERNAL_DUPLICATION
+    name: Significant Internal Duplication
+    scope: TYPE
+    condition: "dup_lines_local >= 10"
+    source: "Significant Internal Duplication of the inFusion help documentation v1.8.0 (the code that is written twice inside one class); Duplicated Code of Lanza & Marinescu 2006"
+    thresholdSource: "Calibrated by this tool: the same definition as DUPLICATED_CODE (a duplicated block is a normalised block of five consecutive lines, the threshold is ten lines)"
+    severity: MEDIUM
+    weight: 0.8
+    designProperties: [SIZE_COMPLEXITY, COHESION]
+    advice: Extract the part that the class writes twice (Extract Method), so that it is written once
+    severityBands:
+      - when: "dup_lines_local >= 20"
+        severity: HIGH
+        score: 3.0
+
   - id: FEATURE_ENVY
     name: Feature Envy
     scope: METHOD
@@ -264,6 +279,21 @@ rules:
     weight: 0.4
     designProperties: [SIZE_COMPLEXITY]
     advice: Extract the function (Extract Function); Python writes one statement per line, so 70 lines are already long
+
+  - id: BLOB_OPERATION
+    name: Blob Operation
+    scope: METHOD
+    condition: "cyclo > ${CYCLOMATIC_HIGH} and loc > 35"
+    source: "Blob Operation of the inFusion help documentation v1.8.0 (a method that is long and complicated at the same time)"
+    thresholdSource: "Academic baseline (baselines/academic-baseline.yml): CYCLOMATIC_HIGH=10 (the high band of the cyclomatic complexity of Lanza & Marinescu 2006); the length of 35 lines is calibrated by this tool (half of the 70 lines at which a method of this language counts as long, so that the blob operation is found before the single limits are reached)"
+    severity: MEDIUM
+    weight: 0.8
+    designProperties: [SIZE_COMPLEXITY]
+    advice: Extract the method (Extract Method), or split it into steps that each do one thing
+    severityBands:
+      - when: "cyclo > 20 and loc > 70"
+        severity: HIGH
+        score: 3.0
 
   - id: COMPLEX_METHOD
     name: Complex Function

@@ -91,6 +91,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li>the chain of calls is built of the calls alone, for the reading of
  *       an attribute is not a call.</li>
  * </ul>
+ * <p>The blob operation has a sample of its own as well: a method that is
+ * forty lines long and that decides twelve times - long and complicated at
+ * the same time, and over the limit of the long method and of the complex
+ * method neither of them.
  */
 class GoRuleGroundTruthTest {
 
@@ -168,8 +172,8 @@ class GoRuleGroundTruthTest {
         // and not an edge, so the chain of the embed sample stays one level
         // deep and the rule is quiet there.
         assertFindings(dir.resolve("hierarchy.json"), RULES.resolve("hierarchy"), List.of(
-                finding("DISTORTED_HIERARCHY", "deep.Level2", "MEDIUM", 1.2, "dit", 3.0),
-                finding("DISTORTED_HIERARCHY", "deep.Level3", "MEDIUM", 1.2, "dit", 4.0),
+                finding("DISTORTED_HIERARCHY", "deep.Level2", "MEDIUM", 1.2, "dit", 3.0, "ndd", 1.0),
+                finding("DISTORTED_HIERARCHY", "deep.Level3", "MEDIUM", 1.2, "dit", 4.0, "ndd", 0.0),
                 finding("TRADITION_BREAKER", "tradition.Child", "LOW", 0.4,
                         "is_interface", 1.0, "nnew", 0.0, "noi", 1.0)));
     }
@@ -184,6 +188,8 @@ class GoRuleGroundTruthTest {
                         "atfd", 12.0, "fdp", 3.0, "laa", 0.0),
                 finding("INTENSIVE_COUPLING", "intensive.Intensive.Total(3)", "MEDIUM", 1.6,
                         "atfd", 12.0, "fdp", 3.0),
+                finding("BLOB_OPERATION", "blob.Blob.Blob(1)",
+                        "MEDIUM", 1.6, "cyclo", 12.0, "loc", 40.0),
                 finding("MESSAGE_CHAINS", "chains.Chained.Length(0)", "MEDIUM", 1.6,
                         "chain_length", 6.0),
                 finding("DEEP_NESTING", "nesting.DeeplyNested.Nested(1)", "MEDIUM", 1.4,
@@ -211,6 +217,8 @@ class GoRuleGroundTruthTest {
     @DisplayName("the rules of the coupling fire on their own samples")
     void theRulesOfTheCouplingFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         List<Map<String, Object>> expected = new ArrayList<>();
+        expected.add(finding("SIGNIFICANT_INTERNAL_DUPLICATION", "god.GodClass",
+                "HIGH", 2.4, "dup_lines_local", 221.0));
         // The package of the capsules is not abstract, it depends on nobody
         // and one package depends on it, so it breaks the stable abstraction.
         expected.add(finding("SAP_BREAKER", "capsules", "HIGH", 3.0,
@@ -362,6 +370,8 @@ class GoRuleGroundTruthTest {
         Files.writeString(source.resolve("blob.go"), text.toString());
 
         assertFindings(dir.resolve("blob.json"), source, List.of(
+                finding("SIGNIFICANT_INTERNAL_DUPLICATION", "blob.Blob",
+                        "HIGH", 2.4, "dup_lines_local", 1400.0),
                 finding("BLOB_CLASS", "blob.Blob", "MEDIUM", 1.4,
                         "cyclo", 500.0, "loc", 1500.0),
                 finding("SPECULATIVE_GENERALITY", "blob.Blob", "LOW", 0.4,

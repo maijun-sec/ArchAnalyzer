@@ -121,11 +121,17 @@ class KotlinAnalysisTest {
         // The sample has no two siblings that write the same code, so the
         // rule of the sibling duplication finds nothing here.
         expected.put("SIGNIFICANT_SIBLING_DUPLICATION", 0);
+        // One type of the sample writes the same block of code twice, so
+        // the rule of the duplication inside one type finds it.
+        expected.put("SIGNIFICANT_INTERNAL_DUPLICATION", 1);
         expected.put("DIVERGENT_CHANGE", 1);
         expected.put("SPECULATIVE_GENERALITY", 1);
         expected.put("FEATURE_ENVY", 4);
         expected.put("INTENSIVE_COUPLING", 1);
         expected.put("LONG_METHOD", 1);
+        // No method of the sample is long and complicated at the same time,
+        // so the rule of the blob operation finds nothing.
+        expected.put("BLOB_OPERATION", 0);
         expected.put("COMPLEX_METHOD", 1);
         expected.put("LONG_PARAMETER_LIST", 1);
         expected.put("MESSAGE_CHAINS", 1);
@@ -144,7 +150,7 @@ class KotlinAnalysisTest {
         // of another package finds nothing.
         expected.put("GLOBAL_DATA_ACCESS", 0);
         assertEquals(expected, hits, "the sample does not exercise the rule set as it should");
-        assertEquals(41, analyse().flaws().size());
+        assertEquals(42, analyse().flaws().size());
     }
 
     @Test

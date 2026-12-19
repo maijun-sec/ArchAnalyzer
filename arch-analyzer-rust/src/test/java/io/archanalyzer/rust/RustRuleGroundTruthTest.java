@@ -46,7 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * set is compared and not only the list of the rules, so that a criterion
  * that starts firing where it should not shows up here as well.
  *
- * <p>The rule set of Rust holds twenty-seven rules and the rule of the
+ * <p>The rule set of Rust holds thirty rules and the rule of the
  * architecture layer. The thresholds are the ones of the core and of the
  * other frontends; the language makes a difference in the criteria that
  * look at a hierarchy, and the rule set says where:
@@ -70,7 +70,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * </ul>
  *
  * <p>Every rule of the rule set of Rust fires on a sample of its own: none
- * of the twenty-seven rules is out of reach of the language. Two of them
+ * of the thirty rules is out of reach of the language. Two of them
  * read the tree of the promises, and the sample of the hierarchies holds
  * the code that fires them:
  *
@@ -183,7 +183,12 @@ class RustRuleGroundTruthTest {
                 finding("UTILITY_CLASS", "simple.speculative.Speculative", "LOW", 0.3,
                         "noa", 0.0, "nom", 8.0),
                 finding("UTILITY_CLASS", "simple.utility.Helpers", "LOW", 0.3,
-                        "noa", 0.0, "nom", 3.0)));
+                        "noa", 0.0, "nom", 3.0),
+                // The file imports a type that it never uses: the use
+                // declaration binds the name, and nothing of the file mentions
+                // it, so the frontend marks it as an import that nothing uses.
+                finding("UNNECESSARY_COUPLING", "simple.unused.Holder", "LOW", 0.3,
+                        "unused_imports", 1.0)));
     }
 
     @Test
@@ -211,10 +216,10 @@ class RustRuleGroundTruthTest {
                 // The third promise of the chain is three deep: dit = 3 and
                 // the criterion asks for more than two.
                 finding("DISTORTED_HIERARCHY", "hierarchy.deep.Level2", "MEDIUM", 1.2,
-                        "dit", 3.0),
+                        "dit", 3.0, "ndd", 1.0),
                 // The fourth promise of the chain is four deep: dit = 4.
                 finding("DISTORTED_HIERARCHY", "hierarchy.deep.Level3", "MEDIUM", 1.2,
-                        "dit", 4.0),
+                        "dit", 4.0, "ndd", 0.0),
                 // The child promise takes the promise of its parent over and
                 // writes nothing of its own: it is a promise, it inherits
                 // one promised member and it writes none, so the criterion
@@ -324,6 +329,8 @@ class RustRuleGroundTruthTest {
     @DisplayName("the rules of the methods fire on their own samples")
     void theRulesOfTheMethodsFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("method.json"), RULES.resolve("method"), List.of(
+                finding("BLOB_OPERATION", "method.complex.ComplexOne.complex(1)",
+                        "MEDIUM", 1.6, "cyclo", 22.0, "loc", 67.0),
                 finding("FEATURE_ENVY", "method.envy.Envious.total(1)", "MEDIUM", 2.0,
                         "atfd", 6.0, "fdp", 1.0, "laa", 0.0),
                 finding("FEATURE_ENVY", "method.intensive.Intensive.total(3)", "MEDIUM", 2.0,
@@ -368,6 +375,8 @@ class RustRuleGroundTruthTest {
     @DisplayName("the rules of the coupling fire on their own samples")
     void theRulesOfTheCouplingFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         List<Map<String, Object>> expected = new ArrayList<>();
+        expected.add(finding("SIGNIFICANT_INTERNAL_DUPLICATION", "coupling.god.GodClass",
+                "HIGH", 2.4, "dup_lines_local", 272.0));
         // The package of the capsules is not abstract, it depends on nobody
         // and one package depends on it, so it breaks the stable abstraction.
         expected.add(finding("SAP_BREAKER", "coupling.capsules", "HIGH", 3.0,
@@ -519,6 +528,8 @@ class RustRuleGroundTruthTest {
         Files.writeString(source.resolve("lib.rs"), text.toString());
 
         assertFindings(dir.resolve("blob.json"), source, List.of(
+                finding("SIGNIFICANT_INTERNAL_DUPLICATION", "blob.Blob",
+                        "HIGH", 2.4, "dup_lines_local", 1400.0),
                 finding("BLOB_CLASS", "blob.Blob", "MEDIUM", 1.4,
                         "cyclo", 500.0, "loc", 1500.0),
                 finding("SPECULATIVE_GENERALITY", "blob.Blob", "LOW", 0.4,

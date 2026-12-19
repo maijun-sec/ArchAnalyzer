@@ -66,7 +66,7 @@ class JavaScriptFrontendTest {
         assertEquals("javascript", frontend.languageId());
         assertEquals("JavaScript (TypeScript compiler)", frontend.displayName());
         assertEquals(CommentStyle.C_LIKE, frontend.commentStyle());
-        assertEquals(29, frontend.defaultRules().size());
+        assertEquals(31, frontend.defaultRules().size());
     }
 
     @Test
