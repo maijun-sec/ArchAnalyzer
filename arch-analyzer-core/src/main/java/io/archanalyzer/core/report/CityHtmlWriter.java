@@ -74,10 +74,26 @@ public final class CityHtmlWriter {
      * @throws IOException when the page cannot be written
      */
     public void write(AnalysisResult result, Path target, City.Level level) throws IOException {
+        write(result, target, level, City.Channels.defaults());
+    }
+
+    /**
+     * Writes the page to a file, with the channels bound to the given measures.
+     *
+     * @param result   the analysis whose model holds the system
+     * @param target   the file the page is written to
+     * @param level    the level the city is drawn on
+     * @param channels the measures the channels of the city are bound to
+     * @throws IOException when the page cannot be written
+     */
+    public void write(AnalysisResult result,
+                      Path target,
+                      City.Level level,
+                      City.Channels channels) throws IOException {
         if (target.getParent() != null) {
             Files.createDirectories(target.getParent());
         }
-        Files.writeString(target, toHtml(result, level), StandardCharsets.UTF_8);
+        Files.writeString(target, toHtml(result, level, channels), StandardCharsets.UTF_8);
     }
 
     /**
@@ -88,7 +104,19 @@ public final class CityHtmlWriter {
      * @return the page
      */
     public String toHtml(AnalysisResult result, City.Level level) {
-        City city = City.of(result, level);
+        return toHtml(result, level, City.Channels.defaults());
+    }
+
+    /**
+     * Renders the page, with the channels bound to the given measures.
+     *
+     * @param result   the analysis whose model holds the system
+     * @param level    the level the city is drawn on
+     * @param channels the measures the channels of the city are bound to
+     * @return the page
+     */
+    public String toHtml(AnalysisResult result, City.Level level, City.Channels channels) {
+        City city = City.of(result, level, channels);
         CityLayout.Drawing drawing = CityLayout.draw(city);
 
         StringBuilder html = new StringBuilder(1 << 16);
@@ -105,6 +133,7 @@ public final class CityHtmlWriter {
         kpis(html, city, drawing);
         citySection(html, city, drawing);
         districtsSection(html, city);
+        measuresSection(html, city);
         footer(html);
 
         html.append("</body>\n</html>\n");
@@ -123,6 +152,7 @@ public final class CityHtmlWriter {
         html.append("<nav class=\"toc\">")
                 .append("<a href=\"#city\">The city</a>")
                 .append("<a href=\"#districts\">The districts</a>")
+                .append("<a href=\"#measures\">The measures</a>")
                 .append("</nav>\n</div>\n");
     }
 
@@ -167,6 +197,9 @@ public final class CityHtmlWriter {
 
         html.append("<div class=\"city-wrap\">\n");
         html.append("<svg id=\"city-svg\" data-width=\"").append(round(drawing.width()))
+                .append("\" data-height-measure=\"").append(HtmlReportWriter.escape(city.channels().height()))
+                .append("\" data-width-measure=\"").append(HtmlReportWriter.escape(city.channels().width()))
+                .append("\" data-colour-measure=\"").append(HtmlReportWriter.escape(city.channels().colour()))
                 .append("\" data-height=\"").append(round(drawing.height()))
                 .append("\" xmlns=\"http://www.w3.org/2000/svg\">\n");
         html.append("<g id=\"city-viewport\">\n");
@@ -200,13 +233,14 @@ public final class CityHtmlWriter {
                     .append("\">").append(HtmlReportWriter.escape(district.name()))
                     .append("</text>\n");
             for (CityLayout.BuildingBox building : district.buildings()) {
-                html.append("<g class=\"building ").append(severity(building.defects()))
+                html.append("<g class=\"building ").append(severity(city.colourClass(building.colourValue())))
                         .append(building.aggregate() ? " aggregate" : "")
                         .append("\" data-id=\"").append(HtmlReportWriter.escape(building.id()))
                         .append("\" data-name=\"").append(HtmlReportWriter.escape(building.name()))
                         .append("\" data-kind=\"").append(HtmlReportWriter.escape(building.kind()))
-                        .append("\" data-loc=\"").append(building.loc())
-                        .append("\" data-members=\"").append(building.members())
+                        .append("\" data-height=\"").append(number(building.heightValue()))
+                        .append("\" data-width=\"").append(number(building.widthValue()))
+                        .append("\" data-colour=\"").append(number(building.colourValue()))
                         .append("\" data-defects=\"").append(building.defects())
                         .append("\" data-district=\"").append(HtmlReportWriter.escape(district.name()))
                         .append("\">\n");
@@ -226,12 +260,25 @@ public final class CityHtmlWriter {
         html.append("</div>\n");
 
         html.append("<div class=\"legend\">");
-        html.append("<span class=\"swatch s0\"></span>no defect");
-        html.append("<span class=\"swatch s1\"></span>1 to 2 defects");
-        html.append("<span class=\"swatch s2\"></span>3 to 5 defects");
-        html.append("<span class=\"swatch s3\"></span>more than 5 defects");
-        html.append("<span class=\"muted\">The height of a building is its lines of code, "
-                + "the width of it is its number of members.</span>");
+        if (City.Channels.DEFECTS.equalsIgnoreCase(city.channels().colour())) {
+            html.append("<span class=\"swatch s0\"></span>no defect");
+            html.append("<span class=\"swatch s1\"></span>1 to 2 defects");
+            html.append("<span class=\"swatch s2\"></span>3 to 5 defects");
+            html.append("<span class=\"swatch s3\"></span>more than 5 defects");
+        } else {
+            html.append("<span class=\"swatch s0\"></span>the lowest quarter");
+            html.append("<span class=\"swatch s1\"></span>the second quarter");
+            html.append("<span class=\"swatch s2\"></span>the third quarter");
+            html.append("<span class=\"swatch s3\"></span>the highest quarter");
+        }
+        html.append("<span class=\"muted\">The height of a building is ")
+                .append(HtmlReportWriter.escape(city.channels().height()))
+                .append(", the width of it is ")
+                .append(HtmlReportWriter.escape(city.channels().width()))
+                .append(" and the colour is ")
+                .append(HtmlReportWriter.escape(city.channels().colour()))
+                .append(".</span>");
+        html.append("</div>\n");
         html.append("</div>\n");
 
         if (drawing.omitted() > 0) {
@@ -286,6 +333,36 @@ public final class CityHtmlWriter {
         html.append("</section>\n");
     }
 
+    /**
+     * The measures the channels of the city are bound to.
+     *
+     * <p>The page names the measures a channel can be bound to, so that a
+     * reader knows what the city can be asked to draw.
+     */
+    private void measuresSection(StringBuilder html, City city) {
+        html.append("<section id=\"measures\">\n<h2>The measures</h2>\n");
+        html.append("<p class=\"note\">The height of a building is ")
+                .append(HtmlReportWriter.escape(city.channels().height()))
+                .append(", the width of it is ")
+                .append(HtmlReportWriter.escape(city.channels().width()))
+                .append(", the colour is ")
+                .append(HtmlReportWriter.escape(city.channels().colour()))
+                .append(" and the order of the buildings in a district is ")
+                .append(HtmlReportWriter.escape(city.channels().order()))
+                .append(".</p>\n");
+        html.append("<p class=\"muted\">A channel can be bound to: ");
+        boolean first = true;
+        for (String measure : City.offeredMeasures()) {
+            if (!first) {
+                html.append(", ");
+            }
+            html.append("<code>").append(HtmlReportWriter.escape(measure)).append("</code>");
+            first = false;
+        }
+        html.append(".</p>\n</section>\n");
+    }
+
+
     private void footer(StringBuilder html) {
         html.append("<footer><p>Generated by arch-analyzer. The JSON report is the "
                 + "machine-readable contract of the same data and carries every edge of "
@@ -296,6 +373,19 @@ public final class CityHtmlWriter {
 
     private String round(double value) {
         return String.valueOf(Math.round(value * 10.0) / 10.0);
+    }
+
+    /**
+     * A measure of the run, written the way a reader reads it.
+     *
+     * <p>A measure that is a whole number is written without its fraction,
+     * so that the page shows the number the report shows.
+     */
+    private static String number(double value) {
+        if (value == Math.rint(value) && !Double.isInfinite(value)) {
+            return String.valueOf((long) value);
+        }
+        return String.valueOf(value);
     }
 
     private String style() {
@@ -390,6 +480,9 @@ public final class CityHtmlWriter {
                   var svg = document.getElementById('city-svg');
                   var viewport = document.getElementById('city-viewport');
                   var panel = document.getElementById('city-panel');
+                  var heightMeasure = svg.getAttribute('data-height-measure');
+                  var widthMeasure = svg.getAttribute('data-width-measure');
+                  var colourMeasure = svg.getAttribute('data-colour-measure');
                   var search = document.getElementById('city-search');
                   var hits = document.getElementById('city-hits');
                   if (!svg || !viewport || !panel) { return; }
@@ -404,8 +497,9 @@ public final class CityHtmlWriter {
                       id: g.getAttribute('data-id'),
                       name: g.getAttribute('data-name'),
                       kind: g.getAttribute('data-kind'),
-                      loc: g.getAttribute('data-loc'),
-                      members: g.getAttribute('data-members'),
+                      height: g.getAttribute('data-height'),
+                      width: g.getAttribute('data-width'),
+                      colour: g.getAttribute('data-colour'),
                       defects: g.getAttribute('data-defects'),
                       district: g.getAttribute('data-district'),
                       element: g
@@ -462,8 +556,9 @@ public final class CityHtmlWriter {
                     panel.innerHTML = '<h3>' + esc(building.name) + '</h3>'
                       + '<p class="muted">' + esc(building.kind) + ' · '
                       + esc(building.district) + '</p>'
-                      + rows([['Lines of code', building.loc],
-                              ['Members', building.members],
+                      + rows([['Height (' + heightMeasure + ')', building.height],
+                              ['Width (' + widthMeasure + ')', building.width],
+                              ['Colour (' + colourMeasure + ')', building.colour],
                               ['Defects', building.defects]]);
                   }
 

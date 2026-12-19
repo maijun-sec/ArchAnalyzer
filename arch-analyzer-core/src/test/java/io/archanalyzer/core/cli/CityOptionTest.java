@@ -87,4 +87,54 @@ class CityOptionTest {
         assertTrue(run.err().contains("Invalid city level"),
                 "the console says why: " + run.err());
     }
+
+    @Test
+    @DisplayName("the measures of the channels are honoured")
+    void theMeasuresOfTheChannelsAreHonoured(@TempDir Path dir) throws IOException {
+        Path model = CliFixture.writeModel(CliFixture.cyclicModel(), dir, "model.json");
+        Path city = dir.resolve("city.html");
+
+        CliFixture.CliRun run = CliFixture.analyze("analyze",
+                "--model", model.toString(),
+                "--city", city.toString(),
+                "--city-height", "CYCLO");
+
+        assertEquals(0, run.exitCode(), "the run itself did not fail: " + run.err());
+        String page = Files.readString(city);
+        assertTrue(page.contains("data-height-measure=\"CYCLO\""),
+                "the page names the measure of the height");
+        // The type of the fixture holds one method of a complexity of one,
+        // so the height of its building is one and not the three lines of
+        // code it would be by default.
+        assertTrue(page.contains("data-kind=\"CLASS\" data-height=\"1\""),
+                "the height of the building is the complexity of the type");
+    }
+
+    @Test
+    @DisplayName("an option without a value is refused")
+    void anOptionWithoutAValueIsRefused(@TempDir Path dir) throws IOException {
+        Path model = CliFixture.writeModel(CliFixture.cyclicModel(), dir, "model.json");
+
+        CliFixture.CliRun run = CliFixture.analyze("analyze",
+                "--model", model.toString(),
+                "--city-height");
+
+        assertEquals(2, run.exitCode(), "the run did not go on: " + run.out());
+        assertTrue(run.err().contains("Missing value for --city-height"),
+                "the console says why: " + run.err());
+    }
+
+    @Test
+    @DisplayName("a measure nobody knows is refused")
+    void aMeasureNobodyKnowsIsRefused(@TempDir Path dir) throws IOException {
+        Path model = CliFixture.writeModel(CliFixture.cyclicModel(), dir, "model.json");
+
+        CliFixture.CliRun run = CliFixture.analyze("analyze",
+                "--model", model.toString(),
+                "--city-color", "NOT_A_MEASURE");
+
+        assertEquals(2, run.exitCode(), "the run did not go on: " + run.out());
+        assertTrue(run.err().contains("Invalid city measure"),
+                "the console says why: " + run.err());
+    }
 }

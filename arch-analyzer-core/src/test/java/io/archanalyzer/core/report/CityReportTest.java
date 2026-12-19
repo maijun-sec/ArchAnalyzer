@@ -58,8 +58,8 @@ class CityReportTest {
 
         assertTrue(page.contains("data-id=\"com.example.alpha.Alpha\""),
                 "the building of the alpha type is there");
-        assertTrue(page.contains("data-loc=\"10\""),
-                "the building carries the lines of code of its type");
+        assertTrue(page.contains("data-height=\"10\""),
+                "the building carries the height of its type");
         assertTrue(page.contains("data-defects=\"2\""),
                 "the building carries the defects of its type");
         assertTrue(page.contains("data-district=\"alpha\""),
@@ -118,6 +118,53 @@ class CityReportTest {
 
         assertTrue(page.contains("The model holds nothing to draw"),
                 "the page says that there is nothing");
+    }
+
+    @Test
+    @DisplayName("the page names the measures the channels are bound to")
+    void thePageNamesTheMeasuresTheChannelsAreBoundTo() {
+        String page = page(City.Level.PACKAGE);
+
+        assertTrue(page.contains("<h2>The measures</h2>"), "the section is there");
+        assertTrue(page.contains("data-height-measure=\"LOC\""),
+                "the page names the measure of the height");
+        assertTrue(page.contains("data-width-measure=\"members\""),
+                "the page names the measure of the width");
+        assertTrue(page.contains("data-colour-measure=\"defects\""),
+                "the page names the measure of the colour");
+        assertTrue(page.contains("<code>CYCLO</code>"),
+                "the measures of the run are offered to the reader");
+    }
+
+    @Test
+    @DisplayName("the buildings carry the numbers of the measures they are bound to")
+    void theBuildingsCarryTheNumbersOfTheMeasuresTheyAreBoundTo() {
+        String page = new CityHtmlWriter().toHtml(CityFixture.analysis(), City.Level.PACKAGE,
+                new City.Channels("CYCLO", "members", "LOC", "LOC"));
+
+        // The alpha type holds two methods of a complexity of one each, so
+        // its building is two high, and its width is the two members it
+        // holds.
+        assertTrue(page.contains("data-kind=\"CLASS\" data-height=\"2\""),
+                "the height of the building is the complexity of the type");
+        assertTrue(page.contains("data-width=\"2\""),
+                "the width of the building is the number of the members");
+        assertTrue(page.contains("data-colour=\"10\""),
+                "the colour of the building is the lines of code of the type");
+    }
+
+    @Test
+    @DisplayName("the legend follows the measure of the colour")
+    void theLegendFollowsTheMeasureOfTheColour() {
+        assertTrue(page(City.Level.PACKAGE).contains("no defect"),
+                "the legend counts the defects by default");
+
+        String page = new CityHtmlWriter().toHtml(CityFixture.analysis(), City.Level.PACKAGE,
+                new City.Channels("LOC", "members", "LOC", "LOC"));
+        assertTrue(page.contains("the lowest quarter"),
+                "the legend reads another measure in quarters");
+        assertTrue(!page.contains("no defect"),
+                "the legend does not count defects any more");
     }
 
     /** The page of the city of the fixture. */

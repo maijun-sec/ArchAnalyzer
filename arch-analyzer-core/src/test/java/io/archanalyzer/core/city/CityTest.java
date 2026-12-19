@@ -62,8 +62,8 @@ class CityTest {
         City city = City.of(CityFixture.clean(), City.Level.PACKAGE);
 
         City.Building alpha = building(city, "com.example.alpha.Alpha");
-        assertEquals(10, alpha.loc(), "the alpha type holds three and seven lines");
-        assertEquals(2, alpha.width(), "the alpha type holds two members");
+        assertEquals(10.0, alpha.height(), "the alpha type holds three and seven lines");
+        assertEquals(2.0, alpha.width(), "the alpha type holds two members");
         assertEquals(15, city.linesOfCode(), "the city holds the lines of both types");
     }
 
@@ -101,7 +101,7 @@ class CityTest {
         assertEquals("Alpha", alpha.name(), "the district is the type");
         assertEquals(2, alpha.buildings().size(), "the alpha type holds two members");
         assertEquals("run", alpha.buildings().get(0).name(), "the building is the member");
-        assertEquals(3, alpha.buildings().get(0).loc(), "the member holds three lines");
+        assertEquals(3.0, alpha.buildings().get(0).height(), "the member holds three lines");
     }
 
     @Test

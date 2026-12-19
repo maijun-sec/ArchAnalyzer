@@ -99,6 +99,39 @@ public final class CityFixture {
         return model;
     }
 
+    /**
+     * A model whose values are lopsided.
+     *
+     * <p>Four of the five types hold a single line of code and one of them
+     * holds forty, so a measure that is read in the quarters of the city
+     * has to keep the four small types in the lowest quarter - a city that
+     * piled them into the highest one would say the opposite of what the
+     * measure says.
+     */
+    public static SystemModel skewedModel() {
+        SystemModel model = new SystemModel("skewed-fixture", "java", CommentStyle.C_LIKE);
+        PackageNode pkg = new PackageNode("com.example.skewed", "skewed",
+                PackageNode.Kind.PACKAGE, null, "skewed/Skewed.java", 1, 40);
+        model.addPackage(pkg);
+        for (int i = 0; i < 5; i++) {
+            String name = "Type" + i;
+            int lines = i == 4 ? 40 : 1;
+            TypeNode type = new TypeNode("com.example.skewed." + name, name,
+                    TypeKind.CLASS, false, pkg, "skewed/" + name + ".java", 1, 40);
+            model.addType(type);
+            pkg.addType(type);
+            type.addMember(new BehaviouralNode("com.example.skewed." + name + ".run",
+                    "run", type, pkg, "skewed/" + name + ".java", 3, 5,
+                    1, lines, lines, false, false, true));
+        }
+        return model;
+    }
+
+    /** The analysis of the lopsided model, without any rule. */
+    public static AnalysisResult skewed() {
+        return new Analyzer(List.of()).analyze(skewedModel());
+    }
+
     /** A rule that fires on every method of three lines or more. */
     public static List<Rule> methodRule() {
         String yaml = """

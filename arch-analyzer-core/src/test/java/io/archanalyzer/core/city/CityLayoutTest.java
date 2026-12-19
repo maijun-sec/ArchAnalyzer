@@ -108,7 +108,7 @@ class CityLayoutTest {
         CityLayout.BuildingBox block = district.buildings().get(
                 district.buildings().size() - 1);
         assertTrue(block.aggregate(), "the last one is the block of the rest");
-        assertTrue(block.loc() > 0, "the block holds the lines of the buildings it stands for");
+        assertTrue(block.heightValue() > 0, "the block holds the buildings it stands for");
     }
 
     @Test

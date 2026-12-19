@@ -338,6 +338,10 @@ public final class Main {
         String depsLevelOption = null;
         Path cityOutput = null;
         String cityLevelOption = null;
+        String cityHeightOption = null;
+        String cityWidthOption = null;
+        String cityColourOption = null;
+        String cityOrderOption = null;
         Path inheritanceOutput = null;
         Path rulesFile = null;
         Path compileDatabase = null;
@@ -365,7 +369,24 @@ public final class Main {
                 case "--deps-html" -> depsHtmlOutput = Path.of(args[++i]);
                 case "--deps-level" -> depsLevelOption = args[++i];
                 case "--city" -> cityOutput = Path.of(args[++i]);
-                case "--city-level" -> cityLevelOption = args[++i];
+                case "--city-level", "--city-height", "--city-width",
+                     "--city-color", "--city-order" -> {
+                    // An option without a value is a mistake of the command
+                    // line, and a mistake of the command line is found
+                    // before the work is done.
+                    if (++i >= args.length) {
+                        System.err.println("Missing value for " + args[i - 1]);
+                        printUsage();
+                        return 2;
+                    }
+                    switch (args[i - 1]) {
+                        case "--city-level" -> cityLevelOption = args[i];
+                        case "--city-height" -> cityHeightOption = args[i];
+                        case "--city-width" -> cityWidthOption = args[i];
+                        case "--city-color" -> cityColourOption = args[i];
+                        case "--city-order" -> cityOrderOption = args[i];
+                    }
+                }
                 case "--inheritance" -> inheritanceOutput = Path.of(args[++i]);
                 case "--query" -> queryOption = args[++i];
                 case "--query-output" -> queryOutput = Path.of(args[++i]);
@@ -459,6 +480,21 @@ public final class Main {
         // is a mistake of the command line, and it is found before the work
         // is done.
         City.Level cityLevel = City.Level.PACKAGE;
+
+        // The measures the channels of the city are bound to are read the
+        // same way: a measure nobody knows must cost nothing.
+        City.Channels cityChannels;
+        try {
+            cityChannels = new City.Channels(
+                    cityMeasure(cityHeightOption, "the height", "LOC"),
+                    cityMeasure(cityWidthOption, "the width", "members"),
+                    cityMeasure(cityColourOption, "the colour", "defects"),
+                    cityMeasure(cityOrderOption, "the order", "LOC"));
+        } catch (IllegalArgumentException ex) {
+            System.err.println("Invalid city measure: " + ex.getMessage());
+            printUsage();
+            return 2;
+        }
         if (cityLevelOption != null) {
             try {
                 cityLevel = City.Level.parse(cityLevelOption);
@@ -609,7 +645,7 @@ public final class Main {
             // the run can point at it as well.
             String cityLink = "";
             if (cityOutput != null) {
-                new CityHtmlWriter().write(result, cityOutput, cityLevel);
+                new CityHtmlWriter().write(result, cityOutput, cityLevel, cityChannels);
                 System.out.println("City written to " + cityOutput.toAbsolutePath());
                 if (htmlOutput != null) {
                     cityLink = relativeLink(htmlOutput, cityOutput);
@@ -889,6 +925,31 @@ public final class Main {
         }
     }
 
+    /**
+     * The measure a channel of the city is bound to.
+     *
+     * <p>A measure nobody knows is a mistake of the command line, and a
+     * mistake of the command line is found before the work is done.
+     *
+     * @param given    the measure of the command line, null when the reader
+     *                 did not name one
+     * @param channel  the name of the channel, for the message
+     * @param fallback the measure the channel is bound to by default
+     * @return the measure the channel is bound to
+     */
+    private static String cityMeasure(String given, String channel, String fallback) {
+        if (given == null || given.isBlank()) {
+            return fallback;
+        }
+        String wanted = given.trim();
+        if (!City.isOffered(wanted)) {
+            throw new IllegalArgumentException("the measure '" + wanted + "' of "
+                    + channel + " of the city is not one of the measures of the run (known: "
+                    + String.join(", ", City.offeredMeasures()) + ")");
+        }
+        return wanted;
+    }
+
     private static void printUsage() {
         System.out.println("""
                 ArchAnalyzer - architecture and design quality analyzer
@@ -909,6 +970,10 @@ public final class Main {
                                        "service" or "container"
                       --city <file>   write the city of the system as a page of its own
                       --city-level <x>  the level of the city: "package" or "type"
+                      --city-height <measure>  the measure that is the height of a building (LOC by default)
+                      --city-width <measure>   the measure that is the width of a building (members by default)
+                      --city-color <measure>   the measure that is the colour of a building (defects by default)
+                      --city-order <measure>   the measure that orders the buildings of a district (LOC by default)
                       --inheritance <file>  write the inheritance of the system as a page of its own
                       --query <text>    ask a question about the analysis and print the answer
                       --query-output <file>  write the answer of the question as JSON

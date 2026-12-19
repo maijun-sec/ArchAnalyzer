@@ -88,8 +88,9 @@ public final class CityLayout {
      * @param y          where the ground of it is
      * @param width      how wide it is
      * @param height     how high it is
-     * @param loc        the lines of code it holds
-     * @param members    the number that decides its width
+     * @param heightValue the value of the measure the height is bound to
+     * @param widthValue  the value of the measure the width is bound to
+     * @param colourValue the value of the measure the colour is bound to
      * @param defects    the defects that were found in it
      * @param aggregate  whether it stands for a sum of other buildings
      * @param aggregated how many buildings it stands for
@@ -101,8 +102,9 @@ public final class CityLayout {
                                double y,
                                double width,
                                double height,
-                               int loc,
-                               int members,
+                               double heightValue,
+                               double widthValue,
+                               double colourValue,
                                int defects,
                                boolean aggregate,
                                int aggregated) {
@@ -201,12 +203,12 @@ public final class CityLayout {
             return new Drawing(List.of(), List.of(), 0, 0, 0, 0);
         }
 
-        int maxLoc = 1;
-        int maxMembers = 1;
+        double maxHeight = 1;
+        double maxWidth = 1;
         for (City.District district : city.districts()) {
             for (City.Building building : district.buildings()) {
-                maxLoc = Math.max(maxLoc, building.loc());
-                maxMembers = Math.max(maxMembers, building.width());
+                maxHeight = Math.max(maxHeight, building.height());
+                maxWidth = Math.max(maxWidth, building.width());
             }
         }
 
@@ -226,28 +228,33 @@ public final class CityLayout {
 
         for (City.District district : ordered) {
             List<City.Building> buildings = new ArrayList<>(district.buildings());
-            buildings.sort(Comparator.comparingInt(City.Building::loc).reversed()
+            buildings.sort(Comparator.comparingDouble(City.Building::order).reversed()
                     .thenComparing(City.Building::name));
 
             List<City.Building> shown = new ArrayList<>();
-            int restLoc = 0;
+            double restHeight = 0;
+            double restWidth = 0;
+            double restColour = 0;
+            double restOrder = 0;
             int restDefects = 0;
-            int restMembers = 0;
             int rest = 0;
             for (City.Building building : buildings) {
                 if (shown.size() < MAX_BUILDINGS_PER_DISTRICT) {
                     shown.add(building);
                 } else {
                     rest++;
-                    restLoc += building.loc();
+                    restHeight += building.height();
+                    restWidth += building.width();
+                    restColour += building.colour();
+                    restOrder += building.order();
                     restDefects += building.defects();
-                    restMembers += building.width();
                 }
             }
             if (rest > 0) {
                 omitted += rest;
                 shown.add(new City.Building(district.fqn() + "#more",
-                        "+" + rest + " more", "AGGREGATE", restLoc, restMembers, restDefects));
+                        "+" + rest + " more", "AGGREGATE",
+                        restHeight, restWidth, restColour, restOrder, restDefects));
             }
 
             int columns = (int) Math.ceil(Math.sqrt(shown.size()));
@@ -273,13 +280,14 @@ public final class CityLayout {
                 double cellY = cursorY + DISTRICT_PADDING + LABEL_BAND + row * CELL_HEIGHT;
                 double height = MIN_BUILDING_HEIGHT
                         + (MAX_BUILDING_HEIGHT - MIN_BUILDING_HEIGHT)
-                        * (building.loc() / (double) maxLoc);
+                        * (building.height() / maxHeight);
                 double width = MIN_BUILDING_WIDTH
                         + (MAX_BUILDING_WIDTH - MIN_BUILDING_WIDTH)
-                        * (building.width() / (double) maxMembers);
+                        * (building.width() / maxWidth);
                 boxes.add(new BuildingBox(building.fqn(), building.name(), building.kind(),
                         cellX + (CELL_WIDTH - width) / 2, cellY + CELL_HEIGHT - height,
-                        width, height, building.loc(), building.width(), building.defects(),
+                        width, height, building.height(), building.width(), building.colour(),
+                        building.defects(),
                         "AGGREGATE".equals(building.kind()), rest));
             }
             buildingCount += shown.size();

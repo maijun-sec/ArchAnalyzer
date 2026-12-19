@@ -23,7 +23,10 @@
 package io.archanalyzer.core.city;
 
 import io.archanalyzer.core.analysis.AnalysisResult;
+import io.archanalyzer.core.analysis.Analyzer;
 import io.archanalyzer.core.detection.FlawInstance;
+import io.archanalyzer.core.metrics.MetricCalculator;
+import io.archanalyzer.core.metrics.MetricScope;
 import io.archanalyzer.core.model.BehaviouralNode;
 import io.archanalyzer.core.model.ModelEntity;
 import io.archanalyzer.core.model.PackageNode;
@@ -35,9 +38,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The system as a city.
@@ -100,21 +105,57 @@ public final class City {
     }
 
     /**
+     * The measures that the channels of the city are bound to.
+     *
+     * <p>A city is a polymetric view: the height of a building, the width of
+     * a building, the colour of a building and the place of a building in its
+     * district are four channels, and every channel is bound to a measure of
+     * the run. The binding is a choice of the reader, not a decision of the
+     * tool.
+     *
+     * <p>Two of the measures are not metrics of the model but counts the tool
+     * holds anyway: the members of a type and the defects that were found in
+     * it. Every other name is the id of a measure of the run.
+     *
+     * @param height the measure that is the height of a building
+     * @param width  the measure that is the width of a building
+     * @param colour the measure that is the colour of a building
+     * @param order  the measure that decides the order of the buildings in a
+     *               district
+     */
+    public record Channels(String height, String width, String colour, String order) {
+
+        /** The built-in measure: the members and the fields of a type. */
+        public static final String MEMBERS = "members";
+
+        /** The built-in measure: the defects that were found in a type. */
+        public static final String DEFECTS = "defects";
+
+        /** The channels of a city that binds nothing in particular. */
+        public static Channels defaults() {
+            return new Channels("LOC", MEMBERS, DEFECTS, "LOC");
+        }
+    }
+
+    /**
      * A building of the city.
      *
      * @param fqn     the name of the entity the building stands for
      * @param name    the short name of it
      * @param kind    the kind of it: the kind of a type, or METHOD for a member
-     * @param loc     the lines of code it holds
-     * @param width   how wide the building is: the number of the members of a
-     *                type, the number of the parameters of a member
+     * @param height  the value of the measure the height is bound to
+     * @param width   the value of the measure the width is bound to
+     * @param colour  the value of the measure the colour is bound to
+     * @param order   the value of the measure the order is bound to
      * @param defects the defects that were found in it
      */
     public record Building(String fqn,
                            String name,
                            String kind,
-                           int loc,
-                           int width,
+                           double height,
+                           double width,
+                           double colour,
+                           double order,
                            int defects) {
     }
 
@@ -153,22 +194,45 @@ public final class City {
     private final List<Road> roads;
     private final int linesOfCode;
     private final int defects;
+    private final Channels channels;
+    private final ColourClasses colourClasses;
 
     private City(Level level,
                  List<District> districts,
                  List<Road> roads,
                  int linesOfCode,
-                 int defects) {
+                 int defects,
+                 Channels channels,
+                 ColourClasses colourClasses) {
         this.level = level;
         this.districts = List.copyOf(districts);
         this.roads = List.copyOf(roads);
         this.linesOfCode = linesOfCode;
         this.defects = defects;
+        this.channels = channels;
+        this.colourClasses = colourClasses;
+    }
+
+    /**
+     * The classes of the colour of the buildings.
+     *
+     * <p>The defects are read in the classes of the tool, and every other
+     * measure is read in the four quarters of the city. The quarters are
+     * the quarters of the values the city holds: the class of a value is
+     * the quarter it falls in, and the values that are equal share their
+     * class, so that a group of buildings that holds the smallest values
+     * stays in the lowest class.
+     *
+     * @param byValue the class of every value the city holds
+     * @param sorted  the values of the city, in order
+     */
+    private record ColourClasses(Map<Double, Integer> byValue, List<Double> sorted) {
     }
 
     /** A city of nothing. */
     public static City empty(Level level) {
-        return new City(level == null ? Level.PACKAGE : level, List.of(), List.of(), 0, 0);
+        return new City(level == null ? Level.PACKAGE : level, List.of(), List.of(),
+                0, 0, Channels.defaults(), new ColourClasses(Map.of(), List.of()));
     }
 
     /**
@@ -179,14 +243,27 @@ public final class City {
      * @return the city
      */
     public static City of(AnalysisResult result, Level level) {
+        return of(result, level, Channels.defaults());
+    }
+
+    /**
+     * The city of a run, with the channels bound to the given measures.
+     *
+     * @param result   the analysis whose model holds the system
+     * @param level    the level the city is drawn on
+     * @param channels the measures the channels of the city are bound to
+     * @return the city
+     */
+    public static City of(AnalysisResult result, Level level, Channels channels) {
         Level wanted = level == null ? Level.PACKAGE : level;
+        Channels bound = channels == null ? Channels.defaults() : channels;
         if (result == null || result.model() == null) {
             return empty(wanted);
         }
         Map<String, Integer> defects = defectsByEntity(result);
         List<District> districts = wanted == Level.PACKAGE
-                ? packageDistricts(result, defects)
-                : typeDistricts(result, defects);
+                ? packageDistricts(result, defects, bound)
+                : typeDistricts(result, defects, bound);
         List<Road> roads = wanted == Level.PACKAGE
                 ? packageRoads(result.model().relations())
                 : typeRoads(result.model().relations());
@@ -196,7 +273,40 @@ public final class City {
             loc += district.loc();
             found += district.defects();
         }
-        return new City(wanted, districts, roads, loc, found);
+        List<Building> all = new ArrayList<>();
+        for (District district : districts) {
+            all.addAll(district.buildings());
+        }
+        return new City(wanted, districts, roads, loc, found, bound,
+                colourClasses(all, bound));
+    }
+
+    /** The measures the channels of the city can be bound to. */
+    public static List<String> offeredMeasures() {
+        List<String> out = new ArrayList<>();
+        out.add(Channels.MEMBERS);
+        out.add(Channels.DEFECTS);
+        Set<String> seen = new LinkedHashSet<>();
+        for (MetricCalculator<?, ?> calculator
+                : Analyzer.defaultMetrics().byScope(MetricScope.TYPE)) {
+            if (seen.add(calculator.id().toUpperCase(Locale.ROOT))) {
+                out.add(calculator.id());
+            }
+        }
+        return out;
+    }
+
+    /** Whether the channels of the city can be bound to that measure. */
+    public static boolean isOffered(String measure) {
+        if (measure == null || measure.isBlank()) {
+            return false;
+        }
+        for (String offered : offeredMeasures()) {
+            if (offered.equalsIgnoreCase(measure.trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The level the city is drawn on. */
@@ -224,6 +334,71 @@ public final class City {
         return defects;
     }
 
+    /** The measures the channels of the city are bound to. */
+    public Channels channels() {
+        return channels;
+    }
+
+    /**
+     * The class of a value of the colour channel.
+     *
+     * <p>The four classes are the classes of the legend. The defects are
+     * read in the classes of the tool: none, one or two, three to five and
+     * more than five. A city that binds another measure to the colour reads
+     * it in the four quarters of the values it takes in this city, because
+     * a measure like the complexity has no number of defects to count.
+     *
+     * <p>The quarters are the quarters of the city and not the quarters of
+     * the values: the class of a value is the quarter its rank falls in, and
+     * the values that are equal share their class. A group of buildings
+     * that holds the smallest values therefore stays in the lowest class,
+     * which is what a reader of the city expects to see.
+     *
+     * @param value the value of the measure
+     * @return the class: 0, 1, 2 or 3
+     */
+    public int colourClass(double value) {
+        if (Channels.DEFECTS.equalsIgnoreCase(channels.colour())) {
+            if (value < 1) {
+                return 0;
+            }
+            if (value < 3) {
+                return 1;
+            }
+            if (value < 6) {
+                return 2;
+            }
+            return 3;
+        }
+        Integer known = colourClasses.byValue().get(value);
+        if (known != null) {
+            return known;
+        }
+        List<Double> values = colourClasses.sorted();
+        if (values.isEmpty()) {
+            return 0;
+        }
+        int smaller = 0;
+        for (Double candidate : values) {
+            if (candidate < value) {
+                smaller++;
+            }
+        }
+        return quarter(smaller, values.size());
+    }
+
+    /**
+     * The quarter a rank falls in.
+     *
+     * @param smaller the number of the values that are smaller
+     * @param count   the number of the values of the city
+     * @return the quarter: 0, 1, 2 or 3
+     */
+    private static int quarter(int smaller, int count) {
+        int index = (int) Math.ceil(4.0 * smaller / count) - 1;
+        return Math.max(0, Math.min(3, index));
+    }
+
     /** The district with the most defects, null when there is none. */
     public District worstDistrict() {
         District worst = null;
@@ -239,7 +414,8 @@ public final class City {
 
     /** The districts of the packages of the model. */
     private static List<District> packageDistricts(AnalysisResult result,
-                                                    Map<String, Integer> defects) {
+                                                    Map<String, Integer> defects,
+                                                    Channels channels) {
         Map<String, List<TypeNode>> byPackage = new LinkedHashMap<>();
         for (TypeNode type : result.model().types()) {
             PackageNode pkg = type.owningPackage();
@@ -257,8 +433,12 @@ public final class City {
                 int typeLoc = typeLoc(result, type);
                 int typeDefects = typeDefects(type, defects);
                 buildings.add(new Building(type.fqn(), type.simpleName(),
-                        type.kind().name(), typeLoc,
-                        type.members().size() + type.fields().size(), typeDefects));
+                        type.kind().name(),
+                        typeValue(result, type, defects, channels.height()),
+                        typeValue(result, type, defects, channels.width()),
+                        typeValue(result, type, defects, channels.colour()),
+                        typeValue(result, type, defects, channels.order()),
+                        typeDefects));
                 loc += typeLoc;
                 found += typeDefects;
             }
@@ -272,7 +452,8 @@ public final class City {
 
     /** The districts of the types of the model. */
     private static List<District> typeDistricts(AnalysisResult result,
-                                                 Map<String, Integer> defects) {
+                                                 Map<String, Integer> defects,
+                                                 Channels channels) {
         List<District> districts = new ArrayList<>();
         for (TypeNode type : result.model().types()) {
             List<Building> buildings = new ArrayList<>();
@@ -282,7 +463,12 @@ public final class City {
                 int memberLoc = locOf(result, member.fqn(), member.loc());
                 int memberDefects = defects.getOrDefault(member.fqn(), 0);
                 buildings.add(new Building(member.fqn(), member.simpleName(),
-                        "METHOD", memberLoc, member.parameterTypes().size(), memberDefects));
+                        "METHOD",
+                        memberValue(result, member, memberDefects, channels.height()),
+                        memberValue(result, member, memberDefects, channels.width()),
+                        memberValue(result, member, memberDefects, channels.colour()),
+                        memberValue(result, member, memberDefects, channels.order()),
+                        memberDefects));
                 loc += memberLoc;
                 found += memberDefects;
             }
@@ -292,6 +478,37 @@ public final class City {
         districts.sort(Comparator.comparing(District::name)
                 .thenComparing(District::fqn));
         return districts;
+    }
+
+    /**
+     * The classes of the colour of the buildings of the city.
+     *
+     * <p>The defects are read in the classes of the tool, and every other
+     * measure is read in the four quarters of the city. The quarters are
+     * the quarters of the values the city holds: the values that are equal
+     * share their class, and the group that holds the smallest values stays
+     * in the lowest class.
+     */
+    private static ColourClasses colourClasses(List<Building> buildings,
+                                                Channels channels) {
+        List<Double> values = new ArrayList<>();
+        for (Building building : buildings) {
+            values.add(building.colour());
+        }
+        values.sort(Comparator.naturalOrder());
+        if (Channels.DEFECTS.equalsIgnoreCase(channels.colour())) {
+            return new ColourClasses(Map.of(), values);
+        }
+        Map<Double, Integer> byValue = new LinkedHashMap<>();
+        int index = 0;
+        while (index < values.size()) {
+            double value = values.get(index);
+            byValue.put(value, quarter(index, values.size()));
+            while (index < values.size() && values.get(index) == value) {
+                index++;
+            }
+        }
+        return new ColourClasses(byValue, values);
     }
 
     /** The defects of the run, counted by the entity they were found in. */
@@ -316,6 +533,66 @@ public final class City {
             sum += defects.getOrDefault(field.fqn(), 0);
         }
         return sum;
+    }
+
+    /**
+     * The value of a measure for a type.
+     *
+     * <p>The two built-in measures are counts the tool holds anyway: the
+     * members and the fields of the type, and the defects that were found in
+     * it and in its members. Every other name is the id of a measure of the
+     * run, and the value of the run is the answer.
+     */
+    private static double typeValue(AnalysisResult result,
+                                     TypeNode type,
+                                     Map<String, Integer> defects,
+                                     String measure) {
+        if (Channels.MEMBERS.equalsIgnoreCase(measure)) {
+            return type.members().size() + type.fields().size();
+        }
+        if (Channels.DEFECTS.equalsIgnoreCase(measure)) {
+            return typeDefects(type, defects);
+        }
+        return metricOf(result, type.fqn(), measure);
+    }
+
+    /**
+     * The value of a measure for a member.
+     *
+     * <p>The built-in measure of the members is the number of the parameters
+     * of the member: a member of a type stands for one of its operations.
+     */
+    private static double memberValue(AnalysisResult result,
+                                       BehaviouralNode member,
+                                       int memberDefects,
+                                       String measure) {
+        if (Channels.MEMBERS.equalsIgnoreCase(measure)) {
+            return member.parameterTypes().size();
+        }
+        if (Channels.DEFECTS.equalsIgnoreCase(measure)) {
+            return memberDefects;
+        }
+        return metricOf(result, member.fqn(), measure);
+    }
+
+    /**
+     * The value of a measure for an entity of the run.
+     *
+     * <p>The ids of the measures are matched without regard to their case,
+     * the way the rule files write them.
+     */
+    private static double metricOf(AnalysisResult result, String fqn, String measure) {
+        Map<String, Double> metrics = result.metrics().get(fqn);
+        if (metrics == null) {
+            return 0;
+        }
+        for (Map.Entry<String, Double> entry : metrics.entrySet()) {
+            if (entry.getKey().equalsIgnoreCase(measure)) {
+                Double value = entry.getValue();
+                return value == null || value.isNaN() ? 0 : value;
+            }
+        }
+        return 0;
     }
 
     /** The lines of code of a type: the lines of its members. */
