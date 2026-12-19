@@ -175,6 +175,7 @@ class ShapesMetricAuditTest {
         table.put("pkg:core|MIF", new double[] {0.1,0.1,0.1,0.1,0.0,0.1,0.1,0.1,0.1});
         table.put("pkg:core|PACKAGE_LOC", new double[] {39.0,34.0,41.0,39.0,41.0,39.0,40.0,38.0,41.0});
         table.put("pkg:core|PACKAGE_CYCLO", new double[] {10.0,11.0,12.0,10.0,10.0,10.0,18.0,10.0,10.0});
+        table.put("pkg:core|DUP_LINES_PACKAGE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Base|NOM", new double[] {1.0,2.0,2.0,1.0,1.0,1.0,3.0,1.0,1.0});
         table.put("type:Base|NOA", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("type:Base|NOPUBM", new double[] {1.0,2.0,2.0,1.0,1.0,1.0,3.0,1.0,1.0});

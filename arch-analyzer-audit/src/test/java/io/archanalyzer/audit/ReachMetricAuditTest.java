@@ -31,6 +31,7 @@ import io.archanalyzer.core.metrics.MetricContext;
 import io.archanalyzer.core.metrics.MetricRegistry;
 import io.archanalyzer.core.model.BehaviouralNode;
 import io.archanalyzer.core.model.ModelEntity;
+import io.archanalyzer.core.model.PackageNode;
 import io.archanalyzer.core.model.SystemEntity;
 import io.archanalyzer.core.model.SystemModel;
 import io.archanalyzer.core.model.TypeNode;
@@ -51,21 +52,22 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The audit of the twelve measures that the two other programs never reach.
+ * The audit of the thirteen measures that the two other programs never reach.
  *
  * <p>The shapes program and the cross program of the audit hold 86 of the 106
  * measures in Java, and a measure that never leaves zero is compared with the
  * other languages at zero: a change in it would not turn the build red. This
- * program holds the twelve features that those two programs do not have, and
- * it is written in the nine languages, so that every one of the twelve is
+ * program holds the thirteen features that those two programs do not have, and
+ * it is written in the nine languages, so that every one of the thirteen is
  * measured in every language that can hold it.
  *
  * <p>The program is made of two packages. The core holds a hierarchy of three
  * types, two twins that write the same lines, a registry that three types
  * read, three readers that take the same group of parameters, a chain of
  * calls, a type with a static member and a reader of the data of the other
- * package; the configuration holds the settings that the core reads and a
- * global variable of its own.
+ * package; the configuration holds the settings that the core reads, a
+ * global variable of its own and a third copy of the body of the twins, so
+ * that the two packages write the same lines.
  *
  * <p>The column of Java is the truth counted by hand: the twins write five
  * lines that are the same, so the six lines of their body fall into a
@@ -76,16 +78,26 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * readers take the same two types, so they carry a clump of parameters; the
  * reader of the other package takes its data from the settings of that
  * package, so the measure of the foreign data is one; the chain of the calls
- * is two calls long; and the program holds twelve lines that are written
- * twice out of the forty-five lines of code, so the share of the duplication
- * of the system is twelve forty-fifths.
+ * is two calls long; the two packages write the same six lines, so the twelve
+ * lines of them that the core holds and the six lines that the configuration
+ * holds are the external duplication of the two packages; and the program
+ * holds eighteen lines that are written twice out of the fifty-two lines of
+ * code, so the share of the duplication of the system is eighteen
+ * fifty-seconds.
  *
  * <p>The other columns record the behaviour of the other languages, and every
  * difference from the column of Java is a fact of the language:
  *
  * <ul>
  *   <li>Python writes a docstring in every method, so the body of the twins
- *       holds seven lines and the whole of the body is duplicated.</li>
+ *       holds seven lines and the whole of the body is duplicated. The copy
+ *       that the other package holds is seven lines as well, so the external
+ *       duplication of the two packages is fourteen lines and not twelve.</li>
+ *   <li>Go writes the receiver of a method into the line that declares it,
+ *       and the name of the type of the receiver is part of that line, so
+ *       the copy in the other package matches only the five lines of the
+ *       body and not the line that declares the method: the external
+ *       duplication of the two packages is ten lines and not twelve.</li>
  *   <li>Java has no free function and no global variable, so the two measures
  *       of the system are zero in Java and one in the eight other languages
  *       that have them.</li>
@@ -111,17 +123,19 @@ class ReachMetricAuditTest {
 
     /** The entities of the program that the audit looks at. */
     private static final List<String> ROLES = List.of(
-            "system", "type:TwinOne", "type:TwinTwo", "type:Middle", "type:Tally",
+            "system", "pkg:core", "pkg:config",
+            "type:TwinOne", "type:TwinTwo", "type:Middle", "type:Tally",
             "type:Registry", "type:ReaderOne", "type:Reader", "method:Chain.run");
 
     /**
-     * The twelve measures the two other programs of the audit never reach.
+     * The thirteen measures the two other programs of the audit never reach.
      *
      * <p>They are the ones the third program of the audit holds.
      */
-    private static final List<String> THE_TWELVE = List.of(
+    private static final List<String> THE_THIRTEEN = List.of(
             "CHAIN_LENGTH", "CLUMP_PARAMS", "CPFD", "CROSS_PACKAGE_GLOBAL_ACCESSES",
-            "DUP_LINES", "DUP_LINES_SIBLING", "DUP_RATIO", "INHERITED_USED", "NSTATIC",
+            "DUP_LINES", "DUP_LINES_PACKAGE", "DUP_LINES_SIBLING", "DUP_RATIO",
+            "INHERITED_USED", "NSTATIC",
             "SHARED_ATTRIBUTES", "SYS_DUPLICATION", "SYS_FREE_FUNCTIONS");
 
     /**
@@ -130,8 +144,8 @@ class ReachMetricAuditTest {
      * written down in the documentation of the audit.
      */
     private static final Map<String, Integer> DIFFERING = Map.of(
-            "java", 0, "python", 6, "cxx", 3, "typescript", 3, "javascript", 6,
-            "arkts", 3, "kotlin", 4, "go", 5, "rust", 6);
+            "java", 0, "python", 8, "cxx", 3, "typescript", 3, "javascript", 6,
+            "arkts", 3, "kotlin", 4, "go", 7, "rust", 6);
 
     /** The measures of the model. */
     private static final MetricRegistry REGISTRY = Analyzer.defaultMetrics();
@@ -168,11 +182,15 @@ class ReachMetricAuditTest {
         table.put("type:Registry|SHARED_ATTRIBUTES",
                 new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
         table.put("system|SYS_DUPLICATION",
-                new double[] {0.26666666666666666,0.25925925925925924,0.23076923076923078,
-                        0.25,0.25,0.25,0.21818181818181817,0.2727272727272727,
-                        0.2727272727272727});
+                new double[] {0.34615384615384615,0.3442622950819672,0.3050847457627119,
+                        0.32727272727272727,0.32727272727272727,0.32727272727272727,
+                        0.2903225806451613,0.3333333333333333,0.35294117647058826});
         table.put("system|SYS_FREE_FUNCTIONS",
                 new double[] {0.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
+        table.put("pkg:core|DUP_LINES_PACKAGE",
+                new double[] {12.0,14.0,12.0,12.0,12.0,12.0,12.0,10.0,12.0});
+        table.put("pkg:config|DUP_LINES_PACKAGE",
+                new double[] {6.0,7.0,6.0,6.0,6.0,6.0,6.0,5.0,6.0});
         return table;
     }
 
@@ -229,20 +247,20 @@ class ReachMetricAuditTest {
     }
 
     @Test
-    @DisplayName("the twelve measures the other programs never reach are all in the table")
-    void theTwelveMeasuresAreInTheTable() {
+    @DisplayName("the thirteen measures the other programs never reach are all in the table")
+    void theThirteenMeasuresAreInTheTable() {
         Set<String> inTable = new TreeSet<>();
         for (String key : TABLE.keySet()) {
             inTable.add(key.substring(key.indexOf('|') + 1));
         }
-        assertEquals(new TreeSet<>(THE_TWELVE), inTable,
-                "the measures of the table that are not one of the twelve");
+        assertEquals(new TreeSet<>(THE_THIRTEEN), inTable,
+                "the measures of the table that are not one of the thirteen");
     }
 
     @Test
-    @DisplayName("every measure of the twelve is reached by the program")
-    void everyMeasureOfTheTwelveIsReached() {
-        for (String id : THE_TWELVE) {
+    @DisplayName("every measure of the thirteen is reached by the program")
+    void everyMeasureOfTheThirteenIsReached() {
+        for (String id : THE_THIRTEEN) {
             boolean reached = false;
             for (Map.Entry<String, double[]> entry : TABLE.entrySet()) {
                 if (!entry.getKey().endsWith("|" + id)) {
@@ -288,6 +306,17 @@ class ReachMetricAuditTest {
             return new SystemEntity(model);
         }
         String[] parts = role.split(":");
+        if (parts[0].equals("pkg")) {
+            for (PackageNode pkg : model.packages()) {
+                String fqn = pkg.fqn();
+                if (fqn.equals(parts[1])
+                        || fqn.endsWith("." + parts[1])
+                        || fqn.endsWith("::" + parts[1])) {
+                    return pkg;
+                }
+            }
+            return null;
+        }
         if (parts[0].equals("method")) {
             int dot = parts[1].indexOf('.');
             TypeNode owner = typeNamed(model, parts[1].substring(0, dot));

@@ -129,6 +129,13 @@ class RustRuleGroundTruthTest {
     @DisplayName("the rules of the simple kinds fire on their own samples")
     void theRulesOfTheSimpleKindsFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("simple.json"), RULES.resolve("simple"), List.of(
+                // The two packages of the sample write the same block, so
+                // the copy that crosses the packages is the external
+                // duplication of the inFusion documentation.
+                finding("SIGNIFICANT_EXTERNAL_DUPLICATION", "simple.dup",
+                        "HIGH", 4.8, "dup_lines_package", 24.0),
+                finding("SIGNIFICANT_EXTERNAL_DUPLICATION", "simple.sibling",
+                        "MEDIUM", 2.56, "dup_lines_package", 16.0),
                 // The two members of the copier write the same nine lines and
                 // the member of the other type writes them as well, so nine
                 // lines of each member of the copier are duplicated: the

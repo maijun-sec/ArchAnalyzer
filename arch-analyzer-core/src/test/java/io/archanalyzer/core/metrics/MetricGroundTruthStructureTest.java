@@ -470,10 +470,13 @@ class MetricGroundTruthStructureTest {
      * The family of the duplicated code, on four types.
      *
      * <pre>
-     *   class DBase { }
-     *   class D1 extends DBase { m1(...) }   // the same five lines as m2
-     *   class D2 extends DBase { m2(...) }   // the same five lines as m1
-     *   class D3 { n1(...); n2(...) }        // the same five lines in one type
+     *   package d
+     *     class DBase { }
+     *     class D1 extends DBase { m1(...) }   // the same five lines as m2
+     *     class D2 extends DBase { m2(...) }   // the same five lines as m1
+     *     class D3 { n1(...); n2(...) }        // the same five lines in one type
+     *   package e
+     *     class E1 { e1(...) }                 // the same five lines as m1 and m2
      * </pre>
      *
      * <p>The five lines that {@code m1} and {@code m2} share are written in
@@ -482,6 +485,14 @@ class MetricGroundTruthStructureTest {
      * siblings. The five lines that {@code n1} and {@code n2} share stay
      * inside one type, so they are counted as the copy inside a class and
      * not as the duplicated code of the criterion.
+     *
+     * <p>The package {@code e} writes the same five lines as the two types
+     * of the package {@code d}, so those five lines are written in two
+     * packages: the ten lines of them that the package {@code d} holds
+     * and the five lines that the package {@code e} holds are the
+     * external duplication of the two packages. The five lines that
+     * {@code n1} and {@code n2} share stay inside the package, so they
+     * are not an external duplication.
      */
     static void assertDuplication(Set<String> covered) {
         SystemModel model = new SystemModel("duplication");
@@ -501,6 +512,14 @@ class MetricGroundTruthStructureTest {
             model.addType(type);
             pkg.addType(type);
         }
+        PackageNode pkgE = new PackageNode("e", "e", PackageNode.Kind.PACKAGE,
+                null, "e.java", 1, 100);
+        model.addPackage(pkgE);
+        TypeNode e1 = new TypeNode("e.E1", "E1", TypeKind.CLASS, false,
+                pkgE, "E1.java", 1, 100);
+        model.addType(e1);
+        pkgE.addType(e1);
+
         d1.addSuperType(dbase);
         dbase.addSubType(d1);
         d2.addSuperType(dbase);
@@ -511,12 +530,14 @@ class MetricGroundTruthStructureTest {
         BehaviouralNode m2 = member(d2, "m2", 0, 1, 5, 5);
         BehaviouralNode n1 = member(d3, "n1", 0, 1, 5, 5);
         BehaviouralNode n2 = member(d3, "n2", 0, 1, 5, 5);
+        BehaviouralNode e1m = member(e1, "e1", 0, 1, 5, 5);
 
         for (int i = 0; i < 5; i++) {
             m1.addSourceLineHash("h" + i);
             m2.addSourceLineHash("h" + i);
             n1.addSourceLineHash("g" + i);
             n2.addSourceLineHash("g" + i);
+            e1m.addSourceLineHash("h" + i);
         }
         m3.addSourceLineHash("x0");
 
@@ -532,6 +553,13 @@ class MetricGroundTruthStructureTest {
         assertMetric(context, covered, "DUP_LINES_SIBLING", d3, 0);
         assertMetric(context, covered, "DUP_RATIO", d1, 5.0 / 8.0);
         assertMetric(context, covered, "DUP_RATIO", d3, 0.0);
+        assertMetric(context, covered, "DUP_LINES", e1, 5);
+
+        // The five lines that the two packages write are the external
+        // duplication: ten of them in the first package and five in the
+        // second one.
+        assertMetric(context, covered, "DUP_LINES_PACKAGE", pkg, 10);
+        assertMetric(context, covered, "DUP_LINES_PACKAGE", pkgE, 5);
     }
 
     // ---- the clumps of parameters ---------------------------------------------

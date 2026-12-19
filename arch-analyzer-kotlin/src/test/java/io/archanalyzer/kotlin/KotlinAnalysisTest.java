@@ -134,6 +134,9 @@ class KotlinAnalysisTest {
         // One type of the sample writes the same block of code twice, so
         // the rule of the duplication inside one type finds it.
         expected.put("SIGNIFICANT_INTERNAL_DUPLICATION", 1);
+        // Two packages of the sample write the same block of code,
+        // so the rule of the duplication across the packages finds them.
+        expected.put("SIGNIFICANT_EXTERNAL_DUPLICATION", 2);
         expected.put("DIVERGENT_CHANGE", 1);
         expected.put("SPECULATIVE_GENERALITY", 1);
         expected.put("FEATURE_ENVY", 4);
@@ -165,7 +168,7 @@ class KotlinAnalysisTest {
         // of another package finds nothing.
         expected.put("GLOBAL_DATA_ACCESS", 0);
         assertEquals(expected, hits, "the sample does not exercise the rule set as it should");
-        assertEquals(41, analyse().flaws().size());
+        assertEquals(43, analyse().flaws().size());
     }
 
     @Test

@@ -168,6 +168,7 @@ class CrossLanguageMetricAuditTest {
         table.put("pkg|CE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("pkg|D", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("pkg|DESCENDANT_RATIO", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("pkg|DUP_LINES_PACKAGE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("pkg|IF", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("pkg|MAX_DEP_IF", new double[] {-1.0,-1.0,-1.0,-1.0,-1.0,-1.0,-1.0,-1.0,-1.0});
         table.put("pkg|MIF", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});

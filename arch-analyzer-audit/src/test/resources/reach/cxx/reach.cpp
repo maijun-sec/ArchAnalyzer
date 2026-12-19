@@ -12,6 +12,21 @@ public:
     virtual ~Settings() {}
 };
 
+
+// The third twin: it is in the other namespace, so the two namespaces write
+// the same lines.
+class TwinThree {
+public:
+    // The body that the other twin writes as well.
+    int same(int amount) {
+        int left = amount + 1;
+        int right = amount + 2;
+        int sum = left + right;
+        int result = sum + amount;
+        return result;
+    }
+};
+
 }  // namespace config
 
 namespace core {

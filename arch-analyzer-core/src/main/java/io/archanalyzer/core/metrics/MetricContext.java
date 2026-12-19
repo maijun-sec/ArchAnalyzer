@@ -93,6 +93,10 @@ public final class MetricContext {
     private Map<String, Set<Integer>> duplicatedSiblingPositions;
     /** The lines of each member that belong to a block written twice in the system. */
     private Map<String, Set<Integer>> duplicatedSystemPositions;
+    /** The lines of each member that belong to a block written in another package. */
+    private Map<String, Set<Integer>> duplicatedPackagePositions;
+    /** The code of each package: the members of its types and its free functions. */
+    private Map<String, List<BehaviouralNode>> membersByPackageFqn;
     /** The groups of parameters that travel together. */
     private List<Set<String>> parameterClumpGroups;
 
@@ -432,6 +436,33 @@ public final class MetricContext {
         return total;
     }
 
+    /**
+     * The number of lines of a package that are copied in another package.
+     *
+     * <p>The significant external duplication of the inFusion help documentation is
+     * the code that two packages write twice: a fragment that belongs to one of
+     * them and is written in both. The measure has the scope of the package, so
+     * that a report can name the two packages that copy each other and not only
+     * the types that hold the copy.
+     *
+     * <p>The reading of "external" is defined by this tool: the block has to be
+     * written in two different packages. A copy inside one package is the
+     * duplication of the types of that package and is counted there.
+     */
+    public int duplicatedLinesPackageOf(PackageNode pkg) {
+        if (duplicatedPackagePositions == null) {
+            buildPackageDuplicationIndex();
+        }
+        int total = 0;
+        for (BehaviouralNode member : membersByPackageFqn.getOrDefault(pkg.fqn(), List.of())) {
+            Set<Integer> covered = duplicatedPackagePositions.get(member.fqn());
+            if (covered != null) {
+                total += covered.size();
+            }
+        }
+        return total;
+    }
+
     /** The lines of the members of a type that an index marks as duplicated. */
     private int coveredLines(Map<String, Set<Integer>> index, TypeNode type) {
         int total = 0;
@@ -571,6 +602,64 @@ public final class MetricContext {
                 }
                 if (!covered.isEmpty()) {
                     duplicatedSystemPositions.put(member.fqn(), covered);
+                }
+            }
+        }
+    }
+
+    /**
+     * Finds the blocks of code that are written in two packages.
+     *
+     * <p>The index of the packages is not the index of the types: the code of a
+     * package is the code of the types it declares and the code of its free
+     * functions. A block that two packages write is a copy between them, and
+     * every line of it counts for the package that holds it.
+     */
+    private void buildPackageDuplicationIndex() {
+        int block = DUPLICATION_BLOCK;
+        Map<String, Set<String>> packagesByBlock = new LinkedHashMap<>();
+        membersByPackageFqn = new LinkedHashMap<>();
+        for (TypeNode type : model.types()) {
+            PackageNode pkg = type.owningPackage();
+            if (pkg == null) {
+                continue;
+            }
+            membersByPackageFqn.computeIfAbsent(pkg.fqn(), k -> new ArrayList<>())
+                    .addAll(type.members());
+        }
+        for (PackageNode pkg : model.packages()) {
+            membersByPackageFqn.computeIfAbsent(pkg.fqn(), k -> new ArrayList<>())
+                    .addAll(pkg.members());
+        }
+        for (Map.Entry<String, List<BehaviouralNode>> entry : membersByPackageFqn.entrySet()) {
+            String owner = entry.getKey();
+            for (BehaviouralNode member : entry.getValue()) {
+                List<String> hashes = member.sourceLineHashes();
+                for (int i = 0; i + block <= hashes.size(); i++) {
+                    String key = String.join("\n", hashes.subList(i, i + block));
+                    packagesByBlock.computeIfAbsent(key, k -> new LinkedHashSet<>()).add(owner);
+                }
+            }
+        }
+        duplicatedPackagePositions = new LinkedHashMap<>();
+        for (Map.Entry<String, List<BehaviouralNode>> entry : membersByPackageFqn.entrySet()) {
+            String owner = entry.getKey();
+            for (BehaviouralNode member : entry.getValue()) {
+                List<String> hashes = member.sourceLineHashes();
+                Set<Integer> covered = new LinkedHashSet<>();
+                for (int i = 0; i + block <= hashes.size(); i++) {
+                    String key = String.join("\n", hashes.subList(i, i + block));
+                    Set<String> holders = packagesByBlock.get(key);
+                    // The block is external when two packages write it.
+                    if (holders == null || holders.size() < 2 || !holders.contains(owner)) {
+                        continue;
+                    }
+                    for (int line = i; line < i + block; line++) {
+                        covered.add(line);
+                    }
+                }
+                if (!covered.isEmpty()) {
+                    duplicatedPackagePositions.put(member.fqn(), covered);
                 }
             }
         }

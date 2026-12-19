@@ -148,4 +148,28 @@ public final class PackageShapeMetrics {
             return count;
         }
     }
+
+    /**
+     * The number of code lines of a package that are copied in another package.
+     *
+     * <p>The significant external duplication of the inFusion help documentation is
+     * the code that two packages write twice: a fragment that belongs to one of
+     * them and is written in both. The measure has the scope of the package, so
+     * that a report can name the two packages that copy each other and not only
+     * the types that hold the copy.
+     *
+     * <p>The reading of "external" is defined by this tool: the block has to be
+     * written in two different packages. A copy inside one package is the
+     * duplication of the types of that package and is counted there.
+     */
+    public static final class DuplicatedLinesPackage
+            implements MetricCalculator<PackageNode, Integer> {
+        @Override public String id() { return "DUP_LINES_PACKAGE"; }
+        @Override public MetricScope scope() { return MetricScope.PACKAGE; }
+
+        @Override
+        public Integer compute(PackageNode pkg, MetricContext ctx) {
+            return ctx.duplicatedLinesPackageOf(pkg);
+        }
+    }
 }

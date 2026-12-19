@@ -50,6 +50,13 @@ class JavaRuleGroundTruthTest {
     @DisplayName("the rules of the simple kinds fire on their own samples")
     void theRulesOfTheSimpleKindsFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("simple.json"), RULES.resolve("simple"), List.of(
+                // The two packages of the sample write the same block, so
+                // the copy that crosses the packages is the external
+                // duplication of the inFusion documentation.
+                finding("SIGNIFICANT_EXTERNAL_DUPLICATION", "rules.simple.dup",
+                        "MEDIUM", 1.6, "dup_lines_package", 10.0),
+                finding("SIGNIFICANT_EXTERNAL_DUPLICATION", "rules.simple.sibling",
+                        "MEDIUM", 1.6, "dup_lines_package", 10.0),
                 finding("SIGNIFICANT_INTERNAL_DUPLICATION", "rules.simple.dup.CopyPaste",
                         "MEDIUM", 1.6, "dup_lines_local", 10.0),
                 finding("DUPLICATED_CODE", "rules.simple.dup.CopyPaste", "MEDIUM", 1.8,

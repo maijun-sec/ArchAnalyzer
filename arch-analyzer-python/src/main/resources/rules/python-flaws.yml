@@ -409,6 +409,21 @@ rules:
       - when: "if < max_dep_if"
         severity: HIGH
         score: 3.0
+  - id: SIGNIFICANT_EXTERNAL_DUPLICATION
+    name: Significant External Duplication
+    scope: PACKAGE
+    condition: "dup_lines_package >= 10"
+    source: "Significant External Duplication of the inFusion help documentation v1.8.0 (the code that two packages write twice); Duplicated Code of Lanza & Marinescu 2006"
+    thresholdSource: "Calibrated by this tool: the same definition as DUPLICATED_CODE (a duplicated block is a normalised block of five consecutive lines, the threshold is ten lines); the reading of 'external' (the block is written in two different packages) is defined by this tool"
+    severity: MEDIUM
+    weight: 0.8
+    designProperties: [SIZE_COMPLEXITY, COHESION]
+    advice: Extract the part that the two packages write twice into a common component, or let one of them depend on the other
+    severityBands:
+      - when: "dup_lines_package >= 20"
+        severity: HIGH
+        score: 3.0
+
   - id: UNNECESSARY_COUPLING
     name: Unnecessary Coupling
     scope: TYPE

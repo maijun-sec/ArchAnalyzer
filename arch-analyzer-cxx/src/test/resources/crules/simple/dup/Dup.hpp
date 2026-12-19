@@ -6,35 +6,39 @@
 // The block of ten lines is written twice, so the duplication is eleven
 // lines: the ten lines of the body and the line that declares the member.
 // The criterion of the rule is dup_lines >= 10.
+//
+// The sibling sample writes the same lines as well, so the two packages
+// write the same block: the criterion of the external duplication is
+// dup_lines_package >= 10.
 
 class CopyPaste {
 public:
-    int first(int start) {
-        int v1 = start * 1;
-        int v2 = v1 * 2;
-        int v3 = v2 * 3;
-        int v4 = v3 * 4;
-        int v5 = v4 * 5;
-        int v6 = v5 * 6;
-        int v7 = v6 * 7;
-        int v8 = v7 * 8;
-        int v9 = v8 * 9;
-        return v9;
+    int compute(int start) {
+        int step1 = start + 1;
+        int step2 = step1 + 1;
+        int step3 = step2 + 1;
+        int step4 = step3 + 1;
+        int step5 = step4 + 1;
+        int step6 = step5 + 1;
+        int step7 = step6 + 1;
+        int step8 = step7 + 1;
+        int step9 = step8 + 1;
+        return step9;
     }
 };
 
 class CopyAgain {
 public:
-    int first(int start) {
-        int v1 = start * 1;
-        int v2 = v1 * 2;
-        int v3 = v2 * 3;
-        int v4 = v3 * 4;
-        int v5 = v4 * 5;
-        int v6 = v5 * 6;
-        int v7 = v6 * 7;
-        int v8 = v7 * 8;
-        int v9 = v8 * 9;
-        return v9;
+    int compute(int start) {
+        int step1 = start + 1;
+        int step2 = step1 + 1;
+        int step3 = step2 + 1;
+        int step4 = step3 + 1;
+        int step5 = step4 + 1;
+        int step6 = step5 + 1;
+        int step7 = step6 + 1;
+        int step8 = step7 + 1;
+        int step9 = step8 + 1;
+        return step9;
     }
 };
