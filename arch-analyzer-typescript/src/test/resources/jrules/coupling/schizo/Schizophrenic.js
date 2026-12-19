@@ -6,7 +6,10 @@ import { HelperOne, HelperTwo, HelperThree, HelperFour, HelperFive,
  * The schizophrenic class.
  *
  * It talks to eleven different types and owns no attribute of its own:
- * cbo = 12 and tcc = 0. The criterion of the rule is tcc < 0.2 and cbo > 10.
+ * cbo = 12 and tcc = 0. Three client classes use it. The language has
+ * neither an interface nor an abstract class, so there is no contract to
+ * fulfil, and the criterion of the rule is
+ * tcc < 0.2 and client_classes > 2.
  */
 class Schizophrenic {
 
@@ -116,6 +119,36 @@ class SchizoClient {
         result = result + schizophrenic.toFive(new HelperFive());
         result = result + schizophrenic.toSix(new HelperSix());
         result = result + schizophrenic.toSeven(new HelperSeven());
+        return result;
+    }
+}
+
+/**
+ * The second client of the schizophrenic class: it calls the three members
+ * that the first client leaves alone.
+ */
+class SchizoClientTwo {
+
+    use() {
+        const schizophrenic = new Schizophrenic();
+        let result = 0;
+        result = result + schizophrenic.toEight(new HelperEight());
+        result = result + schizophrenic.toNine(new HelperNine());
+        result = result + schizophrenic.toTen(new HelperTen());
+        return result;
+    }
+}
+
+/**
+ * The third client of the schizophrenic class: it calls the last member
+ * that the first two clients leave alone.
+ */
+class SchizoClientThree {
+
+    use() {
+        const schizophrenic = new Schizophrenic();
+        let result = 0;
+        result = result + schizophrenic.toEleven(new HelperEleven());
         return result;
     }
 }

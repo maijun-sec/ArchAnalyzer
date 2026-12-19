@@ -1,12 +1,13 @@
-#include "Helpers.hpp"
+#include "Contracts.hpp"
 
 // The schizophrenic class.
 //
 // It talks to eleven different types and owns no attribute of its own:
-// cbo = 12 and tcc = 0. The criterion of the rule is tcc < 0.2 and
-// cbo > 10.
+// cbo = 12 and tcc = 0. It fulfils two contracts, and three client
+// classes use it. The criterion of the rule is
+// tcc < 0.2 and nif > 1 and client_classes > 2.
 
-class Schizophrenic {
+class Schizophrenic : public ContractOne, public ContractTwo {
 public:
     int toOne(const HelperOne& helper) {
         return helper.one();
@@ -41,6 +42,12 @@ public:
     int toEleven(const HelperEleven& helper) {
         return helper.one();
     }
+    int contractOne(const HelperOne& helper) const override {
+        return helper.one();
+    }
+    int contractTwo(const HelperTwo& helper) const override {
+        return helper.one();
+    }
 };
 
 // The client that keeps the schizophrenic class from being a speculative
@@ -59,6 +66,35 @@ public:
         result = result + schizophrenic.toFive(HelperFive());
         result = result + schizophrenic.toSix(HelperSix());
         result = result + schizophrenic.toSeven(HelperSeven());
+        return result;
+    }
+};
+
+
+// The second client of the schizophrenic class: it calls the three members
+// that the first client leaves alone.
+
+class SchizoClientTwo {
+public:
+    int use() {
+        Schizophrenic schizophrenic;
+        int result = 0;
+        result = result + schizophrenic.toEight(HelperEight());
+        result = result + schizophrenic.toNine(HelperNine());
+        result = result + schizophrenic.toTen(HelperTen());
+        return result;
+    }
+};
+
+// The third client of the schizophrenic class: it calls the last member
+// that the first two clients leave alone.
+
+class SchizoClientThree {
+public:
+    int use() {
+        Schizophrenic schizophrenic;
+        int result = 0;
+        result = result + schizophrenic.toEleven(HelperEleven());
         return result;
     }
 };

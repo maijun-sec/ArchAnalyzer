@@ -113,9 +113,9 @@ rules:
   - id: SCHIZOPHRENIC_CLASS
     name: Schizophrenic Class
     scope: TYPE
-    condition: "tcc < 0.2 and cbo > 10"
+    condition: "tcc < 0.2 and client_classes > 2"
     source: "Schizophrenic Class of the inFusion help documentation v1.8.0 (a low cohesion + many interfaces + different clients use it)"
-    thresholdSource: "Calibrated by this tool (inFusion gives no number)"
+    thresholdSource: "Calibrated by this tool (inFusion gives no number): the cohesion under 0.2 and more than two client types; the language has no interface and no abstract class, so the number of the contracts of the criterion is zero there and the criterion is read without it"
     severity: MEDIUM
     weight: 0.8
     designProperties: [COHESION, COUPLING]

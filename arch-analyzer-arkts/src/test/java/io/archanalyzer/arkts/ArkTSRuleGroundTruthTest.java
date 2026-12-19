@@ -185,16 +185,15 @@ class ArkTSRuleGroundTruthTest {
         // twenty-one types of the excessive class are twenty-two coupled
         // types, and the eleven types of the schizophrenic class are
         // twelve.
-        expected.add(finding("SCHIZOPHRENIC_CLASS", "excessive.Excessive",
-                "MEDIUM", 1.6, "cbo", 22.0, "tcc", 0.0));
         expected.add(finding("SCHIZOPHRENIC_CLASS", "schizo.Schizophrenic",
-                "MEDIUM", 1.6, "cbo", 12.0, "tcc", 0.0));
+                "MEDIUM", 1.6, "tcc", 0.0, "nif", 2.0, "client_classes", 3.0));
+
         expected.add(finding("EXCESSIVE_COUPLING", "excessive.Excessive", "MEDIUM", 1.4,
                 "cbo", 22.0));
         expected.add(finding("MIDDLE_MAN", "excessive.Excessive", "LOW", 0.4,
                 "delegations", 21.0, "nom", 21.0));
         expected.add(finding("MIDDLE_MAN", "schizo.Schizophrenic", "LOW", 0.4,
-                "delegations", 11.0, "nom", 11.0));
+                "delegations", 13.0, "nom", 13.0));
         assertFindings(dir.resolve("coupling.json"), RULES.resolve("coupling"), expected);
     }
 

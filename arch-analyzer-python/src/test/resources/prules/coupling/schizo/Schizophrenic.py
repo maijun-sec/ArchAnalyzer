@@ -1,13 +1,16 @@
 from schizo.Helpers import HelperOne, HelperTwo, HelperThree, HelperFour, HelperFive, HelperSix, HelperSeven, HelperEight, HelperNine, HelperTen, HelperEleven
+from schizo.Contracts import ContractOne, ContractTwo
 
 """The schizophrenic class.
 
 It talks to eleven different types and owns no attribute of its own:
-cbo = 12 and tcc = 0. The criterion of the rule is tcc < 0.2 and cbo > 10.
+cbo = 12 and tcc = 0. It fulfils two contracts, and three client classes
+use it. The criterion of the rule is
+tcc < 0.2 and nif > 1 and client_classes > 2.
 """
 
 
-class Schizophrenic:
+class Schizophrenic(ContractOne, ContractTwo):
     """The schizophrenic class of the sample."""
 
     def toOne(self, helper: HelperOne) -> int:
@@ -52,6 +55,14 @@ class Schizophrenic:
 
     def toEleven(self, helper: HelperEleven) -> int:
         """Calls the helper number 11."""
+        return helper.one()
+
+    def contractOne(self, helper: HelperOne) -> int:
+        """Calls the helper number 1, as the first contract promises."""
+        return helper.one()
+
+    def contractTwo(self, helper: HelperTwo) -> int:
+        """Calls the helper number 2, as the second contract promises."""
         return helper.one()
 
 

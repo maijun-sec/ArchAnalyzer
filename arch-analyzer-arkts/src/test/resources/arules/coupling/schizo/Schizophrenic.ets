@@ -1,15 +1,18 @@
 import { HelperOne, HelperTwo, HelperThree, HelperFour, HelperFive,
              HelperSix, HelperSeven, HelperEight, HelperNine, HelperTen,
              HelperEleven } from './Helpers';
+import { ContractOne, ContractTwo } from './Contracts';
 
 /**
  * The schizophrenic class.
  *
  * It talks to eleven different types, and the coupling counts the type of
  * the return value as well, so cbo = 12, and it owns no attribute of its
- * own: tcc = 0. The criterion of the rule is tcc < 0.2 and cbo > 10.
+ * own: tcc = 0. It fulfils two contracts, and three client classes use
+ * it. The criterion of the rule is
+ * tcc < 0.2 and nif > 1 and client_classes > 2.
  */
-export class Schizophrenic {
+export class Schizophrenic implements ContractOne, ContractTwo {
 
     public toOne(helper: HelperOne): number {
         return helper.one();
@@ -52,6 +55,14 @@ export class Schizophrenic {
     }
 
     public toEleven(helper: HelperEleven): number {
+        return helper.one();
+    }
+
+    public contractOne(helper: HelperOne): number {
+        return helper.one();
+    }
+
+    public contractTwo(helper: HelperTwo): number {
         return helper.one();
     }
 

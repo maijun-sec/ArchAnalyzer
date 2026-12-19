@@ -104,7 +104,9 @@ func (h *HelperEleven) One() int {
 //
 // It talks to eleven different types, and the coupling counts the type of
 // the return value as well, so cbo = 12, and it owns no attribute of its
-// own: tcc = 0. The criterion of the rule is tcc < 0.2 and cbo > 10.
+// own: tcc = 0. It fulfils two contracts, and three client types use it.
+// The criterion of the rule is tcc < 0.2 and nif > 1 and
+// client_classes > 2.
 type Schizophrenic struct {
 }
 
@@ -160,6 +162,18 @@ func (s *Schizophrenic) ToTen(helper *HelperTen) int {
 
 // ToEleven forwards to the helper number 11.
 func (s *Schizophrenic) ToEleven(helper *HelperEleven) int {
+	return helper.One()
+}
+
+// ContractOne forwards the work to the helper number 1, as the first
+// contract promises.
+func (s *Schizophrenic) ContractOne(helper *HelperOne) int {
+	return helper.One()
+}
+
+// ContractTwo forwards the work to the helper number 2, as the second
+// contract promises.
+func (s *Schizophrenic) ContractTwo(helper *HelperTwo) int {
 	return helper.One()
 }
 

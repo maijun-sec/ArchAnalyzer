@@ -115,6 +115,21 @@ impl HelperEleven {
     }
 }
 
+/// The first of the two contracts the schizophrenic type fulfils: it
+/// promises to forward the work to a helper.
+pub trait ContractOne {
+
+    /// Forwards the work to the helper number 1.
+    fn contract_one(&self, helper: &HelperOne) -> i32;
+}
+
+/// The second contract the schizophrenic type fulfils.
+pub trait ContractTwo {
+
+    /// Forwards the work to the helper number 2.
+    fn contract_two(&self, helper: &HelperTwo) -> i32;
+}
+
 /// The schizophrenic type.
 pub struct Schizophrenic;
 
@@ -176,6 +191,22 @@ impl Schizophrenic {
     }
 }
 
+impl ContractOne for Schizophrenic {
+
+    /// Forwards the work to the helper number 1.
+    fn contract_one(&self, helper: &HelperOne) -> i32 {
+        helper.one()
+    }
+}
+
+impl ContractTwo for Schizophrenic {
+
+    /// Forwards the work to the helper number 2.
+    fn contract_two(&self, helper: &HelperTwo) -> i32 {
+        helper.one()
+    }
+}
+
 /// The client that keeps the schizophrenic type from being a speculative
 /// generality: it calls seven of the eleven members, so that four of them
 /// are left uncalled.
@@ -192,6 +223,36 @@ impl SchizoClient {
         result = result + schizophrenic.to_five(&HelperFive);
         result = result + schizophrenic.to_six(&HelperSix);
         result = result + schizophrenic.to_seven(&HelperSeven);
+        result
+    }
+}
+
+/// The second client of the schizophrenic type: it calls the three members
+/// that the first client leaves alone.
+pub struct SchizoClientTwo;
+
+impl SchizoClientTwo {
+
+    /// Calls three of the members.
+    pub fn call(&self, schizophrenic: &Schizophrenic) -> i32 {
+        let mut result = 0;
+        result = result + schizophrenic.to_eight(&HelperEight);
+        result = result + schizophrenic.to_nine(&HelperNine);
+        result = result + schizophrenic.to_ten(&HelperTen);
+        result
+    }
+}
+
+/// The third client of the schizophrenic type: it calls the last member
+/// that the first two clients leave alone.
+pub struct SchizoClientThree;
+
+impl SchizoClientThree {
+
+    /// Calls the last member.
+    pub fn call(&self, schizophrenic: &Schizophrenic) -> i32 {
+        let mut result = 0;
+        result = result + schizophrenic.to_eleven(&HelperEleven);
         result
     }
 }

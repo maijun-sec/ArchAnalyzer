@@ -4,9 +4,11 @@ package rules.coupling.schizo;
  * The schizophrenic class.
  *
  * It talks to eleven different types and owns no attribute of its own:
- * cbo = 11 and tcc = 0. The criterion of the rule is tcc < 0.2 and cbo > 10.
+ * cbo = 11 and tcc = 0. It fulfils two contracts, and three client
+ * classes use it. The criterion of the rule is
+ * tcc < 0.2 and nif > 1 and client_classes > 2.
  */
-public class Schizophrenic {
+public class Schizophrenic implements ContractOne, ContractTwo {
 
     public int toOne(HelperOne helper) {
         return helper.one();
@@ -49,6 +51,16 @@ public class Schizophrenic {
     }
 
     public int toEleven(HelperEleven helper) {
+        return helper.one();
+    }
+
+    @Override
+    public int contractOne(HelperOne helper) {
+        return helper.one();
+    }
+
+    @Override
+    public int contractTwo(HelperTwo helper) {
         return helper.one();
     }
 }

@@ -199,10 +199,9 @@ class CxxRuleGroundTruthTest {
                 "afd", 10.0, "atfd_max", 10.0, "tcc", 0.0, "wmc", 68.0));
         expected.add(finding("GOD_CLASS_INFUSION", "GodClass", "MEDIUM", 2.0,
                 "cpfd", 5.0, "tcc", 0.0, "woc", 68.0));
-        expected.add(finding("SCHIZOPHRENIC_CLASS", "Excessive",
-                "MEDIUM", 1.6, "cbo", 22.0, "tcc", 0.0));
         expected.add(finding("SCHIZOPHRENIC_CLASS", "Schizophrenic",
-                "MEDIUM", 1.6, "cbo", 12.0, "tcc", 0.0));
+                "MEDIUM", 1.6, "tcc", 0.0, "nif", 2.0, "client_classes", 3.0));
+
         expected.add(finding("EXCESSIVE_COUPLING", "Excessive", "MEDIUM", 1.4,
                 "cbo", 22.0));
         // The threshold of the long parameter list is one step looser in C and
@@ -211,7 +210,7 @@ class CxxRuleGroundTruthTest {
         expected.add(finding("MIDDLE_MAN", "Excessive", "LOW", 0.4,
                 "delegations", 21.0, "nom", 21.0));
         expected.add(finding("MIDDLE_MAN", "Schizophrenic", "LOW", 0.4,
-                "delegations", 11.0, "nom", 11.0));
+                "delegations", 13.0, "nom", 13.0));
         assertFindings(dir.resolve("coupling.json"), RULES.resolve("coupling"), expected);
     }
 

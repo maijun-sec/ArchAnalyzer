@@ -108,7 +108,12 @@ class KotlinAnalysisTest {
         expected.put("GOD_CLASS_INFUSION", 0);
         expected.put("BLOB_CLASS", 0);
         expected.put("DATA_CLASS", 4);
-        expected.put("SCHIZOPHRENIC_CLASS", 1);
+        // The criterion of inFusion asks for a type that fulfils more than one
+        // contract and that several different clients use. The god class of the
+        // sample fulfils no contract at all - a god class is not a schizophrenic
+        // one - and the sample holds no other type of that shape, so the rule
+        // finds nothing here.
+        expected.put("SCHIZOPHRENIC_CLASS", 0);
         expected.put("DISTORTED_HIERARCHY", 2);
         expected.put("UNDERUTILIZED_INTERFACE", 1);
         expected.put("EXCESSIVE_COUPLING", 0);
@@ -150,7 +155,7 @@ class KotlinAnalysisTest {
         // of another package finds nothing.
         expected.put("GLOBAL_DATA_ACCESS", 0);
         assertEquals(expected, hits, "the sample does not exercise the rule set as it should");
-        assertEquals(42, analyse().flaws().size());
+        assertEquals(41, analyse().flaws().size());
     }
 
     @Test

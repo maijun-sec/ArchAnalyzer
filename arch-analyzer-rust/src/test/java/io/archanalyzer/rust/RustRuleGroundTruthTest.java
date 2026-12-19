@@ -393,10 +393,9 @@ class RustRuleGroundTruthTest {
                 "afd", 10.0, "atfd_max", 10.0, "tcc", 0.0, "wmc", 68.0));
         expected.add(finding("GOD_CLASS_INFUSION", "coupling.god.GodClass", "MEDIUM", 2.0,
                 "cpfd", 5.0, "tcc", 0.0, "woc", 68.0));
-        expected.add(finding("SCHIZOPHRENIC_CLASS", "coupling.excessive.Excessive",
-                "MEDIUM", 1.6, "cbo", 22.0, "tcc", 0.0));
         expected.add(finding("SCHIZOPHRENIC_CLASS", "coupling.schizo.Schizophrenic",
-                "MEDIUM", 1.6, "cbo", 12.0, "tcc", 0.0));
+                "MEDIUM", 1.6, "tcc", 0.0, "nif", 2.0, "client_classes", 3.0));
+
         expected.add(finding("EXCESSIVE_COUPLING", "coupling.excessive.Excessive", "MEDIUM", 1.4,
                 "cbo", 22.0));
         // Five parameters are a long list, so the seventeen members of the
@@ -408,7 +407,7 @@ class RustRuleGroundTruthTest {
         expected.add(finding("MIDDLE_MAN", "coupling.excessive.Excessive", "LOW", 0.4,
                 "delegations", 21.0, "nom", 21.0));
         expected.add(finding("MIDDLE_MAN", "coupling.schizo.Schizophrenic", "LOW", 0.4,
-                "delegations", 11.0, "nom", 11.0));
+                "delegations", 13.0, "nom", 13.0));
         expected.add(finding("SPECULATIVE_GENERALITY", "coupling.god.GodClass", "LOW", 0.4,
                 "nom", 17.0, "unused_members", 17.0));
         expected.add(finding("UTILITY_CLASS", "coupling.excessive.Excessive", "LOW", 0.3,
@@ -416,7 +415,7 @@ class RustRuleGroundTruthTest {
         expected.add(finding("UTILITY_CLASS", "coupling.god.GodClass", "LOW", 0.3,
                 "noa", 0.0, "nom", 17.0));
         expected.add(finding("UTILITY_CLASS", "coupling.schizo.Schizophrenic", "LOW", 0.3,
-                "noa", 0.0, "nom", 11.0));
+                "noa", 0.0, "nom", 13.0));
         assertFindings(dir.resolve("coupling.json"), RULES.resolve("coupling"), expected);
     }
 

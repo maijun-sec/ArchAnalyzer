@@ -5,9 +5,11 @@ package schizo
  *
  * It talks to eleven different types, and the coupling counts the type of
  * the return value as well, so cbo = 12, and it owns no attribute of its
- * own: tcc = 0. The criterion of the rule is tcc < 0.2 and cbo > 10.
+ * own: tcc = 0. It fulfils two contracts, and three client classes use
+ * it. The criterion of the rule is
+ * tcc < 0.2 and nif > 1 and client_classes > 2.
  */
-class Schizophrenic {
+class Schizophrenic : ContractOne, ContractTwo {
 
     fun toOne(helper: HelperOne): Int {
         return helper.one()
@@ -50,6 +52,14 @@ class Schizophrenic {
     }
 
     fun toEleven(helper: HelperEleven): Int {
+        return helper.one()
+    }
+
+    override fun contractOne(helper: HelperOne): Int {
+        return helper.one()
+    }
+
+    override fun contractTwo(helper: HelperTwo): Int {
         return helper.one()
     }
 }

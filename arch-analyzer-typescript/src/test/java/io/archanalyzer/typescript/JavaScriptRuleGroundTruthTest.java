@@ -95,6 +95,14 @@ class JavaScriptRuleGroundTruthTest {
                         "clump_params", 2.0),
                 finding("DIVERGENT_CHANGE", "diverge.DivergeTarget", "MEDIUM", 1.6,
                         "client_classes", 5.0, "nom", 8.0),
+                // JavaScript has neither an interface nor an abstract class, so
+                // the number of the contracts of the criterion is zero there
+                // and the criterion is read without it: the type that five
+                // clients ask for different things is reported here as well,
+                // and it is not reported in the eight languages that have
+                // interfaces.
+                finding("SCHIZOPHRENIC_CLASS", "diverge.DivergeTarget", "MEDIUM", 1.6,
+                        "tcc", 0.0, "client_classes", 5.0),
                 finding("SIGNIFICANT_SIBLING_DUPLICATION", "sibling.SiblingOne",
                         "MEDIUM", 1.6, "dup_lines_sibling", 11.0),
                 finding("SIGNIFICANT_SIBLING_DUPLICATION", "sibling.SiblingTwo",
@@ -177,10 +185,9 @@ class JavaScriptRuleGroundTruthTest {
                 "afd", 10.0, "atfd_max", 10.0, "tcc", 0.0, "wmc", 68.0));
         expected.add(finding("GOD_CLASS_INFUSION", "god.GodClass", "MEDIUM", 2.0,
                 "cpfd", 5.0, "tcc", 0.0, "woc", 68.0));
-        expected.add(finding("SCHIZOPHRENIC_CLASS", "excessive.Excessive",
-                "MEDIUM", 1.6, "cbo", 22.0, "tcc", 0.0));
         expected.add(finding("SCHIZOPHRENIC_CLASS", "schizo.Schizophrenic",
-                "MEDIUM", 1.6, "cbo", 12.0, "tcc", 0.0));
+                "MEDIUM", 1.6, "tcc", 0.0, "client_classes", 3.0));
+
         expected.add(finding("EXCESSIVE_COUPLING", "excessive.Excessive", "MEDIUM", 1.4,
                 "cbo", 22.0));
         expected.add(finding("MIDDLE_MAN", "excessive.Excessive", "LOW", 0.4,
