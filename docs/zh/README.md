@@ -14,8 +14,8 @@
 | 度量 | **110 个度量计算器**（106 个不重复的度量 id） | SIZE / COHESION / COUPLING / INHERITANCE / 形态 / 关系 / 跨过程 / 包形态 / 系统级 / 可见性 |
 | 坏味道 | **32 种**（31 条规则 + 架构层的循环依赖） | 超过 inFusion 的 24 种 |
 | 语言前端 | Java（java-parser）、C/C++（libclang）、Python（CPython ast）、TypeScript / JavaScript（TS 编译器）、ArkTS（ArkTS 官方编译器）、Kotlin（Kotlin 编译器）、Go（内置 ANTLR 文法，含 Go 1.18 泛型）、Rust（内置 ANTLR 文法，含 trait、宏与泛型） | 平级、主代码互不引用，只共享 core（仅测试域互相依赖） |
-| 报告 | JSON（机器契约）+ HTML（自包含评审页）+ 依赖地图（独立一页） | 同一份数据的三种看法 |
-| 测试 | 1403 个 | core 305 / java 59 / cxx 83 / python 397 / typescript 177 / arkts 88 / kotlin 93 / go 97 / rust 69 / audit 35（含跨语言一致性核对、模型往返无损核对、106 个指标 id 的绝对真值核对、第一个程序的 106 个度量 id 在九种语言下的逐格取值表（204 格、1836 个数）、第二个程序在九种语言下的同一张表（787 格、7083 个数）、第三个程序——reach 程序，放着另两个程序从未触及的那十二个度量——在九种语言下的同一张表、第四个程序——facets 程序，放着另三个程序从未触及的那些方面——在九种语言下的同一张表、第二个程序的手算真值、九种语言报告层的 1767 个数、Java / TypeScript / JavaScript / Python / C/C++ / ArkTS / Kotlin / Go 八门语言规则在 660 条发现上的逐条核对、Rust 的 31 条规则在 99 条发现上的逐条核对、八种语言里钉住复杂度判定点的 27 例，以及 106 个度量在九种语言里的能力矩阵——954 格，每一格一个判定与它的依据） |
+| 报告 | JSON（机器契约）+ HTML（自包含评审页）+ 依赖地图、城市图与继承关系图（各独立一页） | 同一份数据的五种看法 |
+| 测试 | 1440 个 | core 342 / java 59 / cxx 83 / python 397 / typescript 177 / arkts 88 / kotlin 93 / go 97 / rust 69 / audit 35（含跨语言一致性核对、模型往返无损核对、106 个指标 id 的绝对真值核对、第一个程序的 106 个度量 id 在九种语言下的逐格取值表（204 格、1836 个数）、第二个程序在九种语言下的同一张表（787 格、7083 个数）、第三个程序——reach 程序，放着另两个程序从未触及的那十二个度量——在九种语言下的同一张表、第四个程序——facets 程序，放着另三个程序从未触及的那些方面——在九种语言下的同一张表、第二个程序的手算真值、九种语言报告层的 1767 个数、Java / TypeScript / JavaScript / Python / C/C++ / ArkTS / Kotlin / Go 八门语言规则在 660 条发现上的逐条核对、Rust 的 31 条规则在 99 条发现上的逐条核对、八种语言里钉住复杂度判定点的 27 例，以及 106 个度量在九种语言里的能力矩阵——954 格，每一格一个判定与它的依据） |
 
 > **度量口径**：每个度量的定义、文献出处与有意为之的偏差，写在
 > [`metric-definitions.md`](metric-definitions.md)。阈值标定过程也记在同一份文档里。
@@ -171,6 +171,17 @@ java -cp $cp io.archanalyzer.core.cli.Main analyze `
      -s arch-analyzer-java\src\test\resources\sample --lang java `
      -o build\report-java.json --html build\report-java.html --city build\city-java.html
 
+# 同一张城市图，通道绑定到读者挑的度量上：楼高是它类型的复杂度，颜色也是复杂度
+# （绑的不是缺陷时，颜色按这个值在城市里所在的四分位来读）
+java -cp $cp io.archanalyzer.core.cli.Main analyze `
+     -s arch-analyzer-java\src\test\resources\sample --lang java `
+     -o build\report-java.json --html build\report-java.html --city build\city-java.html --city-height CYCLO --city-color CYCLO --city-order LOC
+
+# 系统的继承关系图（单独一页，同一轮的报告会链过去）
+java -cp $cp io.archanalyzer.core.cli.Main analyze `
+     -s arch-analyzer-java\src\test\resources\sample --lang java `
+     -o build\report-java.json --html build\report-java.html --inheritance build\inheritance-java.html
+
 # Python 工程（前端会调用本机的 CPython 解释器来解析源码）
 java -cp $cp io.archanalyzer.core.cli.Main analyze `
      -s <python 源码目录> --lang python -o build\report-python.json
@@ -207,6 +218,11 @@ CLI 选项：
 | `--deps-level <x>` | 依赖地图画在哪一层：`package`（默认）、`type`、`service` 或 `container`；后两层是项目声明出来的那张架构 |
 | `--city <file>` | 系统的城市图（单独一页）：包是街区、类型是楼，楼高是它持有的代码行数、颜色是它的缺陷数 |
 | `--city-level <x>` | 城市图画在哪一层：`package`（默认）把类型放进街区，`type` 把类型的成员放进去 |
+| `--city-height <measure>` | 楼高绑定的度量：默认 `LOC`；运行里类型层的任意度量都能写，`members` 与 `defects` 也一并给出 |
+| `--city-width <measure>` | 楼宽绑定的度量：默认 `members` |
+| `--city-color <measure>` | 楼颜色绑定的度量：默认 `defects`；绑的是别的度量时，按它在城市里取值所在的四分位来读 |
+| `--city-order <measure>` | 街区里建筑先后顺序的度量：默认 `LOC`；最大的楼先画，剩下的并成一块 |
+| `--inheritance <file>` | 系统的继承关系图（单独一页）：类型是图上的盒子，图的一行就是继承树的一层，实线是继承，虚线是类守的承诺 |
 | `--query <text>` | 问一个问题并打印答案：`edge ...` 问依赖，`entity ...` 问实体与它们的度量 |
 | `--query-output <file>` | 把问题的答案写成 JSON，好让构建来读 |
 | `--impact <range>` | 一次改动的波及范围：要读的 commit 区间，例如 `HEAD~3..HEAD`；报告会点名这次改动波及的实体，以及它走多远 |
@@ -226,13 +242,13 @@ CLI 选项：
 | `--only-new` | 只报快照里没有的缺陷（需要 `--snapshot`；配合 `--fail-on HIGH` 就是机制分析推荐的 CI 门禁） |
 | `--probe <n>` | 准确性核查时每个度量看多少个实体（用来量「这个度量依赖哪类引用」），0 表示跳过 |
 
-### 四种看法，一份数据
+### 五种看法，一份数据
 
-| | JSON（`-o`） | HTML（`--html`） | 依赖地图（`--deps-html`） | 城市图（`--city`） |
-|---|---|---|---|---|
-| 用途 | 机器可读契约：CI 门禁、回归对比、外部工具消费 | 人读的评审页：总览、金字塔、质量、缺陷清单、热点、依赖、度量 | 架构的形状：分层画出的依赖图，带循环与枢纽 | 一眼看到各部分的大小与质量：包是街区，类型是楼 |
-| 内容 | `system` / `modelCompleteness` / `thresholdBaseline` / `qualityModel` / `pyramid` / `relations` / `packages` / `qdi` / `flaws` / `metrics` | 同一份数据的分节呈现，每条缺陷可下钻到「条件 / 实际值 / 阈值」；依赖按包对一行，每一行都能打开依赖地图上的这一对 | 同一批边，画出来：移动与缩放、搜索、按类型过滤、聚焦一个节点或一对，以及导出成 Mermaid 图 | 楼的高度是它的类型持有的代码行数，颜色是它的缺陷数，街区之间的路是模型里的依赖 |
-| 依赖 | 无 | 无（样式、脚本、数据全部内联，双击即可打开） | 无（图在服务端算好，页面自带） | 无（图在服务端算好，页面自带） |
+| | JSON（`-o`） | HTML（`--html`） | 依赖地图（`--deps-html`） | 城市图（`--city`） | 继承关系图（`--inheritance`） |
+|---|---|---|---|---|---|
+| 用途 | 机器可读契约：CI 门禁、回归对比、外部工具消费 | 人读的评审页：总览、金字塔、质量、缺陷清单、热点、依赖、度量 | 架构的形状：分层画出的依赖图，带循环与枢纽 | 一眼看到各部分的大小与质量：包是街区，类型是楼 | 类型的形状：类的树与契约的树，以及把它们连起来的承诺 |
+| 内容 | `system` / `modelCompleteness` / `thresholdBaseline` / `qualityModel` / `pyramid` / `relations` / `packages` / `qdi` / `flaws` / `metrics` | 同一份数据的分节呈现，每条缺陷可下钻到「条件 / 实际值 / 阈值」；依赖按包对一行，每一行都能打开依赖地图上的这一对 | 同一批边，画出来：移动与缩放、搜索、按类型过滤、聚焦一个节点或一对，以及导出成 Mermaid 图 | 楼的高度、宽度与颜色是读者绑到通道上的度量（默认是 `LOC`、`members` 与缺陷数），街区之间的路是模型里的依赖；页面列出它给出的度量与它绑定的度量 | 类型是盒子、继承是线：图的一行就是树的一层，实线是继承、虚线是承诺，图下的表点名每个类型的深度、子类、承诺与后代 |
+| 依赖 | 无 | 无（样式、脚本、数据全部内联，双击即可打开） | 无（图在服务端算好，页面自带） | 无（图在服务端算好，页面自带） | 无（图在服务端算好，页面自带） |
 
 质量指数用两个行数归一化：含注释与空行的代码行数，以及真正承载代码的行数。inFusion 只公布第一个，
 机制分析要求两个都写出来，所以 JSON 报告里 `normalizedPerKloc` 与
