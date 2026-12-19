@@ -90,7 +90,16 @@ public final class DetectionEngine {
 
     private List<FlawInstance> applyRule(Rule rule) {
         List<FlawInstance> found = new ArrayList<>();
+        String language = rule.language();
         for (ModelEntity entity : entitiesFor(rule.scope())) {
+            // A rule that belongs to a language is applied to the entities
+            // of that language only: the thresholds of a criterion follow
+            // the conventions of the language the rule was written for, and
+            // the conventions of one language are not the conventions of
+            // another one.
+            if (language != null && !language.equals(languageOf(entity))) {
+                continue;
+            }
             EvaluationContext context = new EvaluationContext(entity, metricContext, metricRegistry);
             rule.variables().forEach(context::with);
 
@@ -146,6 +155,16 @@ public final class DetectionEngine {
                     rule.thresholdSource()));
         }
         return found;
+    }
+
+    /**
+     * The language an entity belongs to.
+     *
+     * @param entity the entity
+     * @return the id of the language, null when it is not known
+     */
+    private String languageOf(ModelEntity entity) {
+        return metricContext.model().languageOf(entity);
     }
 
     private List<ModelEntity> entitiesFor(MetricScope scope) {

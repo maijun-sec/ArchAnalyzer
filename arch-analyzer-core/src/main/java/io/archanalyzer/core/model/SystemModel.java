@@ -58,6 +58,16 @@ public final class SystemModel {
 
     /** The comment syntax of the language the model was read from. */
     private CommentStyle commentStyle = CommentStyle.C_LIKE;
+
+    /**
+     * The languages the model holds, when it holds more than one.
+     *
+     * <p>A model that is the merge of several languages gives every language
+     * a namespace of its own, and the namespace is the id of the language.
+     * The list is what tells the entity of the merged model from the entity
+     * of the language that wrote it.
+     */
+    private final List<String> languages = new ArrayList<>();
     private final List<PackageNode> packages = new ArrayList<>();
     private final List<Relation> relations = new ArrayList<>();
 
@@ -122,6 +132,90 @@ public final class SystemModel {
         if (commentStyle != null) {
             this.commentStyle = commentStyle;
         }
+    }
+
+    /**
+     * The languages the model holds.
+     *
+     * <p>The list is empty when the model holds a single language, because a
+     * single language needs no namespace of its own.
+     *
+     * @return the ids of the languages
+     */
+    public List<String> languages() {
+        return List.copyOf(languages);
+    }
+
+    /**
+     * Declares the languages the model holds.
+     *
+     * @param ids the ids of the languages, one namespace each
+     */
+    public void setLanguages(List<String> ids) {
+        languages.clear();
+        if (ids == null) {
+            return;
+        }
+        for (String id : ids) {
+            if (id != null && !id.isBlank() && !languages.contains(id)) {
+                languages.add(id);
+            }
+        }
+    }
+
+    /**
+     * The language an entity belongs to.
+     *
+     * <p>A model that holds one language says so for every entity of it. A
+     * model that holds several gives every language a namespace of its own,
+     * and the namespace of an entity is the one its name starts with.
+     *
+     * @param entity the entity
+     * @return the id of the language, null when it is not known
+     */
+    public String languageOf(ModelEntity entity) {
+        if (entity == null) {
+            return null;
+        }
+        List<String> namespaces = namespaces();
+        if (namespaces.isEmpty()) {
+            return language;
+        }
+        String fqn = entity.fqn();
+        String found = null;
+        for (String id : namespaces) {
+            if (fqn.startsWith(id + ".")
+                    && (found == null || id.length() > found.length())) {
+                found = id;
+            }
+        }
+        return found;
+    }
+
+    /**
+     * The namespaces of the languages the model holds.
+     *
+     * <p>A model that was merged holds them in its own list. A model that was
+     * merged, written out and read back keeps the languages in its name, so
+     * the namespaces are the names in it.
+     *
+     * @return the namespaces, empty when the model holds one language
+     */
+    private List<String> namespaces() {
+        if (!languages.isEmpty()) {
+            return languages;
+        }
+        if (language == null || !language.contains("+")) {
+            return List.of();
+        }
+        List<String> parts = new ArrayList<>();
+        for (String part : language.split("\\+")) {
+            String trimmed = part.trim();
+            if (!trimmed.isEmpty() && !parts.contains(trimmed)) {
+                parts.add(trimmed);
+            }
+        }
+        return parts;
     }
 
     // ---- registration -------------------------------------------------------

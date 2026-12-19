@@ -27,12 +27,14 @@ import io.archanalyzer.core.frontend.CommentStyle;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 
 /**
  * Builds the intermediate model out of its language-neutral form.
@@ -65,6 +67,25 @@ public final class ModelImporter {
 
     /** Builds the model out of its language-neutral form. */
     public static SystemModel importModel(ModelJson.Document document) {
+        return importModel(document, UnaryOperator.identity());
+    }
+
+    /**
+     * Builds the model out of its language-neutral form, under other names.
+     *
+     * <p>The names are what a merge of several languages needs: two
+     * languages may name their packages and their types the same way, and
+     * the model of a language that is merged into another one is built
+     * under a namespace of its own. A name the rename does not know stays
+     * as it is, so that the names that are not the names of an entity - a
+     * primitive type, a name that was not resolved - are left alone.
+     *
+     * @param document the language-neutral form of the model
+     * @param rename   the new name of an entity
+     * @return the model
+     */
+    public static SystemModel importModel(ModelJson.Document document,
+                                           UnaryOperator<String> rename) {
         SystemModel model = new SystemModel(
                 document.name() == null ? "model" : document.name(),
                 document.language(),
@@ -73,12 +94,12 @@ public final class ModelImporter {
         Map<String, TypeNode> types = new LinkedHashMap<>();
         Map<String, ModelEntity> entities = new LinkedHashMap<>();
 
-        readPackages(document, model, packages);
-        readTypes(document, model, packages, types, entities);
-        readHierarchy(document, types);
-        readAttributes(document, packages, types, entities);
-        readMembers(document, packages, types, entities);
-        readRelations(document, model, entities);
+        readPackages(document, model, packages, rename);
+        readTypes(document, model, packages, types, entities, rename);
+        readHierarchy(document, types, rename);
+        readAttributes(document, packages, types, entities, rename);
+        readMembers(document, packages, types, entities, rename);
+        readRelations(document, model, entities, rename);
         readReferences(document, model);
         // The dependencies between the packages are derived from the
         // relations, so a model that is read back holds them like a model
@@ -89,17 +110,18 @@ public final class ModelImporter {
 
     private static void readPackages(ModelJson.Document document,
                                       SystemModel model,
-                                      Map<String, PackageNode> packages) {
+                                      Map<String, PackageNode> packages,
+                                      UnaryOperator<String> rename) {
         for (ModelJson.PackageDto dto : document.packages()) {
             PackageNode parent = null;
             if (dto.parent() != null) {
-                parent = packages.get(dto.parent());
+                parent = packages.get(rename.apply(dto.parent()));
                 if (parent == null) {
                     throw new IllegalArgumentException(
                             "the package " + dto.fqn() + " comes before its parent " + dto.parent());
                 }
             }
-            PackageNode pkg = new PackageNode(dto.fqn(),
+            PackageNode pkg = new PackageNode(rename.apply(dto.fqn()),
                     dto.simpleName() == null ? dto.fqn() : dto.simpleName(),
                     packageKind(dto.kind()), parent, dto.sourceFile(),
                     dto.startLine(), dto.endLine());
@@ -115,10 +137,12 @@ public final class ModelImporter {
                                    SystemModel model,
                                    Map<String, PackageNode> packages,
                                    Map<String, TypeNode> types,
-                                   Map<String, ModelEntity> entities) {
+                                   Map<String, ModelEntity> entities,
+                                   UnaryOperator<String> rename) {
         for (ModelJson.TypeDto dto : document.types()) {
-            PackageNode pkg = dto.packageFqn() == null ? null : packages.get(dto.packageFqn());
-            TypeNode type = new TypeNode(dto.fqn(),
+            PackageNode pkg = dto.packageFqn() == null
+                    ? null : packages.get(rename.apply(dto.packageFqn()));
+            TypeNode type = new TypeNode(rename.apply(dto.fqn()),
                     dto.simpleName() == null ? dto.fqn() : dto.simpleName(),
                     typeKind(dto.kind()), dto.isAbstract(), pkg, dto.sourceFile(),
                     dto.startLine(), dto.endLine());
@@ -135,14 +159,16 @@ public final class ModelImporter {
         }
     }
 
-    private static void readHierarchy(ModelJson.Document document, Map<String, TypeNode> types) {
+    private static void readHierarchy(ModelJson.Document document,
+                                      Map<String, TypeNode> types,
+                                      UnaryOperator<String> rename) {
         for (ModelJson.TypeDto dto : document.types()) {
-            TypeNode type = types.get(dto.fqn());
+            TypeNode type = types.get(rename.apply(dto.fqn()));
             if (type == null) {
                 continue;
             }
             for (String superFqn : dto.supertypes()) {
-                TypeNode superType = types.get(superFqn);
+                TypeNode superType = types.get(rename.apply(superFqn));
                 if (superType == null || superType == type) {
                     continue;
                 }
@@ -155,23 +181,25 @@ public final class ModelImporter {
     private static void readAttributes(ModelJson.Document document,
                                        Map<String, PackageNode> packages,
                                        Map<String, TypeNode> types,
-                                       Map<String, ModelEntity> entities) {
+                                       Map<String, ModelEntity> entities,
+                                       UnaryOperator<String> rename) {
         for (ModelJson.TypeDto dto : document.types()) {
-            TypeNode owner = types.get(dto.fqn());
+            TypeNode owner = types.get(rename.apply(dto.fqn()));
             if (owner == null) {
                 continue;
             }
             for (ModelJson.AttributeDto attribute : dto.attributes()) {
-                owner.addField(attribute(attribute, owner, owner.owningPackage(), entities));
+                owner.addField(attribute(attribute, owner, owner.owningPackage(),
+                        entities, rename));
             }
         }
         for (ModelJson.PackageDto dto : document.packages()) {
-            PackageNode pkg = packages.get(dto.fqn());
+            PackageNode pkg = packages.get(rename.apply(dto.fqn()));
             if (pkg == null) {
                 continue;
             }
             for (ModelJson.AttributeDto attribute : dto.attributes()) {
-                pkg.addField(attribute(attribute, null, pkg, entities));
+                pkg.addField(attribute(attribute, null, pkg, entities, rename));
             }
         }
     }
@@ -179,19 +207,20 @@ public final class ModelImporter {
     private static StructuralNode attribute(ModelJson.AttributeDto dto,
                                             TypeNode owner,
                                             PackageNode pkg,
-                                            Map<String, ModelEntity> entities) {
-        StructuralNode node = new StructuralNode(dto.fqn(),
+                                            Map<String, ModelEntity> entities,
+                                            UnaryOperator<String> rename) {
+        StructuralNode node = new StructuralNode(rename.apply(dto.fqn()),
                 dto.simpleName() == null ? dto.fqn() : dto.simpleName(),
                 owner, pkg, dto.sourceFile(), dto.startLine(), dto.endLine(),
                 dto.isStatic());
         if (dto.typeFqn() != null) {
-            node.setTypeFqn(dto.typeFqn());
+            node.setTypeFqn(rename.apply(dto.typeFqn()));
         }
         if (dto.visibility() != null) {
             node.setVisibility(Visibility.parse(dto.visibility()));
         }
         for (String accessor : dto.accessors()) {
-            node.addAccessor(accessor);
+            node.addAccessor(rename.apply(accessor));
         }
         entities.put(node.fqn(), node);
         return node;
@@ -200,23 +229,25 @@ public final class ModelImporter {
     private static void readMembers(ModelJson.Document document,
                                     Map<String, PackageNode> packages,
                                     Map<String, TypeNode> types,
-                                    Map<String, ModelEntity> entities) {
+                                    Map<String, ModelEntity> entities,
+                                    UnaryOperator<String> rename) {
         for (ModelJson.TypeDto dto : document.types()) {
-            TypeNode owner = types.get(dto.fqn());
+            TypeNode owner = types.get(rename.apply(dto.fqn()));
             if (owner == null) {
                 continue;
             }
             for (ModelJson.MemberDto member : dto.members()) {
-                owner.addMember(member(member, owner, owner.owningPackage(), types, entities));
+                owner.addMember(member(member, owner, owner.owningPackage(),
+                        types, entities, rename));
             }
         }
         for (ModelJson.PackageDto dto : document.packages()) {
-            PackageNode pkg = packages.get(dto.fqn());
+            PackageNode pkg = packages.get(rename.apply(dto.fqn()));
             if (pkg == null) {
                 continue;
             }
             for (ModelJson.MemberDto member : dto.members()) {
-                pkg.addMember(member(member, null, pkg, types, entities));
+                pkg.addMember(member(member, null, pkg, types, entities, rename));
             }
         }
     }
@@ -225,8 +256,9 @@ public final class ModelImporter {
                                           TypeNode owner,
                                           PackageNode pkg,
                                           Map<String, TypeNode> types,
-                                          Map<String, ModelEntity> entities) {
-        BehaviouralNode node = new BehaviouralNode(dto.fqn(),
+                                          Map<String, ModelEntity> entities,
+                                          UnaryOperator<String> rename) {
+        BehaviouralNode node = new BehaviouralNode(rename.apply(dto.fqn()),
                 dto.simpleName() == null ? dto.fqn() : dto.simpleName(),
                 owner, pkg, dto.sourceFile(), dto.startLine(), dto.endLine(),
                 dto.complexity(), dto.loc(), dto.nloc(),
@@ -235,26 +267,29 @@ public final class ModelImporter {
             node.markAccessor();
         }
         node.setMaxNestingDepth(dto.maxNesting());
-        node.setParameterTypes(dto.parameterTypes());
-        node.setReturnTypeFqn(dto.returnTypeFqn());
+        node.setParameterTypes(renamed(dto.parameterTypes(), rename));
+        if (dto.returnTypeFqn() != null) {
+            node.setReturnTypeFqn(rename.apply(dto.returnTypeFqn()));
+        }
         if (dto.visibility() != null) {
             node.setVisibility(Visibility.parse(dto.visibility()));
         }
         for (ModelJson.DataAccessDto access : dto.dataAccesses()) {
-            node.addDataAccess(access.provider(), access.attribute(),
-                    isOwn(owner, access.provider()), access.viaAccessor());
+            String provider = rename.apply(access.provider());
+            node.addDataAccess(provider, rename.apply(access.attribute()),
+                    isOwn(owner, provider), access.viaAccessor());
         }
         for (String called : dto.calledMethods()) {
-            node.addCall(called, null);
+            node.addCall(rename.apply(called), null);
         }
         for (String calledType : dto.calledTypes()) {
-            node.addCalledType(calledType);
+            node.addCalledType(rename.apply(calledType));
         }
         for (String referenced : dto.referencedTypes()) {
-            node.addReferencedType(referenced);
+            node.addReferencedType(rename.apply(referenced));
         }
         for (List<String> chain : dto.callChains()) {
-            node.addCallChain(chain);
+            node.addCallChain(renamed(chain, rename));
         }
         node.mergeSourceLineHashes(dto.sourceLineHashes());
         entities.put(node.fqn(), node);
@@ -263,10 +298,11 @@ public final class ModelImporter {
 
     private static void readRelations(ModelJson.Document document,
                                       SystemModel model,
-                                      Map<String, ModelEntity> entities) {
+                                      Map<String, ModelEntity> entities,
+                                      UnaryOperator<String> rename) {
         for (ModelJson.RelationDto dto : document.relations()) {
-            ModelEntity from = entities.get(dto.from());
-            ModelEntity to = entities.get(dto.to());
+            ModelEntity from = entities.get(rename.apply(dto.from()));
+            ModelEntity to = entities.get(rename.apply(dto.to()));
             if (from == null || to == null) {
                 // An edge to something the model does not hold cannot be
                 // measured, and guessing would be worse than leaving it out.
@@ -310,6 +346,25 @@ public final class ModelImporter {
                     dto.file(), dto.line(), dto.symbol(),
                     GapReason.of(kind).text()));
         }
+    }
+
+    /**
+     * The names of a list, under their new names.
+     *
+     * @param names  the names
+     * @param rename the new name of an entity
+     * @return the new names
+     */
+    private static List<String> renamed(List<String> names,
+                                        UnaryOperator<String> rename) {
+        if (names == null || names.isEmpty()) {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>(names.size());
+        for (String name : names) {
+            out.add(rename.apply(name));
+        }
+        return out;
     }
 
     /**

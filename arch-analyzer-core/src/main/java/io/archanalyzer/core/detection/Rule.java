@@ -48,6 +48,8 @@ import java.util.Map;
  * @param thresholdSource where the numbers of the condition come from: an
  *                       academic baseline, the documentation of a tool, or
  *                       the calibration of this project
+ * @param language        the language the rule belongs to, null when the rule
+ *                       belongs to every language
  */
 public record Rule(String id,
                    String name,
@@ -60,7 +62,8 @@ public record Rule(String id,
                    List<String> designProperties,
                    String advice,
                    String source,
-                   String thresholdSource) {
+                   String thresholdSource,
+                   String language) {
 
     public Rule {
         severityBands = severityBands == null ? List.of() : List.copyOf(severityBands);
@@ -68,6 +71,42 @@ public record Rule(String id,
         designProperties = designProperties == null ? List.of() : List.copyOf(designProperties);
         source = source == null ? "" : source;
         thresholdSource = thresholdSource == null ? "" : thresholdSource;
+        language = language == null || language.isBlank() ? null : language;
+    }
+
+    /**
+     * A rule that belongs to no language.
+     *
+     * <p>Such a rule is applied to the entities of every language of the
+     * run. A rule that belongs to a language is applied to the entities of
+     * that language only, because the thresholds of a criterion follow the
+     * conventions of the language the rule was written for.
+     */
+    public Rule(String id,
+                String name,
+                MetricScope scope,
+                Expression condition,
+                List<SeverityBand> severityBands,
+                Severity defaultSeverity,
+                double weight,
+                Map<String, Double> variables,
+                List<String> designProperties,
+                String advice,
+                String source,
+                String thresholdSource) {
+        this(id, name, scope, condition, severityBands, defaultSeverity, weight,
+                variables, designProperties, advice, source, thresholdSource, null);
+    }
+
+    /**
+     * The same rule, belonging to a language.
+     *
+     * @param language the id of the language
+     * @return the rule of that language
+     */
+    public Rule withLanguage(String language) {
+        return new Rule(id, name, scope, condition, severityBands, defaultSeverity, weight,
+                variables, designProperties, advice, source, thresholdSource, language);
     }
 
     /**

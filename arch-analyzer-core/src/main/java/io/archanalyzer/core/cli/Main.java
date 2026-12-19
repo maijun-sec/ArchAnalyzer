@@ -49,6 +49,7 @@ import io.archanalyzer.core.insight.InsightQueryParser;
 import io.archanalyzer.core.insight.InsightResult;
 import io.archanalyzer.core.model.ModelExporter;
 import io.archanalyzer.core.model.ModelImporter;
+import io.archanalyzer.core.model.ModelMerger;
 import io.archanalyzer.core.model.ModelJson;
 import io.archanalyzer.core.metrics.MetricContext;
 import io.archanalyzer.core.model.SystemModel;
@@ -84,7 +85,7 @@ import java.util.Set;
  *
  * <pre>
  *   arch-analyzer analyze -s &lt;source-root&gt; [-o &lt;output.json&gt;] [--html &lt;output.html&gt;]
- *                       [--rules &lt;file&gt;] [--lang &lt;id&gt;] [--compile-commands &lt;file&gt;]
+ *                       [--rules &lt;file&gt;] [--lang &lt;ids&gt;] [--compile-commands &lt;file&gt;]
  *                       [--baseline &lt;academic|adaptive|file&gt;] [--quality-model &lt;file&gt;] [--architecture-only]
  *                       [--snapshot &lt;file&gt;] [--save-snapshot &lt;file&gt;] [--only-new]
  *                       [--fail-on &lt;severity&gt;] [--max-findings &lt;n&gt;]
@@ -508,6 +509,7 @@ public final class Main {
         try {
             SystemModel model;
             SourceFrontend frontend = null;
+            List<SourceFrontend> frontends = new ArrayList<>();
             if (modelFile != null) {
                 // A model that a frontend of another language wrote. The
                 // rules still come from the frontend of that language.
@@ -516,17 +518,37 @@ public final class Main {
                 if (language == null) {
                     language = document.language();
                 }
+                // A model of several languages keeps the rules of every one
+                // of them, so that a model that was written out is measured
+                // the way the run that wrote it measured it.
+                frontends = frontendsOf(language);
             } else {
-                frontend = FrontendRegistry.resolve(language).orElse(null);
-                if (frontend == null) {
+                try {
+                    frontends = resolveFrontends(language);
+                } catch (IllegalArgumentException ex) {
+                    System.err.println("No frontend available: " + ex.getMessage());
+                    System.err.println("Registered:");
+                    System.err.println(FrontendRegistry.describe());
+                    return 2;
+                }
+                if (frontends.isEmpty()) {
                     System.err.println("No frontend available. Registered:");
                     System.err.println(FrontendRegistry.describe());
                     return 2;
                 }
-                model = frontend.parse(new ParseRequest(
-                        List.of(sourceRoot), List.of(), compileDatabase, null,
-                        SourceExclusions.withDefaults(excludes)));
-                model.setLanguage(frontend.languageId(), frontend.commentStyle());
+                // A run may cover several languages: the models of the
+                // frontends are merged into one model, and the analysis
+                // measures the whole system at once.
+                List<SystemModel> models = new ArrayList<>();
+                for (SourceFrontend found : frontends) {
+                    SystemModel parsed = found.parse(new ParseRequest(
+                            List.of(sourceRoot), List.of(), compileDatabase, null,
+                            SourceExclusions.withDefaults(excludes)));
+                    parsed.setLanguage(found.languageId(), found.commentStyle());
+                    models.add(parsed);
+                }
+                frontend = frontends.get(0);
+                model = ModelMerger.merge(models);
             }
 
             // The baseline is resolved after the model, because the adaptive
@@ -548,6 +570,18 @@ public final class Main {
             if (!architectureOnly) {
                 if (rulesFile != null) {
                     rules.addAll(RuleLoader.load(rulesFile, baseline));
+                } else if (frontends.size() > 1) {
+                    // A run that covers several languages uses the rules of
+                    // every one of them, and every rule is applied to the
+                    // entities of its own language: the thresholds of a
+                    // criterion follow the conventions of the language the
+                    // rule was written for, and the conventions of one
+                    // language are not the conventions of another one.
+                    for (SourceFrontend found : frontends) {
+                        for (Rule rule : found.defaultRules(baseline)) {
+                            rules.add(rule.withLanguage(found.languageId()));
+                        }
+                    }
                 } else {
                     if (frontend == null) {
                         frontend = FrontendRegistry.resolve(language).orElse(null);
@@ -926,6 +960,63 @@ public final class Main {
     }
 
     /**
+     * The frontends of the run.
+     *
+     * <p>A run may cover several languages: the ids are separated by
+     * commas, and the models of the frontends are merged into one model,
+     * so that the analysis measures the whole system at once.
+     *
+     * @param languages the ids of the languages, null when the reader did
+     *                  not name any
+     * @return the frontends, one per language
+     * @throws IllegalArgumentException when a language nobody knows is named
+     */
+    private static List<SourceFrontend> resolveFrontends(String languages) {
+        List<SourceFrontend> frontends = new ArrayList<>();
+        if (languages == null || languages.isBlank()) {
+            FrontendRegistry.resolve(null).ifPresent(frontends::add);
+            return frontends;
+        }
+        for (String id : languages.split(",")) {
+            String wanted = id.trim();
+            if (wanted.isEmpty()) {
+                continue;
+            }
+            SourceFrontend frontend = FrontendRegistry.find(wanted).orElse(null);
+            if (frontend == null) {
+                throw new IllegalArgumentException("no frontend for the language: " + wanted);
+            }
+            frontends.add(frontend);
+        }
+        return frontends;
+    }
+
+    /**
+     * The frontends of the languages of a model.
+     *
+     * <p>A model of several languages names them all, and a language nobody
+     * knows is left out: a model is read even when the frontend of its
+     * language is not on the path, and the rules of the core are used then.
+     *
+     * @param languages the ids of the languages
+     * @return the frontends of the languages that are known
+     */
+    private static List<SourceFrontend> frontendsOf(String languages) {
+        List<SourceFrontend> frontends = new ArrayList<>();
+        if (languages == null || languages.isBlank()) {
+            return frontends;
+        }
+        for (String id : languages.split("[+,]")) {
+            String wanted = id.trim();
+            if (wanted.isEmpty()) {
+                continue;
+            }
+            FrontendRegistry.find(wanted).ifPresent(frontends::add);
+        }
+        return frontends;
+    }
+
+    /**
      * The measure a channel of the city is bound to.
      *
      * <p>A measure nobody knows is a mistake of the command line, and a
@@ -987,7 +1078,9 @@ public final class Main {
                       --only-new          report only the findings that are new since the snapshot
                                        (needs --snapshot; with --fail-on it is the gate the
                                        mechanism analysis recommends)
-                      --lang <id>       force a specific frontend (e.g. java, cxx)
+                      --lang <ids>      force the frontends of the run: one id (e.g. java, cxx) or
+                                       several, separated by commas (e.g. java,typescript); the models of
+                                       the languages are merged into one model
                       --model <file>    analyze a model that a frontend of another language wrote
                       --exclude <path>  skip this path fragment (repeatable)
                       --fail-on-high    exit with code 1 if a HIGH or CRITICAL flaw is found
