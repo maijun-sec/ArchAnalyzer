@@ -15,7 +15,7 @@
 | 坏味道 | **30 种**（29 条规则 + 架构层的循环依赖） | 超过 inFusion 的 24 种 |
 | 语言前端 | Java（java-parser）、C/C++（libclang）、Python（CPython ast）、TypeScript / JavaScript（TS 编译器）、ArkTS（ArkTS 官方编译器）、Kotlin（Kotlin 编译器）、Go（内置 ANTLR 文法，含 Go 1.18 泛型）、Rust（内置 ANTLR 文法，含 trait、宏与泛型） | 平级、主代码互不引用，只共享 core（仅测试域互相依赖） |
 | 报告 | JSON（机器契约）+ HTML（自包含评审页）+ 依赖地图（独立一页） | 同一份数据的三种看法 |
-| 测试 | 1383 个 | core 286 / java 59 / cxx 83 / python 397 / typescript 177 / arkts 88 / kotlin 93 / go 97 / rust 68 / audit 35（含跨语言一致性核对、模型往返无损核对、105 个指标 id 的绝对真值核对、第一个程序的 105 个度量 id 在九种语言下的逐格取值表（202 格、1818 个数）、第二个程序在九种语言下的同一张表（777 格、6993 个数）、第三个程序——reach 程序，放着另两个程序从未触及的那十二个度量——在九种语言下的同一张表、第四个程序——facets 程序，放着另三个程序从未触及的那些方面——在九种语言下的同一张表、第二个程序的手算真值、九种语言报告层的 1767 个数、Java / TypeScript / JavaScript / Python / C/C++ / ArkTS / Kotlin / Go 八门语言规则在 630 条发现上的逐条核对、Rust 的 27 条规则在 95 条发现上的逐条核对、八种语言里钉住复杂度判定点的 27 例，以及 105 个度量在九种语言里的能力矩阵——945 格，每一格一个判定与它的依据） |
+| 测试 | 1393 个 | core 296 / java 59 / cxx 83 / python 397 / typescript 177 / arkts 88 / kotlin 93 / go 97 / rust 68 / audit 35（含跨语言一致性核对、模型往返无损核对、105 个指标 id 的绝对真值核对、第一个程序的 105 个度量 id 在九种语言下的逐格取值表（202 格、1818 个数）、第二个程序在九种语言下的同一张表（777 格、6993 个数）、第三个程序——reach 程序，放着另两个程序从未触及的那十二个度量——在九种语言下的同一张表、第四个程序——facets 程序，放着另三个程序从未触及的那些方面——在九种语言下的同一张表、第二个程序的手算真值、九种语言报告层的 1767 个数、Java / TypeScript / JavaScript / Python / C/C++ / ArkTS / Kotlin / Go 八门语言规则在 630 条发现上的逐条核对、Rust 的 27 条规则在 95 条发现上的逐条核对、八种语言里钉住复杂度判定点的 27 例，以及 105 个度量在九种语言里的能力矩阵——945 格，每一格一个判定与它的依据） |
 
 > **度量口径**：每个度量的定义、文献出处与有意为之的偏差，写在
 > [`metric-definitions.md`](metric-definitions.md)。阈值标定过程也记在同一份文档里。
@@ -261,7 +261,7 @@ CLI 选项：
 
 | 文件 | 说明 |
 |---|---|
-| `core baselines/academic-baseline.yml` | 学术基线（**10 个**常量）：FEW=5、VERY_HIGH=47、TIGHT_COHESION=0.333、WOC_GOD_CLASS=65、ATFD_FEATURE_ENVY=5、LAA_FEATURE_ENY=0.333、CYCLOMATIC_HIGH=10、LOC_BLOB_CLASS=1000、DEPTH_HIERARCHY_MAX=6、CPFD_MANY=3；每个常量都写明出处 |
+| `core baselines/academic-baseline.yml` | 学术基线（**14 个**常量）：FEW=5、VERY_HIGH=47、TIGHT_COHESION=0.333、WOC_GOD_CLASS=65、ATFD_FEATURE_ENVY=5、LAA_FEATURE_ENVY=0.333、CYCLOMATIC_HIGH=10、LOC_BLOB_CLASS=1000、DEPTH_HIERARCHY_MAX=6、CPFD_MANY=3，以及两个继承比率行业区间的四个端点（ND_RANGE_LOW=0.2、ND_RANGE_HIGH=0.6、HIT_RANGE_LOW=0.1、HIT_RANGE_HIGH=0.3）；每个常量都写明出处 |
 
 规则里的 `${VERY_HIGH}` 在读规则文件时就替换成数字 —— 引用一个谁也没定义过的常量是错误，
 不是零。命令行用 `--baseline academic|adaptive|<file>` 选基线：`adaptive` 把三个阈值换成
