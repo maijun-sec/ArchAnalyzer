@@ -38,6 +38,7 @@ import io.archanalyzer.core.model.RelationKind;
 import io.archanalyzer.core.model.SystemModel;
 import io.archanalyzer.core.model.TypeNode;
 import io.archanalyzer.core.quality.DesignProperty;
+import io.archanalyzer.core.quality.QdiCalculator;
 import io.archanalyzer.core.quality.QualityAttribute;
 import io.archanalyzer.core.quality.QualityModel;
 import io.archanalyzer.core.trend.Snapshot;
@@ -521,28 +522,33 @@ public final class HtmlReportWriter {
         card(html, "QDI total", round(qdi.total(), 2),
                 "Sum of the impact of all the defects");
         card(html, "QDI per thousand lines", round(qdi.normalized(), 2),
-                "Comparable across the project sizes");
+                "Over the lines including comments");
+        card(html, "QDI per thousand effective lines", round(qdi.normalizedEffective(), 2),
+                "Over the lines that carry code");
         card(html, "Defect instances", String.valueOf(result.flaws().size()),
                 "in total");
         html.append("</div>\n");
 
         html.append("<div class=\"split\">\n");
-        html.append("<div><h3>By bad smell</h3>").append(countTable(qdi.flawCounts())).append("</div>\n");
+        html.append("<div><h3>Impact by bad smell</h3>").append(impactTable(qdi.flawImpacts())).append("</div>\n");
         html.append("<div><h3>By design property</h3>").append(doubleTable(qdi.byDesignProperty())).append("</div>\n");
         html.append("<div><h3>By quality attribute</h3>").append(doubleTable(qdi.byQualityAttribute())).append("</div>\n");
         html.append("</div>\n</section>\n");
     }
 
-    private String countTable(Map<String, Integer> counts) {
-        if (counts.isEmpty()) {
+    private String impactTable(List<QdiCalculator.QdiResult.FlawImpact> impacts) {
+        if (impacts.isEmpty()) {
             return "<p class=\"empty\">No defects detected.</p>";
         }
         StringBuilder out = new StringBuilder("<table class=\"mini\"><thead><tr><th>Bad smell</th>"
-                + "<th>Count</th></tr></thead><tbody>");
-        counts.entrySet().stream()
-                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
-                .forEach(entry -> out.append("<tr><td>").append(escape(entry.getKey()))
-                        .append("</td><td class=\"num\">").append(entry.getValue()).append("</td></tr>"));
+                + "<th>Count</th><th>Impact of one</th><th>Total impact</th></tr></thead><tbody>");
+        for (QdiCalculator.QdiResult.FlawImpact impact : impacts) {
+            out.append("<tr><td>").append(escape(impact.flawId()))
+                    .append("</td><td class=\"num\">").append(impact.count())
+                    .append("</td><td class=\"num\">").append(round(impact.impactPerFlaw(), 2))
+                    .append("</td><td class=\"num\">").append(round(impact.totalImpact(), 2))
+                    .append("</td></tr>");
+        }
         return out.append("</tbody></table>").toString();
     }
 

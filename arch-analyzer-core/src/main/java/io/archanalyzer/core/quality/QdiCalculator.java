@@ -25,6 +25,8 @@ package io.archanalyzer.core.quality;
 import io.archanalyzer.core.detection.FlawInstance;
 import io.archanalyzer.core.model.SystemModel;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,10 +54,18 @@ public final class QdiCalculator {
     /**
      * Aggregates findings into a QDI result.
      *
-     * @param flaws the detected flaws
-     * @param totalLoc lines of code, used as the normalization denominator
+     * <p>The index is normalised by two line counts. The line count of
+     * inFusion includes the comments and the blank lines, and the effective
+     * line count does not, so the two answers differ by the amount of the
+     * commentary. That difference is a known bias of the product, so both
+     * denominators are written out instead of one of them being picked
+     * silently.
+     *
+     * @param flaws        the detected flaws
+     * @param totalLoc     lines of code including comments and blanks
+     * @param effectiveLoc the lines of code that carry code
      */
-    public QdiResult compute(List<FlawInstance> flaws, int totalLoc) {
+    public QdiResult compute(List<FlawInstance> flaws, int totalLoc, int effectiveLoc) {
         Map<String, Double> byFlawType = new LinkedHashMap<>();
         Map<String, Integer> flawCounts = new LinkedHashMap<>();
         Map<String, Double> byDesignProperty = new LinkedHashMap<>();
@@ -80,8 +90,40 @@ public final class QdiCalculator {
         }
 
         double normalized = totalLoc == 0 ? 0.0 : 1000.0 * total / totalLoc;
-        return new QdiResult(total, normalized, totalLoc, flawCounts, byFlawType,
+        double normalizedEffective = effectiveLoc == 0 ? 0.0 : 1000.0 * total / effectiveLoc;
+        return new QdiResult(total, normalized, normalizedEffective, totalLoc, effectiveLoc,
+                flawCounts, byFlawType, flawImpacts(flawCounts, byFlawType),
                 byDesignProperty, byQualityAttribute);
+    }
+
+    /**
+     * The worth of one defect of every kind, with the number of them and the
+     * worth of all of them.
+     *
+     * <p>inFusion shows three columns per kind of defect: how many there
+     * were, what one of them is worth and what they are worth together. The
+     * instances of a kind can carry different severities here, so the worth
+     * of one of them is the mean of the instances. When a kind has a single
+     * severity band, which is the usual case, the mean is the worth of one
+     * defect.
+     *
+     * @param flawCounts the number of instances of every kind
+     * @param byFlawType the contribution of every kind
+     * @return the impact of every kind, the biggest contribution first
+     */
+    private List<QdiResult.FlawImpact> flawImpacts(Map<String, Integer> flawCounts,
+                                                    Map<String, Double> byFlawType) {
+        List<QdiResult.FlawImpact> impacts = new ArrayList<>();
+        for (Map.Entry<String, Integer> entry : flawCounts.entrySet()) {
+            String flawId = entry.getKey();
+            int count = entry.getValue();
+            double total = byFlawType.getOrDefault(flawId, 0.0);
+            impacts.add(new QdiResult.FlawImpact(flawId, count,
+                    count == 0 ? 0.0 : total / count, total));
+        }
+        impacts.sort(Comparator.comparingDouble(QdiResult.FlawImpact::totalImpact).reversed()
+                .thenComparing(QdiResult.FlawImpact::flawId));
+        return impacts;
     }
 
     private List<String> designPropertiesOf(String flawId) {
@@ -110,27 +152,48 @@ public final class QdiCalculator {
     /**
      * The aggregated quality deficit.
      *
-     * @param total            the unnormalized QDI
-     * @param normalized       QDI per thousand lines of code
-     * @param totalLoc         the denominator used
-     * @param flawCounts       how many instances of each flaw type were found
-     * @param byFlawType       contribution of each flaw type
-     * @param byDesignProperty contribution of each design property
+     * @param total             the unnormalized QDI
+     * @param normalized        QDI per thousand lines of code
+     * @param normalizedEffective QDI per thousand lines of code that carry code
+     * @param totalLoc          the line count including comments and blanks
+     * @param effectiveLoc      the line count that carries code
+     * @param flawCounts        how many instances of each flaw type were found
+     * @param byFlawType        contribution of each flaw type
+     * @param flawImpacts       the worth of one defect and of all of them
+     * @param byDesignProperty  contribution of each design property
      * @param byQualityAttribute contribution of each quality attribute
      */
     public record QdiResult(double total,
                              double normalized,
+                             double normalizedEffective,
                              int totalLoc,
+                             int effectiveLoc,
                              Map<String, Integer> flawCounts,
                              Map<String, Double> byFlawType,
+                             List<FlawImpact> flawImpacts,
                              Map<String, Double> byDesignProperty,
                              Map<String, Double> byQualityAttribute) {
 
         public QdiResult {
             flawCounts = Map.copyOf(flawCounts);
             byFlawType = Map.copyOf(byFlawType);
+            flawImpacts = List.copyOf(flawImpacts);
             byDesignProperty = Map.copyOf(byDesignProperty);
             byQualityAttribute = Map.copyOf(byQualityAttribute);
+        }
+
+        /**
+         * The impact of one defect of a kind, and the impact of all of them.
+         *
+         * @param flawId        the kind of the defect
+         * @param count         how many instances of it were found
+         * @param impactPerFlaw what one instance is worth on average
+         * @param totalImpact   what all of them are worth together
+         */
+        public record FlawImpact(String flawId,
+                                 int count,
+                                 double impactPerFlaw,
+                                 double totalImpact) {
         }
     }
 }

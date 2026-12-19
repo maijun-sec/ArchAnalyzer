@@ -250,9 +250,10 @@ public final class Analyzer {
         flaws.addAll(architectureAnalyzer.analyze());
 
         int totalLoc = computeTotalLoc(model, metricContext);
+        int effectiveLoc = computeEffectiveLoc(model, metricContext);
         QdiCalculator qdiCalculator = new QdiCalculator(qualityModel)
                 .withDesignProperties(this::designPropertiesOf);
-        QdiCalculator.QdiResult qdi = qdiCalculator.compute(flaws, totalLoc);
+        QdiCalculator.QdiResult qdi = qdiCalculator.compute(flaws, totalLoc, effectiveLoc);
 
         Map<String, Map<String, Double>> metrics = collectMetrics(model, metricContext);
         AnalysisResult.PyramidMetrics pyramid = computePyramid(model, metricContext, totalLoc);
@@ -274,6 +275,26 @@ public final class Analyzer {
         int total = 0;
         for (BehaviouralNode member : metricContext.allMembers()) {
             total += member.loc();
+        }
+        return total;
+    }
+
+    /**
+     * The lines of code that carry code.
+     *
+     * <p>The line count of inFusion includes the comments and the blank
+     * lines, and the effective line count does not. The quality index is
+     * normalised by both of them, so both are counted here and the report
+     * can say which one a figure belongs to.
+     *
+     * @param model         the analysed system
+     * @param metricContext the metrics of the system
+     * @return the number of the lines that carry code
+     */
+    private int computeEffectiveLoc(SystemModel model, MetricContext metricContext) {
+        int total = 0;
+        for (BehaviouralNode member : metricContext.allMembers()) {
+            total += member.nloc();
         }
         return total;
     }

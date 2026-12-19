@@ -31,6 +31,7 @@ import io.archanalyzer.core.architecture.ServiceTopology;
 import io.archanalyzer.core.impact.ChangeImpact;
 import io.archanalyzer.core.detection.FlawInstance;
 import io.archanalyzer.core.quality.DesignProperty;
+import io.archanalyzer.core.quality.QdiCalculator;
 import io.archanalyzer.core.quality.QualityAttribute;
 import io.archanalyzer.core.quality.QualityModel;
 import io.archanalyzer.core.trend.Snapshot;
@@ -186,8 +187,12 @@ public final class ReportWriter {
         Map<String, Object> qdi = new LinkedHashMap<>();
         qdi.put("total", round(result.qdi().total(), 2));
         qdi.put("normalizedPerKloc", round(result.qdi().normalized(), 2));
+        qdi.put("normalizedPerKlocEffective", round(result.qdi().normalizedEffective(), 2));
         qdi.put("totalLoc", result.qdi().totalLoc());
+        qdi.put("totalEffectiveLoc", result.qdi().effectiveLoc());
         qdi.put("byFlawType", roundMap(result.qdi().byFlawType()));
+        qdi.put("byFlawImpact", result.qdi().flawImpacts().stream()
+                .map(this::flawImpactMap).toList());
         qdi.put("byDesignProperty", roundMap(result.qdi().byDesignProperty()));
         qdi.put("byQualityAttribute", roundMap(result.qdi().byQualityAttribute()));
         root.put("qdi", qdi);
@@ -224,6 +229,25 @@ public final class ReportWriter {
             constants.put(entry.getKey(), one);
         }
         map.put("constants", constants);
+        return map;
+    }
+
+    /**
+     * The impact of one defect of a kind, with the number of them and the
+     * impact of all of them.
+     *
+     * <p>The three columns are the ones of inFusion: the number of the
+     * defects, what one of them is worth and what they are worth together.
+     *
+     * @param impact the impact of one kind of defect
+     * @return the impact as it goes into the report
+     */
+    private Map<String, Object> flawImpactMap(QdiCalculator.QdiResult.FlawImpact impact) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("flawId", impact.flawId());
+        map.put("count", impact.count());
+        map.put("impactPerFlaw", round(impact.impactPerFlaw(), 2));
+        map.put("totalImpact", round(impact.totalImpact(), 2));
         return map;
     }
 
