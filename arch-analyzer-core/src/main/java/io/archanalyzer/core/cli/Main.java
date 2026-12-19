@@ -62,6 +62,7 @@ import io.archanalyzer.core.report.AccuracyReportWriter;
 import io.archanalyzer.core.report.CityHtmlWriter;
 import io.archanalyzer.core.report.DependencyGraphHtmlWriter;
 import io.archanalyzer.core.report.HtmlReportWriter;
+import io.archanalyzer.core.report.InheritanceHtmlWriter;
 import io.archanalyzer.core.report.ReportFacts;
 import io.archanalyzer.core.report.ReportWriter;
 
@@ -337,6 +338,7 @@ public final class Main {
         String depsLevelOption = null;
         Path cityOutput = null;
         String cityLevelOption = null;
+        Path inheritanceOutput = null;
         Path rulesFile = null;
         Path compileDatabase = null;
         Path modelFile = null;
@@ -364,6 +366,7 @@ public final class Main {
                 case "--deps-level" -> depsLevelOption = args[++i];
                 case "--city" -> cityOutput = Path.of(args[++i]);
                 case "--city-level" -> cityLevelOption = args[++i];
+                case "--inheritance" -> inheritanceOutput = Path.of(args[++i]);
                 case "--query" -> queryOption = args[++i];
                 case "--query-output" -> queryOutput = Path.of(args[++i]);
                 case "--impact" -> impactOption = args[++i];
@@ -612,8 +615,19 @@ public final class Main {
                     cityLink = relativeLink(htmlOutput, cityOutput);
                 }
             }
+            // The inheritance is written before the report as well, so
+            // that the report of the run can point at it too.
+            String inheritanceLink = "";
+            if (inheritanceOutput != null) {
+                new InheritanceHtmlWriter().write(result, inheritanceOutput);
+                System.out.println("Inheritance written to "
+                        + inheritanceOutput.toAbsolutePath());
+                if (htmlOutput != null) {
+                    inheritanceLink = relativeLink(htmlOutput, inheritanceOutput);
+                }
+            }
             if (htmlOutput != null) {
-                new HtmlReportWriter(graphLink, depsLevel, facts, cityLink)
+                new HtmlReportWriter(graphLink, depsLevel, facts, cityLink, inheritanceLink)
                         .write(result, htmlOutput);
                 System.out.println("HTML report written to " + htmlOutput.toAbsolutePath());
             }
@@ -895,6 +909,7 @@ public final class Main {
                                        "service" or "container"
                       --city <file>   write the city of the system as a page of its own
                       --city-level <x>  the level of the city: "package" or "type"
+                      --inheritance <file>  write the inheritance of the system as a page of its own
                       --query <text>    ask a question about the analysis and print the answer
                       --query-output <file>  write the answer of the question as JSON
                       --impact <range>  the reach of a change: the range of commits to read
