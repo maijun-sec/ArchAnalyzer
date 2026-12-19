@@ -33,7 +33,7 @@ threshold and why" is therefore a question that can be argued about in a pull re
 rule engine (core)
   ├─ picks the entities by scope: TYPE / METHOD / PACKAGE
   ├─ evaluates the Boolean expression (numeric comparison and arithmetic only)
-  ├─ result: FlawInstance (rule id / name / location / severity / score / evidence / decision trace / advice)
+  ├─ result: FlawInstance (rule id / name / location / severity / score / degree / evidence / decision trace / advice)
   └─ architecture layer: a cycle in the package graph (CYCLIC_DEPENDENCIES) is not a rule, but enters the QDI as well
 ```
 
@@ -85,6 +85,16 @@ other eight languages are in §4.
 A severity band grades the same rule at a different degree: hitting the base criterion gives the
 default severity of the rule, satisfying a band promotes it. The `score` of a band is the
 continuous number that enters the QDI.
+
+The band says **how bad** a defect of a kind is. The **degree** of a finding says **how
+much worse this instance is than the one that only just passed the threshold**: it is the
+share of the threshold that the deciding value went past it by, and the impact of the
+finding is the score of its band raised by that share. A method of 90 lines against a
+threshold of 80 has a degree of 0.125, and a method of 160 lines against the same
+threshold has a degree of 1.0, so the second one weighs twice what the first one weighs.
+The degree stops at 1.0, so one enormous measure cannot carry the quality index of a
+whole system. The reading of "how much" is **defined by this tool**: inFusion keeps the
+formula of its impact inside the product.
 
 | Rule | Promotion condition | Severity | Score |
 |---|---|---|---|
@@ -314,11 +324,18 @@ rules:
 ## 7. From a flaw to the QDI
 
 ```
-score of one flaw = (score of the matching severity band, or the rank of the default severity) × weight of the rule
+score of one flaw = (score of the matching severity band, or the rank of the default severity) × (1 + the degree of the finding) × weight of the rule
 QDI total                   = Σ flaw score × flaw weight of the quality model (1.0 by default)
 QDI per thousand lines      = 1000 × QDI total / LOC   (the lines of code, the comments and the blank lines included)
 QDI per thousand effective lines = 1000 × QDI total / NLOC   (the lines of code that carry code)
 ```
+
+The **degree** of a finding is the share of the threshold that the value which decided it
+went past it by, and it is between 0 and 1. It is read from the comparisons of the rule
+that hold: a comparison that says the value is too large wins over one that says it is
+too small, an equality carries no degree, and a threshold of zero has no share to
+compute. The score of a finding is therefore the score of its band raised by that share,
+and the report shows the degree next to the score.
 
 The ranks of `Severity` are `LOW=1`, `MEDIUM=2`, `HIGH=3`, `CRITICAL=4`.
 Every flaw also carries its `designProperties`, which are mapped to the quality attributes

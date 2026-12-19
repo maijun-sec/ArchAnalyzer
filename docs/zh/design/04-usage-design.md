@@ -85,14 +85,14 @@ target build out dist obj node_modules __pycache__ .venv venv .tox
 === ArchAnalyzer summary ===
 Packages: 3   Types: 8   Methods: 75   LOC: 233
 Model completeness: 100.0% resolved (0 unresolved of 253)
-QDI: total=27.10  normalized=116.31 per KLOC
-Thresholds: academic (9 constants)
+QDI: total=38.05  normalized=163.32 per KLOC
+Thresholds: academic (14 constants)
 
 Detected flaws:
-  1. [MEDIUM  ] 特性依恋 (Feature Envy)                        ...\sample\com\example\app\GodClass.java:26
-       [ok] fdp <= 5.0 (actual fdp=1, threshold 5)
-       [ok] atfd > 5.0 (actual atfd=7, threshold 5)
-       [ok] laa < 0.333 (actual laa=0.1250, threshold 0.333)
+  1. [MEDIUM  ] 特性依恋 (Feature Envy)                        ...\sample\com\example\app\GodClass.java:155
+       [ok] fdp <= 5.0 (actual fdp=2, threshold 5)
+       [ok] atfd > 5.0 (actual atfd=9, threshold 5)
+       [ok] laa < 0.333 (actual laa=0, threshold 0.333)
 ```
 
 每一条缺陷都带判定轨迹：哪一个子条件没过、实际值是多少、阈值是多少。
