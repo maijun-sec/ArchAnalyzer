@@ -462,7 +462,7 @@ searching upward from the current directory for `tools/libclang/` → handing th
 | the values agree with the Java frontend for the same algorithm | ✅ | `CrossLanguageConsistencyTest`: complexity/LOC/NLOC/nesting/parameters/attributes/type weight are equal item by item |
 | every metric has at least one hand-computed sample | ✅ | `ExtendedMetricsTest` (10 cases, covering 30 new metrics) |
 | the rule set is evaluable | ✅ | `CxxRulesTest`: the conditions and the severity bands of all 30 rules are evaluable |
-| end to end | ✅ | `CxxAnalysisTest`: model → 109 metrics → defects → QDI |
+| end to end | ✅ | `CxxAnalysisTest`: model → 110 metrics → defects → QDI |
 | merging across translation units | ✅ | `CxxMultiFileTest`: the declaration in the header and the definition in the source file converge into one member (LOC takes the definition, not the union) |
 | free functions and global variables enter the model | ✅ | `CxxMultiFileTest`: `total(2)` and `main(0)` enter the model and the metrics, pyramid freeFunctions=2 |
 | all five kinds of edge are present | ✅ | `CxxMultiFileTest` + the `relations` section of the report: ACCESS / CALL / REFER / INHERIT / GLOBAL_ACCESS |

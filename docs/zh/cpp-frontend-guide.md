@@ -438,7 +438,7 @@ libclang 的查找顺序（四级）：
 | 与 Java 前端同一算法数值一致 | ✅ | `CrossLanguageConsistencyTest`：复杂度/LOC/NLOC/嵌套/参数/属性/类型权重逐项相等 |
 | 每个度量至少一个手算样例 | ✅ | `ExtendedMetricsTest`（10 个用例，覆盖 30 个新度量） |
 | 规则集可求值 | ✅ | `CxxRulesTest`：30 条规则的条件与严重度带全部可求值 |
-| 端到端 | ✅ | `CxxAnalysisTest`：模型 → 100 个度量 → 缺陷 → QDI |
+| 端到端 | ✅ | `CxxAnalysisTest`：模型 → 110 个度量 → 缺陷 → QDI |
 | 跨 TU 归并 | ✅ | `CxxMultiFileTest`：头文件声明与源文件定义收敛成一个成员（LOC 取定义，不取并集） |
 | 自由函数与全局变量入模 | ✅ | `CxxMultiFileTest`：`total(2)`、`main(0)` 进入模型与度量，金字塔 freeFunctions=2 |
 | 五类边齐全 | ✅ | `CxxMultiFileTest` + 报告 `relations` 小节：ACCESS / CALL / REFER / INHERIT / GLOBAL_ACCESS |

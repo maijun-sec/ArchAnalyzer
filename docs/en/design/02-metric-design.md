@@ -8,7 +8,7 @@ Metrics Design Report
 
 **The metric layer reads the model, never the sources.** A frontend projects the sources onto a
 language-neutral intermediate model (types / attributes / members plus five kinds of edges), and the
-metric layer computes 109 metrics on that model. Every language difference lives in the frontend and
+metric layer computes 110 metrics on that model. Every language difference lives in the frontend and
 in the externalised rule files: **the metric layer is blind to the language.**
 That boundary is the foundation of the multi-language design: a new language never requires a
 single metric to be rewritten.
@@ -19,12 +19,12 @@ Every calculator declares its scope, and the scope decides which ids a rule may 
 
 | Scope | Calculators | Meaning | A typical criterion |
 |---|---|---|---|
-| `TYPE` | 66 | one type (class / interface / struct) | `wmc >= 47 and afd > 5 and tcc < 0.333` |
+| `TYPE` | 67 | one type (class / interface / struct) | `wmc >= 47 and afd > 5 and tcc < 0.333` |
 | `METHOD` | 13 | one behavioural entity (method / function / free function) | `atfd > 5 and laa < 0.333` |
 | `PACKAGE` | 14 | one package (directory / namespace) | `ce + ca > 0 and abs(a + if - 1) > 0.3` |
 | `SYSTEM` | 15 | the whole system | none (reported, never judged) |
 
-In total **109 metric calculators and 105 distinct metric ids**.
+In total **110 metric calculators and 106 distinct metric ids**.
 The id count is lower because **one id may exist in several scopes**: the engine picks the variant
 that matches the scope of the rule, so a method rule may say `cyclo > 20` and a class rule may say the
 same thing about the sum.
@@ -38,7 +38,7 @@ same thing about the sum.
 | `CouplingMetrics` | Coupling | 16 |
 | `InheritanceMetrics` | Inheritance | 7 |
 | `MethodShapeMetrics` | Method shape | 12 |
-| `RelationShapeMetrics` | Relations | 16 |
+| `RelationShapeMetrics` | Relations | 17 |
 | `CrossProceduralMetrics` | Cross-procedural | 7 |
 | `PackageShapeMetrics` | Package shape | 5 |
 | `SystemShapeMetrics` | System | 15 |
@@ -62,8 +62,7 @@ The metrics never rescan the member collections; **they read the edges of the mo
 `MetricContext` builds the index once per analysis and five metric chains share it.
 Fixing one place fixes five at once: that was the main conclusion of the accuracy audit.
 
-## 2. The complete metric list (109 calculators)
- (109 calculators)
+## 2. The complete metric list (110 calculators)
 
 The table follows the implementation groups. The **definition** column is the javadoc of the
 calculator, taken from the code; the Chinese edition of this table lives in the first part and
@@ -133,6 +132,7 @@ carries the literature source and the deliberate deviations.
 | Relations | `RFC` | TYPE | The response for class: the number of distinct methods that the members of a type call. | `RelationShapeMetrics.Rfc` |
 | Relations | `NOO` | TYPE | The number of overridden operations: the members of a type that replace a member of one of its supertypes. | `RelationShapeMetrics.Noo` |
 | Relations | `NOO_SUPERCLASS` | TYPE | The number of the operations that override an operation of a **superclass**: an implemented interface does not count. | `RelationShapeMetrics.NooSuperclass` |
+| Relations | `NIF` | TYPE | The number of the **contracts the type fulfils**: the direct supertypes that are abstractions (an interface, an annotation or an abstract type). | `RelationShapeMetrics.Nif` |
 | Relations | `NOI` | TYPE | The number of inherited operations. | `RelationShapeMetrics.Noi` |
 | Relations | `NNEW` | TYPE | The number of new operations: the members of a type that do not exist in any of its supertypes. | `RelationShapeMetrics.Nnew` |
 | Relations | `INHERITED_USED` | TYPE | The number of inherited attributes that the members of a type use.  A type that inherits a lot and uses nothing of it refuses the inheritance it asks for. | `RelationShapeMetrics.InheritedUsed` |
@@ -198,7 +198,7 @@ carries the literature source and the deliberate deviations.
 | C/C++ | `IS_INTERFACE`, `IS_EXPORTED` | C++ has no Java-style interface; the abstractness is `IS_ABSTRACT` (libclang's `clang_CXXRecord_isAbstract`); C/C++ uses `#include`, not import; C/C++ has no `export` statement |
 | Python | `IS_INTERFACE`, `IS_ENUM`, `IS_STRUCT`, `IS_EXPORTED` | Python has no interface and no struct; a subclass of `enum.Enum` is an ordinary class in the frontend; Python has no `export` statement |
 | TypeScript | `IS_STRUCT` | TypeScript has no struct |
-| JavaScript | `IS_INTERFACE`, `IS_ABSTRACT`, `IS_ENUM`, `IS_STRUCT` | JS has no interface, abstract, enum or struct syntax |
+| JavaScript | `IS_INTERFACE`, `IS_ABSTRACT`, `IS_ENUM`, `IS_STRUCT`, `NIF` | JS has no interface, abstract, enum or struct syntax, and it has no contract to fulfil |
 | ArkTS | (none) | ArkTS recognises interface, abstract, enum and struct |
 | Kotlin | `IS_STRUCT`, `IS_EXPORTED` | Kotlin has no struct; Kotlin has no `export` statement |
 | Go | `IS_ENUM` | Go has no enum; an unused import in Go is a compile error |
@@ -220,7 +220,7 @@ For every metric id, the number of entities on which it was computed with a non-
 from the measured reports of the eight sample projects. `0` means the metric was zero everywhere in
 that language's sample, which mostly means the sample holds no such construct. Only the ids that
 live in a single scope are listed; the ids with several scopes are in section 3.
-**The table was recomputed from the reports**: 101 ids x 8 languages, cell by cell (the system
+**The table was recomputed from the reports**: 102 ids x 8 languages, cell by cell (the system
 scope holds one entity, so it reads 1/1). It was recomputed again this round, because the
 sample projects were changed in the rounds after the first recomputation.
 
@@ -286,6 +286,7 @@ sample projects were changed in the rounds after the first recomputation.
 | `MIF` | 2/3 | 0 | 3/3 | 3/4 | 0 | 3/5 | 7/8 | 0 |
 | `NCM` | 4/8 | 1/2 | 6/6 | 8/8 | 7/8 | 6/7 | 24/43 | 16/32 |
 | `NDD` | 0 | 0 | 0 | 0 | 1/8 | 1/7 | 9/43 | 3/32 |
+| `NIF` | 0 | 0 | 0 | 0 | 0 | 0 | 3/43 | 5/32 |
 | `NNEW` | 8/8 | 1/2 | 6/6 | 8/8 | 8/8 | 7/7 | 33/43 | 17/32 |
 | `NOA` | 6/8 | 2/2 | 6/6 | 8/8 | 8/8 | 7/7 | 25/43 | 19/32 |
 | `NOC` | 3/3 | 2/2 | 2/3 | 3/4 | 2/3 | 3/5 | 8/8 | 5/5 |

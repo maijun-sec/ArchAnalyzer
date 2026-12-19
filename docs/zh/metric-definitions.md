@@ -5,8 +5,8 @@
 > 每个度量在这里写清三件事：**它到底数的是什么**、**它出自哪一篇文献**、**本实现与文献有哪些可查的差别**。
 > 目的只有一个：任何一个结论都能被审查、被质疑、在别的实现上被复现。
 
-统计口径：core 的度量注册表里有 **109 个度量计算器、105 个不重复的度量 id**
-（方法作用域 13 / 包作用域 14 / 系统作用域 15 / 类型作用域 67；
+统计口径：core 的度量注册表里有 **110 个度量计算器、106 个不重复的度量 id**
+（方法作用域 13 / 包作用域 14 / 系统作用域 15 / 类型作用域 68；
 其中 `cyclo`、`loc`、`max_nesting`、`nloc` 这 4 个 id 同时属于方法与类型两个作用域）。
 所有阈值都写在 `resources/rules/*.yml` 里，代码里不写死数字。
 
@@ -296,6 +296,7 @@ FQN 是「包 FQN + `.` + 变量名」，`owner()` 为 null。
 | `RFC` | 成员调用到的不同方法数 | Chidamber & Kemerer 1994 | — |
 | `NOO` | 重写了祖先操作的操作数 | Chidamber & Kemerer 1994 | **按签名（名字+参数个数）匹配**，不再按名字；构造器不计入 |
 | `NOO_SUPERCLASS` | 重写了**父类**操作的操作数（实现接口不算） | Chidamber & Kemerer 1994（为传统破坏者判据而设） | 只看父类型里**不是接口**的那些：接口只带契约、不带实现，实现接口的类型并没有继承任何行为 |
+| `NIF` | 类型履行的**契约数**：直接父类型里那些抽象体（接口、注解或抽象类）的个数 | inFusion 帮助文档 v1.8.0（精神分裂类判据里「实现的接口数」） | 口径由本工具定义：没有接口的语言（C/C++ 与 Python）把抽象基类当契约，JavaScript 既没有接口也没有抽象类，所以那里的计数恒为 0 |
 | `NOI` | 继承来的操作数 | Chidamber & Kemerer 1994 | 祖先的构造器不计入；重载不再被折叠 |
 | `NNEW` | 新增的操作数 | Lanza & Marinescu 2006 | 构造器不计入（旧实现把构造器当新操作，TRADITION_BREAKER 因此几乎永不触发） |
 | `INHERITED_USED` | 用到的**继承属性**数 | Refused Bequest 判据 | 只算数据；操作另用 `INHERITED_OPS_USED` |
@@ -2428,7 +2429,7 @@ JavaScript 里根本没有「私有」这回事（只有 `#` 前缀那一种）�
 
 | 层 | 校验什么 | 真值从哪来 | 覆盖 |
 |---|---|---|---|
-| 核心指标引擎 | 公式 | 测试显式写出模型事实，期望值按本文档的口径**手算** | **105 个指标 id 全覆盖** |
+| 核心指标引擎 | 公式 | 测试显式写出模型事实，期望值按本文档的口径**手算** | **106 个指标 id 全覆盖** |
 | 各语言前端 | 读数 | 一个小样例，样例里每个数字都能用铅笔数出来 | **8 个前端各 10–11 例** |
 
 核心层用手工构造的模型：模型里的每个事实（几个成员、几个属性、几对成员相关、
@@ -2461,7 +2462,7 @@ JavaScript 是 `jtruth/shop.js`。样例刻意只有几十行，注释里直接�
 | 9 | Kotlin 样例放在源根下 | Kotlin 的包按**目录**建，不按 `package` 声明建 |
 
 这 9 处正是这套校验要证明的事：**实现与口径是相符的**。手算错的地方，实现没有跟着错；
-手算对的地方，实现全部对上。换句话说，现在这 105 个 id 与 8 个前端都有了一个
+手算对的地方，实现全部对上。换句话说，现在这 106 个 id 与 8 个前端都有了一个
 **错不了的锚点**：实现一旦漂移，测试立刻变红。
 
 ### 14.4 顺带钉住的语言事实
@@ -3449,7 +3450,7 @@ trait 实现里不写 `pub` 的成员是私有的，trait 里不写 `pub` 的成
 
 shapes 程序 —— 三层的类型、一个契约与兑现它的类型、一个枚举、模块的计数器、一次递归、
 两个函数体相同的成员，以及一次跨模块的调用 —— 也用 Rust 写了一遍，审计表因此有**九种语言**的
-**777 个格子**。其中 **59** 个与 Java 那一列不同，每一个都是 Rust 的事实：
+**787 个格子**。其中 **70** 个与 Java 那一列不同，每一个都是 Rust 的事实：
 
 | 度量 | Java | Rust | 语言的事实 |
 |---|---|---|---|
@@ -3459,17 +3460,26 @@ shapes 程序 —— 三层的类型、一个契约与兑现它的类型、一�
 | `SYS_ABSTRACTNESS` | 0.2 | 0.1 | Java 有抽象类，Rust 没有 |
 | `pkg:core` 的 `A` | 0.222 | 0.111 | 同上：trait 是程序里唯一的抽象类型 |
 | `pkg:core` 的 `D`、`DESCENDANT_RATIO`、`AVG_NDD`、`AVG_HIT` | 不同 | 不同 | Rust 的类型树是空的，因为 Rust 没有继承 |
+| `pkg:core` 的 `PACKAGE_LOC` | 39 | 41 | Rust 计数器的 `unsafe` 块比 Java 的函数体多写两行 |
 | `type:Base` 的 `IS_ABSTRACT` | 1 | 0 | Rust 没有抽象类 |
 | `type:*` 的 `IS_STRUCT` | 0 | 1 | Rust 的类型是结构体 |
-| `type:Middle`、`type:Leaf` 的 `DIT`、`ANCESTORS`、`NDD`、`HIT`、`NOI` | 2、1、1、1、1 | 1、0、0、0、0 | Rust 没有类继承：中间那个持有基类，叶子那个持有中间那个 |
+| `type:*` 的 `IS_EXPORTED` | 0 | 1 | Rust 的每个类型都是导出的，而 Java 没有导出这一说 |
+| `type:Middle`、`type:Leaf` 的 `DIT` | 2、3 | 1、1 | Rust 没有类继承：中间那个持有基类，叶子那个持有中间那个 |
+| `type:Middle`、`type:Leaf` 的 `ANCESTORS`、`NOI` | 1、2 | 0、0 | 同上：父类型是字段，不是父类型 |
+| `type:Base`、`type:Middle` 的 `NDD`、`HIT` | 1、2 / 1、1 | 0、0 / 0、0 | 同上：Rust 的类型树是空的 |
+| `type:Middle`、`type:Leaf` 的 `DELEGATIONS` | 1、1 | 0、0 | Java 里对父类型的调用是委派，Rust 里是对字段的调用 |
+| `type:Middle`、`type:Leaf` 的 `INHERITED_FIELDS`、`INHERITED_OPS_USED` | 1、1 | 0、0 | Rust 什么都不继承：持有父类型的那个字段是自己的属性 |
 | `type:Middle`、`type:Leaf` 的 `NOA`、`ATTR` | 0 | 1 | 持有另一个类型的字段是该类型的属性 |
+| `type:Middle` 的 `NIF` | 1 | 0 | 层级的基类在 Java 里是抽象类，在 Rust 里是普通结构体，所以中间那个在那里没有履行的契约 |
 | `type:Color` 的 `NOA`、`NSTATIC_FIELDS`、`NPA` | 3 | 0 | Rust 枚举的变体不是模型里的属性，而 Java 枚举的常量是隐式的静态字段 |
 | `type:Counter` 的 `NOA`、`NSTATIC_FIELDS`、`ATTR` | 1 | 0 | 模块的计数器是全局量，不是类型的属性 |
+| `type:Counter` 的 `NPA` | 1 | 0 | 同上 |
 | `type:Counter` 的 `GAGD` | 0 | 1 | 同上：写全局量的成员违反全局数据这条规则 |
-| `type:Base` 的 `NOM_ACC`、`NOM_NONACC`、`WMC_SUB` | 0、1、1 | 1、0、0 | Rust 的访问器看函数体决定，不看名字 |
-| `type:ContractImpl` 的 `NOPUBM` | 1 | 0 | trait 实现里的成员不写 `pub` 就是私有的 |
+| `type:Counter` 的 `LOC`、`NLOC`、`MAX_LOC`、`AVG_LOC` | 4 | 6 | Rust 的 `unsafe` 块 |
 | `method:Counter.bump` 的 `LOC`、`NLOC` | 4 | 6 | Rust 的 `unsafe` 块 |
 | `method:Counter.bump` 的 `GLOBAL_ACCESSES` | 0 | 1 | 这个成员写了模块的全局量 |
+| `type:Base` 的 `NOM_ACC`、`NOM_NONACC`、`WMC_SUB` | 0、1、1 | 1、0、0 | Rust 的访问器看函数体决定，不看名字 |
+| `type:ContractImpl` 的 `NOPUBM` | 1 | 0 | trait 实现里的成员不写 `pub` 就是私有的 |
 
 程序的缺口数在 Rust 上也是 **0**：契约的承诺通过承诺的值被找到，基类的成员通过持有它的字段被找到，
 模块的计数器通过它的名字被找到。

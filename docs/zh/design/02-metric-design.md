@@ -7,7 +7,7 @@
 ### 1.1 一句话
 
 **度量层只读模型，不读源码。** 前端把源码投影成语言无关的中间模型（类型 / 属性 / 成员 + 五类边），
-度量层在这个模型上算 109 个指标。语言差异全部落在前端与外置的规则文件里，**度量层对语言完全无感**。
+度量层在这个模型上算 110 个指标。语言差异全部落在前端与外置的规则文件里，**度量层对语言完全无感**。
 这条边界是整个多语言设计的地基：换一种语言不需要重写任何一个度量。
 
 ### 1.2 四种作用域
@@ -16,12 +16,12 @@
 
 | 作用域 | 计算器数 | 说明 | 规则的典型判据 |
 |---|---|---|---|
-| `TYPE` | 66 | 面向一个类型（类 / 接口 / 结构体） | `wmc >= ${VERY_HIGH} and afd > ${FEW} and tcc < ${TIGHT_COHESION}` |
+| `TYPE` | 67 | 面向一个类型（类 / 接口 / 结构体） | `wmc >= ${VERY_HIGH} and afd > ${FEW} and tcc < ${TIGHT_COHESION}` |
 | `METHOD` | 13 | 面向一个行为实体（方法 / 函数 / 自由函数） | `atfd > 5 and laa < 0.333` |
 | `PACKAGE` | 14 | 面向一个包（目录 / 命名空间） | `ce + ca > 0 and abs(a + if - 1) > 0.3` |
 | `SYSTEM` | 15 | 面向整个系统 | 无（只进报告，不进判定） |
 
-合计 **109 个度量计算器、105 个不重复的度量 id**。
+合计 **110 个度量计算器、106 个不重复的度量 id**。
 id 少于计算器，是因为**同一个 id 可以存在于多个作用域**：规则按自身作用域自动取对应实现，
 因此方法级规则可以写 `cyclo > 20`，类型级规则可以写同样的 `cyclo > 20`，两边说的不是一回事。
 
@@ -36,7 +36,7 @@ id 少于计算器，是因为**同一个 id 可以存在于多个作用域**：
 | `CouplingMetrics` | COUPLING 族 | 16 |
 | `InheritanceMetrics` | INHERITANCE 族 | 7 |
 | `MethodShapeMetrics` | 形态族 | 12 |
-| `RelationShapeMetrics` | 关系族 | 16 |
+| `RelationShapeMetrics` | 关系族 | 17 |
 | `CrossProceduralMetrics` | 跨过程族 | 7 |
 | `PackageShapeMetrics` | 包形态族 | 5 |
 | `SystemShapeMetrics` | 系统族 | 15 |
@@ -60,7 +60,7 @@ id 少于计算器，是因为**同一个 id 可以存在于多个作用域**：
 `MetricContext` 在分析开始时建一次索引，五条度量链路共用。
 修一处，五处同时变准 —— 这是 2025 年那次指标准确性审计的核心结论。
 
-## 2. 完整指标清单（109 个计算器）
+## 2. 完整指标清单（110 个计算器）
 
 下表按实现分组排列。**口径**一栏来自 [`../metric-definitions.md`](../metric-definitions.md)，
 **出处**是文献来源，**偏差**是本实现有意为之、与文献不同的地方。
@@ -129,6 +129,7 @@ id 少于计算器，是因为**同一个 id 可以存在于多个作用域**：
 | 关系族 | `RFC` | TYPE | 成员调用到的不同方法数 | Chidamber & Kemerer 1994 | — | `RelationShapeMetrics.Rfc` |
 | 关系族 | `NOO` | TYPE | 重写了祖先操作的操作数 | Chidamber & Kemerer 1994 | **按签名（名字+参数个数）匹配**，不再按名字；构造器不计入 | `RelationShapeMetrics.Noo` |
 | 关系族 | `NOO_SUPERCLASS` | TYPE | 重写了**父类**操作的操作数 | Chidamber & Kemerer 1994（为传统破坏者判据而设） | 只看父类型里不是接口的那些：实现接口的类型并没有继承任何行为 | `RelationShapeMetrics.NooSuperclass` |
+| 关系族 | `NIF` | TYPE | 类型履行的**契约数**：直接父类型里那些抽象体（接口、注解或抽象类）的个数 | inFusion 帮助文档 v1.8.0（精神分裂类判据里「实现的接口数」） | 口径由本工具定义：没有接口的语言把抽象基类当契约，JavaScript 既没有接口也没有抽象类，所以那里的计数恒为 0 | `RelationShapeMetrics.Nif` |
 | 关系族 | `NOI` | TYPE | 继承来的操作数 | Chidamber & Kemerer 1994 | 祖先的构造器不计入；重载不再被折叠 | `RelationShapeMetrics.Noi` |
 | 关系族 | `NNEW` | TYPE | 新增的操作数 | Lanza & Marinescu 2006 | 构造器不计入（旧实现把构造器当新操作，TRADITION_BREAKER 因此几乎永不触发） | `RelationShapeMetrics.Nnew` |
 | 关系族 | `INHERITED_USED` | TYPE | 用到的**继承属性**数 | Refused Bequest 判据 | 只算数据；操作另用 `INHERITED_OPS_USED` | `RelationShapeMetrics.InheritedUsed` |
@@ -204,7 +205,7 @@ id 少于计算器，是因为**同一个 id 可以存在于多个作用域**：
 | C/C++ | `IS_INTERFACE`、`IS_EXPORTED` | C++ 没有 Java 式的 interface；抽象性用 `IS_ABSTRACT`（libclang 的 `clang_CXXRecord_isAbstract`）；C/C++ 用 `#include`，不是 import；C/C++ 没有 `export` 语句 |
 | Python | `IS_INTERFACE`、`IS_ENUM`、`IS_STRUCT`、`IS_EXPORTED` | Python 没有 interface / struct；`enum.Enum` 的子类在前端里就是普通类；Python 没有 `export` 语句 |
 | TypeScript | `IS_STRUCT` | TypeScript 没有 struct |
-| JavaScript | `IS_INTERFACE`、`IS_ABSTRACT`、`IS_ENUM`、`IS_STRUCT` | JS 里没有 interface / abstract / enum / struct 语法 |
+| JavaScript | `IS_INTERFACE`、`IS_ABSTRACT`、`IS_ENUM`、`IS_STRUCT`、`NIF` | JS 里没有 interface / abstract / enum / struct 语法，也没有可以履行的契约 |
 | ArkTS | （无） | ArkTS 的 interface、abstract、enum、struct 都能识别 |
 | Kotlin | `IS_STRUCT`、`IS_EXPORTED` | Kotlin 没有 struct；Kotlin 没有 `export` 语句 |
 | Go | `IS_ENUM` | Go 没有枚举；Go 的未使用 import 是编译错误 |
@@ -221,7 +222,7 @@ id 少于计算器，是因为**同一个 id 可以存在于多个作用域**：
 
 下面是从八个样例工程的实测报告里统计出来的：**每个度量 id 在多少个实体上被算出过非零值**（只列只有一种作用域的 id，多作用域的 id 见 §3）。
 `0` 表示该度量在该语言的报告里恒为 0（多为样例里没有对应构造，不等于该语言不支持）。
-**这张表是按报告重算出来的**：101 个 id × 8 种语言，逐格核对过（系统作用域只有一个实体，所以写的是 1/1）。
+**这张表是按报告重算出来的**：102 个 id × 8 种语言，逐格核对过（系统作用域只有一个实体，所以写的是 1/1）。
 这一轮又重算了一遍——样例工程在第一次重算之后的那些轮次里改过。
 
 | id | java | cxx | python | typescript | javascript | arkts | kotlin | go |
@@ -286,6 +287,7 @@ id 少于计算器，是因为**同一个 id 可以存在于多个作用域**：
 | `MIF` | 2/3 | 0 | 3/3 | 3/4 | 0 | 3/5 | 7/8 | 0 |
 | `NCM` | 4/8 | 1/2 | 6/6 | 8/8 | 7/8 | 6/7 | 24/43 | 16/32 |
 | `NDD` | 0 | 0 | 0 | 0 | 1/8 | 1/7 | 9/43 | 3/32 |
+| `NIF` | 0 | 0 | 0 | 0 | 0 | 0 | 3/43 | 5/32 |
 | `NNEW` | 8/8 | 1/2 | 6/6 | 8/8 | 8/8 | 7/7 | 33/43 | 17/32 |
 | `NOA` | 6/8 | 2/2 | 6/6 | 8/8 | 8/8 | 7/7 | 25/43 | 19/32 |
 | `NOC` | 3/3 | 2/2 | 2/3 | 3/4 | 2/3 | 3/5 | 8/8 | 5/5 |

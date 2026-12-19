@@ -9,7 +9,7 @@ The Provenance Ledger of the Measures and the Bad Smells
 > withdrawn, or it is declared as defined by this tool, and then it may only support
 > criteria that have a source of their own.
 
-This ledger is the account of that rule. It lists the source of every one of the 105
+This ledger is the account of that rule. It lists the source of every one of the 106
 measure ids and of the 31 bad smell rules, and it sorts the sources into three grades,
 so that it is visible at a glance which measures were learned, which were derived and
 which were written here.
@@ -165,6 +165,7 @@ none of them carries an invented percentage.
 | `RFC` | Relations | Chidamber & Kemerer 1994 | literature |
 | `NOO` | Relations | Chidamber & Kemerer 1994 | literature |
 | `NOO_SUPERCLASS` | Relations | Chidamber & Kemerer 1994 | defined by this tool (it counts the overrides of a **superclass** only, an implemented interface does not count) |
+| `NIF` | Relations | the number of the implemented interfaces of the criterion of the schizophrenic class of the inFusion help documentation v1.8.0 | literature (the measure itself; the reading that counts an abstract class as a contract is defined by this tool) |
 | `NOI` | Relations | Chidamber & Kemerer 1994 | literature |
 | `NNEW` | Relations | Lanza & Marinescu 2006 | literature |
 | `INHERITED_USED` | Relations | the criterion of Refused Bequest | literature |

@@ -260,7 +260,7 @@ The plan of the section above was six steps, and the five of them are done:
 | 1 | **The frontend** | **done**: the module `arch-analyzer-rust`, the model builder, the type reader, the resolver, the complexity counter and the rule set |
 | 2 | **The metric definitions of Rust** | **done**: the chapter 24 of the metric definitions |
 | 3 | **The rule set** | **done**: `rust-flaws.yml`, the 30 rules of the core with the thresholds and the conditions that Rust changes |
-| 4 | **The cross-language test** | **done**: Rust is the ninth column of the table of the audit, 777 cells, and 59 of them differ from the column of Java, each one explained |
+| 4 | **The cross-language test** | **done**: Rust is the ninth column of the table of the audit, 787 cells, and 70 of them differ from the column of Java, each one explained |
 | 5 | **The sample project** | **done**: the samples of the rules and the truth of every rule that fires on them |
 
 The frontend reads the source with the patched grammar of `grammars-v4`, and it writes the

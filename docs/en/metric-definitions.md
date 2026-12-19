@@ -5,8 +5,8 @@ Metric Definitions
 > Every metric states three things here: **what exactly it counts**, **which paper it comes from** and **which verifiable differences this implementation has from the paper**.
 > There is only one purpose: so that every conclusion can be audited, questioned and reproduced on another implementation.
 
-Statistical basis: the metric registry of the core holds **109 metric calculators and 105 distinct metric ids**
-(method scope 13 / package scope 14 / system scope 15 / type scope 67;
+Statistical basis: the metric registry of the core holds **110 metric calculators and 106 distinct metric ids**
+(method scope 13 / package scope 14 / system scope 15 / type scope 68;
 the ids `cyclo`, `loc`, `max_nesting` and `nloc` belong to the method scope and to the type scope at the same time).
 All the thresholds are written in `resources/rules/*.yml`; no number is hard-coded in the code.
 
@@ -304,6 +304,7 @@ inherit", the other says "what does it replace".
 | `RFC` | the number of the distinct methods the member calls | Chidamber & Kemerer 1994 | — |
 | `NOO` | the number of the operations that override an operation of an ancestor | Chidamber & Kemerer 1994 | **matched by the signature (name + number of parameters)**, not by the name any more; the constructors are not counted |
 | `NOO_SUPERCLASS` | the number of the operations that override an operation of a **superclass** (an implemented interface does not count) | Chidamber & Kemerer 1994 (it exists for the criterion of the tradition breaker) | it looks only at the supertypes that are not interfaces: an interface carries a contract and not an implementation, so a type that implements an interface inherits no behaviour |
+| `NIF` | the number of the **contracts the type fulfils**: the direct supertypes that are abstractions (an interface, an annotation or an abstract type) | the inFusion help documentation v1.8.0 (the number of the implemented interfaces of the criterion of the schizophrenic class) | the reading is defined by this tool: the abstract class counts as a contract in the languages that have no interface (C/C++ and Python), and JavaScript has neither an interface nor an abstract class, so the count is zero there |
 | `NOI` | the number of the inherited operations | Chidamber & Kemerer 1994 | the constructors of the ancestors are not counted; the overloads are not folded any more |
 | `NNEW` | the number of the new operations | Lanza & Marinescu 2006 | the constructors are not counted (the old implementation took a constructor for a new operation, so TRADITION_BREAKER almost never fired) |
 | `INHERITED_USED` | the number of the **inherited attributes** that are used | the Refused Bequest criterion | only data is counted; the operations have an `INHERITED_OPS_USED` of their own |
@@ -3036,7 +3037,7 @@ is in two places", not on "this number is this number".
 
 | Layer | What it checks | Where the truth comes from | Coverage |
 |---|---|---|---|
-| the core metric engine | the formulas | the test writes the facts of the model down, the expectation is **computed by hand** from the definitions of this document | **all 105 metric ids** |
+| the core metric engine | the formulas | the test writes the facts of the model down, the expectation is **computed by hand** from the definitions of this document | **all 106 metric ids** |
 | the frontends | the counts | one small sample whose every number can be counted with a pencil | **10 to 11 cases per frontend, all eight** |
 
 The core layer works on a hand-built model: every fact of the model (how many members, how many
@@ -3075,7 +3076,7 @@ computation, not of the implementation**:
 
 Those nine are exactly what this kind of checking is for: **the implementation agrees with the
 definitions**. Where the hand computation was wrong, the implementation did not follow it; where
-it was right, the implementation matched it every time. In other words, the 105 ids and the eight
+it was right, the implementation matched it every time. In other words, the 106 ids and the eight
 frontends now have an anchor that **cannot drift**: the moment the implementation changes, the
 test turns red.
 
@@ -4418,7 +4419,7 @@ does not open its operations to the world.
 The shapes program - a hierarchy of three types, a contract and the type that keeps
 it, an enumeration, the counter of the module, a recursion, two members with the same
 body and a call across the modules - is written in Rust as well, and the table of the
-audit holds **777 cells** for the nine languages. **59** of them differ from the
+audit holds **787 cells** for the nine languages. **70** of them differ from the
 column of Java, and every one of them is a fact of Rust:
 
 | The measure | Java | Rust | The fact of the language |
@@ -4429,17 +4430,26 @@ column of Java, and every one of them is a fact of Rust:
 | `SYS_ABSTRACTNESS` | 0.2 | 0.1 | Java has an abstract class and Rust has not |
 | `pkg:core` `A` | 0.222 | 0.111 | the same: the trait is the only abstract type of the program |
 | `pkg:core` `D`, `DESCENDANT_RATIO`, `AVG_NDD`, `AVG_HIT` | differ | differ | the tree of the types of Rust is empty, for Rust has no inheritance |
+| `pkg:core` `PACKAGE_LOC` | 39 | 41 | the `unsafe` block of the counter writes two lines more than the body of Java |
 | `type:Base` `IS_ABSTRACT` | 1 | 0 | Rust has no abstract class |
 | `type:*` `IS_STRUCT` | 0 | 1 | the types of Rust are structures |
-| `type:Middle`, `type:Leaf` `DIT`, `ANCESTORS`, `NDD`, `HIT`, `NOI` | 2, 1, 1, 1, 1 | 1, 0, 0, 0, 0 | Rust has no class inheritance: the middle holds the base and the leaf holds the middle |
+| `type:*` `IS_EXPORTED` | 0 | 1 | every type of Rust is exported, and Java has no export |
+| `type:Middle`, `type:Leaf` `DIT` | 2, 3 | 1, 1 | Rust has no class inheritance: the middle holds the base and the leaf holds the middle |
+| `type:Middle`, `type:Leaf` `ANCESTORS`, `NOI` | 1, 2 | 0, 0 | the same: the parent is a field and not a supertype |
+| `type:Base`, `type:Middle` `NDD`, `HIT` | 1, 2 / 1, 1 | 0, 0 / 0, 0 | the same: the tree of the types of Rust is empty |
+| `type:Middle`, `type:Leaf` `DELEGATIONS` | 1, 1 | 0, 0 | the call on the parent is a delegation in Java and a call on a field in Rust |
+| `type:Middle`, `type:Leaf` `INHERITED_FIELDS`, `INHERITED_OPS_USED` | 1, 1 | 0, 0 | Rust inherits nothing: the field that holds the parent is an own attribute |
 | `type:Middle`, `type:Leaf` `NOA`, `ATTR` | 0 | 1 | the field that holds the other type is an attribute of the type |
+| `type:Middle` `NIF` | 1 | 0 | the base of the hierarchy is an abstract class in Java and a plain structure in Rust, so the middle fulfils no contract there |
 | `type:Color` `NOA`, `NSTATIC_FIELDS`, `NPA` | 3 | 0 | the variants of a Rust enumeration are not attributes of the model, while the constants of a Java enumeration are implicit static fields |
 | `type:Counter` `NOA`, `NSTATIC_FIELDS`, `ATTR` | 1 | 0 | the counter of the module is a global and not an attribute of the type |
+| `type:Counter` `NPA` | 1 | 0 | the same |
 | `type:Counter` `GAGD` | 0 | 1 | the same: the member that writes the global breaks the rule of the global data |
-| `type:Base` `NOM_ACC`, `NOM_NONACC`, `WMC_SUB` | 0, 1, 1 | 1, 0, 0 | the accessor of Rust is decided on the body and not on the name |
-| `type:ContractImpl` `NOPUBM` | 1 | 0 | the member of a trait implementation is private unless it is written `pub` |
+| `type:Counter` `LOC`, `NLOC`, `MAX_LOC`, `AVG_LOC` | 4 | 6 | the `unsafe` block of Rust |
 | `method:Counter.bump` `LOC`, `NLOC` | 4 | 6 | the `unsafe` block of Rust |
 | `method:Counter.bump` `GLOBAL_ACCESSES` | 0 | 1 | the member writes the global of the module |
+| `type:Base` `NOM_ACC`, `NOM_NONACC`, `WMC_SUB` | 0, 1, 1 | 1, 0, 0 | the accessor of Rust is decided on the body and not on the name |
+| `type:ContractImpl` `NOPUBM` | 1 | 0 | the member of a trait implementation is private unless it is written `pub` |
 
 The number of the gaps of the program is **zero** in Rust as well: the promise of the
 contract is reached through the value of the promise, the member of the base is
