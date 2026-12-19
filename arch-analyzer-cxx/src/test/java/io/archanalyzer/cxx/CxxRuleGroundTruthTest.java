@@ -91,13 +91,13 @@ class CxxRuleGroundTruthTest {
     @DisplayName("the rules of the simple kinds fire on their own samples")
     void theRulesOfTheSimpleKindsFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("simple.json"), RULES.resolve("simple"), List.of(
-                finding("DUPLICATED_CODE", "CopyPaste", "MEDIUM", 1.8,
+                finding("DUPLICATED_CODE", "CopyPaste", "MEDIUM", 1.98,
                         "dup_lines", 11.0, "dup_ratio", 11.0 / 12.0),
-                finding("DUPLICATED_CODE", "CopyAgain", "MEDIUM", 1.8,
+                finding("DUPLICATED_CODE", "CopyAgain", "MEDIUM", 1.98,
                         "dup_lines", 11.0, "dup_ratio", 11.0 / 12.0),
-                finding("DUPLICATED_CODE", "SiblingOne", "MEDIUM", 1.8,
+                finding("DUPLICATED_CODE", "SiblingOne", "MEDIUM", 1.98,
                         "dup_lines", 11.0, "dup_ratio", 11.0 / 12.0),
-                finding("DUPLICATED_CODE", "SiblingTwo", "MEDIUM", 1.8,
+                finding("DUPLICATED_CODE", "SiblingTwo", "MEDIUM", 1.98,
                         "dup_lines", 11.0, "dup_ratio", 11.0 / 12.0),
                 finding("SHOTGUN_SURGERY", "Shared", "MEDIUM", 1.8,
                         "shared_attributes", 2.0, "noa", 3.0),
@@ -111,17 +111,17 @@ class CxxRuleGroundTruthTest {
                         "clump_params", 2.0),
                 finding("DIVERGENT_CHANGE", "DivergeTarget", "MEDIUM", 1.6,
                         "client_classes", 5.0, "nom", 8.0),
-                finding("SIGNIFICANT_SIBLING_DUPLICATION", "SiblingOne", "MEDIUM", 1.6,
+                finding("SIGNIFICANT_SIBLING_DUPLICATION", "SiblingOne", "MEDIUM", 1.76,
                         "dup_lines_sibling", 11.0),
-                finding("SIGNIFICANT_SIBLING_DUPLICATION", "SiblingTwo", "MEDIUM", 1.6,
+                finding("SIGNIFICANT_SIBLING_DUPLICATION", "SiblingTwo", "MEDIUM", 1.76,
                         "dup_lines_sibling", 11.0),
                 finding("DATA_CLASS", "DataCarrier", "LOW", 0.4,
                         "noa", 3.0, "nom_nonacc", 2.0, "wmc_sub", 2.0),
                 finding("DATA_CLASS", "Shared", "LOW", 0.4,
                         "noa", 3.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
-                finding("MIDDLE_MAN", "Forwarder", "LOW", 0.4,
+                finding("MIDDLE_MAN", "Forwarder", "LOW", 0.8,
                         "nom", 2.0, "delegations", 2.0),
-                finding("SPECULATIVE_GENERALITY", "Speculative", "LOW", 0.4,
+                finding("SPECULATIVE_GENERALITY", "Speculative", "LOW", 0.64,
                         "nom", 8.0, "unused_members", 8.0),
                 finding("UNDERUTILIZED_INTERFACE", "Lonely", "LOW", 0.3,
                         "fanin", 0.0, "is_abstract", 1.0, "nom", 1.0),
@@ -136,9 +136,9 @@ class CxxRuleGroundTruthTest {
                 finding("REFUSED_BEQUEST", "Refuser", "MEDIUM", 1.8,
                         "ancestors", 1.0, "inherited_fields", 1.0,
                         "inherited_used", 0.0, "inherited_ops_used", 0.0),
-                finding("DISTORTED_HIERARCHY", "Level6", "MEDIUM", 1.2,
+                finding("DISTORTED_HIERARCHY", "Level6", "MEDIUM", 1.4,
                         "dit", 7.0, "ndd", 1.0),
-                finding("DISTORTED_HIERARCHY", "Level7", "MEDIUM", 1.2,
+                finding("DISTORTED_HIERARCHY", "Level7", "MEDIUM", 1.6,
                         "dit", 8.0, "ndd", 0.0),
                 finding("TRADITION_BREAKER", "Child", "LOW", 0.4,
                         "nnew", 0.0, "noo_superclass", 1.0)));
@@ -149,30 +149,30 @@ class CxxRuleGroundTruthTest {
     void theRulesOfTheMembersFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("method.json"), RULES.resolve("method"), List.of(
                 finding("BLOB_OPERATION", "ComplexOne::complex(1)",
-                        "MEDIUM", 1.6, "cyclo", 22.0, "loc", 67.0),
-                finding("MESSAGE_CHAINS", "Chained::length(0)", "HIGH", 2.4,
+                        "MEDIUM", 3.2, "cyclo", 22.0, "loc", 67.0),
+                finding("MESSAGE_CHAINS", "Chained::length(0)", "HIGH", 3.36,
                         "chain_length", 7.0),
-                finding("FEATURE_ENVY", "Envious::total(1)", "MEDIUM", 2.0,
+                finding("FEATURE_ENVY", "Envious::total(1)", "MEDIUM", 2.4,
                         "atfd", 6.0, "fdp", 1.0, "laa", 0.0),
-                finding("FEATURE_ENVY", "Intensive::total(3)", "MEDIUM", 2.0,
+                finding("FEATURE_ENVY", "Intensive::total(3)", "MEDIUM", 4.0,
                         "atfd", 12.0, "fdp", 3.0, "laa", 0.0),
-                finding("INTENSIVE_COUPLING", "Intensive::total(3)", "MEDIUM", 1.6,
+                finding("INTENSIVE_COUPLING", "Intensive::total(3)", "MEDIUM", 1.92,
                         "atfd", 12.0, "fdp", 3.0),
                 finding("DEEP_NESTING", "DeeplyNested::nested(1)", "MEDIUM", 1.4,
                         "max_nesting", 4.0),
-                finding("COMPLEX_METHOD", "ComplexOne::complex(1)", "LOW", 0.4,
+                finding("COMPLEX_METHOD", "ComplexOne::complex(1)", "LOW", 0.44,
                         "cyclo", 22.0),
-                finding("DATA_CLASS", "Bag", "LOW", 0.4,
+                finding("DATA_CLASS", "Bag", "LOW", 0.8,
                         "noa", 6.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
-                finding("DATA_CLASS", "First", "LOW", 0.4,
+                finding("DATA_CLASS", "First", "LOW", 0.53,
                         "noa", 4.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
-                finding("DATA_CLASS", "Second", "LOW", 0.4,
+                finding("DATA_CLASS", "Second", "LOW", 0.53,
                         "noa", 4.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
-                finding("DATA_CLASS", "Third", "LOW", 0.4,
+                finding("DATA_CLASS", "Third", "LOW", 0.53,
                         "noa", 4.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
-                finding("LONG_METHOD", "LongOne::long_method(1)", "LOW", 0.4,
+                finding("LONG_METHOD", "LongOne::long_method(1)", "LOW", 0.47,
                         "loc", 94.0),
-                finding("LONG_PARAMETER_LIST", "ManyParameters::combine(6)", "LOW", 0.4,
+                finding("LONG_PARAMETER_LIST", "ManyParameters::combine(6)", "LOW", 0.48,
                         "nparam", 6.0)));
     }
 
@@ -181,35 +181,35 @@ class CxxRuleGroundTruthTest {
     void theRulesOfTheCouplingFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         List<Map<String, Object>> expected = new ArrayList<>();
         expected.add(finding("SIGNIFICANT_INTERNAL_DUPLICATION", "GodClass",
-                "HIGH", 2.4, "dup_lines_local", 255.0));
+                "HIGH", 4.8, "dup_lines_local", 255.0));
         // The package of the capsules holds five concrete types that one
         // package depends on, so it breaks the stable abstraction principle:
         // C and C++ have no abstract class that could hold the promise.
-        expected.add(finding("SAP_BREAKER", "capsules", "HIGH", 3.0,
+        expected.add(finding("SAP_BREAKER", "capsules", "HIGH", 6.0,
                 "a", 0.0, "ca", 1.0, "ce", 0.0, "if", 0.0));
         // The seventeen members of the god class read ten attributes of five
         // capsules and nothing of their own class, so every one of them is
         // a feature envy as well.
         for (int index = 1; index <= 17; index++) {
             expected.add(finding("FEATURE_ENVY",
-                    "GodClass::member" + index + "(5)", "MEDIUM", 2.0,
+                    "GodClass::member" + index + "(5)", "MEDIUM", 4.0,
                     "atfd", 10.0, "fdp", 5.0, "laa", 0.0));
         }
-        expected.add(finding("GOD_CLASS", "GodClass", "MEDIUM", 2.0,
+        expected.add(finding("GOD_CLASS", "GodClass", "MEDIUM", 4.0,
                 "afd", 10.0, "atfd_max", 10.0, "tcc", 0.0, "wmc", 68.0));
-        expected.add(finding("GOD_CLASS_INFUSION", "GodClass", "MEDIUM", 2.0,
+        expected.add(finding("GOD_CLASS_INFUSION", "GodClass", "MEDIUM", 3.33,
                 "cpfd", 5.0, "tcc", 0.0, "woc", 68.0));
         expected.add(finding("SCHIZOPHRENIC_CLASS", "Schizophrenic",
-                "MEDIUM", 1.6, "tcc", 0.0, "nif", 2.0, "client_classes", 3.0));
+                "MEDIUM", 3.2, "tcc", 0.0, "nif", 2.0, "client_classes", 3.0));
 
-        expected.add(finding("EXCESSIVE_COUPLING", "Excessive", "MEDIUM", 1.4,
+        expected.add(finding("EXCESSIVE_COUPLING", "Excessive", "MEDIUM", 1.54,
                 "cbo", 22.0));
         // The threshold of the long parameter list is one step looser in C and
         // C++: six parameters are a long list, so the members of the god class
         // and the client of it are not reported here.
-        expected.add(finding("MIDDLE_MAN", "Excessive", "LOW", 0.4,
+        expected.add(finding("MIDDLE_MAN", "Excessive", "LOW", 0.8,
                 "delegations", 21.0, "nom", 21.0));
-        expected.add(finding("MIDDLE_MAN", "Schizophrenic", "LOW", 0.4,
+        expected.add(finding("MIDDLE_MAN", "Schizophrenic", "LOW", 0.8,
                 "delegations", 13.0, "nom", 13.0));
         assertFindings(dir.resolve("coupling.json"), RULES.resolve("coupling"), expected);
     }
@@ -221,24 +221,24 @@ class CxxRuleGroundTruthTest {
                 // The core package depends on nothing and one package depends
                 // on it, so it is stable and it is concrete: the distance from
                 // the main sequence is one.
-                finding("SAP_BREAKER", "core", "HIGH", 3.0,
+                finding("SAP_BREAKER", "core", "HIGH", 6.0,
                         "a", 0.0, "ca", 1.0, "ce", 0.0, "if", 0.0),
                 // The top package depends on one package and three packages
                 // depend on it, so its instability is one divided by four.
-                finding("SAP_BREAKER", "top", "HIGH", 3.0,
+                finding("SAP_BREAKER", "top", "HIGH", 6.0,
                         "a", 0.0, "ca", 3.0, "ce", 1.0, "if", 0.25),
                 // The middle package depends on one package and one package
                 // depends on it, so its instability is one divided by two and
                 // it stands exactly on the main sequence.
-                finding("SAP_BREAKER", "mid", "MEDIUM", 2.0,
+                finding("SAP_BREAKER", "mid", "MEDIUM", 3.33,
                         "a", 0.0, "ca", 1.0, "ce", 1.0, "if", 0.5),
                 // The top package is more stable than the package it depends
                 // on, so the stable dependency principle is broken.
-                finding("UNSTABLE_DEPENDENCIES", "top", "HIGH", 1.5,
+                finding("UNSTABLE_DEPENDENCIES", "top", "HIGH", 2.25,
                         "ca", 3.0, "ce", 1.0, "if", 0.25, "max_dep_if", 0.5),
                 // Two of the three members of the middle package forward to the
                 // core type and touch no data.
-                finding("MIDDLE_MAN", "Mid", "LOW", 0.4,
+                finding("MIDDLE_MAN", "Mid", "LOW", 0.6,
                         "delegations", 2.0, "nom", 3.0)));
     }
 
@@ -250,7 +250,7 @@ class CxxRuleGroundTruthTest {
         // the criterion of the stable abstraction principle holds for it as
         // well.
         assertFindings(dir.resolve("globals.json"), RULES.resolve("globals"), List.of(
-                finding("SAP_BREAKER", "source", "HIGH", 3.0,
+                finding("SAP_BREAKER", "source", "HIGH", 6.0,
                         "a", 0.0, "ca", 1.0, "ce", 0.0, "if", 0.0),
                 finding("GLOBAL_DATA_ACCESS", "Reader", "MEDIUM", 0.8,
                         "cross_package_global_accesses", 1.0)));
@@ -316,7 +316,7 @@ class CxxRuleGroundTruthTest {
         // it, so its instability is one divided by two.
         JsonNode sap = flaw(flaws, "SAP_BREAKER", "left");
         assertEquals("MEDIUM", sap.get("severity").asText());
-        assertEquals(2.0, sap.get("score").asDouble(), 1e-9);
+        assertEquals(3.33, sap.get("score").asDouble(), 1e-9);
         assertEquals(0.0, sap.get("evidence").get("a").asDouble(), 1e-9);
         assertEquals(1.0, sap.get("evidence").get("ca").asDouble(), 1e-9);
         assertEquals(1.0, sap.get("evidence").get("ce").asDouble(), 1e-9);
@@ -359,10 +359,10 @@ class CxxRuleGroundTruthTest {
 
         assertFindings(dir.resolve("blob.json"), source, List.of(
                 finding("SIGNIFICANT_INTERNAL_DUPLICATION", "Blob",
-                        "HIGH", 2.4, "dup_lines_local", 1500.0),
-                finding("BLOB_CLASS", "Blob", "MEDIUM", 1.4,
+                        "HIGH", 4.8, "dup_lines_local", 1500.0),
+                finding("BLOB_CLASS", "Blob", "MEDIUM", 2.8,
                         "loc", 1600.0, "cyclo", 500.0),
-                finding("SPECULATIVE_GENERALITY", "Blob", "LOW", 0.4,
+                finding("SPECULATIVE_GENERALITY", "Blob", "LOW", 0.8,
                         "nom", 100.0, "unused_members", 100.0)));
     }
 

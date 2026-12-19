@@ -54,9 +54,9 @@ class JavaRuleGroundTruthTest {
                         "MEDIUM", 1.6, "dup_lines_local", 10.0),
                 finding("DUPLICATED_CODE", "rules.simple.dup.CopyPaste", "MEDIUM", 1.8,
                         "dup_lines", 10.0, "dup_ratio", 0.625),
-                finding("DUPLICATED_CODE", "rules.simple.sibling.SiblingOne", "MEDIUM", 1.8,
+                finding("DUPLICATED_CODE", "rules.simple.sibling.SiblingOne", "MEDIUM", 1.98,
                         "dup_lines", 11.0, "dup_ratio", 11.0 / 12.0),
-                finding("DUPLICATED_CODE", "rules.simple.sibling.SiblingTwo", "MEDIUM", 1.8,
+                finding("DUPLICATED_CODE", "rules.simple.sibling.SiblingTwo", "MEDIUM", 1.98,
                         "dup_lines", 11.0, "dup_ratio", 11.0 / 12.0),
                 finding("SHOTGUN_SURGERY", "rules.simple.shotgun.Shared", "MEDIUM", 1.8,
                         "noa", 3.0, "shared_attributes", 2.0),
@@ -71,18 +71,18 @@ class JavaRuleGroundTruthTest {
                 finding("DIVERGENT_CHANGE", "rules.simple.diverge.DivergeTarget", "MEDIUM", 1.6,
                         "client_classes", 5.0, "nom", 8.0),
                 finding("SIGNIFICANT_SIBLING_DUPLICATION", "rules.simple.sibling.SiblingOne",
-                        "MEDIUM", 1.6, "dup_lines_sibling", 11.0),
+                        "MEDIUM", 1.76, "dup_lines_sibling", 11.0),
                 finding("SIGNIFICANT_SIBLING_DUPLICATION", "rules.simple.sibling.SiblingTwo",
-                        "MEDIUM", 1.6, "dup_lines_sibling", 11.0),
-                finding("DATA_CLASS", "rules.simple.data.DataCarrier", "LOW", 0.4,
+                        "MEDIUM", 1.76, "dup_lines_sibling", 11.0),
+                finding("DATA_CLASS", "rules.simple.data.DataCarrier", "LOW", 0.53,
                         "noa", 4.0, "nom_acc", 4.0, "nom_nonacc", 1.0, "wmc_sub", 1.0),
-                finding("MIDDLE_MAN", "rules.simple.middleman.Forwarder", "LOW", 0.4,
+                finding("MIDDLE_MAN", "rules.simple.middleman.Forwarder", "LOW", 0.8,
                         "delegations", 2.0, "nom", 2.0),
                 finding("SPECULATIVE_GENERALITY", "rules.simple.speculative.Speculative",
-                        "LOW", 0.4, "nom", 8.0, "unused_members", 8.0),
+                        "LOW", 0.64, "nom", 8.0, "unused_members", 8.0),
                 finding("UNDERUTILIZED_INTERFACE", "rules.simple.iface.Lonely", "LOW", 0.3,
                         "fanin", 0.0, "is_interface", 1.0, "nom", 1.0),
-                finding("UNNECESSARY_COUPLING", "rules.simple.imports.ImportHolder", "LOW", 0.3,
+                finding("UNNECESSARY_COUPLING", "rules.simple.imports.ImportHolder", "LOW", 0.6,
                         "unused_imports", 2.0),
                 finding("UTILITY_CLASS", "rules.simple.utility.Helpers", "LOW", 0.3,
                         "noa", 0.0, "nom", 3.0, "nstatic", 3.0)));
@@ -95,9 +95,9 @@ class JavaRuleGroundTruthTest {
                 finding("REFUSED_BEQUEST", "rules.hierarchy.refused.Refuser", "MEDIUM", 1.8,
                         "ancestors", 1.0, "inherited_fields", 1.0,
                         "inherited_ops_used", 0.0, "inherited_used", 0.0),
-                finding("DISTORTED_HIERARCHY", "rules.hierarchy.deep.Level6", "MEDIUM", 1.2,
+                finding("DISTORTED_HIERARCHY", "rules.hierarchy.deep.Level6", "MEDIUM", 1.4,
                         "dit", 7.0, "ndd", 1.0),
-                finding("DISTORTED_HIERARCHY", "rules.hierarchy.deep.Level7", "MEDIUM", 1.2,
+                finding("DISTORTED_HIERARCHY", "rules.hierarchy.deep.Level7", "MEDIUM", 1.6,
                         "dit", 8.0, "ndd", 0.0),
                 finding("TRADITION_BREAKER", "rules.hierarchy.tradition.Child", "LOW", 0.4,
                         "nnew", 0.0, "noo_superclass", 1.0)));
@@ -107,24 +107,24 @@ class JavaRuleGroundTruthTest {
     @DisplayName("the rules of the members fire on their own samples")
     void theRulesOfTheMembersFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("method.json"), RULES.resolve("method"), List.of(
-                finding("FEATURE_ENVY", "rules.method.envy.Envious.total(1)", "MEDIUM", 2.0,
+                finding("FEATURE_ENVY", "rules.method.envy.Envious.total(1)", "MEDIUM", 2.4,
                         "atfd", 6.0, "fdp", 1.0, "laa", 0.0),
-                finding("FEATURE_ENVY", "rules.method.intensive.Intensive.total(3)", "MEDIUM", 2.0,
+                finding("FEATURE_ENVY", "rules.method.intensive.Intensive.total(3)", "MEDIUM", 4.0,
                         "atfd", 12.0, "fdp", 3.0, "laa", 0.0),
                 finding("INTENSIVE_COUPLING", "rules.method.intensive.Intensive.total(3)",
-                        "MEDIUM", 1.6, "atfd", 12.0, "fdp", 3.0),
+                        "MEDIUM", 1.92, "atfd", 12.0, "fdp", 3.0),
                 finding("BLOB_OPERATION", "rules.method.blob.Blob.blob(1)",
-                        "MEDIUM", 1.6, "cyclo", 12.0, "loc", 45.0),
-                finding("MESSAGE_CHAINS", "rules.method.chains.Chained.length(0)", "MEDIUM", 1.6,
+                        "MEDIUM", 1.92, "cyclo", 12.0, "loc", 45.0),
+                finding("MESSAGE_CHAINS", "rules.method.chains.Chained.length(0)", "MEDIUM", 1.92,
                         "chain_length", 6.0),
                 finding("DEEP_NESTING", "rules.method.nesting.DeeplyNested.nested(1)",
                         "MEDIUM", 1.4, "max_nesting", 4.0),
                 finding("COMPLEX_METHOD", "rules.method.complex.ComplexOne.complex(1)",
-                        "LOW", 0.4, "cyclo", 22.0),
+                        "LOW", 0.44, "cyclo", 22.0),
                 finding("LONG_METHOD", "rules.method.lengthy.LongOne.longMethod(1)",
-                        "LOW", 0.4, "loc", 94.0),
+                        "LOW", 0.47, "loc", 94.0),
                 finding("LONG_PARAMETER_LIST", "rules.method.params.ManyParameters.combine(6)",
-                        "LOW", 0.4, "nparam", 6.0)));
+                        "LOW", 0.48, "nparam", 6.0)));
     }
 
     @Test
@@ -132,26 +132,26 @@ class JavaRuleGroundTruthTest {
     void theRulesOfTheCouplingFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         List<Map<String, Object>> expected = new ArrayList<>();
         expected.add(finding("SIGNIFICANT_INTERNAL_DUPLICATION", "rules.coupling.god.GodClass",
-                "HIGH", 2.4, "dup_lines_local", 255.0));
+                "HIGH", 4.8, "dup_lines_local", 255.0));
         // The seventeen members of the god class read ten attributes of five
         // capsules and nothing of their own class, so every one of them is
         // a feature envy as well.
         for (int index = 1; index <= 17; index++) {
             expected.add(finding("FEATURE_ENVY",
-                    "rules.coupling.god.GodClass.member" + index + "(5)", "MEDIUM", 2.0,
+                    "rules.coupling.god.GodClass.member" + index + "(5)", "MEDIUM", 4.0,
                     "atfd", 10.0, "fdp", 5.0, "laa", 0.0));
         }
-        expected.add(finding("GOD_CLASS", "rules.coupling.god.GodClass", "MEDIUM", 2.0,
+        expected.add(finding("GOD_CLASS", "rules.coupling.god.GodClass", "MEDIUM", 4.0,
                 "afd", 10.0, "atfd_max", 10.0, "tcc", 0.0, "wmc", 68.0));
-        expected.add(finding("GOD_CLASS_INFUSION", "rules.coupling.god.GodClass", "MEDIUM", 2.0,
+        expected.add(finding("GOD_CLASS_INFUSION", "rules.coupling.god.GodClass", "MEDIUM", 3.33,
                 "cpfd", 5.0, "tcc", 0.0, "woc", 68.0));
         expected.add(finding("SCHIZOPHRENIC_CLASS", "rules.coupling.schizo.Schizophrenic",
-                "MEDIUM", 1.6, "tcc", 0.0, "nif", 2.0, "client_classes", 3.0));
+                "MEDIUM", 3.2, "tcc", 0.0, "nif", 2.0, "client_classes", 3.0));
         expected.add(finding("EXCESSIVE_COUPLING", "rules.coupling.excessive.Excessive",
-                "MEDIUM", 1.4, "cbo", 22.0));
-        expected.add(finding("MIDDLE_MAN", "rules.coupling.excessive.Excessive", "LOW", 0.4,
+                "MEDIUM", 1.54, "cbo", 22.0));
+        expected.add(finding("MIDDLE_MAN", "rules.coupling.excessive.Excessive", "LOW", 0.8,
                 "delegations", 21.0, "nom", 21.0));
-        expected.add(finding("MIDDLE_MAN", "rules.coupling.schizo.Schizophrenic", "LOW", 0.4,
+        expected.add(finding("MIDDLE_MAN", "rules.coupling.schizo.Schizophrenic", "LOW", 0.8,
                 "delegations", 13.0, "nom", 13.0));
         assertFindings(dir.resolve("coupling.json"), RULES.resolve("coupling"), expected);
     }
@@ -160,17 +160,17 @@ class JavaRuleGroundTruthTest {
     @DisplayName("the rules of the packages fire on their own samples")
     void theRulesOfThePackagesFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("packages.json"), RULES.resolve("packages"), List.of(
-                finding("SAP_BREAKER", "rules.packages.p1", "HIGH", 3.0,
+                finding("SAP_BREAKER", "rules.packages.p1", "HIGH", 6.0,
                         "a", 0.0, "ca", 1.0, "ce", 0.0, "if", 0.0),
-                finding("SAP_BREAKER", "rules.packages.p2", "HIGH", 3.0,
+                finding("SAP_BREAKER", "rules.packages.p2", "HIGH", 6.0,
                         "a", 0.0, "ca", 1.0, "ce", 0.0, "if", 0.0),
-                finding("SAP_BREAKER", "rules.packages.stable", "HIGH", 3.0,
+                finding("SAP_BREAKER", "rules.packages.stable", "HIGH", 6.0,
                         "a", 0.0, "ca", 3.0, "ce", 1.0, "if", 0.25),
-                finding("SAP_BREAKER", "rules.packages.unstable", "MEDIUM", 2.0,
+                finding("SAP_BREAKER", "rules.packages.unstable", "MEDIUM", 2.22,
                         "a", 0.0, "ca", 1.0, "ce", 2.0, "if", 2.0 / 3.0),
-                finding("UNSTABLE_DEPENDENCIES", "rules.packages.stable", "HIGH", 1.5,
+                finding("UNSTABLE_DEPENDENCIES", "rules.packages.stable", "HIGH", 2.44,
                         "ca", 3.0, "ce", 1.0, "if", 0.25, "max_dep_if", 2.0 / 3.0),
-                finding("MIDDLE_MAN", "rules.packages.unstable.Unstable", "LOW", 0.4,
+                finding("MIDDLE_MAN", "rules.packages.unstable.Unstable", "LOW", 0.8,
                         "delegations", 2.0, "nom", 2.0)));
     }
 
@@ -235,7 +235,7 @@ class JavaRuleGroundTruthTest {
         // it, so its instability is one divided by two.
         JsonNode sap = flaw(flaws, "SAP_BREAKER", "rules.architecture.left");
         assertEquals("MEDIUM", sap.get("severity").asText());
-        assertEquals(2.0, sap.get("score").asDouble(), 1e-9);
+        assertEquals(3.33, sap.get("score").asDouble(), 1e-9);
         assertEquals(0.0, sap.get("evidence").get("a").asDouble(), 1e-9);
         assertEquals(1.0, sap.get("evidence").get("ca").asDouble(), 1e-9);
         assertEquals(1.0, sap.get("evidence").get("ce").asDouble(), 1e-9);
@@ -280,9 +280,9 @@ class JavaRuleGroundTruthTest {
 
         assertFindings(dir.resolve("blob.json"), source, List.of(
                 finding("SIGNIFICANT_INTERNAL_DUPLICATION", "blob.Blob",
-                        "HIGH", 2.4, "dup_lines_local", 1200.0),
-                finding("BLOB_CLASS", "blob.Blob", "MEDIUM", 1.4, "loc", 1300.0, "cyclo", 400.0),
-                finding("SPECULATIVE_GENERALITY", "blob.Blob", "LOW", 0.4,
+                        "HIGH", 4.8, "dup_lines_local", 1200.0),
+                finding("BLOB_CLASS", "blob.Blob", "MEDIUM", 2.8, "loc", 1300.0, "cyclo", 400.0),
+                finding("SPECULATIVE_GENERALITY", "blob.Blob", "LOW", 0.8,
                         "nom", 100.0, "unused_members", 100.0)));
     }
 

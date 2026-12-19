@@ -79,9 +79,9 @@ class JavaScriptRuleGroundTruthTest {
                         "MEDIUM", 1.6, "dup_lines_local", 10.0),
                 finding("DUPLICATED_CODE", "dup.CopyPaste", "MEDIUM", 1.8,
                         "dup_lines", 10.0, "dup_ratio", 0.625),
-                finding("DUPLICATED_CODE", "sibling.SiblingOne", "MEDIUM", 1.8,
+                finding("DUPLICATED_CODE", "sibling.SiblingOne", "MEDIUM", 1.98,
                         "dup_lines", 11.0, "dup_ratio", 11.0 / 12.0),
-                finding("DUPLICATED_CODE", "sibling.SiblingTwo", "MEDIUM", 1.8,
+                finding("DUPLICATED_CODE", "sibling.SiblingTwo", "MEDIUM", 1.98,
                         "dup_lines", 11.0, "dup_ratio", 11.0 / 12.0),
                 finding("SHOTGUN_SURGERY", "shotgun.Shared", "MEDIUM", 1.8,
                         "shared_attributes", 2.0, "noa", 3.0),
@@ -101,17 +101,17 @@ class JavaScriptRuleGroundTruthTest {
                 // clients ask for different things is reported here as well,
                 // and it is not reported in the eight languages that have
                 // interfaces.
-                finding("SCHIZOPHRENIC_CLASS", "diverge.DivergeTarget", "MEDIUM", 1.6,
+                finding("SCHIZOPHRENIC_CLASS", "diverge.DivergeTarget", "MEDIUM", 3.2,
                         "tcc", 0.0, "client_classes", 5.0),
                 finding("SIGNIFICANT_SIBLING_DUPLICATION", "sibling.SiblingOne",
-                        "MEDIUM", 1.6, "dup_lines_sibling", 11.0),
+                        "MEDIUM", 1.76, "dup_lines_sibling", 11.0),
                 finding("SIGNIFICANT_SIBLING_DUPLICATION", "sibling.SiblingTwo",
-                        "MEDIUM", 1.6, "dup_lines_sibling", 11.0),
-                finding("DATA_CLASS", "data.DataCarrier", "LOW", 0.4,
+                        "MEDIUM", 1.76, "dup_lines_sibling", 11.0),
+                finding("DATA_CLASS", "data.DataCarrier", "LOW", 0.8,
                         "nom_acc", 4.0, "nom_nonacc", 1.0, "noa", 3.0, "wmc_sub", 1.0),
-                finding("MIDDLE_MAN", "middleman.Forwarder", "LOW", 0.4,
+                finding("MIDDLE_MAN", "middleman.Forwarder", "LOW", 0.8,
                         "nom", 2.0, "delegations", 2.0),
-                finding("SPECULATIVE_GENERALITY", "speculative.Speculative", "LOW", 0.4,
+                finding("SPECULATIVE_GENERALITY", "speculative.Speculative", "LOW", 0.64,
                         "nom", 8.0, "unused_members", 8.0),
                 finding("UNDERUTILIZED_INTERFACE", "iface.Lonely", "LOW", 0.3,
                         "fanin", 0.0, "is_exported", 1.0, "nom", 1.0),
@@ -130,9 +130,9 @@ class JavaScriptRuleGroundTruthTest {
                 finding("REFUSED_BEQUEST", "refused.Refuser", "MEDIUM", 1.8,
                         "ancestors", 1.0, "inherited_fields", 1.0,
                         "inherited_used", 0.0, "inherited_ops_used", 0.0),
-                finding("DISTORTED_HIERARCHY", "deep.Level6", "MEDIUM", 1.2,
+                finding("DISTORTED_HIERARCHY", "deep.Level6", "MEDIUM", 1.4,
                         "dit", 7.0, "ndd", 1.0),
-                finding("DISTORTED_HIERARCHY", "deep.Level7", "MEDIUM", 1.2,
+                finding("DISTORTED_HIERARCHY", "deep.Level7", "MEDIUM", 1.6,
                         "dit", 8.0, "ndd", 0.0),
                 finding("TRADITION_BREAKER", "tradition.Child", "LOW", 0.4,
                         "nnew", 0.0, "noo_superclass", 1.0)));
@@ -142,24 +142,24 @@ class JavaScriptRuleGroundTruthTest {
     @DisplayName("the rules of the members fire on their own samples")
     void theRulesOfTheMembersFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("method.json"), RULES.resolve("method"), List.of(
-                finding("MESSAGE_CHAINS", "chains.Chained.length(0)", "HIGH", 2.4,
+                finding("MESSAGE_CHAINS", "chains.Chained.length(0)", "HIGH", 3.36,
                         "chain_length", 7.0),
-                finding("FEATURE_ENVY", "envy.Envious.total(1)", "MEDIUM", 2.0,
+                finding("FEATURE_ENVY", "envy.Envious.total(1)", "MEDIUM", 2.4,
                         "atfd", 6.0, "fdp", 1.0, "laa", 0.0),
-                finding("FEATURE_ENVY", "intensive.Intensive.total(3)", "MEDIUM", 2.0,
+                finding("FEATURE_ENVY", "intensive.Intensive.total(3)", "MEDIUM", 4.0,
                         "atfd", 12.0, "fdp", 3.0, "laa", 0.0),
                 finding("INTENSIVE_COUPLING", "intensive.Intensive.total(3)",
-                        "MEDIUM", 1.6, "atfd", 12.0, "fdp", 3.0),
+                        "MEDIUM", 1.92, "atfd", 12.0, "fdp", 3.0),
                 finding("BLOB_OPERATION", "blob.Blob.blob(1)",
-                        "MEDIUM", 1.6, "cyclo", 12.0, "loc", 45.0),
+                        "MEDIUM", 1.92, "cyclo", 12.0, "loc", 45.0),
                 finding("DEEP_NESTING", "nesting.DeeplyNested.nested(1)", "MEDIUM", 1.4,
                         "max_nesting", 4.0),
-                finding("COMPLEX_METHOD", "complex.ComplexOne.complex(1)", "LOW", 0.4,
+                finding("COMPLEX_METHOD", "complex.ComplexOne.complex(1)", "LOW", 0.44,
                         "cyclo", 22.0),
-                finding("LONG_METHOD", "lengthy.LongOne.longMethod(1)", "LOW", 0.4,
+                finding("LONG_METHOD", "lengthy.LongOne.longMethod(1)", "LOW", 0.47,
                         "loc", 94.0),
                 finding("LONG_PARAMETER_LIST", "params.ManyParameters.combine(6)",
-                        "LOW", 0.4, "nparam", 6.0)));
+                        "LOW", 0.48, "nparam", 6.0)));
     }
 
     @Test
@@ -167,32 +167,32 @@ class JavaScriptRuleGroundTruthTest {
     void theRulesOfTheCouplingFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         List<Map<String, Object>> expected = new ArrayList<>();
         expected.add(finding("SIGNIFICANT_INTERNAL_DUPLICATION", "god.GodClass",
-                "HIGH", 2.4, "dup_lines_local", 238.0));
+                "HIGH", 4.8, "dup_lines_local", 238.0));
         // The package of the capsules holds five concrete types that one
         // package depends on, so it breaks the stable abstraction principle:
         // JavaScript has no abstract class that could hold the promise.
-        expected.add(finding("SAP_BREAKER", "capsules", "HIGH", 3.0,
+        expected.add(finding("SAP_BREAKER", "capsules", "HIGH", 6.0,
                 "a", 0.0, "ca", 1.0, "ce", 0.0, "if", 0.0));
         // The seventeen members of the god class read ten attributes of five
         // capsules and nothing of their own class, so every one of them is
         // a feature envy as well.
         for (int index = 1; index <= 17; index++) {
             expected.add(finding("FEATURE_ENVY",
-                    "god.GodClass.member" + index + "(5)", "MEDIUM", 2.0,
+                    "god.GodClass.member" + index + "(5)", "MEDIUM", 4.0,
                     "atfd", 10.0, "fdp", 5.0, "laa", 0.0));
         }
-        expected.add(finding("GOD_CLASS", "god.GodClass", "MEDIUM", 2.0,
+        expected.add(finding("GOD_CLASS", "god.GodClass", "MEDIUM", 4.0,
                 "afd", 10.0, "atfd_max", 10.0, "tcc", 0.0, "wmc", 68.0));
-        expected.add(finding("GOD_CLASS_INFUSION", "god.GodClass", "MEDIUM", 2.0,
+        expected.add(finding("GOD_CLASS_INFUSION", "god.GodClass", "MEDIUM", 3.33,
                 "cpfd", 5.0, "tcc", 0.0, "woc", 68.0));
         expected.add(finding("SCHIZOPHRENIC_CLASS", "schizo.Schizophrenic",
-                "MEDIUM", 1.6, "tcc", 0.0, "client_classes", 3.0));
+                "MEDIUM", 2.4, "tcc", 0.0, "client_classes", 3.0));
 
-        expected.add(finding("EXCESSIVE_COUPLING", "excessive.Excessive", "MEDIUM", 1.4,
+        expected.add(finding("EXCESSIVE_COUPLING", "excessive.Excessive", "MEDIUM", 1.54,
                 "cbo", 22.0));
-        expected.add(finding("MIDDLE_MAN", "excessive.Excessive", "LOW", 0.4,
+        expected.add(finding("MIDDLE_MAN", "excessive.Excessive", "LOW", 0.8,
                 "delegations", 21.0, "nom", 21.0));
-        expected.add(finding("MIDDLE_MAN", "schizo.Schizophrenic", "LOW", 0.4,
+        expected.add(finding("MIDDLE_MAN", "schizo.Schizophrenic", "LOW", 0.8,
                 "delegations", 11.0, "nom", 11.0));
         assertFindings(dir.resolve("coupling.json"), RULES.resolve("coupling"), expected);
     }
@@ -201,17 +201,17 @@ class JavaScriptRuleGroundTruthTest {
     @DisplayName("the rules of the packages fire on their own samples")
     void theRulesOfThePackagesFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("packages.json"), RULES.resolve("packages"), List.of(
-                finding("SAP_BREAKER", "p1", "HIGH", 3.0,
+                finding("SAP_BREAKER", "p1", "HIGH", 6.0,
                         "a", 0.0, "ca", 1.0, "ce", 0.0, "if", 0.0),
-                finding("SAP_BREAKER", "p2", "HIGH", 3.0,
+                finding("SAP_BREAKER", "p2", "HIGH", 6.0,
                         "a", 0.0, "ca", 1.0, "ce", 0.0, "if", 0.0),
-                finding("SAP_BREAKER", "stable", "HIGH", 3.0,
+                finding("SAP_BREAKER", "stable", "HIGH", 6.0,
                         "a", 0.0, "ca", 3.0, "ce", 1.0, "if", 0.25),
-                finding("SAP_BREAKER", "unstable", "MEDIUM", 2.0,
+                finding("SAP_BREAKER", "unstable", "MEDIUM", 2.22,
                         "a", 0.0, "ca", 1.0, "ce", 2.0, "if", 2.0 / 3.0),
-                finding("UNSTABLE_DEPENDENCIES", "stable", "HIGH", 1.5,
+                finding("UNSTABLE_DEPENDENCIES", "stable", "HIGH", 2.44,
                         "ca", 3.0, "ce", 1.0, "if", 0.25, "max_dep_if", 2.0 / 3.0),
-                finding("MIDDLE_MAN", "unstable.Unstable", "LOW", 0.4,
+                finding("MIDDLE_MAN", "unstable.Unstable", "LOW", 0.8,
                         "delegations", 2.0, "nom", 2.0)));
     }
 
@@ -223,7 +223,7 @@ class JavaScriptRuleGroundTruthTest {
         // the criterion of the stable abstraction principle holds for it as
         // well.
         assertFindings(dir.resolve("globals.json"), RULES.resolve("globals"), List.of(
-                finding("SAP_BREAKER", "source", "HIGH", 3.0,
+                finding("SAP_BREAKER", "source", "HIGH", 6.0,
                         "a", 0.0, "ca", 1.0, "ce", 0.0, "if", 0.0),
                 finding("GLOBAL_DATA_ACCESS", "reader.Reader", "MEDIUM", 0.8,
                         "cross_package_global_accesses", 1.0)));
@@ -289,7 +289,7 @@ class JavaScriptRuleGroundTruthTest {
         // it, so its instability is one divided by two.
         JsonNode sap = flaw(flaws, "SAP_BREAKER", "left");
         assertEquals("MEDIUM", sap.get("severity").asText());
-        assertEquals(2.0, sap.get("score").asDouble(), 1e-9);
+        assertEquals(3.33, sap.get("score").asDouble(), 1e-9);
         assertEquals(0.0, sap.get("evidence").get("a").asDouble(), 1e-9);
         assertEquals(1.0, sap.get("evidence").get("ca").asDouble(), 1e-9);
         assertEquals(1.0, sap.get("evidence").get("ce").asDouble(), 1e-9);
@@ -328,9 +328,9 @@ class JavaScriptRuleGroundTruthTest {
 
         assertFindings(dir.resolve("blob.json"), source, List.of(
                 finding("SIGNIFICANT_INTERNAL_DUPLICATION", "_root.Blob",
-                        "HIGH", 2.4, "dup_lines_local", 1200.0),
-                finding("BLOB_CLASS", "_root.Blob", "MEDIUM", 1.4, "loc", 1300.0, "cyclo", 400.0),
-                finding("SPECULATIVE_GENERALITY", "_root.Blob", "LOW", 0.4,
+                        "HIGH", 4.8, "dup_lines_local", 1200.0),
+                finding("BLOB_CLASS", "_root.Blob", "MEDIUM", 2.8, "loc", 1300.0, "cyclo", 400.0),
+                finding("SPECULATIVE_GENERALITY", "_root.Blob", "LOW", 0.8,
                         "nom", 100.0, "unused_members", 100.0)));
     }
 

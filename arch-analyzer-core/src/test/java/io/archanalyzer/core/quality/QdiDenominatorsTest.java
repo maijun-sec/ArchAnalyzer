@@ -70,13 +70,17 @@ class QdiDenominatorsTest {
     void theQualityIndexIsNormalisedByBothLineCounts() {
         AnalysisResult result = analyze();
 
-        // The two methods hold 10 + 6 lines and 4 + 2 effective lines, and
-        // the defects are worth 3.0 and 2 + 2, so the index is 7.0.
-        assertEquals(7.0, result.qdi().total(), DELTA);
+        // The two methods hold 10 + 6 lines and 4 + 2 effective lines. The
+        // defects are worth 3.75 and 4.0 + 2.4: the score of a band is
+        // raised by the degree of the violation. The method of ten lines
+        // went a quarter past the threshold of eight of the first rule and
+        // a full threshold past the threshold of five of the second one, and
+        // the method of six lines went a fifth past it. The index is 10.15.
+        assertEquals(10.15, result.qdi().total(), DELTA);
         assertEquals(16, result.qdi().totalLoc());
         assertEquals(6, result.qdi().effectiveLoc());
-        assertEquals(1000.0 * 7.0 / 16.0, result.qdi().normalized(), DELTA);
-        assertEquals(1000.0 * 7.0 / 6.0, result.qdi().normalizedEffective(), DELTA);
+        assertEquals(1000.0 * 10.15 / 16.0, result.qdi().normalized(), DELTA);
+        assertEquals(1000.0 * 10.15 / 6.0, result.qdi().normalizedEffective(), DELTA);
     }
 
     @Test
@@ -115,14 +119,14 @@ class QdiDenominatorsTest {
         QdiCalculator.QdiResult.FlawImpact first = impacts.get(0);
         assertEquals("TEST_SMALL", first.flawId());
         assertEquals(2, first.count());
-        assertEquals(2.0, first.impactPerFlaw(), DELTA);
-        assertEquals(4.0, first.totalImpact(), DELTA);
+        assertEquals(3.2, first.impactPerFlaw(), DELTA);
+        assertEquals(6.4, first.totalImpact(), DELTA);
 
         QdiCalculator.QdiResult.FlawImpact second = impacts.get(1);
         assertEquals("TEST_BIG", second.flawId());
         assertEquals(1, second.count());
-        assertEquals(3.0, second.impactPerFlaw(), DELTA);
-        assertEquals(3.0, second.totalImpact(), DELTA);
+        assertEquals(3.75, second.impactPerFlaw(), DELTA);
+        assertEquals(3.75, second.totalImpact(), DELTA);
     }
 
     @Test
@@ -131,8 +135,8 @@ class QdiDenominatorsTest {
         String json = new ReportWriter().toJson(result(), new ReportFacts(null, null, null));
         JsonNode qdi = new ObjectMapper().readTree(json).get("qdi");
 
-        assertEquals(437.5, qdi.get("normalizedPerKloc").asDouble(), DELTA);
-        assertEquals(1000.0 * 7.0 / 6.0, qdi.get("normalizedPerKlocEffective").asDouble(), DELTA);
+        assertEquals(1000.0 * 10.15 / 16.0, qdi.get("normalizedPerKloc").asDouble(), DELTA);
+        assertEquals(1000.0 * 10.15 / 6.0, qdi.get("normalizedPerKlocEffective").asDouble(), DELTA);
         assertEquals(16, qdi.get("totalLoc").asInt());
         assertEquals(6, qdi.get("totalEffectiveLoc").asInt());
 
@@ -141,8 +145,8 @@ class QdiDenominatorsTest {
         JsonNode first = impacts.get(0);
         assertEquals("TEST_SMALL", first.get("flawId").asText());
         assertEquals(2, first.get("count").asInt());
-        assertEquals(2.0, first.get("impactPerFlaw").asDouble(), DELTA);
-        assertEquals(4.0, first.get("totalImpact").asDouble(), DELTA);
+        assertEquals(3.2, first.get("impactPerFlaw").asDouble(), DELTA);
+        assertEquals(6.4, first.get("totalImpact").asDouble(), DELTA);
     }
 
     @Test

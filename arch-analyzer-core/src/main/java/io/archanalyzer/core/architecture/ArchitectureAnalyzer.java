@@ -94,6 +94,7 @@ public final class ArchitectureAnalyzer {
                     dependency.from() + " -> " + dependency.to(),
                     design.severity(),
                     design.score() + dependency.weight() * 0.1,
+                    0.0,
                     evidence,
                     List.of(),
                     "The design of the project does not allow the layer "
@@ -139,6 +140,7 @@ public final class ArchitectureAnalyzer {
                     String.join(" -> ", cycle),
                     settings.severity(),
                     settings.score() + cycle.size() * 0.1,
+                    0.0,
                     evidence,
                     List.of(),
                     "Extract a common abstraction or turn the dependency around to break the cycle; start from "

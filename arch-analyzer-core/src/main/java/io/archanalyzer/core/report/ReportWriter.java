@@ -618,6 +618,7 @@ public final class ReportWriter {
         map.put("location", flaw.location());
         map.put("severity", flaw.severity().name());
         map.put("score", round(flaw.score(), 2));
+        map.put("degree", round(flaw.degree(), 3));
         map.put("advice", flaw.advice());
         map.put("source", flaw.source());
         map.put("thresholdSource", flaw.thresholdSource());

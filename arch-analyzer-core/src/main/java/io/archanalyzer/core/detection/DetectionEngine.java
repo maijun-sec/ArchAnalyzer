@@ -140,6 +140,12 @@ public final class DetectionEngine {
                 }
             }
 
+            // The impact of a finding is the score of its band raised by the
+            // degree of the violation: two findings of the same kind that pass
+            // their threshold by different amounts do not weigh the same.
+            double degree = ImpactDegree.of(rule.condition(), context);
+            double impact = score * (1.0 + degree) * rule.weight();
+
             Map<String, Object> evidence = new LinkedHashMap<>(context.evidence());
             found.add(new FlawInstance(
                     rule.id(),
@@ -147,7 +153,8 @@ public final class DetectionEngine {
                     entity,
                     location(entity),
                     severity,
-                    score * rule.weight(),
+                    impact,
+                    degree,
                     evidence,
                     trace,
                     rule.advice(),

@@ -462,7 +462,7 @@ class RustReportGroundTruthTest {
                 "the entity of the flaw");
         assertEquals("HIGH", sap.get("severity").asText(),
                 "the severity of the flaw");
-        assertEquals(3.0, sap.get("score").asDouble(), 1e-9,
+        assertEquals(6.0, sap.get("score").asDouble(), 1e-9,
                 "the score of the flaw");
         assertEquals(Map.ofEntries(
                 e("ce", 0), e("ca", 1), e("a", 0), e("if", 0)),
@@ -482,17 +482,17 @@ class RustReportGroundTruthTest {
 
         JsonNode qdi = root.get("qdi");
         assertValues(qdi, Map.of(
-                "total", 3.4,
-                "normalizedPerKloc", 30.09,
+                "total", 6.4,
+                "normalizedPerKloc", 56.64,
                 "totalLoc", 113.0));
         assertEquals(Map.ofEntries(
-                e("DATA_CLASS", 0.4), e("SAP_BREAKER", 3.0)),
+                e("DATA_CLASS", 0.4), e("SAP_BREAKER", 6.0)),
                 doubles(qdi.get("byFlawType")), "the flaws by type");
         assertEquals(Map.ofEntries(
-                e("COUPLING", 3.0), e("ENCAPSULATION", 3.4)),
+                e("COUPLING", 6.0), e("ENCAPSULATION", 6.4)),
                 doubles(qdi.get("byDesignProperty")), "the flaws by property");
         assertEquals(Map.ofEntries(
-                e("REUSABILITY", 1.6), e("MAINTAINABILITY", 2.56)),
+                e("REUSABILITY", 3.1), e("MAINTAINABILITY", 4.96)),
                 doubles(qdi.get("byQualityAttribute")), "the flaws by attribute");
     }
 

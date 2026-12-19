@@ -40,6 +40,10 @@ import java.util.Map;
  * @param location     human readable location, "File.java:42"
  * @param severity     severity band the instance fell into
  * @param score        continuous severity used for QDI aggregation
+ * @param degree       how far the value that decided the finding went past the
+ *                     threshold it was compared with, as a share of that
+ *                     threshold; the score of the finding is the score of its
+ *                     band raised by this share
  * @param evidence     the metric values that triggered the rule
  * @param trace        step-by-step evaluation record
  * @param advice       recommended refactoring
@@ -52,6 +56,7 @@ public record FlawInstance(String flawId,
                            String location,
                            Severity severity,
                            double score,
+                           double degree,
                            Map<String, Object> evidence,
                            List<RuleDecision> trace,
                            String advice,

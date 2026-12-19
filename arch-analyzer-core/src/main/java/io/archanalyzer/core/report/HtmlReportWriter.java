@@ -726,11 +726,15 @@ public final class HtmlReportWriter {
                     .append("</td><td class=\"num\">").append(escape(String.valueOf(decision.threshold())))
                     .append("</td></tr>");
         }
+        out.append("</tbody></table>");
+        if (flaw.degree() > 0.0) {
+            out.append("<p class=\"degree\">Degree: ")
+                    .append(round(flaw.degree() * 100.0, 0))
+                    .append("% past the threshold of the comparison that decided it</p>");
+        }
         if (!flaw.advice().isBlank()) {
-            out.append("</tbody></table><p class=\"advice\">Advice: ")
+            out.append("<p class=\"advice\">Advice: ")
                     .append(escape(flaw.advice())).append("</p>");
-        } else {
-            out.append("</tbody></table>");
         }
         return out.append("</details>").toString();
     }
@@ -1433,6 +1437,7 @@ public final class HtmlReportWriter {
                 .pass { color: var(--ok); }
                 .fail { color: var(--high); }
                 .advice { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+                .degree { color: var(--accent); font-size: 12px; margin: 6px 0 0; }
                 td.source { max-width: 260px; font-size: 12px; line-height: 1.45; }
                 .src-flaw { color: var(--fg); }
                 .src-threshold { color: var(--muted); margin-top: 4px; }

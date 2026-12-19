@@ -249,18 +249,18 @@ class JavaScriptReportGroundTruthTest {
 
         JsonNode qdi = root.get("qdi");
         assertValues(qdi, Map.of(
-                "total", 0.3,
-                "normalizedPerKloc", 12.0,
+                "total", 0.6,
+                "normalizedPerKloc", 24.0,
                 "totalLoc", 25.0));
         assertEquals(Map.ofEntries(
-                Map.entry("UNDERUTILIZED_INTERFACE", 0.3)),
+                Map.entry("UNDERUTILIZED_INTERFACE", 0.6)),
                 doubles(qdi.get("byFlawType")), "the flaws by type");
         assertEquals(Map.ofEntries(
-                Map.entry("ENCAPSULATION", 0.3)),
+                Map.entry("ENCAPSULATION", 0.6)),
                 doubles(qdi.get("byDesignProperty")), "the flaws by property");
         assertEquals(Map.ofEntries(
-                Map.entry("REUSABILITY", 0.08),
-                Map.entry("MAINTAINABILITY", 0.12)),
+                Map.entry("REUSABILITY", 0.15),
+                Map.entry("MAINTAINABILITY", 0.24)),
                 doubles(qdi.get("byQualityAttribute")), "the flaws by attribute");
     }
 
@@ -278,7 +278,7 @@ class JavaScriptReportGroundTruthTest {
                 "the entity of the flaw");
         assertEquals("LOW", flaw.get("severity").asText(),
                 "the severity of the flaw");
-        assertEquals(0.3, flaw.get("score").asDouble(), 1e-9,
+        assertEquals(0.6, flaw.get("score").asDouble(), 1e-9,
                 "the score of the flaw");
         assertEquals(Map.ofEntries(
                 Map.entry("is_exported", 1.0),

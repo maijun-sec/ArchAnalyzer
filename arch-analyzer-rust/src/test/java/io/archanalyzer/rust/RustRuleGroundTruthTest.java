@@ -134,14 +134,14 @@ class RustRuleGroundTruthTest {
                 // lines of each member of the copier are duplicated: the
                 // type holds twenty-two lines, and the share is eighteen
                 // divided by twenty-two.
-                finding("DUPLICATED_CODE", "simple.dup.Copier", "MEDIUM", 1.8,
+                finding("DUPLICATED_CODE", "simple.dup.Copier", "MEDIUM", 3.24,
                         "dup_lines", 18.0, "dup_ratio", 18.0 / 22.0),
                 // The two siblings write the same ten lines and their names
                 // are of the same length, so the line of the declaration is
                 // the same as well: eleven lines of each of them.
-                finding("DUPLICATED_CODE", "simple.sibling.SiblingOne", "MEDIUM", 1.8,
+                finding("DUPLICATED_CODE", "simple.sibling.SiblingOne", "MEDIUM", 1.98,
                         "dup_lines", 11.0, "dup_ratio", 11.0 / 12.0),
-                finding("DUPLICATED_CODE", "simple.sibling.SiblingTwo", "MEDIUM", 1.8,
+                finding("DUPLICATED_CODE", "simple.sibling.SiblingTwo", "MEDIUM", 1.98,
                         "dup_lines", 11.0, "dup_ratio", 11.0 / 12.0),
                 // The two attributes that the three readers read are read
                 // by three other types, so they are the change hotspots of
@@ -162,25 +162,25 @@ class RustRuleGroundTruthTest {
                 // children of it and their siblings: the duplication between
                 // them is the one of the siblings.
                 finding("SIGNIFICANT_SIBLING_DUPLICATION", "simple.sibling.SiblingOne",
-                        "MEDIUM", 1.6, "dup_lines_sibling", 11.0),
+                        "MEDIUM", 1.76, "dup_lines_sibling", 11.0),
                 finding("SIGNIFICANT_SIBLING_DUPLICATION", "simple.sibling.SiblingTwo",
-                        "MEDIUM", 1.6, "dup_lines_sibling", 11.0),
+                        "MEDIUM", 1.76, "dup_lines_sibling", 11.0),
                 finding("DATA_CLASS", "simple.data.Carrier", "LOW", 0.4,
                         "noa", 3.0, "nom_nonacc", 1.0, "wmc_sub", 1.0),
                 finding("DATA_CLASS", "simple.shotgun.Shared", "LOW", 0.4,
                         "noa", 3.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
-                finding("MIDDLE_MAN", "simple.middleman.Forwarder", "LOW", 0.4,
+                finding("MIDDLE_MAN", "simple.middleman.Forwarder", "LOW", 0.8,
                         "delegations", 2.0, "nom", 2.0),
                 finding("SPECULATIVE_GENERALITY", "simple.speculative.Speculative",
-                        "LOW", 0.4, "nom", 8.0, "unused_members", 8.0),
+                        "LOW", 0.64, "nom", 8.0, "unused_members", 8.0),
                 // A promise that nobody keeps is an underutilized abstraction
                 // in Rust as well: the trait is a type of the model with the
                 // kind of an interface, and no type keeps it.
                 finding("UNDERUTILIZED_INTERFACE", "simple.iface.Lonely", "LOW", 0.3,
                         "fanin", 0.0, "is_interface", 1.0, "nom", 1.0),
-                finding("UTILITY_CLASS", "simple.diverge.Target", "LOW", 0.3,
+                finding("UTILITY_CLASS", "simple.diverge.Target", "LOW", 0.6,
                         "noa", 0.0, "nom", 8.0),
-                finding("UTILITY_CLASS", "simple.speculative.Speculative", "LOW", 0.3,
+                finding("UTILITY_CLASS", "simple.speculative.Speculative", "LOW", 0.6,
                         "noa", 0.0, "nom", 8.0),
                 finding("UTILITY_CLASS", "simple.utility.Helpers", "LOW", 0.3,
                         "noa", 0.0, "nom", 3.0),
@@ -215,10 +215,10 @@ class RustRuleGroundTruthTest {
         assertFindings(dir.resolve("hierarchy.json"), RULES.resolve("hierarchy"), List.of(
                 // The third promise of the chain is three deep: dit = 3 and
                 // the criterion asks for more than two.
-                finding("DISTORTED_HIERARCHY", "hierarchy.deep.Level2", "MEDIUM", 1.2,
+                finding("DISTORTED_HIERARCHY", "hierarchy.deep.Level2", "MEDIUM", 1.8,
                         "dit", 3.0, "ndd", 1.0),
                 // The fourth promise of the chain is four deep: dit = 4.
-                finding("DISTORTED_HIERARCHY", "hierarchy.deep.Level3", "MEDIUM", 1.2,
+                finding("DISTORTED_HIERARCHY", "hierarchy.deep.Level3", "MEDIUM", 2.4,
                         "dit", 4.0, "ndd", 0.0),
                 // The child promise takes the promise of its parent over and
                 // writes nothing of its own: it is a promise, it inherits
@@ -330,13 +330,13 @@ class RustRuleGroundTruthTest {
     void theRulesOfTheMethodsFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("method.json"), RULES.resolve("method"), List.of(
                 finding("BLOB_OPERATION", "method.complex.ComplexOne.complex(1)",
-                        "MEDIUM", 1.6, "cyclo", 22.0, "loc", 67.0),
-                finding("FEATURE_ENVY", "method.envy.Envious.total(1)", "MEDIUM", 2.0,
+                        "MEDIUM", 3.2, "cyclo", 22.0, "loc", 67.0),
+                finding("FEATURE_ENVY", "method.envy.Envious.total(1)", "MEDIUM", 2.4,
                         "atfd", 6.0, "fdp", 1.0, "laa", 0.0),
-                finding("FEATURE_ENVY", "method.intensive.Intensive.total(3)", "MEDIUM", 2.0,
+                finding("FEATURE_ENVY", "method.intensive.Intensive.total(3)", "MEDIUM", 4.0,
                         "atfd", 12.0, "fdp", 3.0, "laa", 0.0),
                 finding("INTENSIVE_COUPLING", "method.intensive.Intensive.total(3)",
-                        "MEDIUM", 1.6, "atfd", 12.0, "fdp", 3.0),
+                        "MEDIUM", 1.92, "atfd", 12.0, "fdp", 3.0),
                 // The chain of the calls is written in the source and the
                 // frontend of Rust keeps the chains of the calls: the
                 // reading of the attribute is not a link of the chain, for
@@ -346,29 +346,29 @@ class RustRuleGroundTruthTest {
                 // the rule fires at the level of the rule, which is MEDIUM,
                 // and its score is the rank of the level times the weight
                 // of the rule: two times 0.8 = 1.6.
-                finding("MESSAGE_CHAINS", "method.chains.Chained.length(0)", "MEDIUM", 1.6,
+                finding("MESSAGE_CHAINS", "method.chains.Chained.length(0)", "MEDIUM", 1.92,
                         "chain_length", 6.0),
-                finding("DEEP_NESTING", "method.nesting.DeeplyNested.nested(1)", "MEDIUM", 1.4,
+                finding("DEEP_NESTING", "method.nesting.DeeplyNested.nested(1)", "MEDIUM", 1.87,
                         "max_nesting", 4.0),
-                finding("COMPLEX_METHOD", "method.complex.ComplexOne.complex(1)", "LOW", 0.4,
+                finding("COMPLEX_METHOD", "method.complex.ComplexOne.complex(1)", "LOW", 0.44,
                         "cyclo", 22.0),
                 // The bags hold nothing but attributes, so they are data
                 // classes: Rust has no convention of accessors, so a type
                 // that holds no member at all is a data class as well.
-                finding("DATA_CLASS", "method.envy.Bag", "LOW", 0.4,
+                finding("DATA_CLASS", "method.envy.Bag", "LOW", 0.8,
                         "noa", 6.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
-                finding("DATA_CLASS", "method.intensive.First", "LOW", 0.4,
+                finding("DATA_CLASS", "method.intensive.First", "LOW", 0.53,
                         "noa", 4.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
-                finding("DATA_CLASS", "method.intensive.Second", "LOW", 0.4,
+                finding("DATA_CLASS", "method.intensive.Second", "LOW", 0.53,
                         "noa", 4.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
-                finding("DATA_CLASS", "method.intensive.Third", "LOW", 0.4,
+                finding("DATA_CLASS", "method.intensive.Third", "LOW", 0.53,
                         "noa", 4.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
-                finding("LONG_METHOD", "method.lengthy.LongOne.long(1)", "LOW", 0.4,
+                finding("LONG_METHOD", "method.lengthy.LongOne.long(1)", "LOW", 0.48,
                         "loc", 84.0),
                 // The receiver of a member is not a parameter, so the six
                 // parameters are the six the signature writes.
                 finding("LONG_PARAMETER_LIST", "method.params.ManyParameters.combine(6)",
-                        "LOW", 0.4, "nparam", 6.0)));
+                        "LOW", 0.6, "nparam", 6.0)));
     }
 
     @Test
@@ -376,45 +376,45 @@ class RustRuleGroundTruthTest {
     void theRulesOfTheCouplingFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         List<Map<String, Object>> expected = new ArrayList<>();
         expected.add(finding("SIGNIFICANT_INTERNAL_DUPLICATION", "coupling.god.GodClass",
-                "HIGH", 2.4, "dup_lines_local", 272.0));
+                "HIGH", 4.8, "dup_lines_local", 272.0));
         // The package of the capsules is not abstract, it depends on nobody
         // and one package depends on it, so it breaks the stable abstraction.
-        expected.add(finding("SAP_BREAKER", "coupling.capsules", "HIGH", 3.0,
+        expected.add(finding("SAP_BREAKER", "coupling.capsules", "HIGH", 6.0,
                 "a", 0.0, "ca", 1.0, "ce", 0.0, "if", 0.0));
         // The seventeen members of the god class read ten attributes of five
         // capsules and nothing of their own type, so every one of them is a
         // feature envy as well.
         for (int index = 1; index <= 17; index++) {
             expected.add(finding("FEATURE_ENVY",
-                    "coupling.god.GodClass.member" + index + "(5)", "MEDIUM", 2.0,
+                    "coupling.god.GodClass.member" + index + "(5)", "MEDIUM", 4.0,
                     "atfd", 10.0, "fdp", 5.0, "laa", 0.0));
         }
-        expected.add(finding("GOD_CLASS", "coupling.god.GodClass", "MEDIUM", 2.0,
+        expected.add(finding("GOD_CLASS", "coupling.god.GodClass", "MEDIUM", 4.0,
                 "afd", 10.0, "atfd_max", 10.0, "tcc", 0.0, "wmc", 68.0));
-        expected.add(finding("GOD_CLASS_INFUSION", "coupling.god.GodClass", "MEDIUM", 2.0,
+        expected.add(finding("GOD_CLASS_INFUSION", "coupling.god.GodClass", "MEDIUM", 3.33,
                 "cpfd", 5.0, "tcc", 0.0, "woc", 68.0));
         expected.add(finding("SCHIZOPHRENIC_CLASS", "coupling.schizo.Schizophrenic",
-                "MEDIUM", 1.6, "tcc", 0.0, "nif", 2.0, "client_classes", 3.0));
+                "MEDIUM", 3.2, "tcc", 0.0, "nif", 2.0, "client_classes", 3.0));
 
-        expected.add(finding("EXCESSIVE_COUPLING", "coupling.excessive.Excessive", "MEDIUM", 1.4,
+        expected.add(finding("EXCESSIVE_COUPLING", "coupling.excessive.Excessive", "MEDIUM", 1.54,
                 "cbo", 22.0));
         // Five parameters are a long list, so the seventeen members of the
         // god class are reported.
         for (int index = 1; index <= 17; index++) {
             expected.add(finding("LONG_PARAMETER_LIST",
-                    "coupling.god.GodClass.member" + index + "(5)", "LOW", 0.4, "nparam", 5.0));
+                    "coupling.god.GodClass.member" + index + "(5)", "LOW", 0.5, "nparam", 5.0));
         }
-        expected.add(finding("MIDDLE_MAN", "coupling.excessive.Excessive", "LOW", 0.4,
+        expected.add(finding("MIDDLE_MAN", "coupling.excessive.Excessive", "LOW", 0.8,
                 "delegations", 21.0, "nom", 21.0));
-        expected.add(finding("MIDDLE_MAN", "coupling.schizo.Schizophrenic", "LOW", 0.4,
+        expected.add(finding("MIDDLE_MAN", "coupling.schizo.Schizophrenic", "LOW", 0.8,
                 "delegations", 13.0, "nom", 13.0));
-        expected.add(finding("SPECULATIVE_GENERALITY", "coupling.god.GodClass", "LOW", 0.4,
+        expected.add(finding("SPECULATIVE_GENERALITY", "coupling.god.GodClass", "LOW", 0.8,
                 "nom", 17.0, "unused_members", 17.0));
-        expected.add(finding("UTILITY_CLASS", "coupling.excessive.Excessive", "LOW", 0.3,
+        expected.add(finding("UTILITY_CLASS", "coupling.excessive.Excessive", "LOW", 0.6,
                 "noa", 0.0, "nom", 21.0));
-        expected.add(finding("UTILITY_CLASS", "coupling.god.GodClass", "LOW", 0.3,
+        expected.add(finding("UTILITY_CLASS", "coupling.god.GodClass", "LOW", 0.6,
                 "noa", 0.0, "nom", 17.0));
-        expected.add(finding("UTILITY_CLASS", "coupling.schizo.Schizophrenic", "LOW", 0.3,
+        expected.add(finding("UTILITY_CLASS", "coupling.schizo.Schizophrenic", "LOW", 0.6,
                 "noa", 0.0, "nom", 13.0));
         assertFindings(dir.resolve("coupling.json"), RULES.resolve("coupling"), expected);
     }
@@ -423,15 +423,15 @@ class RustRuleGroundTruthTest {
     @DisplayName("the rules of the packages fire on their own samples")
     void theRulesOfThePackagesFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("packages.json"), RULES.resolve("packages"), List.of(
-                finding("SAP_BREAKER", "packages.p1", "HIGH", 3.0,
+                finding("SAP_BREAKER", "packages.p1", "HIGH", 6.0,
                         "a", 0.0, "ca", 1.0, "ce", 0.0, "if", 0.0),
-                finding("SAP_BREAKER", "packages.p2", "HIGH", 3.0,
+                finding("SAP_BREAKER", "packages.p2", "HIGH", 6.0,
                         "a", 0.0, "ca", 1.0, "ce", 0.0, "if", 0.0),
-                finding("SAP_BREAKER", "packages.stable", "HIGH", 3.0,
+                finding("SAP_BREAKER", "packages.stable", "HIGH", 6.0,
                         "a", 0.0, "ca", 3.0, "ce", 1.0, "if", 0.25),
-                finding("SAP_BREAKER", "packages.unstable", "MEDIUM", 2.0,
+                finding("SAP_BREAKER", "packages.unstable", "MEDIUM", 2.22,
                         "a", 0.0, "ca", 1.0, "ce", 2.0, "if", 2.0 / 3.0),
-                finding("UNSTABLE_DEPENDENCIES", "packages.stable", "HIGH", 1.5,
+                finding("UNSTABLE_DEPENDENCIES", "packages.stable", "HIGH", 2.44,
                         "ca", 3.0, "ce", 1.0, "if", 0.25, "max_dep_if", 2.0 / 3.0)));
     }
 
@@ -439,7 +439,7 @@ class RustRuleGroundTruthTest {
     @DisplayName("the rule of the global data fires on its own sample")
     void theRuleOfTheGlobalDataFiresOnItsOwnSample(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("globals.json"), RULES.resolve("globals"), List.of(
-                finding("SAP_BREAKER", "globals.source", "HIGH", 3.0,
+                finding("SAP_BREAKER", "globals.source", "HIGH", 6.0,
                         "a", 0.0, "ca", 1.0, "ce", 0.0, "if", 0.0),
                 finding("GLOBAL_DATA_ACCESS", "globals.reader.Reader", "MEDIUM", 0.8,
                         "cross_package_global_accesses", 1.0)));
@@ -501,7 +501,7 @@ class RustRuleGroundTruthTest {
         // instability is one divided by two.
         JsonNode sap = flaw(flaws, "SAP_BREAKER", "architecture.left");
         assertEquals("MEDIUM", sap.get("severity").asText());
-        assertEquals(2.0, sap.get("score").asDouble(), 1e-9);
+        assertEquals(3.33, sap.get("score").asDouble(), 1e-9);
         assertEquals(0.0, sap.get("evidence").get("a").asDouble(), 1e-9);
         assertEquals(1.0, sap.get("evidence").get("ca").asDouble(), 1e-9);
         assertEquals(1.0, sap.get("evidence").get("ce").asDouble(), 1e-9);
@@ -548,12 +548,12 @@ class RustRuleGroundTruthTest {
 
         assertFindings(dir.resolve("blob.json"), source, List.of(
                 finding("SIGNIFICANT_INTERNAL_DUPLICATION", "blob.Blob",
-                        "HIGH", 2.4, "dup_lines_local", 1400.0),
-                finding("BLOB_CLASS", "blob.Blob", "MEDIUM", 1.4,
+                        "HIGH", 4.8, "dup_lines_local", 1400.0),
+                finding("BLOB_CLASS", "blob.Blob", "MEDIUM", 2.8,
                         "cyclo", 500.0, "loc", 1500.0),
-                finding("SPECULATIVE_GENERALITY", "blob.Blob", "LOW", 0.4,
+                finding("SPECULATIVE_GENERALITY", "blob.Blob", "LOW", 0.8,
                         "nom", 100.0, "unused_members", 100.0),
-                finding("UTILITY_CLASS", "blob.Blob", "LOW", 0.3,
+                finding("UTILITY_CLASS", "blob.Blob", "LOW", 0.6,
                         "noa", 0.0, "nom", 100.0)));
     }
 

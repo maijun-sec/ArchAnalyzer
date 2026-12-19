@@ -109,14 +109,14 @@ class GoRuleGroundTruthTest {
                 // lines of each member of the copier are duplicated: the
                 // type holds twenty-two lines, and the share is eighteen
                 // divided by twenty-two.
-                finding("DUPLICATED_CODE", "dup.Copier", "MEDIUM", 1.8,
+                finding("DUPLICATED_CODE", "dup.Copier", "MEDIUM", 3.24,
                         "dup_lines", 18.0, "dup_ratio", 18.0 / 22.0),
                 // The two siblings write the same ten lines and their names
                 // are of the same length, so the line of the declaration is
                 // the same as well: eleven lines of each of them.
-                finding("DUPLICATED_CODE", "sibling.SiblingOne", "MEDIUM", 1.8,
+                finding("DUPLICATED_CODE", "sibling.SiblingOne", "MEDIUM", 1.98,
                         "dup_lines", 11.0, "dup_ratio", 11.0 / 12.0),
-                finding("DUPLICATED_CODE", "sibling.SiblingTwo", "MEDIUM", 1.8,
+                finding("DUPLICATED_CODE", "sibling.SiblingTwo", "MEDIUM", 1.98,
                         "dup_lines", 11.0, "dup_ratio", 11.0 / 12.0),
                 // The two attributes that the three readers read are read
                 // by three other types, so they are the change hotspots of
@@ -137,25 +137,25 @@ class GoRuleGroundTruthTest {
                 // children of it and their siblings: the duplication between
                 // them is the one of the siblings.
                 finding("SIGNIFICANT_SIBLING_DUPLICATION", "sibling.SiblingOne",
-                        "MEDIUM", 1.6, "dup_lines_sibling", 11.0),
+                        "MEDIUM", 1.76, "dup_lines_sibling", 11.0),
                 finding("SIGNIFICANT_SIBLING_DUPLICATION", "sibling.SiblingTwo",
-                        "MEDIUM", 1.6, "dup_lines_sibling", 11.0),
+                        "MEDIUM", 1.76, "dup_lines_sibling", 11.0),
                 finding("DATA_CLASS", "data.Carrier", "LOW", 0.4,
                         "noa", 3.0, "nom_nonacc", 1.0, "wmc_sub", 1.0),
                 finding("DATA_CLASS", "shotgun.Shared", "LOW", 0.4,
                         "noa", 3.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
-                finding("MIDDLE_MAN", "middleman.Forwarder", "LOW", 0.4,
+                finding("MIDDLE_MAN", "middleman.Forwarder", "LOW", 0.8,
                         "delegations", 2.0, "nom", 2.0),
-                finding("SPECULATIVE_GENERALITY", "speculative.Speculative", "LOW", 0.4,
+                finding("SPECULATIVE_GENERALITY", "speculative.Speculative", "LOW", 0.64,
                         "nom", 8.0, "unused_members", 8.0),
                 finding("UNDERUTILIZED_INTERFACE", "iface.Lonely", "LOW", 0.3,
                         "fanin", 0.0, "is_interface", 1.0, "nom", 1.0),
                 // The criterion of the utility class of Go asks for no static
                 // members, for Go has no static members at all, so the type
                 // that holds only methods is a utility class as well.
-                finding("UTILITY_CLASS", "diverge.Target", "LOW", 0.3,
+                finding("UTILITY_CLASS", "diverge.Target", "LOW", 0.6,
                         "noa", 0.0, "nom", 8.0),
-                finding("UTILITY_CLASS", "speculative.Speculative", "LOW", 0.3,
+                finding("UTILITY_CLASS", "speculative.Speculative", "LOW", 0.6,
                         "noa", 0.0, "nom", 8.0),
                 finding("UTILITY_CLASS", "utility.Helpers", "LOW", 0.3,
                         "noa", 0.0, "nom", 3.0)));
@@ -172,8 +172,8 @@ class GoRuleGroundTruthTest {
         // and not an edge, so the chain of the embed sample stays one level
         // deep and the rule is quiet there.
         assertFindings(dir.resolve("hierarchy.json"), RULES.resolve("hierarchy"), List.of(
-                finding("DISTORTED_HIERARCHY", "deep.Level2", "MEDIUM", 1.2, "dit", 3.0, "ndd", 1.0),
-                finding("DISTORTED_HIERARCHY", "deep.Level3", "MEDIUM", 1.2, "dit", 4.0, "ndd", 0.0),
+                finding("DISTORTED_HIERARCHY", "deep.Level2", "MEDIUM", 1.8, "dit", 3.0, "ndd", 1.0),
+                finding("DISTORTED_HIERARCHY", "deep.Level3", "MEDIUM", 2.4, "dit", 4.0, "ndd", 0.0),
                 finding("TRADITION_BREAKER", "tradition.Child", "LOW", 0.4,
                         "is_interface", 1.0, "nnew", 0.0, "noi", 1.0)));
     }
@@ -182,34 +182,34 @@ class GoRuleGroundTruthTest {
     @DisplayName("the rules of the methods fire on their own samples")
     void theRulesOfTheMethodsFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("method.json"), RULES.resolve("method"), List.of(
-                finding("FEATURE_ENVY", "envy.Envious.Total(1)", "MEDIUM", 2.0,
+                finding("FEATURE_ENVY", "envy.Envious.Total(1)", "MEDIUM", 2.4,
                         "atfd", 6.0, "fdp", 1.0, "laa", 0.0),
-                finding("FEATURE_ENVY", "intensive.Intensive.Total(3)", "MEDIUM", 2.0,
+                finding("FEATURE_ENVY", "intensive.Intensive.Total(3)", "MEDIUM", 4.0,
                         "atfd", 12.0, "fdp", 3.0, "laa", 0.0),
-                finding("INTENSIVE_COUPLING", "intensive.Intensive.Total(3)", "MEDIUM", 1.6,
+                finding("INTENSIVE_COUPLING", "intensive.Intensive.Total(3)", "MEDIUM", 1.92,
                         "atfd", 12.0, "fdp", 3.0),
                 finding("BLOB_OPERATION", "blob.Blob.Blob(1)",
-                        "MEDIUM", 1.6, "cyclo", 12.0, "loc", 40.0),
-                finding("MESSAGE_CHAINS", "chains.Chained.Length(0)", "MEDIUM", 1.6,
+                        "MEDIUM", 1.92, "cyclo", 12.0, "loc", 40.0),
+                finding("MESSAGE_CHAINS", "chains.Chained.Length(0)", "MEDIUM", 1.92,
                         "chain_length", 6.0),
-                finding("DEEP_NESTING", "nesting.DeeplyNested.Nested(1)", "MEDIUM", 1.4,
+                finding("DEEP_NESTING", "nesting.DeeplyNested.Nested(1)", "MEDIUM", 1.87,
                         "max_nesting", 4.0),
-                finding("COMPLEX_METHOD", "complex.ComplexOne.Complex(1)", "LOW", 0.4,
+                finding("COMPLEX_METHOD", "complex.ComplexOne.Complex(1)", "LOW", 0.44,
                         "cyclo", 22.0),
                 // The criterion of the data class of Go asks for no accessors,
                 // for Go has no getters to ask for, so the types that hold
                 // nothing but attributes are data classes as well.
-                finding("DATA_CLASS", "envy.Bag", "LOW", 0.4,
+                finding("DATA_CLASS", "envy.Bag", "LOW", 0.8,
                         "noa", 6.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
-                finding("DATA_CLASS", "intensive.First", "LOW", 0.4,
+                finding("DATA_CLASS", "intensive.First", "LOW", 0.53,
                         "noa", 4.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
-                finding("DATA_CLASS", "intensive.Second", "LOW", 0.4,
+                finding("DATA_CLASS", "intensive.Second", "LOW", 0.53,
                         "noa", 4.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
-                finding("DATA_CLASS", "intensive.Third", "LOW", 0.4,
+                finding("DATA_CLASS", "intensive.Third", "LOW", 0.53,
                         "noa", 4.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
-                finding("LONG_METHOD", "lengthy.LongOne.Long(1)", "LOW", 0.4,
+                finding("LONG_METHOD", "lengthy.LongOne.Long(1)", "LOW", 0.48,
                         "loc", 84.0),
-                finding("LONG_PARAMETER_LIST", "params.ManyParameters.Combine(6)", "LOW", 0.4,
+                finding("LONG_PARAMETER_LIST", "params.ManyParameters.Combine(6)", "LOW", 0.6,
                         "nparam", 6.0)));
     }
 
@@ -218,45 +218,45 @@ class GoRuleGroundTruthTest {
     void theRulesOfTheCouplingFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         List<Map<String, Object>> expected = new ArrayList<>();
         expected.add(finding("SIGNIFICANT_INTERNAL_DUPLICATION", "god.GodClass",
-                "HIGH", 2.4, "dup_lines_local", 221.0));
+                "HIGH", 4.8, "dup_lines_local", 221.0));
         // The package of the capsules is not abstract, it depends on nobody
         // and one package depends on it, so it breaks the stable abstraction.
-        expected.add(finding("SAP_BREAKER", "capsules", "HIGH", 3.0,
+        expected.add(finding("SAP_BREAKER", "capsules", "HIGH", 6.0,
                 "a", 0.0, "ca", 1.0, "ce", 0.0, "if", 0.0));
         // The seventeen members of the god class read ten attributes of five
         // capsules and nothing of their own type, so every one of them is a
         // feature envy as well.
         for (int index = 1; index <= 17; index++) {
             expected.add(finding("FEATURE_ENVY",
-                    "god.GodClass.Member" + index + "(5)", "MEDIUM", 2.0,
+                    "god.GodClass.Member" + index + "(5)", "MEDIUM", 4.0,
                     "atfd", 10.0, "fdp", 5.0, "laa", 0.0));
         }
-        expected.add(finding("GOD_CLASS", "god.GodClass", "MEDIUM", 2.0,
+        expected.add(finding("GOD_CLASS", "god.GodClass", "MEDIUM", 4.0,
                 "afd", 10.0, "atfd_max", 10.0, "tcc", 0.0, "wmc", 68.0));
-        expected.add(finding("GOD_CLASS_INFUSION", "god.GodClass", "MEDIUM", 2.0,
+        expected.add(finding("GOD_CLASS_INFUSION", "god.GodClass", "MEDIUM", 3.33,
                 "cpfd", 5.0, "tcc", 0.0, "woc", 68.0));
         expected.add(finding("SCHIZOPHRENIC_CLASS", "schizo.Schizophrenic",
-                "MEDIUM", 1.6, "tcc", 0.0, "nif", 2.0, "client_classes", 3.0));
+                "MEDIUM", 3.2, "tcc", 0.0, "nif", 2.0, "client_classes", 3.0));
 
-        expected.add(finding("EXCESSIVE_COUPLING", "excessive.Excessive", "MEDIUM", 1.4,
+        expected.add(finding("EXCESSIVE_COUPLING", "excessive.Excessive", "MEDIUM", 1.54,
                 "cbo", 22.0));
         // Five parameters are a long list in Go, so the seventeen members of
         // the god class are reported.
         for (int index = 1; index <= 17; index++) {
             expected.add(finding("LONG_PARAMETER_LIST",
-                    "god.GodClass.Member" + index + "(5)", "LOW", 0.4, "nparam", 5.0));
+                    "god.GodClass.Member" + index + "(5)", "LOW", 0.5, "nparam", 5.0));
         }
-        expected.add(finding("MIDDLE_MAN", "excessive.Excessive", "LOW", 0.4,
+        expected.add(finding("MIDDLE_MAN", "excessive.Excessive", "LOW", 0.8,
                 "delegations", 21.0, "nom", 21.0));
-        expected.add(finding("MIDDLE_MAN", "schizo.Schizophrenic", "LOW", 0.4,
+        expected.add(finding("MIDDLE_MAN", "schizo.Schizophrenic", "LOW", 0.8,
                 "delegations", 13.0, "nom", 13.0));
-        expected.add(finding("SPECULATIVE_GENERALITY", "god.GodClass", "LOW", 0.4,
+        expected.add(finding("SPECULATIVE_GENERALITY", "god.GodClass", "LOW", 0.8,
                 "nom", 17.0, "unused_members", 17.0));
-        expected.add(finding("UTILITY_CLASS", "excessive.Excessive", "LOW", 0.3,
+        expected.add(finding("UTILITY_CLASS", "excessive.Excessive", "LOW", 0.6,
                 "noa", 0.0, "nom", 21.0));
-        expected.add(finding("UTILITY_CLASS", "god.GodClass", "LOW", 0.3,
+        expected.add(finding("UTILITY_CLASS", "god.GodClass", "LOW", 0.6,
                 "noa", 0.0, "nom", 17.0));
-        expected.add(finding("UTILITY_CLASS", "schizo.Schizophrenic", "LOW", 0.3,
+        expected.add(finding("UTILITY_CLASS", "schizo.Schizophrenic", "LOW", 0.6,
                 "noa", 0.0, "nom", 13.0));
         assertFindings(dir.resolve("coupling.json"), RULES.resolve("coupling"), expected);
     }
@@ -265,15 +265,15 @@ class GoRuleGroundTruthTest {
     @DisplayName("the rules of the packages fire on their own samples")
     void theRulesOfThePackagesFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("packages.json"), RULES.resolve("packages"), List.of(
-                finding("SAP_BREAKER", "p1", "HIGH", 3.0,
+                finding("SAP_BREAKER", "p1", "HIGH", 6.0,
                         "a", 0.0, "ca", 1.0, "ce", 0.0, "if", 0.0),
-                finding("SAP_BREAKER", "p2", "HIGH", 3.0,
+                finding("SAP_BREAKER", "p2", "HIGH", 6.0,
                         "a", 0.0, "ca", 1.0, "ce", 0.0, "if", 0.0),
-                finding("SAP_BREAKER", "stable", "HIGH", 3.0,
+                finding("SAP_BREAKER", "stable", "HIGH", 6.0,
                         "a", 0.0, "ca", 3.0, "ce", 1.0, "if", 0.25),
-                finding("SAP_BREAKER", "unstable", "MEDIUM", 2.0,
+                finding("SAP_BREAKER", "unstable", "MEDIUM", 2.22,
                         "a", 0.0, "ca", 1.0, "ce", 2.0, "if", 2.0 / 3.0),
-                finding("UNSTABLE_DEPENDENCIES", "stable", "HIGH", 1.5,
+                finding("UNSTABLE_DEPENDENCIES", "stable", "HIGH", 2.44,
                         "ca", 3.0, "ce", 1.0, "if", 0.25, "max_dep_if", 2.0 / 3.0)));
     }
 
@@ -281,7 +281,7 @@ class GoRuleGroundTruthTest {
     @DisplayName("the rule of the global data fires on its own sample")
     void theRuleOfTheGlobalDataFiresOnItsOwnSample(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("globals.json"), RULES.resolve("globals"), List.of(
-                finding("SAP_BREAKER", "source", "HIGH", 3.0,
+                finding("SAP_BREAKER", "source", "HIGH", 6.0,
                         "a", 0.0, "ca", 1.0, "ce", 0.0, "if", 0.0),
                 finding("GLOBAL_DATA_ACCESS", "reader.Reader", "MEDIUM", 0.8,
                         "cross_package_global_accesses", 1.0)));
@@ -343,7 +343,7 @@ class GoRuleGroundTruthTest {
         // it, so its instability is one divided by two.
         JsonNode sap = flaw(flaws, "SAP_BREAKER", "left");
         assertEquals("MEDIUM", sap.get("severity").asText());
-        assertEquals(2.0, sap.get("score").asDouble(), 1e-9);
+        assertEquals(3.33, sap.get("score").asDouble(), 1e-9);
         assertEquals(0.0, sap.get("evidence").get("a").asDouble(), 1e-9);
         assertEquals(1.0, sap.get("evidence").get("ca").asDouble(), 1e-9);
         assertEquals(1.0, sap.get("evidence").get("ce").asDouble(), 1e-9);
@@ -390,12 +390,12 @@ class GoRuleGroundTruthTest {
 
         assertFindings(dir.resolve("blob.json"), source, List.of(
                 finding("SIGNIFICANT_INTERNAL_DUPLICATION", "blob.Blob",
-                        "HIGH", 2.4, "dup_lines_local", 1400.0),
-                finding("BLOB_CLASS", "blob.Blob", "MEDIUM", 1.4,
+                        "HIGH", 4.8, "dup_lines_local", 1400.0),
+                finding("BLOB_CLASS", "blob.Blob", "MEDIUM", 2.8,
                         "cyclo", 500.0, "loc", 1500.0),
-                finding("SPECULATIVE_GENERALITY", "blob.Blob", "LOW", 0.4,
+                finding("SPECULATIVE_GENERALITY", "blob.Blob", "LOW", 0.8,
                         "nom", 100.0, "unused_members", 100.0),
-                finding("UTILITY_CLASS", "blob.Blob", "LOW", 0.3,
+                finding("UTILITY_CLASS", "blob.Blob", "LOW", 0.6,
                         "noa", 0.0, "nom", 100.0)));
     }
 

@@ -163,7 +163,7 @@ class SnapshotTest {
         model.addType(type);
 
         FlawInstance flaw = new FlawInstance(flawId, "A flaw", type, "A.java:1",
-                Severity.HIGH, 1.0, Map.of(), List.of(), "fix it", "a rule", "academic");
+                Severity.HIGH, 1.0, 0.0, Map.of(), List.of(), "fix it", "a rule", "academic");
         QdiCalculator.QdiResult qdi = new QdiCalculator.QdiResult(
                 10.0, 2.0, 2.0, 100, 100, Map.of(flawId, 1), Map.of(flawId, 1.0),
                 List.of(new QdiCalculator.QdiResult.FlawImpact(flawId, 1, 1.0, 1.0)),
