@@ -16,12 +16,12 @@
 
 | 作用域 | 计算器数 | 说明 | 规则的典型判据 |
 |---|---|---|---|
-| `TYPE` | 67 | 面向一个类型（类 / 接口 / 结构体） | `wmc >= ${VERY_HIGH} and afd > ${FEW} and tcc < ${TIGHT_COHESION}` |
-| `METHOD` | 13 | 面向一个行为实体（方法 / 函数 / 自由函数） | `atfd > 5 and laa < 0.333` |
-| `PACKAGE` | 14 | 面向一个包（目录 / 命名空间） | `ce + ca > 0 and abs(a + if - 1) > 0.3` |
+| `TYPE` | 70 | 面向一个类型（类 / 接口 / 结构体） | `wmc >= ${VERY_HIGH} and afd > ${FEW} and tcc < ${TIGHT_COHESION}` |
+| `METHOD` | 15 | 面向一个行为实体（方法 / 函数 / 自由函数） | `atfd > 5 and laa < 0.333` |
+| `PACKAGE` | 15 | 面向一个包（目录 / 命名空间） | `ce + ca > 0 and abs(a + if - 1) > 0.3` |
 | `SYSTEM` | 15 | 面向整个系统 | 无（只进报告，不进判定） |
 
-合计 **110 个度量计算器、106 个不重复的度量 id**。
+合计 **115 个度量计算器、111 个不重复的度量 id**。
 id 少于计算器，是因为**同一个 id 可以存在于多个作用域**：规则按自身作用域自动取对应实现，
 因此方法级规则可以写 `cyclo > 20`，类型级规则可以写同样的 `cyclo > 20`，两边说的不是一回事。
 
@@ -36,9 +36,9 @@ id 少于计算器，是因为**同一个 id 可以存在于多个作用域**：
 | `CouplingMetrics` | COUPLING 族 | 16 |
 | `InheritanceMetrics` | INHERITANCE 族 | 7 |
 | `MethodShapeMetrics` | 形态族 | 12 |
-| `RelationShapeMetrics` | 关系族 | 19 |
+| `RelationShapeMetrics` | 关系族 | 20 |
 | `CrossProceduralMetrics` | 跨过程族 | 9 |
-| `PackageShapeMetrics` | 包形态族 | 5 |
+| `PackageShapeMetrics` | 包形态族 | 6 |
 | `SystemShapeMetrics` | 系统族 | 15 |
 | `TypeMetrics` | 类型标记族 | 5 |
 | `VisibilityMetrics` | 可见性族 | 1 |
@@ -60,7 +60,7 @@ id 少于计算器，是因为**同一个 id 可以存在于多个作用域**：
 `MetricContext` 在分析开始时建一次索引，五条度量链路共用。
 修一处，五处同时变准 —— 这是 2025 年那次指标准确性审计的核心结论。
 
-## 2. 完整指标清单（114 个计算器）
+## 2. 完整指标清单（115 个计算器）
 
 下表按实现分组排列。**口径**一栏来自 [`../metric-definitions.md`](../metric-definitions.md)，
 **出处**是文献来源，**偏差**是本实现有意为之、与文献不同的地方。
@@ -157,8 +157,9 @@ id 少于计算器，是因为**同一个 id 可以存在于多个作用域**：
 | 跨过程族 | `EXTERNAL_TYPES` | METHOD | 外部调用所集中的类型数。它是 Intensive Coupling 判据的后半句：大量外部调用集中在少数几个类型里 | 本工具自定义；inFusion 帮助文档 v1.8.0 该判据的后半句 | 计数口径与数字均由本工具定义 | `CrossProceduralMetrics.ExternalTypes` |
 | 包形态族 | `D` | PACKAGE | The distance from the main sequence of the package hierarchy.  The main sequence is the line where the abstractness and the instability of a package add up to one. A package far from that line is either too concrete or too dependent. | Martin《Agile Software Development》(2002) 的主序列距离（Distance from the Main Sequence） |  | `PackageShapeMetrics.Distance` |
 | 包形态族 | `MIF` | PACKAGE | (CE + CA) / (类型数 + CE + CA) | 本工具自定义（**没有可核到的出处，已定案**） | 按 Martin 1994 的 `I = Ce/(Ce+CA)` 写，本度量等于 `1/(1+类型数/(CE+CA))`，即按包归一化的不稳定度；MOOD 的 `MIF`（Method Inheritance Factor）同缩写不同度量。按工具自定义声明 | `PackageShapeMetrics.ModifiedInstability` |
-| 包形态族 | `PACKAGE_LOC` | PACKAGE | 包内类型的行数与复杂度之和（含自由函数） | 本工具自定义 | 不含属性声明行 | `PackageShapeMetrics.PackageLoc` |
-| 包形态族 | `PACKAGE_CYCLO` | PACKAGE | 包内类型的行数与复杂度之和（含自由函数） | 本工具自定义 | 不含属性声明行 | `PackageShapeMetrics.PackageCyclo` |
+| 包形态族 | `PACKAGE_LOC` | PACKAGE | 包内成员的代码行数（含自由函数） | 本工具自定义 | 不含属性声明行 | `PackageShapeMetrics.PackageLoc` |
+| 包形态族 | `PACKAGE_CYCLO` | PACKAGE | 包内成员的复杂度之和 | 本工具自定义 | 不含属性声明行 | `PackageShapeMetrics.PackageCyclo` |
+| 包形态族 | `DUP_LINES_PACKAGE` | PACKAGE | 本包代码行中被**另一个包**也写出同样一块的那些行数 | 本工具自定义 | 「外部」的读法（同一个块被两个不同的包写出）由本工具定义；留在一个包内部的复制算该包类型的重复 | `PackageShapeMetrics.DuplicatedLinesPackage` |
 | 包形态族 | `CLUMP_PARAMS` | TYPE | 成组出现的参数组数（同一组参数在某个成员的签名里同时出现） | Lanza & Marinescu 2006（Data Clumps） | 排除普遍类型；门槛为「≥3 个 owner」；细节见 §9 | `PackageShapeMetrics.ClumpParameters` |
 | 系统族 | `SYS_TYPES` | SYSTEM | 类型数 / 包数 | 派生自 Overview Pyramid 的类数与包数 | — | `SystemShapeMetrics.Types` |
 | 系统族 | `SYS_PACKAGES` | SYSTEM | 类型数 / 包数 | 派生自 Overview Pyramid 的包数 | — | `SystemShapeMetrics.Packages` |

@@ -6,15 +6,15 @@ Language Frontend Roadmap
 
 | Language | Frontend written in | Parser | Rule set | Status |
 |---|---|---|---|---|
-| Java | Java | java-parser (with symbol solving) | core's 30 rules | ✅ |
-| C/C++ | Java | libclang.dll (FFM binding) | `cxx-flaws.yml` 30 rules | ✅ |
-| Python | Java + Python script | the `ast` module built into CPython | `python-flaws.yml` 31 rules | ✅ |
-| TypeScript | Java launcher + JavaScript projection script | TypeScript compiler (webjar, bundled into the jar) | `typescript-flaws.yml` 31 rules | ✅ |
-| JavaScript | same as above (same script, different mode) | same as above, the inferred types of `allowJs` + `checkJs`, and the type of a parameter that nobody described from the call sites that fill it | `javascript-flaws.yml` 31 rules | ✅ |
-| ArkTS | same as above | same as above, the types taken after the `struct` rewrite | `arkts-flaws.yml` 31 rules | ✅ |
-| Kotlin | Java (shape A) | embedded `kotlin-compiler-embeddable` 2.5.0 | `kotlin-flaws.yml` 31 rules | ✅ |
-| Go | Java (shape A) | the ANTLR Go grammar vendored in this repository (pure Java, with the Go 1.18 type parameters, BSD-3) | `go-flaws.yml` 29 rules | ✅ |
-| Rust | Java (shape B) | the ANTLR Rust grammar vendored in this repository (pure Java, MIT, with five local patches) | `rust-flaws.yml` 30 rules | ✅ |
+| Java | Java | java-parser (with symbol solving) | core's 31 rules | ✅ |
+| C/C++ | Java | libclang.dll (FFM binding) | `cxx-flaws.yml` 31 rules | ✅ |
+| Python | Java + Python script | the `ast` module built into CPython | `python-flaws.yml` 32 rules | ✅ |
+| TypeScript | Java launcher + JavaScript projection script | TypeScript compiler (webjar, bundled into the jar) | `typescript-flaws.yml` 32 rules | ✅ |
+| JavaScript | same as above (same script, different mode) | same as above, the inferred types of `allowJs` + `checkJs`, and the type of a parameter that nobody described from the call sites that fill it | `javascript-flaws.yml` 32 rules | ✅ |
+| ArkTS | same as above | same as above, the types taken after the `struct` rewrite | `arkts-flaws.yml` 32 rules | ✅ |
+| Kotlin | Java (shape A) | embedded `kotlin-compiler-embeddable` 2.5.0 | `kotlin-flaws.yml` 32 rules | ✅ |
+| Go | Java (shape A) | the ANTLR Go grammar vendored in this repository (pure Java, with the Go 1.18 type parameters, BSD-3) | `go-flaws.yml` 30 rules | ✅ |
+| Rust | Java (shape B) | the ANTLR Rust grammar vendored in this repository (pure Java, MIT, with five local patches) | `rust-flaws.yml` 31 rules | ✅ |
 
 All nine frontends share the same set of metrics, the same detection strategies and the same quality model; everything that differs between languages lives in the externalised YAML files.
 The **projection scripts of TypeScript / JavaScript / ArkTS are pure JavaScript**,
@@ -242,7 +242,7 @@ Alternatives (the grammar packages are on Central as well and can be added at an
 Doing a language completely means more than "being able to parse it":
 
 1. **Frontend**: source → projection onto the intermediate model (all five kinds of edge present).
-2. **Rule set**: one `<lang>-flaws.yml`, with the 30 rules of the core as the baseline; only the thresholds are changed where the language genuinely differs
+2. **Rule set**: one `<lang>-flaws.yml`, with the 31 rules of the core as the baseline; only the thresholds are changed where the language genuinely differs
    (indentation depth, parameter count, accessor conventions). **A language without a rule set only produces metrics, not defects.**
 3. **Cross-language consistency test**: the two language versions of the same piece of code must be equal one by one on complexity / nesting / parameter count / attribute count /
    type weight (the way the existing `CrossLanguageConsistencyTest` does it).
@@ -267,7 +267,7 @@ Doing a language completely means more than "being able to parse it":
 
 - **The ceiling of the dynamic languages**: the attributes of JS/Python can be rewritten at any time, static analysis can only give "most probably".
   The tool has to say this clearly in the report instead of pretending to be certain.
-- **The rule set is the bulk of the work**, not the parser. The thresholds of the 31 rules have to be recalibrated for every language
+- **The rule set is the bulk of the work**, not the parser. The thresholds of the 32 rules have to be recalibrated for every language
   (see §12 of `metric-definitions.md` for the method: measure the distribution on the code base of the target language itself).
 - **The model contract must not be changed casually once it is fixed**: `archanalyzer.model.v4` will be depended on by several frontends,
   so it should first be written into the document and frozen, and only then the frontends are written.

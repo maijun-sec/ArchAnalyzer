@@ -5,8 +5,8 @@ Metric Definitions
 > Every metric states three things here: **what exactly it counts**, **which paper it comes from** and **which verifiable differences this implementation has from the paper**.
 > There is only one purpose: so that every conclusion can be audited, questioned and reproduced on another implementation.
 
-Statistical basis: the metric registry of the core holds **114 metric calculators and 110 distinct metric ids**
-(method scope 15 / package scope 14 / system scope 15 / type scope 70;
+Statistical basis: the metric registry of the core holds **115 metric calculators and 111 distinct metric ids**
+(method scope 15 / package scope 15 / system scope 15 / type scope 70;
 the ids `cyclo`, `loc`, `nloc` and `max_nesting` belong to the method scope and to the type scope at the same time).
 All the thresholds are written in `resources/rules/*.yml`; no number is hard-coded in the code.
 
@@ -343,6 +343,7 @@ inherit", the other says "what does it replace".
 | `MIF` | (CE + CA) / (the number of the types + CE + CA) | defined by this tool | **there is no source that can be checked; settled**: a third round of searching (Crossref, Springer Link and arXiv, with a working control query) still found no citable text. Written with the factor of Robert C. Martin (1994), `I = Ce / (Ce + CA)`, the measure of this tool is `1 / (1 + types / (CE + CA))`, so it is the instability written for a package instead of a type. The abbreviation is ambiguous as well: the MOOD metrics of Abreu and colleagues use `MIF` for the Method Inheritance Factor, which is a different measure. It is declared as defined by the tool |
 | `NOC` / `NOC_TREE` | the number of the types in the package / the number of the types including the sub-packages | Henry & Kafura 1981 | — |
 | `PACKAGE_LOC` / `PACKAGE_CYCLO` | the sum of the lines and of the complexity of the types of the package (the free functions included) | defined by this tool | the attribute declaration lines are not included |
+| `DUP_LINES_PACKAGE` | the number of the code lines of the package that are copied in **another package** | the external duplication of the inFusion help documentation v1.8.0; **the reading of "external" is defined by this tool** | the block has to be written in two different packages; a copy that stays inside one package is the duplication of the types of that package and is counted there |
 | `AVG_NDD` / `AVG_HIT` / `DESCENDANT_RATIO` | see §4 | — | — |
 
 ## 8. The system family
@@ -361,7 +362,7 @@ inherit", the other says "what does it replace".
 
 ---
 
-## 9. The code smell criteria at a glance (31 rules + 1 rule at the architecture layer)
+## 9. The code smell criteria at a glance (32 rules + 1 rule at the architecture layer)
 
 All the thresholds live in the YAML; the criteria and the source of the thresholds are listed below.
 
@@ -398,6 +399,7 @@ All the thresholds live in the YAML; the criteria and the source of the threshol
 | DEEP_NESTING | METHOD | `max_nesting >= 4` | tool strategy |
 | SAP_BREAKER | PACKAGE | `ce + ca > 0 and abs(a + if - 1) > 0.3` | the deviation from the main sequence of Martin 1994 |
 | UNSTABLE_DEPENDENCIES | PACKAGE | `ce + ca > 0 and if <= max_dep_if` | Martin 1994 |
+| SIGNIFICANT_EXTERNAL_DUPLICATION | PACKAGE | `dup_lines_package >= 10` | the external duplication of the inFusion help documentation v1.8.0 (the code that two packages write twice); the same definition as `DUPLICATED_CODE` (block length >=5 lines; the threshold is 10 lines); the reading of "external" (the block is written in two packages) is defined by this tool |
 | CYCLIC_DEPENDENCIES | architecture layer | the cycles in the package graph | the architecture configuration `architecture.yml` (minimum cycle length 2) |
 
 ### The criterion of the data clump (DATA_CLUMPS)
@@ -436,6 +438,7 @@ These are **deliberate** deviations; they are written here so that they can be a
 | 17 | **the inheritance family treats only the hierarchy edge as an inheritance**: the edge between a class and an interface (`implements`) is not an inheritance edge, and the tree of the classes and the tree of the contracts are two trees of their own | the `DIT` and the inheritance tree of the literature count the **implemented interface** as well (the DIT of Chidamber & Kemerer 1994 is the depth to the root of the inheritance tree, so a class that implements an interface has a depth of at least 2). This tool holds that an interface carries a contract and not an implementation, and that a class which implements an interface inherits nothing from it (an interface carries no state to inherit), so that edge is the keeping of a promise and not an inheritance. The price: the `DIT` / `ANCESTORS` / `NDD` / `HIT` of the same code differ from the reading of the literature (they are smaller here); the figures of the literature are still kept in `NOO` / `NOI` / `NNEW`, where what is counted is "which operations were replaced", and the interface really was replaced. The criteria that use these measures (`DISTORTED_HIERARCHY` / `REFUSED_BEQUEST`) are therefore read in the convention of this tool |
 | 18 | **the refused bequest is a share of the inherited members, and the threshold of the share is a half** | the inFusion help documentation v1.8.0 gives the criterion of the refused parent bequest as "the share of the inherited members that are neither used nor overridden" and gives no number for it. The reading of "the inherited members" (the attributes and the operations of the parent classes, the contract apart - deviation 17) and the threshold of a half are **defined by this tool**. The price: the criterion fires on a child that refuses a part of what it inherits and not only on a child that uses none of it, so its set of hits is wider than the set of the hits of the reading of Lanza & Marinescu, where the child has to use none of the inherited memberson the standard library of Python 3.15 the criterion fires on 6 354 of the 9 220 types (68.92%) where the old one fired on 1 864 (20.22%): the test suite of the library is two thirds of the corpus, and a test class inherits the API of the class it tests and uses none of it; outside the `test` package the rule fires on 1 662 types (18.03% of all the types), and on the Java sources of this repository on 8 of the 942 types (0.85%). |
 | 19 | the two measures `EXTERNAL_CALLS` and `EXTERNAL_TYPES` have no source in the literature | they are defined by this tool. The wording of the inFusion help documentation v1.8.0 ("the method calls a large number of external methods, and those external methods concentrate in a few classes") is the source of the criterion, and inFusion gives no number, so the two numbers (more than ten external calls, at most three types) are calibrated by this tool. The price: the reading of "external" is the reading of this tool - the callee is declared by a type of the project and is not a member of the type of the method itself; a free function is not external, and a call that the frontend could not resolve is not counted at all, so a language whose frontends resolve fewer calls reports fewer external calls |
+| 20 | **the reading of "external" of `DUP_LINES_PACKAGE` is "the block is written in two different packages"** | the inFusion help documentation v1.8.0 gives the significant external duplication the scope "package/system" and the content "duplicated fragments across packages/modules", but it gives neither a definition of "external" nor a number. **The reading and the threshold (ten lines) are defined by this tool.** The price: a copy that stays inside one package is not an external duplication - that one is the duplication of the types of that package, and `DUPLICATED_CODE` reports it - so the rule reports the two packages that copy each other and not the copy inside a package. The block has the same definition as `DUPLICATED_CODE` (a normalised run of five lines) |
 
 
 ---
@@ -2694,10 +2697,10 @@ The distributions were measured as well:
 | DIT | 2 | 3 | 4 | 6 | 9 |
 | CPFD | 0 | 0 | 1 | 2 | 10 |
 
-### 12.3 The hit rate of the 31 rules on a real project
+### 12.3 The hit rate of the 32 rules on a real project
 
 How often a rule fires on a real project is the most direct evidence of whether its threshold
-fits. The 31 rules of Python on this corpus (the denominator is the number of the entities in the
+fits. The 32 rules of Python on this corpus (the denominator is the number of the entities in the
 scope of the rule):
 
 | Rule | Scope | Hits | Denominator | Share |
@@ -2722,6 +2725,7 @@ scope of the rule):
 | SAP_BREAKER | PACKAGE | 67 | 173 | 38.73% |
 | BLOB_CLASS | TYPE | 61 | 9 220 | 0.66% |
 | SHOTGUN_SURGERY | TYPE | 58 | 9 220 | 0.63% |
+| SIGNIFICANT_EXTERNAL_DUPLICATION | PACKAGE | 56 | 173 | 32.37% |
 | EXCESSIVE_COUPLING | TYPE | 51 | 9 220 | 0.55% |
 | UNNECESSARY_COUPLING | TYPE | 46 | 9 220 | 0.50% |
 | UNSTABLE_DEPENDENCIES | PACKAGE | 41 | 173 | 23.70% |
@@ -2751,7 +2755,7 @@ The criterion of the refused bequest changed in this round, and the table above 
 
 Two things are to be read out of this table. First, **the noisiest rule is the refused bequest, and it is loud because of the corpus rather than because of the criterion**: it reaches 68.92% of the types, while the second one, `GLOBAL_DATA_ACCESS`, reaches 14.58% because the module-level global variables of the standard library are many (the resolution of the GLOBAL kind of reference is 100%, it misses none). The reason for the size of the first number is the composition of the corpus: **the test suite of the library is two thirds of its types** (6 318 of the 9 220), and a test class inherits the API of the class it tests and uses almost none of it - `test.test_pathlib.WindowsPathTest` inherits 346 members, the whole API of `pathlib.Path` and of the base class of the test, and refuses every one of them. **Outside the `test` package the rule fires on 1 662 types (18.03% of all the types)**, and on the Java sources of this repository it fires on 8 of the 942 types (0.85%): the rule is quiet on the code that is written to be used and loud on the code that is written to be inherited.
 
-Second, **one rule does not fire at all on this real project**: `GOD_CLASS` (the form of Lanza: WMC, AFD and TCC at the same time). It does fire in the self analysis of this repository (`GOD_CLASS` 3 times), so it is not a dead rule - it is simply **hard to meet in the way Python is written**. It is written down here so that a reader of a report knows that "nothing was reported" does not mean "nothing is wrong". The corpus holds **18 880 findings of 31 kinds** in total, the QDI is **41 498.94** and **51.56** per thousand lines (60.06 per thousand effective lines) (the same ruler on this repository gives 3 777.82 / 53.49 - the standard library is quieter, because its module boundaries are clearer than the ones of this repository).
+Second, **one rule does not fire at all on this real project**: `GOD_CLASS` (the form of Lanza: WMC, AFD and TCC at the same time). It does fire in the self analysis of this repository (`GOD_CLASS` 3 times), so it is not a dead rule - it is simply **hard to meet in the way Python is written**. It is written down here so that a reader of a report knows that "nothing was reported" does not mean "nothing is wrong". The corpus holds **18 935 findings of 32 kinds** in total, the QDI is **41 704.38** and **51.82** per thousand lines (60.36 per thousand effective lines) (the same ruler on this repository gives 3 908.96 / 54.87 - the standard library is quieter, because its module boundaries are clearer than the ones of this repository).
 
 ### 12.4 The third layer of thresholds on a real project: the adaptive baseline found a defect of its own
 
@@ -3252,7 +3256,7 @@ hand:
 
 | Sample root | Rules | Rules in this group | Findings |
 |---|---|---|---|
-| `simple/` | the simple criteria of the type scope | 12 | 18 |
+| `simple/` | the simple criteria of the type scope | 13 | 20 |
 | `hierarchy/` | the family of the inheritance | 3 | 4 |
 | `method/` | the method scope | 8 | 9 |
 | `coupling/` | the family of the coupling | 7 | 25 |
@@ -3260,11 +3264,11 @@ hand:
 | `architecture/` | the architecture layer + the package criteria on the same two packages | 3 | 5 |
 | blob (written by the test) | a class of more than a thousand lines | 3 | 3 |
 
-**70 findings** and **31 rules** in all (20 of the type scope, 8 of the method
-scope, 2 of the package scope and 1 of the architecture layer), and every rule
+**72 findings** and **32 rules** in all (20 of the type scope, 8 of the method
+scope, 3 of the package scope and 1 of the architecture layer), and every rule
 fired on a sample of its own. The samples are **42 files** (plus two broken files
 for the parse problems). The column counts the rules of the group, so a rule that
-appears in three groups is counted three times; **31 is the deduplicated number**.
+appears in three groups is counted three times; **32 is the deduplicated number**.
 
 ### 16.3 The set is compared, not "contains at least"
 
@@ -3317,7 +3321,7 @@ describes a **smaller program** than the one that was analysed. The problems are
 reported in every case now (`JavaParseProblemTest`, one case: taking the fix
 back turns the test red, putting it back turns it green).
 
-The **70 findings of this layer matched at the first try**, no disagreement showed
+The **72 findings of this layer matched at the first try**, no disagreement showed
 up.
 
 What this layer covers has to be said plainly: it covers the **direction of the
@@ -3344,9 +3348,9 @@ this layer has to be done **once per language**.
 
 ### 17.2 The size
 
-Seven groups of samples, **60 sample files**, **32 rules** (21 of the type
-scope, 8 of the method scope, 2 of the package scope and 1 of the architecture
-layer) and **72 findings** (69 plus the three of the big class that the test
+Seven groups of samples, **60 sample files**, **33 rules** (21 of the type
+scope, 8 of the method scope, 3 of the package scope and 1 of the architecture
+layer) and **74 findings** (71 plus the three of the big class that the test
 writes itself) - one for one the same as in Java.
 
 ### 17.3 The three places where it differs from Java
@@ -3411,9 +3415,9 @@ differ in **two** places only, and both of them are written down below.
 
 ### 18.2 The size
 
-Seven groups of samples, **60 sample files**, **32 rules** (21 of the type scope, 8 of the
-method scope, 2 of the package scope and 1 of the architecture layer) and **74 findings**
-(71 of the seven groups and the three of the big class that the test writes itself) - two
+Seven groups of samples, **60 sample files**, **33 rules** (21 of the type scope, 8 of the
+method scope, 3 of the package scope and 1 of the architecture layer) and **76 findings**
+(73 of the seven groups and the three of the big class that the test writes itself) - two
 more than in TypeScript, and the two are written down below.
 
 ### 18.3 The four places where it differs from TypeScript
@@ -3483,14 +3487,14 @@ or one too few, and nothing else shows it. The five places are written down belo
 
 ### 19.2 The size
 
-Seven groups of samples, **59 sample files**, **32 rules** (21 of the type scope, 8 of
-the method scope, 2 of the package scope and 1 of the architecture layer) and **96
-findings** (93 of the seven groups and the three of the big class that the test writes
+Seven groups of samples, **59 sample files**, **33 rules** (21 of the type scope, 8 of
+the method scope, 3 of the package scope and 1 of the architecture layer) and **98
+findings** (95 of the seven groups and the three of the big class that the test writes
 itself).
 
 | Sample root | Rules | Rules in this group | Findings |
 |---|---|---|---|
-| `simple/` | the simple criteria of the type scope | 12 | 19 |
+| `simple/` | the simple criteria of the type scope | 13 | 21 |
 | `hierarchy/` | the family of the inheritance | 3 | 4 |
 | `method/` | the method scope | 9 | 13 |
 | `coupling/` | the family of the coupling | 9 | 44 |
@@ -3499,9 +3503,9 @@ itself).
 | `architecture/` | the architecture layer + the package criteria on the same two packages | 3 | 5 |
 | blob (written by the test) | a class of more than a thousand lines | 3 | 3 |
 
-**96 findings** and **32 rules** in all, and every rule fired on a sample of its own. The
+**98 findings** and **33 rules** in all, and every rule fired on a sample of its own. The
 column counts the rules of the group, so a rule that appears in three groups is counted
-three times; **32 is the deduplicated number**.
+three times; **33 is the deduplicated number**.
 
 ### 19.3 The five places where it differs from the core
 
@@ -3876,14 +3880,14 @@ are written down below.
 
 ### 20.2 The size
 
-Seven groups of samples, **37 sample files**, **31 rules** (20 of the type scope, 8 of
-the method scope, 2 of the package scope and 1 of the architecture layer) and **76
-findings** (73 of the seven groups and the three of the big class that the test writes
+Seven groups of samples, **37 sample files**, **32 rules** (20 of the type scope, 8 of
+the method scope, 3 of the package scope and 1 of the architecture layer) and **80
+findings** (77 of the seven groups and the three of the big class that the test writes
 itself).
 
 | Sample root | Rules | Rules in this group | Findings |
 |---|---|---|---|
-| `simple/` | the simple criteria of the type scope | 10 | 18 |
+| `simple/` | the simple criteria of the type scope | 11 | 22 |
 | `hierarchy/` | the family of the inheritance | 3 | 4 |
 | `method/` | the method scope | 9 | 13 |
 | `coupling/` | the family of the coupling | 8 | 26 |
@@ -3892,9 +3896,17 @@ itself).
 | `architecture/` | the architecture layer + the package criteria on the same two packages | 3 | 5 |
 | blob (written by the test) | a class of more than a thousand lines | 3 | 3 |
 
-**76 findings** and **31 rules** in all, and every rule fired on a sample of its own.
+**80 findings** and **32 rules** in all, and every rule fired on a sample of its own.
 The column counts the rules of the group, so a rule that appears in three groups is
-counted three times; **31 is the deduplicated number**.
+counted three times; **32 is the deduplicated number**.
+
+**The two samples of the duplication of C and C++ write the same lines.** The sample
+`simple/dup` and the sample `simple/sibling` were made to use the same names and the same
+operations, so that the copy that crosses the packages is a copy of the same text: the rule
+`SIGNIFICANT_EXTERNAL_DUPLICATION` reports both packages (22 lines each, HIGH), and the two
+classes of the `dup` sample are reported as duplicated code as well (11 lines each). That is
+why the simple group of this table holds four findings more than it held: the two of the new
+rule and the two of the duplicated code, which the old sample did not have.
 
 ### 20.3 The five places where it differs from the other rule sets
 
@@ -3999,14 +4011,14 @@ few, and nothing else shows it. The three places are written down below.
 
 ### 21.2 The size
 
-Seven groups of samples, **60 sample files**, **32 rules** (21 of the type scope,
-8 of the method scope, 2 of the package scope and 1 of the architecture layer) and
-**72 findings** (69 plus the three of the big class that the test writes itself) -
+Seven groups of samples, **60 sample files**, **33 rules** (21 of the type scope,
+8 of the method scope, 3 of the package scope and 1 of the architecture layer) and
+**74 findings** (71 plus the three of the big class that the test writes itself) -
 one for one the same as in TypeScript.
 
 | Sample root | Rules | Rules in this group | Findings |
 |---|---|---|---|
-| `simple/` | the simple criteria of the type scope | 12 | 18 |
+| `simple/` | the simple criteria of the type scope | 13 | 20 |
 | `hierarchy/` | the family of the inheritance | 3 | 4 |
 | `method/` | the method scope | 8 | 9 |
 | `coupling/` | the family of the coupling | 7 | 25 |
@@ -4015,9 +4027,9 @@ one for one the same as in TypeScript.
 | `architecture/` | the architecture layer + the package criteria on the same two packages | 3 | 5 |
 | blob (written by the test) | a class of more than a thousand lines | 3 | 3 |
 
-**72 findings** and **32 rules** in all, and every rule fired on a sample of its own.
+**74 findings** and **33 rules** in all, and every rule fired on a sample of its own.
 The column counts the rules of the group, so a rule that appears in three groups is
-counted three times; **32 is the deduplicated number**.
+counted three times; **33 is the deduplicated number**.
 
 ### 21.3 The three places where it differs from TypeScript
 
@@ -4086,14 +4098,14 @@ places are written down below.
 
 ### 22.2 The size
 
-Seven groups of samples, **60 sample files**, **32 rules** (21 of the type scope,
-8 of the method scope, 2 of the package scope and 1 of the architecture layer)
-and **102 findings** (99 plus the three of the big class that the test writes
+Seven groups of samples, **60 sample files**, **33 rules** (21 of the type scope,
+8 of the method scope, 3 of the package scope and 1 of the architecture layer)
+and **104 findings** (101 plus the three of the big class that the test writes
 itself).
 
 | Sample root | Rules | Rules in this group | Findings |
 |---|---|---|---|
-| `simple/` | the simple criteria of the type scope | 12 | 24 |
+| `simple/` | the simple criteria of the type scope | 13 | 26 |
 | `hierarchy/` | the family of the inheritance | 3 | 4 |
 | `method/` | the method scope | 9 | 13 |
 | `coupling/` | the family of the coupling | 8 | 43 |
@@ -4102,9 +4114,9 @@ itself).
 | `architecture/` | the architecture layer + the package criteria on the same two packages | 3 | 5 |
 | blob (written by the test) | a class of more than a thousand lines | 3 | 3 |
 
-**102 findings** and **32 rules** in all, and every rule fired on a sample of its own.
+**104 findings** and **33 rules** in all, and every rule fired on a sample of its own.
 The column counts the rules of the group, so a rule that appears in three groups is
-counted three times; **32 is the deduplicated number**.
+counted three times; **33 is the deduplicated number**.
 
 ### 22.3 The four places where it differs from the core
 
@@ -4186,13 +4198,13 @@ seven places are written down below.
 
 ### 23.2 The size
 
-Seven groups of samples, **53 sample files**, **30 rules** (29 of the rule set of the
-frontend and 1 of the architecture layer) and **98 findings** (94 of the seven groups
+Seven groups of samples, **53 sample files**, **31 rules** (30 of the rule set of the
+frontend and 1 of the architecture layer) and **100 findings** (96 of the seven groups
 plus the four of the big type that the test writes itself).
 
 | Sample root | Rules | Rules in this group | Findings |
 |---|---|---|---|
-| `simple/` | the simple criteria of the type scope | 10 | 19 |
+| `simple/` | the simple criteria of the type scope | 11 | 21 |
 | `hierarchy/` | the family of the inheritance | 2 | 3 |
 | `method/` | the method scope | 9 | 13 |
 | `coupling/` | the family of the coupling | 11 | 47 |
@@ -4201,9 +4213,9 @@ plus the four of the big type that the test writes itself).
 | `architecture/` | the architecture layer + the package criteria on the same two packages | 3 | 5 |
 | blob (written by the test) | a type of more than a thousand lines | 4 | 4 |
 
-**98 findings** and **30 rules** in all, and every rule fired on a sample of its own.
+**100 findings** and **31 rules** in all, and every rule fired on a sample of its own.
 The third column counts the rules of the group, so a rule that appears in three groups
-is counted three times; **30 is the deduplicated number**.
+is counted three times; **31 is the deduplicated number**.
 
 ### 23.3 The seven places where it differs from the core
 

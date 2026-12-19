@@ -9,8 +9,8 @@ The Provenance Ledger of the Measures and the Bad Smells
 > withdrawn, or it is declared as defined by this tool, and then it may only support
 > criteria that have a source of their own.
 
-This ledger is the account of that rule. It lists the source of every one of the 110
-measure ids and of the 31 bad smell rules, and it sorts the sources into three grades,
+This ledger is the account of that rule. It lists the source of every one of the 111
+measure ids and of the 32 bad smell rules, and it sorts the sources into three grades,
 so that it is visible at a glance which measures were learned, which were derived and
 which were written here.
 
@@ -195,6 +195,7 @@ none of them carries an invented percentage.
 | `MIF` | Package shape | defined by this tool (**there is no source that can be checked; settled**; with the factor of Martin 1994, `I = Ce/(Ce+CA)`, the measure of this tool is `1/(1+types/(CE+CA))`) | defined by this tool |
 | `PACKAGE_LOC` | Package shape | defined by this tool | defined by this tool |
 | `PACKAGE_CYCLO` | Package shape | defined by this tool | defined by this tool |
+| `DUP_LINES_PACKAGE` | Package shape | defined by this tool | defined by this tool |
 | `CLUMP_PARAMS` | Package shape | Lanza & Marinescu 2006 (Data Clumps) | literature |
 | `SYS_TYPES` | System | derived from the class and package counts of the Overview Pyramid | derived |
 | `SYS_PACKAGES` | System | derived from the package count of the Overview Pyramid | derived |
@@ -218,13 +219,13 @@ none of them carries an invented percentage.
 | `IS_EXPORTED` | Type markers | whether the type is exposed to the other modules (1 or 0; the frontend reads the `export` modifier, see the Metric Definitions section 0.6) | defined by this tool |
 | `NPA` | Visibility | the NPA of the defect prediction literature (the number of public attributes; the Lanza & Marinescu 2006 catalogue calls it NOPA) | literature |
 
-### 2.1 The eighteen measures this tool defines: one by one
+### 2.1 The nineteen measures this tool defines: one by one
 
 The measures of the table above that are declared as defined by this tool come in two
 kinds: the ones that are only **intermediate quantities for a criterion that has a source**
 (`GLOBAL_ACCESSES`, `CROSS_PACKAGE_GLOBAL_ACCESSES`, `NOO_SUPERCLASS`, `IS_EXPORTED`), which
 by definition cannot be a criterion on their own, and the ones that **can be assessed on their
-own**, eighteen of them. The question of gap-list C1 is about the latter: whether each of them
+own**, nineteen of them. The question of gap-list C1 is about the latter: whether each of them
 can be replaced by a measure that has a name in the literature. **They were assessed one by one
 this round, and the answer is that almost none of them has a traceable counterpart**: only two
 or three have a nearest neighbour, and the neighbour does not count the same thing. The table
@@ -250,8 +251,9 @@ below reads the **implementation** (from the code), not an impression.
 | `ATFD_W` | the weighted ATFD: a direct field read counts 2, a read through an accessor counts 1 | `ATFD` (Lanza & Marinescu 2006) counts the foreign attributes | the weighted form has no named measure and **the weights (2 / 1) have no source that can be checked**, see C3 | no named measure; it is the weighted variant of `ATFD`, the weights are declared as defined by this tool |
 | `PACKAGE_LOC` | the sum of the lines of the members of a package (the free functions included) | none (the literature has the LOC of a type) | another level | the **sum of measures that have a name** (the sum of the LOC) |
 | `PACKAGE_CYCLO` | the sum of the complexity of the members of a package | none (the literature has the complexity of a type) | another level | the **sum of measures that have a name** (the sum of the complexity) |
+| `DUP_LINES_PACKAGE` | the number of the code lines of a package that are copied in **another** package | none (the duplication family of the literature counts the code that two types share, at the level of the type) | the literature has no measure of the duplication at the level of the package | no named measure; it is the measure behind the Significant External Duplication of the inFusion help documentation v1.8.0 |
 
-**The verdict**: fourteen of the eighteen have no traceable counterpart in the literature (of them
+**The verdict**: fifteen of the nineteen have no traceable counterpart in the literature (of them
 `ATFD_W` is the weighted variant of `ATFD` and its weights have no source that can be checked),
 two are the sum of a measure that has a name on another level (`PACKAGE_LOC`, `PACKAGE_CYCLO`), one
 differs from a measure of the literature by one field (`NSTATIC` = DSM + the static fields),
@@ -263,10 +265,10 @@ repository.
 
 ## 3. The bad smells: the source of every rule and of its numbers
 
-> The criteria of the table below were **checked one by one against the rule files**: the 31 rules of
-> section 2 of the code smell design report, the 31 rules of section 9 of the Metric Definitions and
-> the cross-language criteria of section 4.1 of the code smell design report (32 rows, **117 "rule x
-> language" pairs**) are **the same** as the eight rule files - the criteria of 112 of the pairs are
+> The criteria of the table below were **checked one by one against the rule files**: the 32 rules of
+> section 2 of the code smell design report, the 32 rules of section 9 of the Metric Definitions and
+> the cross-language criteria of section 4.1 of the code smell design report (34 rows, **126 "rule x
+> language" pairs**) are **the same** as the eight rule files - the criteria of 121 of the pairs are
 > word for word the ones of the rule files, and the other five are the "does not apply to this
 > language" rows that the document writes down (Go and Rust have no implementation inheritance; Go
 > and C/C++ have no unused import; Java has no global variable).
@@ -289,6 +291,7 @@ repository.
 | `DUPLICATED_CODE` | Duplicated Code | Duplicated Code of Lanza & Marinescu 2006; the three kinds of duplication of the inFusion help documentation v1.8.0; Duplicated Code of Fowler, Refactoring | calibrated by this tool: a duplicated block is a normalised run of 5 lines |
 | `SIGNIFICANT_SIBLING_DUPLICATION` | Significant Sibling Duplication | the sibling duplication (Significant Sibling Duplication), one of the three kinds of duplication of the inFusion help documentation v1.8.0; Duplicated Code of Lanza & Marinescu 2006 (the duplication across types) | calibrated by this tool: the same definition as DUPLICATED_CODE (a duplicated block is a normalised run of 5 lines, the threshold is 10 lines); the reading of "sibling" (two types that share a direct supertype) is defined by this tool |
 | `SIGNIFICANT_INTERNAL_DUPLICATION` | Significant Internal Duplication | the internal duplication (Significant Internal Duplication) of the inFusion help documentation v1.8.0 (the code that is written twice inside one type); Duplicated Code of Lanza & Marinescu 2006 | calibrated by this tool: the same definition as DUPLICATED_CODE (a duplicated block is a normalised run of 5 lines, the threshold is 10 lines) |
+| `SIGNIFICANT_EXTERNAL_DUPLICATION` | Significant External Duplication | the external duplication (Significant External Duplication), one of the three kinds of duplication of the inFusion help documentation v1.8.0 (the code that two packages write twice); Duplicated Code of Lanza & Marinescu 2006 (the duplication across packages) | calibrated by this tool: the same definition as DUPLICATED_CODE (a duplicated block is a normalised run of 5 lines, the threshold is 10 lines); the reading of "external" (the block is written in two different packages) is defined by this tool |
 | `DIVERGENT_CHANGE` | Divergent Change | Divergent Change of Fowler, Refactoring (one class changes in different ways for different reasons) | calibrated by this tool (Fowler gives no number) |
 | `SPECULATIVE_GENERALITY` | Speculative Generality | Speculative Generality of Fowler, Refactoring (an abstraction that is kept for a need that never comes) | calibrated by this tool (Fowler gives no number) |
 | `SHOTGUN_SURGERY` | Shotgun Surgery | Shotgun Surgery of Fowler, Refactoring; Shotgun Surgery of the inFusion help documentation v1.8.0 | calibrated by this tool (inFusion gives no number) |

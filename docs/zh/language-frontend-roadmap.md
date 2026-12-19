@@ -9,15 +9,15 @@
 
 | 语言 | 前端用什么写 | 解析器 | 规则集 | 状态 |
 |---|---|---|---|---|
-| Java | Java | java-parser（含符号求解） | core 的 30 条 | ✅ |
-| C/C++ | Java | libclang.dll（FFM 绑定） | `cxx-flaws.yml` 30 条 | ✅ |
-| Python | Java + Python 脚本 | CPython 自带的 `ast` | `python-flaws.yml` 31 条 | ✅ |
-| TypeScript | Java 启动器 + JavaScript 投影脚本 | TypeScript 编译器（webjar，随 jar 打包） | `typescript-flaws.yml` 31 条 | ✅ |
-| JavaScript | 同上（同一份脚本，模式不同） | 同上，`allowJs` + `checkJs` 的推断类型，以及没人描述过的参数由填它的调用点给出类型 | `javascript-flaws.yml` 31 条 | ✅ |
-| ArkTS | 同上 | 同上，`struct` 改写后取类型 | `arkts-flaws.yml` 31 条 | ✅ |
-| Kotlin | Java（形态 A） | 嵌入 `kotlin-compiler-embeddable` 2.5.0 | `kotlin-flaws.yml` 31 条 | ✅ |
-| Go | Java（形态 A） | 仓库内置的 ANTLR Go 文法（纯 Java，含 Go 1.18 类型参数，BSD-3） | `go-flaws.yml` 29 条 | ✅ |
-| Rust | Java（形态 B） | 仓库内置的 ANTLR Rust 文法（纯 Java，MIT，含五处本地补丁） | `rust-flaws.yml` 30 条 | ✅ |
+| Java | Java | java-parser（含符号求解） | core 的 31 条 | ✅ |
+| C/C++ | Java | libclang.dll（FFM 绑定） | `cxx-flaws.yml` 31 条 | ✅ |
+| Python | Java + Python 脚本 | CPython 自带的 `ast` | `python-flaws.yml` 32 条 | ✅ |
+| TypeScript | Java 启动器 + JavaScript 投影脚本 | TypeScript 编译器（webjar，随 jar 打包） | `typescript-flaws.yml` 32 条 | ✅ |
+| JavaScript | 同上（同一份脚本，模式不同） | 同上，`allowJs` + `checkJs` 的推断类型，以及没人描述过的参数由填它的调用点给出类型 | `javascript-flaws.yml` 32 条 | ✅ |
+| ArkTS | 同上 | 同上，`struct` 改写后取类型 | `arkts-flaws.yml` 32 条 | ✅ |
+| Kotlin | Java（形态 A） | 嵌入 `kotlin-compiler-embeddable` 2.5.0 | `kotlin-flaws.yml` 32 条 | ✅ |
+| Go | Java（形态 A） | 仓库内置的 ANTLR Go 文法（纯 Java，含 Go 1.18 类型参数，BSD-3） | `go-flaws.yml` 30 条 | ✅ |
+| Rust | Java（形态 B） | 仓库内置的 ANTLR Rust 文法（纯 Java，MIT，含五处本地补丁） | `rust-flaws.yml` 31 条 | ✅ |
 
 八个前端共用同一套度量、判定与质量模型；语言差异全部落在外置的 YAML 里。
 其中 TypeScript / JavaScript / ArkTS 的**投影脚本是纯 JavaScript**，
@@ -277,7 +277,7 @@ arch-analyzer analyze --model model.json -o report.json --html report.html
 
 - **动态语言的天花板**：JS/Python 的属性可以随时被改写，静态分析只能给出「大概率」。
   工具要在报告里说清楚这一点，而不是假装确定。
-- **规则集是工作量的大头**，不是解析器。每个语言 31 条规则的阈值要重新标定
+- **规则集是工作量的大头**，不是解析器。每个语言 32 条规则的阈值要重新标定
   （方法参照 `metric-definitions.md` §12：在目标语言自己的代码库上实测分布）。
 - **模型契约一旦定下就不能随便改**：`archanalyzer.model.v4` 会被多个前端依赖，
   应当先把它写进文档并冻结，再开始写前端。

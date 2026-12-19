@@ -20,12 +20,12 @@ threshold and why" is therefore a question that can be argued about in a pull re
 
 | | Count | Note |
 |---|---|---|
-| Code smells | **32** | 31 rules + 1 structural flaw of the architecture layer (cyclic dependencies) |
+| Code smells | **33** | 32 rules + 1 structural flaw of the architecture layer (cyclic dependencies) |
 | Rule sets | 9 | three in the core (class / method / package) + one per frontend |
-| Rules per set | Java 30 / C/C++ 30 / Python 31 / TypeScript 31 / JavaScript 31 / ArkTS 31 / Kotlin 31 / Go 29 / Rust 30 | Go is two rules shorter, Rust one and C/C++ one (see §4.3) |
+| Rules per set | Java 31 / C/C++ 31 / Python 32 / TypeScript 32 / JavaScript 32 / ArkTS 32 / Kotlin 32 / Go 30 / Rust 31 | Go is two rules shorter, Rust one and C/C++ one (see §4.3) |
 
 > inFusion knows 24 smells; this tool has one more. A cyclic dependency is a structural flaw in
-> inFusion too, but here it is listed next to the 31 rules and enters the same QDI.
+> inFusion too, but here it is listed next to the 32 rules and enters the same QDI.
 
 ### 1.3 The layers
 
@@ -41,7 +41,7 @@ The **decision trace** is the most important part of this design: every flaw car
 criterion, the actual value and the threshold, and the report drills down to each sub-condition.
 That is the technical condition for "this can be argued about".
 
-## 2. The 31 rules
+## 2. The 32 rules
 
 The criterion column shows the **Java rule set** (the baseline of the core); the differences of the
 other eight languages are in §4.
@@ -64,6 +64,7 @@ other eight languages are in §4.
 | `DUPLICATED_CODE` | Duplicated Code | TYPE | `dup_lines >= 10` | MEDIUM | 0.9 | Extract the common part (Extract Method / Extract Class) | [SIZE_COMPLEXITY, COHESION] | Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), Duplicated Code; the three kinds of duplication (inside, across and between siblings) of the inFusion help documentation v1.8.0; Fowler, Refactoring: Duplicated Code | Calibrated by this tool: a duplicated block is a normalised block of five consecutive lines |
 | `SIGNIFICANT_INTERNAL_DUPLICATION` | Significant Internal Duplication | TYPE | `dup_lines_local >= 10` | MEDIUM | 0.8 | Extract the part that the class writes twice (Extract Method), so that it is written once | [SIZE_COMPLEXITY, COHESION] | Significant Internal Duplication of the inFusion help documentation v1.8.0 (the code that is written twice inside one class); Duplicated Code of Lanza & Marinescu 2006 | Calibrated by this tool: the same definition as DUPLICATED_CODE (a duplicated block is a normalised block of five consecutive lines, the threshold is ten lines) |
 | `SIGNIFICANT_SIBLING_DUPLICATION` | Significant Sibling Duplication | TYPE | `dup_lines_sibling >= 10` | MEDIUM | 0.8 | Lift the part that the two siblings write twice into the common parent class (Pull Up), or extract it into a shared helper type | [SIZE_COMPLEXITY, COHESION, HIERARCHIES] | One of the three kinds of duplication of the inFusion help documentation v1.8.0 (Significant Sibling Duplication); Duplicated Code of Lanza & Marinescu 2006 (the duplication across classes) | Calibrated by this tool: the same definition as DUPLICATED_CODE (a duplicated block is a normalised block of five consecutive lines, the threshold is ten lines); the reading of 'siblings' (sharing one direct supertype) is defined by this tool |
+| `SIGNIFICANT_EXTERNAL_DUPLICATION` | Significant External Duplication | PACKAGE | `dup_lines_package >= 10` | MEDIUM | 0.8 | Extract the block that two packages write twice (Extract Method / Extract Class), or move it into a shared helper | [SIZE_COMPLEXITY, COHESION] | Significant External Duplication of the inFusion help documentation v1.8.0 (the code that two packages write twice); Duplicated Code of Lanza & Marinescu 2006 | Calibrated by this tool: the same definition as DUPLICATED_CODE (a duplicated block is a normalised block of five consecutive lines, the threshold is ten lines); the reading of 'external' (the block is written in two different packages) is defined by this tool |
 | `DIVERGENT_CHANGE` | Divergent Change | TYPE | `nom >= 8 and client_classes >= 5` | MEDIUM | 0.8 | Split the class by responsibility, or give the needs of the different clients to different collaborators | [COHESION, SIZE_COMPLEXITY] | Fowler, Refactoring: Divergent Change (one class changes for different reasons and in different ways) | Calibrated by this tool (Fowler gives no number) |
 | `SPECULATIVE_GENERALITY` | Speculative Generality | TYPE | `nom >= 8 and unused_members >= 5` | LOW | 0.4 | Delete the members that nobody calls and keep the ones that are really called | [SIZE_COMPLEXITY] | Fowler, Refactoring: Speculative Generality (an abstraction kept for a requirement that will never come) | Calibrated by this tool (Fowler gives no number) |
 | `SHOTGUN_SURGERY` | Shotgun Surgery | TYPE | `shared_attributes >= 2 and noa >= 3` | MEDIUM | 0.9 | Gather the data that has to change together in one place, or use a callback or an event to gather the points of change | [COUPLING, COHESION] | Fowler, Refactoring: Shotgun Surgery; Shotgun Surgery of the inFusion help documentation v1.8.0 | Calibrated by this tool (inFusion gives no number) |
@@ -107,6 +108,7 @@ formula of its impact inside the product.
 | `DUPLICATED_CODE` \| `dup_lines >= 20 and dup_ratio >= 0.3` \| MEDIUM | 2.0 | Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), Duplicated Code; the three kinds of duplication (inside, across and between siblings) of the inFusion help documentation v1.8.0; Fowler, Refactoring: Duplicated Code | Calibrated by this tool: a duplicated block is a normalised block of five consecutive lines |
 | `DUPLICATED_CODE` \| `dup_lines >= 40 and dup_ratio >= 0.4` \| HIGH | 3.0 | Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), Duplicated Code; the three kinds of duplication (inside, across and between siblings) of the inFusion help documentation v1.8.0; Fowler, Refactoring: Duplicated Code | Calibrated by this tool: a duplicated block is a normalised block of five consecutive lines |
 | `SIGNIFICANT_INTERNAL_DUPLICATION` \| `dup_lines_local >= 20` \| HIGH | 3.0 | Significant Internal Duplication of the inFusion help documentation v1.8.0 (the code that is written twice inside one class); Duplicated Code of Lanza & Marinescu 2006 | Calibrated by this tool: the same definition as DUPLICATED_CODE (a duplicated block is a normalised block of five consecutive lines, the threshold is ten lines) |
+| `SIGNIFICANT_EXTERNAL_DUPLICATION` \| `dup_lines_package >= 20` \| HIGH | 3.0 | Significant External Duplication of the inFusion help documentation v1.8.0 (the code that two packages write twice); Duplicated Code of Lanza & Marinescu 2006 | Calibrated by this tool: the same definition as DUPLICATED_CODE (a duplicated block is a normalised block of five consecutive lines, the threshold is ten lines) |
 | `DIVERGENT_CHANGE` \| `nom >= 15 and client_classes >= 12` \| HIGH | 3.0 | Fowler, Refactoring: Divergent Change (one class changes for different reasons and in different ways) | Calibrated by this tool (Fowler gives no number) |
 | `FEATURE_ENVY` \| `atfd > 15 and laa < 0.2` \| HIGH | 3.0 | Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), Feature Envy (inFusion and iPlasma use the same criterion) | Academic baseline (baselines/academic-baseline.yml): FEW=5, LAA=1/3 (Lanza & Marinescu 2006) |
 | `LONG_METHOD` \| `loc > 150` \| MEDIUM | 2.0 | Fowler, Refactoring: Long Method | Calibrated by this tool on the width of a line of the language |
@@ -123,7 +125,7 @@ formula of its impact inside the product.
 
 ### 4.1 At a glance
 
-Of the 31 rules, **17 have exactly the same criterion in all nine languages**, 11 differ because
+Of the 32 rules, **18 have exactly the same criterion in all nine languages**, 11 differ because
 the semantics of the language differ, and 3 are not held by all nine of them (one of them is "not applicable to Go and to Rust, therefore deleted", one is "not applicable to Go and to C/C++", one is "not applicable to Java").
 
 | Rule | Language | Criterion |
@@ -235,12 +237,12 @@ type FileReader struct{ f *os.File }   // does not extend Reader, it contains it
 ```
 
 Such code cannot "refuse an inheritance": it inherits no state and has nothing to override. Keeping
-the rule would make it a rule that can never fire. The Go rule set therefore has **29 rules**, not 31.
+the rule would make it a rule that can never fire. The Go rule set therefore has **30 rules**, not 32.
 Deleting a rule that does not apply and writing down the reason is more honest than keeping a dead rule.
 
 Rust is the same in the first part: a trait is a promise and not an ancestor, so there is no parent
 state to refuse either, and the `REFUSED_BEQUEST` is not in the rule set of Rust for the same reason.
-That is why Rust has **30 rules** and not 31.
+That is why Rust has **31 rules** and not 32.
 
 The second rule is a different story. An unused import in Go is a compile error, so there is nothing
 to find there, and C/C++ uses `#include` rather than an import: the rule does not apply to those two
@@ -386,6 +388,7 @@ sample is in the *Language Frontend Design Report*).
 | `SAP_BREAKER` | 1 | 0 | 1 | 1 | 0 | 1 | 6 | 0 | 10 |
 | `SCHIZOPHRENIC_CLASS` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `SHOTGUN_SURGERY` | 0 | 0 | 0 | 1 | 0 | 0 | 2 | 1 | 4 |
+| `SIGNIFICANT_EXTERNAL_DUPLICATION` | 0 | 0 | 0 | 2 | 0 | 0 | 2 | 0 | 4 |
 | `SIGNIFICANT_INTERNAL_DUPLICATION` | 0 | 0 | 1 | 1 | 0 | 0 | 1 | 0 | 3 |
 | `SIGNIFICANT_SIBLING_DUPLICATION` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `SPECULATIVE_GENERALITY` | 1 | 0 | 1 | 1 | 0 | 0 | 1 | 0 | 4 |
@@ -394,7 +397,7 @@ sample is in the *Language Frontend Design Report*).
 | `UNNECESSARY_COUPLING` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `UNSTABLE_DEPENDENCIES` | 2 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 3 |
 | `UTILITY_CLASS` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 2 |
-| **Total** | 18 | 0 | 21 | 25 | 13 | 3 | 41 | 25 | 146 |
+| **Total** | 18 | 0 | 21 | 27 | 13 | 3 | 43 | 25 | 150 |
 
 > What this round changed for `REFUSED_BEQUEST`: the criterion is now the **share** of the
 > inherited members that are neither used nor overridden, and not a yes-or-no answer. The
@@ -415,6 +418,14 @@ sample is in the *Language Frontend Design Report*).
 > subclasses) adds no hit here: no class of the eight samples has ten of them. The row of the
 > `COMPLEX_METHOD` was **wrong before** - it read ArkTS 1 and Go 2 and carried no total; the
 > measured row is ArkTS 1, Go 1 and a total of 2.
+>
+> What this round changed for `SIGNIFICANT_EXTERNAL_DUPLICATION`: the rule reads the code
+> lines that **two packages** write the same way. It fires on the rule samples of every
+> language - twice on those of Java, of TypeScript, of JavaScript, of ArkTS, of Kotlin and of
+> Go, and four times on those of Python, of C/C++ and of Rust (there the packages of the
+> groups of the coupling and of the methods write the same block as well) - and on two of the
+> eight sample projects: the `billing` package and the `shop` package of the TypeScript
+> sample and of the Kotlin sample, two findings each.
 >
 > What this round changed for `SCHIZOPHRENIC_CLASS`: the criterion of inFusion has three
 > clauses (a low cohesion, many interfaces and different clients), and the rule now reads

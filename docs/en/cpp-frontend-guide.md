@@ -313,8 +313,8 @@ and the system-level metrics gain `SYS_FREE_FUNCTIONS` and `SYS_GLOBALS`.
 
 ## 7. How the C++ rule set differs from Java's
 
-`rules/cxx-flaws.yml` has **30 rules** in total (20 of the type scope, 8 of the method scope and
-2 of the package scope), and the core has **30** as well. They do **not** correspond one to
+`rules/cxx-flaws.yml` has **31 rules** in total (20 of the type scope, 8 of the method scope and
+3 of the package scope), and the core has **31** as well. They do **not** correspond one to
 one:
 
 | Rule | The criterion of the core | The criterion of C/C++ | Reason |
@@ -461,7 +461,7 @@ searching upward from the current directory for `tools/libclang/` → handing th
 | the defects are detectable and their values can be checked by hand | ✅ | 5 detected: too deep nesting, data class, too long parameter list, lack of generality, traditional breaker, each with a trace |
 | the values agree with the Java frontend for the same algorithm | ✅ | `CrossLanguageConsistencyTest`: complexity/LOC/NLOC/nesting/parameters/attributes/type weight are equal item by item |
 | every metric has at least one hand-computed sample | ✅ | `ExtendedMetricsTest` (10 cases, covering 30 new metrics) |
-| the rule set is evaluable | ✅ | `CxxRulesTest`: the conditions and the severity bands of all 30 rules are evaluable |
+| the rule set is evaluable | ✅ | `CxxRulesTest`: the conditions and the severity bands of all 31 rules are evaluable |
 | end to end | ✅ | `CxxAnalysisTest`: model → 112 metrics → defects → QDI |
 | merging across translation units | ✅ | `CxxMultiFileTest`: the declaration in the header and the definition in the source file converge into one member (LOC takes the definition, not the union) |
 | free functions and global variables enter the model | ✅ | `CxxMultiFileTest`: `total(2)` and `main(0)` enter the model and the metrics, pyramid freeFunctions=2 |

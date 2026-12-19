@@ -7,7 +7,7 @@
 > 或者一本坏味道目录。指不到的，就不是度量，是本工具自己发明的东西：它要么被撤掉，
 > 要么被明确标注为「本工具自定义」，并且只许去支撑那些本身有出处的判据。
 
-这份台账是这条铁律的账本。它逐条列出 110 个度量 id 与 31 条坏味道规则的出处，
+这份台账是这条铁律的账本。它逐条列出 111 个度量 id 与 32 条坏味道规则的出处，
 并把出处分成三档，让「哪些是学来的、哪些是推来的、哪些是本工具自己写的」一眼可辨。
 
 ## 1. 出处的三档
@@ -180,6 +180,7 @@ P10；样本不足时回退到学术基线。方案只规定了「样本不足�
 | `MIF` | 包形态族 | 本工具自定义（**没有可核到的出处，已定案**；按 Martin 1994 的 `I = Ce/(Ce+CA)` 写，本度量等于 `1/(1+类型数/(CE+CA))`） | 本工具自定义 |
 | `PACKAGE_LOC` | 包形态族 | 本工具自定义 | 本工具自定义 |
 | `PACKAGE_CYCLO` | 包形态族 | 本工具自定义 | 本工具自定义 |
+| `DUP_LINES_PACKAGE` | 包形态族 | 本工具自定义 | 本工具自定义 |
 | `CLUMP_PARAMS` | 包形态族 | Lanza & Marinescu 2006（Data Clumps） | 文献 |
 | `SYS_TYPES` | 系统族 | 派生自 Overview Pyramid 的类数与包数 | 派生 |
 | `SYS_PACKAGES` | 系统族 | 派生自 Overview Pyramid 的包数 | 派生 |
@@ -203,11 +204,11 @@ P10；样本不足时回退到学术基线。方案只规定了「样本不足�
 | `IS_EXPORTED` | 类型标记族 | 是否对外导出（1 / 0；前端读 `export` 修饰符，见《度量口径》§0.6） | 本工具自定义 |
 | `NPA` | 可见性族 | 缺陷预测文献的 NPA（公开属性数；Lanza & Marinescu 2006 的目录中作 NOPA） | 文献 |
 
-### 2.1 十八个本工具自定义的度量：逐条评估
+### 2.1 十九个本工具自定义的度量：逐条评估
 
 上表里标着「本工具自定义」的度量有两类：一类是**只为有出处的判据落的中间量**
 （`GLOBAL_ACCESSES`、`CROSS_PACKAGE_GLOBAL_ACCESSES`、`NOO_SUPERCLASS`、`IS_EXPORTED`），
-它们按定义不能单独当判据；另一类是**能独立评价的度量**，共 18 个。gap-list 的 C1 问的是
+它们按定义不能单独当判据；另一类是**能独立评价的度量**，共 19 个。gap-list 的 C1 问的是
 后者：每一个能不能换成文献里有名字的度量。**本轮逐条评估过了，结论是：绝大多数没有可追溯的
 同名度量**，只有两三个能说出最接近的邻居，而邻居的口径并不一样。下表写的是**实现本身**
 （读代码读出来的），不是印象。
@@ -232,19 +233,20 @@ P10；样本不足时回退到学术基线。方案只规定了「样本不足�
 | `ATFD_W` | 加权 ATFD：直接读字段记 2，经访问器读 1 | `ATFD`（Lanza & Marinescu 2006）数的是外部属性数 | 加权形式没有同名度量，**权重（2 / 1）没有可核到的出处**，见 C3 | 无同名度量；是 `ATFD` 的加权变体，权重按工具自定义声明 |
 | `PACKAGE_LOC` | 包内成员的行数之和（含自由函数） | 无（文献有类型级 LOC） | 层级不同 | 是**有名字度量的和**（LOC 的和） |
 | `PACKAGE_CYCLO` | 包内成员的复杂度之和（含自由函数） | 无（文献有类型级复杂度） | 层级不同 | 是**有名字度量的和**（复杂度的和） |
+| `DUP_LINES_PACKAGE` | 本包代码行中被**另一个包**也写出同样一块的那些行数 | 无（文献的重复一族数的是两个类型共享的代码，层级是类型） | 文献里没有包这一层级上的重复度量 | 无同名度量；它是 inFusion 帮助文档 v1.8.0 Significant External Duplication 所依据的度量 |
 
-**结论**：18 个里，14 个在文献里找不到可追溯的同名度量（其中 `ATFD_W` 是 `ATFD` 的加权变体，
+**结论**：19 个里，15 个在文献里找不到可追溯的同名度量（其中 `ATFD_W` 是 `ATFD` 的加权变体，
 权重本身没有可核到的出处），2 个是已有度量在另一层级的和
 （`PACKAGE_LOC`、`PACKAGE_CYCLO`），1 个与文献度量只差一个字段（`NSTATIC` = DSM + 静态
 字段），1 个没有可核到的出处（`MIF`）。因此**它们继续按「本工具自定义」声明**，并且仍然只被
 允许支撑**本身有出处的判据** —— 这条规矩已经写在本仓库的规则文件与度量口径里。
 
 
-## 3. 坏味道：31 条规则的出处与阈值出处
+## 3. 坏味道：32 条规则的出处与阈值出处
 
-> 下表的判定式与代码里的规则文件**逐条核对过**：《坏味道设计报告》§2 的 31 条、
-> 《度量口径》§9 的 31 条，以及《坏味道设计报告》§4.1 的跨语言判定式（32 行、
-> **117 个「规则 × 语言」组合**）与八份规则文件**一致** —— 其中 112 个组合的判定式与规则文件
+> 下表的判定式与代码里的规则文件**逐条核对过**：《坏味道设计报告》§2 的 32 条、
+> 《度量口径》§9 的 32 条，以及《坏味道设计报告》§4.1 的跨语言判定式（34 行、
+> **126 个「规则 × 语言」组合**）与八份规则文件**一致** —— 其中 121 个组合的判定式与规则文件
 > 一字不差，另外 5 个是文档写明的「该语言不适用」（Go 与 Rust 没有实现继承；Go 与 C/C++ 没有
 > 未使用的 import；Java 没有全局变量）。
 
@@ -266,6 +268,7 @@ P10；样本不足时回退到学术基线。方案只规定了「样本不足�
 | `DUPLICATED_CODE` | 重复代码 (Duplicated Code) | Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) Duplicated Code；inFusion 帮助文档 v1.8.0 内部/外部/兄弟三型重复；Fowler《Refactoring》 Duplicated Code | 本工具标定：重复块口径为连续 5 行的规范化块 |
 | `SIGNIFICANT_SIBLING_DUPLICATION` | 显著兄弟重复 (Significant Sibling Duplication) | inFusion 帮助文档 v1.8.0 三型重复之一（兄弟重复 Significant Sibling Duplication）；Lanza & Marinescu 2006 Duplicated Code（跨类重复） | 本工具标定：与 DUPLICATED_CODE 同口径（重复块为连续 5 行的规范化块，阈值 10 行）；「兄弟」的读法（共享同一个直接父类型）是本工具自定 |
 | `SIGNIFICANT_INTERNAL_DUPLICATION` | 类内显著重复 (Significant Internal Duplication) | inFusion 帮助文档 v1.8.0 类内重复（一个类型内部被写了两遍的代码）；Lanza & Marinescu 2006 Duplicated Code | 本工具标定：与 DUPLICATED_CODE 同口径（重复块为连续 5 行的规范化块，阈值 10 行） |
+| `SIGNIFICANT_EXTERNAL_DUPLICATION` | 跨包显著重复 (Significant External Duplication) | inFusion 帮助文档 v1.8.0 三型重复之一（外部重复 Significant External Duplication，两个包写着同样的代码）；Lanza & Marinescu 2006 Duplicated Code（跨包重复） | 本工具标定：与 DUPLICATED_CODE 同口径（重复块为连续 5 行的规范化块，阈值 10 行）；「外部」的读法（同一个块被两个不同的包写出）由本工具定义 |
 | `DIVERGENT_CHANGE` | 发散式修改 (Divergent Change) | Fowler《Refactoring》 Divergent Change（一个类因不同的原因而以不同的方式变化） | 本工具标定（Fowler 未给出数值） |
 | `SPECULATIVE_GENERALITY` | 夸夸其谈的通用性 (Speculative Generality) | Fowler《Refactoring》 Speculative Generality（为永远不会出现的需求预留的抽象） | 本工具标定（Fowler 未给出数值） |
 | `SHOTGUN_SURGERY` | 霰弹式修改 (Shotgun Surgery) | Fowler《Refactoring》 Shotgun Surgery；inFusion 帮助文档 v1.8.0 Shotgun Surgery | 本工具标定（inFusion 未给出数值） |

@@ -19,12 +19,12 @@ Every calculator declares its scope, and the scope decides which ids a rule may 
 
 | Scope | Calculators | Meaning | A typical criterion |
 |---|---|---|---|
-| `TYPE` | 67 | one type (class / interface / struct) | `wmc >= 47 and afd > 5 and tcc < 0.333` |
-| `METHOD` | 13 | one behavioural entity (method / function / free function) | `atfd > 5 and laa < 0.333` |
-| `PACKAGE` | 14 | one package (directory / namespace) | `ce + ca > 0 and abs(a + if - 1) > 0.3` |
+| `TYPE` | 70 | one type (class / interface / struct) | `wmc >= 47 and afd > 5 and tcc < 0.333` |
+| `METHOD` | 15 | one behavioural entity (method / function / free function) | `atfd > 5 and laa < 0.333` |
+| `PACKAGE` | 15 | one package (directory / namespace) | `ce + ca > 0 and abs(a + if - 1) > 0.3` |
 | `SYSTEM` | 15 | the whole system | none (reported, never judged) |
 
-In total **110 metric calculators and 106 distinct metric ids**.
+In total **115 metric calculators and 111 distinct metric ids**.
 The id count is lower because **one id may exist in several scopes**: the engine picks the variant
 that matches the scope of the rule, so a method rule may say `cyclo > 20` and a class rule may say the
 same thing about the sum.
@@ -38,9 +38,9 @@ same thing about the sum.
 | `CouplingMetrics` | Coupling | 16 |
 | `InheritanceMetrics` | Inheritance | 7 |
 | `MethodShapeMetrics` | Method shape | 12 |
-| `RelationShapeMetrics` | Relations | 19 |
+| `RelationShapeMetrics` | Relations | 20 |
 | `CrossProceduralMetrics` | Cross-procedural | 9 |
-| `PackageShapeMetrics` | Package shape | 5 |
+| `PackageShapeMetrics` | Package shape | 6 |
 | `SystemShapeMetrics` | System | 15 |
 | `TypeMetrics` | Type markers | 5 |
 | `VisibilityMetrics` | Visibility | 1 |
@@ -62,7 +62,7 @@ The metrics never rescan the member collections; **they read the edges of the mo
 `MetricContext` builds the index once per analysis and five metric chains share it.
 Fixing one place fixes five at once: that was the main conclusion of the accuracy audit.
 
-## 2. The complete metric list (114 calculators)
+## 2. The complete metric list (115 calculators)
 
 The table follows the implementation groups. The **definition** column is the javadoc of the
 calculator, taken from the code; the Chinese edition of this table lives in the first part and
@@ -162,6 +162,7 @@ carries the literature source and the deliberate deviations.
 | Package shape | `MIF` | PACKAGE | The modified instability factor: the share of the dependencies of a package that reaches the packages outside of it. | `PackageShapeMetrics.ModifiedInstability` |
 | Package shape | `PACKAGE_LOC` | PACKAGE | The number of lines of code of a package. | `PackageShapeMetrics.PackageLoc` |
 | Package shape | `PACKAGE_CYCLO` | PACKAGE | The total complexity of the members of a package. | `PackageShapeMetrics.PackageCyclo` |
+| Package shape | `DUP_LINES_PACKAGE` | PACKAGE | The number of the code lines of the package that another package writes the same way.  A block of five normalised lines that two packages write is the external duplication; a copy that stays inside one package is the duplication of the types of that package and is counted there. | `PackageShapeMetrics.DuplicatedLinesPackage` |
 | Package shape | `CLUMP_PARAMS` | TYPE | The number of parameters of a type that travel together.  Two parameters that always appear together in the signatures of several types form a clump of data. A type that passes such a clump around carries data that belongs together ... | `PackageShapeMetrics.ClumpParameters` |
 | System | `SYS_TYPES` | SYSTEM | The number of types of the system. | `SystemShapeMetrics.Types` |
 | System | `SYS_PACKAGES` | SYSTEM | The number of packages of the system. | `SystemShapeMetrics.Packages` |

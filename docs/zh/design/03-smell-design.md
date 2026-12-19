@@ -20,11 +20,11 @@
 
 | | 数量 | 说明 |
 |---|---|---|
-| 坏味道 | **32 种** | 31 条规则 + 1 条架构层缺陷（包循环依赖） |
+| 坏味道 | **33 种** | 32 条规则 + 1 条架构层缺陷（包循环依赖） |
 | 规则集 | 9 份 | core 三份（class / method / package）+ 每个前端一份 |
-| 每份规则集的条数 | Java 30 / C/C++ 30 / Python 31 / TypeScript 31 / JavaScript 31 / ArkTS 31 / Kotlin 31 / Go 29 / Rust 30 | Go 少两条、Rust 少一条、C/C++ 少一条（见 §4.3） |
+| 每份规则集的条数 | Java 31 / C/C++ 31 / Python 32 / TypeScript 32 / JavaScript 32 / ArkTS 32 / Kotlin 32 / Go 30 / Rust 31 | Go 少两条、Rust 少一条、C/C++ 少一条（见 §4.3） |
 
-> inFusion 有 24 种坏味道，本工具多一条：包循环依赖在 inFusion 里是一类结构性缺陷，在这里与其它 31 条并列，计入同一个 QDI。
+> inFusion 有 24 种坏味道，本工具多一条：包循环依赖在 inFusion 里是一类结构性缺陷，在这里与其它 32 条并列，计入同一个 QDI。
 
 ### 1.3 层级
 
@@ -40,7 +40,7 @@
 每一条缺陷都带着它自己的判定式、实际值与阈值，报告里可以下钻到每一个子条件。
 这是“可以被讨论”的技术条件。
 
-## 2. 31 条规则清单
+## 2. 32 条规则清单
 
 判定式一栏给的是 **Java 规则集**（core 的基准）；其余八种语言的差异见 §4。
 
@@ -62,6 +62,7 @@
 | `DUPLICATED_CODE` | 重复代码 (Duplicated Code) | TYPE | `dup_lines >= 10` | MEDIUM | 0.9 | 抽取公共部分 (Extract Method / Extract Class) | [SIZE_COMPLEXITY, COHESION] | Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) Duplicated Code；inFusion 帮助文档 v1.8.0 内部/外部/兄弟三型重复；Fowler《Refactoring》 Duplicated Code | 本工具标定：重复块口径为连续 5 行的规范化块 |
 | `SIGNIFICANT_INTERNAL_DUPLICATION` | 类内显著重复 (Significant Internal Duplication) | TYPE | `dup_lines_local >= 10` | MEDIUM | 0.8 | 抽取类中被写了两遍的部分 (Extract Method)，让它只写一遍 | [SIZE_COMPLEXITY, COHESION] | inFusion 帮助文档 v1.8.0 Significant Internal Duplication（一个类内部被写了两遍的代码）；Lanza & Marinescu 2006 Duplicated Code | 本工具标定：与 DUPLICATED_CODE 同口径（重复块为连续 5 行的规范化块，阈值 10 行） |
 | `SIGNIFICANT_SIBLING_DUPLICATION` | 显著兄弟重复 (Significant Sibling Duplication) | TYPE | `dup_lines_sibling >= 10` | MEDIUM | 0.8 | 把两个兄弟写重的部分上提到共同的父类 (Pull Up)，或抽取为共享的辅助类型 | [SIZE_COMPLEXITY, COHESION, HIERARCHIES] | inFusion 帮助文档 v1.8.0 三型重复之一（兄弟重复 Significant Sibling Duplication）；Lanza & Marinescu 2006 Duplicated Code（跨类重复） | 本工具标定：与 DUPLICATED_CODE 同口径（重复块为连续 5 行的规范化块，阈值 10 行）；「兄弟」的读法（共享同一个直接父类型）是本工具自定 |
+| `SIGNIFICANT_EXTERNAL_DUPLICATION` | 跨包显著重复 (Significant External Duplication) | PACKAGE | `dup_lines_package >= 10` | MEDIUM | 0.8 | 抽取两个包写重了的那块 (Extract Method / Extract Class)，或把它移进共享的辅助类型 | [SIZE_COMPLEXITY, COHESION] | inFusion 帮助文档 v1.8.0 Significant External Duplication（两个包写着同样的代码）；Lanza & Marinescu 2006 Duplicated Code | 本工具标定：与 DUPLICATED_CODE 同口径（重复块为连续 5 行的规范化块，阈值 10 行）；「外部」的读法（同一个块被两个不同的包写出）由本工具定义 |
 | `DIVERGENT_CHANGE` | 发散式修改 (Divergent Change) | TYPE | `nom >= 8 and client_classes >= 5` | MEDIUM | 0.8 | 按职责拆分类，或把不同客户端的需求交给不同的协作者 | [COHESION, SIZE_COMPLEXITY] | Fowler《Refactoring》 Divergent Change（一个类因不同的原因而以不同的方式变化） | 本工具标定（Fowler 未给出数值） |
 | `SPECULATIVE_GENERALITY` | 夸夸其谈的通用性 (Speculative Generality) | TYPE | `nom >= 8 and unused_members >= 5` | LOW | 0.4 | 删除没有人使用的成员，只保留真正被调用到的那些 | [SIZE_COMPLEXITY] | Fowler《Refactoring》 Speculative Generality（为永远不会出现的需求预留的抽象） | 本工具标定（Fowler 未给出数值） |
 | `SHOTGUN_SURGERY` | 霰弹式修改 (Shotgun Surgery) | TYPE | `shared_attributes >= 2 and noa >= 3` | MEDIUM | 0.9 | 把需要一起修改的数据收拢到一个地方，或改用回调/事件把改动点集中起来 | [COUPLING, COHESION] | Fowler《Refactoring》 Shotgun Surgery；inFusion 帮助文档 v1.8.0 Shotgun Surgery | 本工具标定（inFusion 未给出数值） |
@@ -100,6 +101,7 @@ inFusion 把影响度的内部公式留在了产品里。
 | `DUPLICATED_CODE` \| `dup_lines >= 20 and dup_ratio >= 0.3` \| MEDIUM | 2.0 | Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) Duplicated Code；inFusion 帮助文档 v1.8.0 内部/外部/兄弟三型重复；Fowler《Refactoring》 Duplicated Code | 本工具标定：重复块口径为连续 5 行的规范化块 |
 | `DUPLICATED_CODE` \| `dup_lines >= 40 and dup_ratio >= 0.4` \| HIGH | 3.0 | Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) Duplicated Code；inFusion 帮助文档 v1.8.0 内部/外部/兄弟三型重复；Fowler《Refactoring》 Duplicated Code | 本工具标定：重复块口径为连续 5 行的规范化块 |
 | `SIGNIFICANT_INTERNAL_DUPLICATION` \| `dup_lines_local >= 20` \| HIGH | 3.0 | inFusion 帮助文档 v1.8.0 Significant Internal Duplication（一个类内部被写了两遍的代码）；Lanza & Marinescu 2006 Duplicated Code | 本工具标定：与 DUPLICATED_CODE 同口径（重复块为连续 5 行的规范化块，阈值 10 行） |
+| `SIGNIFICANT_EXTERNAL_DUPLICATION` \| `dup_lines_package >= 20` \| HIGH | 3.0 | inFusion 帮助文档 v1.8.0 Significant External Duplication（两个包写着同样的代码）；Lanza & Marinescu 2006 Duplicated Code | 本工具标定：与 DUPLICATED_CODE 同口径（重复块为连续 5 行的规范化块，阈值 10 行） |
 | `DIVERGENT_CHANGE` \| `nom >= 15 and client_classes >= 12` \| HIGH | 3.0 | Fowler《Refactoring》 Divergent Change（一个类因不同的原因而以不同的方式变化） | 本工具标定（Fowler 未给出数值） |
 | `FEATURE_ENVY` \| `atfd > 15 and laa < 0.2` \| HIGH | 3.0 | Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) Feature Envy（inFusion 与 iPlasma 采用同一套判据） | 学术基线（baselines/academic-baseline.yml）：FEW=5、LAA=1/3（Lanza & Marinescu 2006） |
 | `LONG_METHOD` \| `loc > 150` \| MEDIUM | 2.0 | Fowler《Refactoring》 Long Method | 本工具按语言行宽标定 |
@@ -116,7 +118,7 @@ inFusion 把影响度的内部公式留在了产品里。
 
 ### 4.1 差异总览
 
-31 条规则里，**17 条在九种语言中判据完全一致**，11 条因语言语义不同而改了判据，另有 3 条不在全部九种语言里（一条是“Go 与 Rust 不适用、直接删除”，一条是“Go 与 C/C++ 不适用”，一条是“Java 不适用”）。
+32 条规则里，**18 条在九种语言中判据完全一致**，11 条因语言语义不同而改了判据，另有 3 条不在全部九种语言里（一条是“Go 与 Rust 不适用、直接删除”，一条是“Go 与 C/C++ 不适用”，一条是“Java 不适用”）。
 
 | 规则 | 语言 | 判定式 |
 |---|---|---|
@@ -199,11 +201,11 @@ type FileReader struct{ f *os.File }   // 不继承 Reader，而是包含它的�
 
 这样的代码不可能“拒绝继承”——它没有继承任何状态，也没有需要重写什么。
 若硬把这条规则留下来，它就会是一条**永远不会命中的死规则**。
-因此 Go 的规则集是 **29 条**，而不是 31 条。
+因此 Go 的规则集是 **30 条**，而不是 32 条。
 删除一条不适用的规则、并把理由写进文档，比“保留一条不可能命中的规则”更实在。
 
 Rust 在这一点上与 Go 相同：trait 是承诺而不是父类，同样没有可以“拒绝”的父状态，
-所以 `REFUSED_BEQUEST` 也不在 Rust 的规则集里 —— Rust 的规则集是 **30 条**，而不是 31 条。
+所以 `REFUSED_BEQUEST` 也不在 Rust 的规则集里 —— Rust 的规则集是 **31 条**，而不是 32 条。
 
 另一条规则的情况不同。Go 里未使用的 import 是编译错误，根本不存在；C/C++ 用的是 `#include`
 而不是 import —— 这两种语言里没有「多余耦合」这件事，规则不适用。
@@ -334,6 +336,7 @@ JSON 报告把它们放在 `byFlawImpact` 一节里。单个的值取该类各�
 | `SAP_BREAKER` | 1 | 0 | 1 | 1 | 0 | 1 | 6 | 0 | 10 |
 | `SCHIZOPHRENIC_CLASS` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `SHOTGUN_SURGERY` | 0 | 0 | 0 | 1 | 0 | 0 | 2 | 1 | 4 |
+| `SIGNIFICANT_EXTERNAL_DUPLICATION` | 0 | 0 | 0 | 2 | 0 | 0 | 2 | 0 | 4 |
 | `SIGNIFICANT_INTERNAL_DUPLICATION` | 0 | 0 | 1 | 1 | 0 | 0 | 1 | 0 | 3 |
 | `SIGNIFICANT_SIBLING_DUPLICATION` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `SPECULATIVE_GENERALITY` | 1 | 0 | 1 | 1 | 0 | 0 | 1 | 0 | 4 |
@@ -342,7 +345,7 @@ JSON 报告把它们放在 `byFlawImpact` 一节里。单个的值取该类各�
 | `UNNECESSARY_COUPLING` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `UNSTABLE_DEPENDENCIES` | 2 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 3 |
 | `UTILITY_CLASS` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 2 |
-| **合计** | 18 | 0 | 21 | 25 | 13 | 3 | 41 | 25 | 146 |
+| **合计** | 18 | 0 | 21 | 27 | 13 | 3 | 43 | 25 | 150 |
 
 > 本轮 `REFUSED_BEQUEST` 的变化：判据改成**被继承成员里既没被使用也没被重写的那一份**，
 > 不再是是非题。Kotlin 样例因此命中两条而不是一条：样例里的 `Repeater` 继承了父类的三个成员，
@@ -358,6 +361,11 @@ JSON 报告把它们放在 `byFlawImpact` 一节里。单个的值取该类各�
 > `DISTORTED_HIERARCHY` 的宽度支（十个直接子类）在这些样例上没有增加命中：
 > 八个样例里没有哪个类有十个直接子类。`COMPLEX_METHOD` 那一行**此前是错的** ——
 > 它写的是 ArkTS 1、Go 2 且没有合计；实测是 ArkTS 1、Go 1，合计 2 条。
+>
+> 本轮 `SIGNIFICANT_EXTERNAL_DUPLICATION` 的变化：这条规则读的是**两个包**写着一样的那些代码行。
+> 它在九种语言的规则样例上都命中：Java、TypeScript、JavaScript、ArkTS、Kotlin、Go 各两条，
+> Python、C/C++、Rust 各四条（那三种语言里，耦合组与方法组的包也写着同一个块）—— 并且在八个
+> 样例工程中的两个上命中：TypeScript 样例与 Kotlin 样例的 `billing` 包与 `shop` 包，各两条。
 >
 > 本轮 `SCHIZOPHRENIC_CLASS` 的变化：inFusion 的判据有三段（低内聚、定义大量接口、
 > 被不同 client 使用），规则现在把三段都读进来，所以它在**八个样例工程上一个都不

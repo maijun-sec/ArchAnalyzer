@@ -377,16 +377,16 @@ the `architecture.yml` in the same directory (if there is one) is read as well, 
 
 ## 10. Capacity and performance
 
-Measured (the Java sources of this repository, 82 packages / 942 classes / 6 063 members / 70 624 lines):
+Measured (the Java sources of this repository, 82 packages / 949 classes / 6 116 members / 71 235 lines):
 
 | Measure | Value |
 |---|---|
 | the time of the analysis | see `build/full-build.log` and `build/cli-self-repo.log` |
-| the completeness of the model | 100% (62 698 references, 0 unresolved) |
-| the defects found | 1 601, covering 31 kinds of code smell |
-| the QDI | 3 777.82, 53.49 per thousand lines (58.87 per thousand effective lines) |
+| the completeness of the model | 100% (62 238 references, 0 unresolved) |
+| the defects found | 1 635, covering 32 kinds of code smell |
+| the QDI | 3 908.96, 54.87 per thousand lines (60.46 per thousand effective lines) |
 
-A completeness of 100% means that every one of the 62 698 references landed on an entity of the model.
+A completeness of 100% means that every one of the 62 238 references landed on an entity of the model.
 The one that did not land on it before — the `Helper` of the sample of the default package, which declares
 no package, so the symbol solver had no package to look in — is resolved now (the source roots of the symbol
 solver were filled in, see D16).
@@ -398,10 +398,10 @@ solver were filled in, see D16).
 |---|---|
 | the size of the corpus | 2678 files / about 1 076 000 lines of source |
 | the size of the model | 173 packages / 9 220 types / 60 055 members / 5 812 free functions / 804 825 lines of code |
-| the time of the analysis | 1 887 seconds for the analysis and the HTML report together (`-Xmx6g`, JDK 25.0.2), about 0.70 seconds per file |
+| the time of the analysis | 1 890 seconds for the analysis alone (`-Xmx3g`, JDK 25.0.2), about 0.70 seconds per file |
 | the completeness of the model | 99.40% (328 295 references, 1 973 unresolved) |
-| the defects found | 18 880, covering 31 kinds of code smell |
-| the QDI | 41 498.94, 51.56 per thousand lines (60.06 per thousand effective lines) |
+| the defects found | 18 935, covering 32 kinds of code smell |
+| the QDI | 41 704.38, 51.82 per thousand lines (60.36 per thousand effective lines) |
 
 That 99.40% is what the resolver reaches on the whole library now: the type references and the
 global accesses are at 100%, the calls at 99.45% and the attributes at 99.03%. The 1 973 that are

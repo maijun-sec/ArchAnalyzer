@@ -1049,6 +1049,15 @@ This is **the most important point of difference between the in-house tool and i
    - they belong to different types and they have a common supertype -> Sibling Duplication
 ~~~
 
+**The reading of "external" is declared by this tool.** The summary table of this section
+(the row 18) gives the scope *Package/System* and the content *duplicated fragments across
+packages/modules*, while the classification above writes *different types but to the same
+package*. The two do not agree, and the gap list writes the row down as **B10**. **This tool
+follows the summary table**: the rule `SIGNIFICANT_EXTERNAL_DUPLICATION` reads
+`dup_lines_package >= 10`, and the measure `DUP_LINES_PACKAGE` counts the code lines of a
+package that lie in a block that **another package** writes as well. The deviation is
+declared in the Metric Definitions, section 10 (the row 20).
+
 For a large scale it is recommended to do type-level preprocessing first (skip generated code, skip test code), and to chunk large files.
 
 ### 12.8 The L5 quality model and QDI

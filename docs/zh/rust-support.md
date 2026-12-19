@@ -12,7 +12,7 @@
 >
 > **当前的进展**：探针做了，两个决定写下来了，前端已经存在。模块 `arch-analyzer-rust` 是本工具的第九个前端，
 > 审计表里 Rust 的那一列挨着另外八列，Rust 的度量在度量口径文档里有了自己的一章（§24）。
-> Rust 的规则也有自己的真值，规则集里的二十七条规则每一条都在自己的样例上触发。
+> Rust 的规则也有自己的真值，规则集里的三十一条规则每一条都在自己的样例上触发。
 > 文法的极限写在本文 §6 里，而且那是解析器的极限，不是模型的极限：文法读得懂的 Rust 项目，
 > 得到的模型和 Java 项目的模型是同一个模型。
 
@@ -202,7 +202,7 @@ Java 里类型之间有两种边：*is-a*（类继承类）和 *implements*（�
 | 模块级的 `const` 与 `static` 是模块的全局量 | `GAGD`、`GLOBAL_ACCESSES` 与全局数据访问判据 | 它们是模块的全局量，和 Go 包里的变量一样 |
 | struct 的字段一个一个定可见性 | 属性 | 可见性按字段定，和 Java 一样 |
 
-### 4.4 规则集：29 条里哪几条能留
+### 4.4 规则集：31 条里哪几条能留
 
 | 规则 | Rust |
 |---|---|
@@ -213,7 +213,7 @@ Java 里类型之间有两种边：*is-a*（类继承类）和 *implements*（�
 | SAP_BREAKER | 判据里的「a」是接口数除以类型数；Rust 是 trait 数除以类型数 |
 | UNSTABLE_DEPENDENCIES、UNNECESSARY_COUPLING | 在模块层适用 |
 | GLOBAL_DATA_ACCESS | 适用：模块的 `static` 就是那个模块的全局量 |
-| MESSAGE_CHAINS、DEEP_NESTING、LONG_METHOD、COMPLEX_METHOD、LONG_PARAMETER_LIST、DUPLICATED_CODE、SIGNIFICANT_SIBLING_DUPLICATION | 适用；阈值要在 Rust 代码上重新标定，因为 `rustfmt` 有自己的写法（4 空格缩进、100 列宽） |
+| MESSAGE_CHAINS、DEEP_NESTING、LONG_METHOD、COMPLEX_METHOD、LONG_PARAMETER_LIST、DUPLICATED_CODE、SIGNIFICANT_SIBLING_DUPLICATION、SIGNIFICANT_EXTERNAL_DUPLICATION | 适用；阈值要在 Rust 代码上重新标定，因为 `rustfmt` 有自己的写法（4 空格缩进、100 列宽） |
 | UNUSED_IMPORTS、未使用的成员 | 适用 |
 
 ## 5. 做出来的东西
@@ -225,7 +225,7 @@ Java 里类型之间有两种边：*is-a*（类继承类）和 *implements*（�
 | 0 | **文法探针** | **完成**：28 个 crate、586 个文件、185,272 行，以及 §3 里的六处补丁 |
 | 1 | **前端** | **完成**：模块 `arch-analyzer-rust`、模型构建器、类型读取器、解析器、复杂度计数器与规则集 |
 | 2 | **Rust 的度量口径** | **完成**：度量口径文档的 §24 |
-| 3 | **规则集** | **完成**：`rust-flaws.yml`，核心的 30 条规则，配上 Rust 改掉的阈值与判据 |
+| 3 | **规则集** | **完成**：`rust-flaws.yml`，核心的 31 条规则，配上 Rust 改掉的阈值与判据 |
 | 4 | **跨语言测试** | **完成**：Rust 是审计表里的第九列，807 个格子，其中 74 个与 Java 那一列不同，每一个都有解释 |
 | 5 | **样例工程** | **完成**：规则的样例，以及每条规则在样例上触发的真值 |
 
@@ -241,7 +241,7 @@ Java 里类型之间有两种边：*is-a*（类继承类）和 *implements*（�
 模块里的变量，以及 `match` 的各个分支。
 
 Rust 的规则也有自己的真值（`RustRuleGroundTruthTest`，8 例）：同样的七组样例也用 Rust 写了一遍 ——
-**43 个样例文件**、**31 条规则**、**99 条发现** —— 而每一个期望值都是从样例与判据手算的。
+**43 个样例文件**、**32 条规则**、**101 条发现** —— 而每一个期望值都是从样例与判据手算的。
 **Rust 规则集里的每一条规则都在自己的样例上触发。** 其中两条读的是承诺之树，层级的样例说明了这一点：
 四个承诺的链给出深度 1、2、3、4，于是畸形的继承报出第三个承诺与第四个承诺；而那个兑现了父承诺却不写
 自己东西的子承诺，被传统的破坏者报出。调用链也被读到了：调用链的样例走了六个调用，那条链长六，
