@@ -14,8 +14,8 @@ Current state: **all nine frontends — Java, C/C++, Python, TypeScript, JavaScr
 | Metrics | **110 metric calculators** (106 distinct metric ids) | SIZE / COHESION / COUPLING / INHERITANCE / shape / relations / cross-procedural / package shape / system level / visibility |
 | Bad smells | **32 kinds** (31 rules + the architectural cycle dependency) | more than inFusion's 24 kinds |
 | Language frontends | Java (java-parser), C/C++ (libclang), Python (CPython ast), TypeScript / JavaScript (TS compiler), ArkTS (the official ArkTS compiler), Kotlin (Kotlin compiler), Go (a vendored ANTLR grammar, Go 1.18 generics included), Rust (a vendored ANTLR grammar, the traits, the macros and the generics included) | peers, the main code of one never references another, they only share the core (only the test domain depends on each other) |
-| Reports | JSON (machine contract) + HTML (self-contained review page) + the dependency map (a page of its own) | three views of the same data |
-| Tests | 1403 | core 305 / java 59 / cxx 83 / python 397 / typescript 177 / arkts 88 / kotlin 93 / go 97 / rust 69 / audit 35 (including the cross-language consistency checks, the model round-trip losslessness checks, the absolute ground truth of all 106 metric ids, the table of all 106 metric ids in all nine languages over the first program - 204 cells and 1836 numbers - over the second one - 787 cells and 7083 numbers - and over the third one, the reach program, which holds the twelve measures that the two other programs never reach, and over the fourth one, the facets program, which holds the facets that the three other programs never reach - the hand-counted truth of the second program, the 1767 numbers of the report of all nine languages, the 660 findings of the rules in Java, TypeScript, JavaScript, Python, C/C++, ArkTS, Kotlin and Go, the 99 findings of the 31 rules of Rust, the 27 cases that pin the decision points of the complexity in all eight languages, and the capability matrix of the 106 measures in the nine languages - 954 cells, every cell with a verdict and with the facts that justify it) |
+| Reports | JSON (machine contract) + HTML (self-contained review page) + the dependency map, the city and the inheritance (a page each of its own) | five views of the same data |
+| Tests | 1428 | core 330 / java 59 / cxx 83 / python 397 / typescript 177 / arkts 88 / kotlin 93 / go 97 / rust 69 / audit 35 (including the cross-language consistency checks, the model round-trip losslessness checks, the absolute ground truth of all 106 metric ids, the table of all 106 metric ids in all nine languages over the first program - 204 cells and 1836 numbers - over the second one - 787 cells and 7083 numbers - and over the third one, the reach program, which holds the twelve measures that the two other programs never reach, and over the fourth one, the facets program, which holds the facets that the three other programs never reach - the hand-counted truth of the second program, the 1767 numbers of the report of all nine languages, the 660 findings of the rules in Java, TypeScript, JavaScript, Python, C/C++, ArkTS, Kotlin and Go, the 99 findings of the 31 rules of Rust, the 27 cases that pin the decision points of the complexity in all eight languages, and the capability matrix of the 106 measures in the nine languages - 954 cells, every cell with a verdict and with the facts that justify it) |
 
 > **Metric definitions**: the definition of every metric, its literature source and the deviations made on purpose are written in
 > [`docs/en/metric-definitions.md`](docs/en/metric-definitions.md). The threshold calibration process is recorded in the same document.
@@ -169,6 +169,11 @@ java -cp $cp io.archanalyzer.core.cli.Main analyze `
      -s arch-analyzer-java\src\test\resources\sample --lang java `
      -o build\report-java.json --html build\report-java.html --city build\city-java.html
 
+# the inheritance of the system as a page of its own (the report of the run links to it)
+java -cp $cp io.archanalyzer.core.cli.Main analyze `
+     -s arch-analyzer-java\src\test\resources\sample --lang java `
+     -o build\report-java.json --html build\report-java.html --inheritance build\inheritance-java.html
+
 # a Python project (the frontend calls the CPython interpreter of this machine to parse the sources)
 java -cp $cp io.archanalyzer.core.cli.Main analyze `
      -s <the Python source directory> --lang python -o build\report-python.json
@@ -205,6 +210,7 @@ CLI options:
 | `--deps-level <x>` | the level the dependency map is drawn on: `package` (the default), `type`, `service` or `container`; the last two are the architecture the project declares |
 | `--city <file>` | the city of the system as a page of its own: the packages are the districts, the types are the buildings, the height of a building is the lines of code it holds and its colour is the number of the defects in it |
 | `--city-level <x>` | the level the city is drawn on: `package` (the default) puts the types in the districts, `type` puts the members of the types in them |
+| `--inheritance <file>` | the inheritance of the system as a page of its own: the types are the boxes, the rows of the drawing are the depths of the inheritance tree, a solid line is an inheritance and a dashed line is a promise that a class keeps |
 | `--query <text>` | ask a question about the analysis and print the answer: `edge ...` asks about the dependencies, `entity ...` asks about the entities and their measures |
 | `--query-output <file>` | write the answer of the question as JSON, so that a build can read it |
 | `--impact <range>` | the reach of a change: the range of commits to read, for example `HEAD~3..HEAD`; the report names the entities the change reaches and how far it travels |
@@ -224,13 +230,13 @@ CLI options:
 | `--only-new` | report only the findings the snapshot does not know (needs `--snapshot`; with `--fail-on HIGH` it is the CI gate the mechanism analysis recommends) |
 | `--probe <n>` | how many entities per measure the accuracy audit looks at while measuring what a measure depends on; 0 skips it |
 
-### Four views, one dataset
+### Five views, one dataset
 
-| | JSON (`-o`) | HTML (`--html`) | The dependency map (`--deps-html`) | The city (`--city`) |
-|---|---|---|---|---|
-| Purpose | machine-readable contract: CI gating, regression comparison, consumption by external tools | a review page for humans: overview, pyramid, quality, flaw list, hotspots, dependencies, metrics | the shape of the architecture: the dependency graph, drawn in layers, with the cycles and the hubs | the size and the quality of the parts at a glance: the packages are the districts, the types are the buildings |
-| Content | `system` / `modelCompleteness` / `thresholdBaseline` / `qualityModel` / `pyramid` / `relations` / `packages` / `qdi` / `flaws` / `metrics` | the same data presented section by section, every flaw can be drilled down to "condition / actual value / threshold"; the dependencies are one row per pair of packages, and every row opens the dependency map on that pair | the same edges, drawn: move and zoom, search, filter by kind, focus on one node or on one pair, and the export as a Mermaid diagram | the height of a building is the lines of code of its type, its colour is the number of the defects in it, and the roads between the districts are the dependencies of the model |
-| Dependencies | none | none (styles, scripts and data are all inlined, a double click opens it) | none (the drawing is computed on the server and the page carries it) | none (the drawing is computed on the server and the page carries it) |
+| | JSON (`-o`) | HTML (`--html`) | The dependency map (`--deps-html`) | The city (`--city`) | The inheritance (`--inheritance`) |
+|---|---|---|---|---|---|
+| Purpose | machine-readable contract: CI gating, regression comparison, consumption by external tools | a review page for humans: overview, pyramid, quality, flaw list, hotspots, dependencies, metrics | the shape of the architecture: the dependency graph, drawn in layers, with the cycles and the hubs | the size and the quality of the parts at a glance: the packages are the districts, the types are the buildings | the shape of the types: the tree of the classes and the tree of the contracts, and the promises that join them |
+| Content | `system` / `modelCompleteness` / `thresholdBaseline` / `qualityModel` / `pyramid` / `relations` / `packages` / `qdi` / `flaws` / `metrics` | the same data presented section by section, every flaw can be drilled down to "condition / actual value / threshold"; the dependencies are one row per pair of packages, and every row opens the dependency map on that pair | the same edges, drawn: move and zoom, search, filter by kind, focus on one node or on one pair, and the export as a Mermaid diagram | the height of a building is the lines of code of its type, its colour is the number of the defects in it, and the roads between the districts are the dependencies of the model | the types as boxes and the inheritance as lines: a row of the drawing is a depth of the tree, a solid line is an inheritance and a dashed line a promise, and the table below the drawing names the depth, the children, the promises and the descendants of every type |
+| Dependencies | none | none (styles, scripts and data are all inlined, a double click opens it) | none (the drawing is computed on the server and the page carries it) | none (the drawing is computed on the server and the page carries it) | none (the drawing is computed on the server and the page carries it) |
 
 The quality index is normalised by two line counts: the lines of code, the comments and the blank lines
 included, and the lines of code that carry code. inFusion publishes only the first one and the mechanism
