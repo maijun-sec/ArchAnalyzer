@@ -51,6 +51,7 @@ import io.archanalyzer.core.model.ModelExporter;
 import io.archanalyzer.core.model.ModelImporter;
 import io.archanalyzer.core.model.ModelMerger;
 import io.archanalyzer.core.model.ModelJson;
+import io.archanalyzer.core.model.MseWriter;
 import io.archanalyzer.core.metrics.MetricContext;
 import io.archanalyzer.core.model.SystemModel;
 import io.archanalyzer.core.quality.QualityModel;
@@ -85,7 +86,8 @@ import java.util.Set;
  *
  * <pre>
  *   arch-analyzer analyze -s &lt;source-root&gt; [-o &lt;output.json&gt;] [--html &lt;output.html&gt;]
- *                       [--rules &lt;file&gt;] [--lang &lt;ids&gt;] [--compile-commands &lt;file&gt;]
+ *                       [--rules &lt;file&gt;] [--lang &lt;ids&gt;] [--mse &lt;file&gt;]
+ *                       [--compile-commands &lt;file&gt;]
  *                       [--baseline &lt;academic|adaptive|file&gt;] [--quality-model &lt;file&gt;] [--architecture-only]
  *                       [--snapshot &lt;file&gt;] [--save-snapshot &lt;file&gt;] [--only-new]
  *                       [--fail-on &lt;severity&gt;] [--max-findings &lt;n&gt;]
@@ -344,6 +346,7 @@ public final class Main {
         String cityColourOption = null;
         String cityOrderOption = null;
         Path inheritanceOutput = null;
+        Path mseOutput = null;
         Path rulesFile = null;
         Path compileDatabase = null;
         Path modelFile = null;
@@ -389,6 +392,7 @@ public final class Main {
                     }
                 }
                 case "--inheritance" -> inheritanceOutput = Path.of(args[++i]);
+                case "--mse" -> mseOutput = Path.of(args[++i]);
                 case "--query" -> queryOption = args[++i];
                 case "--query-output" -> queryOutput = Path.of(args[++i]);
                 case "--impact" -> impactOption = args[++i];
@@ -663,6 +667,15 @@ public final class Main {
             if (output != null) {
                 new ReportWriter().write(result, output, facts);
                 System.out.println("Report written to " + output.toAbsolutePath());
+            }
+            // The model in the format of the FAMIX metamodel: the format
+            // inFamix writes and the polymetric views read.
+            if (mseOutput != null) {
+                MseWriter.Summary summary =
+                        new MseWriter().write(result.model(), result.metrics(), mseOutput);
+                System.out.println("MSE written to " + mseOutput.toAbsolutePath()
+                        + " (" + summary.classes() + " classes, "
+                        + summary.methods() + " methods)");
             }
             // The dependency map is written first, so that the report of
             // the run can point at it.
@@ -1066,6 +1079,8 @@ public final class Main {
                       --city-color <measure>   the measure that is the colour of a building (defects by default)
                       --city-order <measure>   the measure that orders the buildings of a district (LOC by default)
                       --inheritance <file>  write the inheritance of the system as a page of its own
+                      --mse <file>   write the model in the MSE format of the FAMIX metamodel,
+                                       the format inFamix writes and the polymetric views read
                       --query <text>    ask a question about the analysis and print the answer
                       --query-output <file>  write the answer of the question as JSON
                       --impact <range>  the reach of a change: the range of commits to read
