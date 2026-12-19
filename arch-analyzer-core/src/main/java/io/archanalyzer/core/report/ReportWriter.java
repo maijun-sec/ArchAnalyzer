@@ -26,6 +26,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import io.archanalyzer.core.analysis.AnalysisResult;
 import io.archanalyzer.core.architecture.DependencyGraph;
+import io.archanalyzer.core.analysis.PyramidRanges;
 import io.archanalyzer.core.architecture.DesignTopology;
 import io.archanalyzer.core.architecture.ServiceTopology;
 import io.archanalyzer.core.impact.ChangeImpact;
@@ -581,7 +582,32 @@ public final class ReportWriter {
         map.put("couplingDispersion", round(p.couplingDispersion(), 2));
         map.put("averageInheritanceWidth", round(p.averageInheritanceWidth(), 3));
         map.put("averageInheritanceHeight", round(p.averageInheritanceHeight(), 3));
+        map.put("ranges", pyramidRanges(result));
         return map;
+    }
+
+    /**
+     * The industry ranges of the ratios of the pyramid.
+     *
+     * <p>Every range says where the value stands against it, so that a
+     * machine can tell a ratio that is too high from one that is too low.
+     *
+     * @param result the run
+     * @return the ranges of the ratios
+     */
+    private List<Map<String, Object>> pyramidRanges(AnalysisResult result) {
+        List<Map<String, Object>> ranges = new ArrayList<>();
+        for (PyramidRanges.Ratio range
+                : PyramidRanges.of(result.pyramid(), result.baseline())) {
+            Map<String, Object> one = new LinkedHashMap<>();
+            one.put("name", range.name());
+            one.put("value", round(range.value(), 3));
+            one.put("low", range.low());
+            one.put("high", range.high());
+            one.put("status", range.status().name());
+            ranges.add(one);
+        }
+        return ranges;
     }
 
     private Map<String, Object> flawMap(FlawInstance flaw) {

@@ -23,6 +23,7 @@
 package io.archanalyzer.core.report;
 
 import io.archanalyzer.core.analysis.AnalysisResult;
+import io.archanalyzer.core.analysis.PyramidRanges;
 import io.archanalyzer.core.architecture.DependencyGraph;
 import io.archanalyzer.core.architecture.DesignTopology;
 import io.archanalyzer.core.architecture.ServiceTopology;
@@ -484,35 +485,83 @@ public final class HtmlReportWriter {
 
     private void pyramid(StringBuilder html, AnalysisResult result) {
         var p = result.pyramid();
+        List<PyramidRanges.Ratio> ranges = PyramidRanges.of(p, result.baseline());
         html.append("<section id=\"pyramid\">\n<h2>Metric Pyramid</h2>\n");
         html.append("<div class=\"bars\">\n");
         bar(html, "Classes / Packages", p.classesPerPackage(),
-                "Average types per package", 0);
+                "Average types per package", 0, null);
         bar(html, "Methods / Classes", p.methodsPerClass(),
-                "Average behavioural entities per type", 0);
+                "Average behavioural entities per type", 0, null);
         bar(html, "Lines / Method", p.linesPerMethod(),
-                "Average lines per behavioural entity", 0);
+                "Average lines per behavioural entity", 0, null);
         bar(html, "Complexity Density", p.complexityDensity(),
-                "Cyclomatic complexity per KLOC", 0);
+                "Cyclomatic complexity per KLOC", 0, null);
         bar(html, "Coupling Intensity", p.couplingIntensity(),
-                "Average types called per behavioural entity", 0);
+                "Average types called per behavioural entity", 0, null);
         bar(html, "Coupling Dispersion", p.couplingDispersion(),
-                "Spread of the call targets across the types", 0);
+                "Spread of the call targets across the types", 0, null);
         bar(html, "Average Inheritance Width", p.averageInheritanceWidth(),
-                "Number of supertypes per type", 0);
+                "Average number of direct descendants per type", 0,
+                rangeOf(ranges, "averageInheritanceWidth"));
         bar(html, "Average Inheritance Height", p.averageInheritanceHeight(),
-                "Average length of the inheritance chain", 0);
-        html.append("</div>\n</section>\n");
+                "Mean depth of the inheritance trees of the package", 0,
+                rangeOf(ranges, "averageInheritanceHeight"));
+        html.append("</div>\n");
+        if (!ranges.isEmpty()) {
+            legend(html);
+        }
+        html.append("</section>\n");
     }
 
-    private void bar(StringBuilder html, String label, double value, String hint, double max) {
+    /**
+     * The range of one ratio of the pyramid, when it has one.
+     *
+     * @param ranges the ranges of the pyramid
+     * @param name   the name of the ratio
+     * @return the range of the ratio, null when it has none
+     */
+    private PyramidRanges.Ratio rangeOf(List<PyramidRanges.Ratio> ranges, String name) {
+        for (PyramidRanges.Ratio range : ranges) {
+            if (range.name().equals(name)) {
+                return range;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The key of the colours of the pyramid.
+     *
+     * <p>Both ends of a range carry a meaning, so the key names all three:
+     * below the range, inside it and above it.
+     */
+    private void legend(StringBuilder html) {
+        html.append("<div class=\"pyramid-legend\">\n");
+        html.append("<span class=\"key\"><span class=\"swatch swatch-low\"></span>"
+                + "below the industry range</span>\n");
+        html.append("<span class=\"key\"><span class=\"swatch swatch-in\"></span>"
+                + "inside the industry range</span>\n");
+        html.append("<span class=\"key\"><span class=\"swatch swatch-high\"></span>"
+                + "above the industry range</span>\n");
+        html.append("</div>\n");
+    }
+
+    private void bar(StringBuilder html, String label, double value, String hint, double max,
+                     PyramidRanges.Ratio range) {
         double scale = max > 0 ? max : Math.max(value, 1.0);
         double percent = Math.min(100.0, Math.max(1.5, value / scale * 100.0));
         html.append("<div class=\"bar-row\"><div class=\"bar-label\">").append(label)
-                .append("</div><div class=\"bar-track\"><div class=\"bar-fill\" style=\"width:")
+                .append("</div><div class=\"bar-track\"><div class=\"bar-fill")
+                .append(range == null ? "" : " range-" + range.status().cssClass())
+                .append("\" style=\"width:")
                 .append(round(percent, 1)).append("%\"></div></div><div class=\"bar-value\">")
                 .append(round(value, 2)).append("</div><div class=\"bar-hint\">")
-                .append(hint).append("</div></div>\n");
+                .append(hint);
+        if (range != null) {
+            html.append(" &middot; industry range ").append(round(range.low(), 2))
+                    .append(" to ").append(round(range.high(), 2));
+        }
+        html.append("</div></div>\n");
     }
 
     private void quality(StringBuilder html, AnalysisResult result) {
@@ -1297,6 +1346,17 @@ public final class HtmlReportWriter {
                            border-radius: 8px; padding: 8px 12px; }
                 .bar-track { background: var(--panel-2); border-radius: 999px; height: 10px; overflow: hidden; }
                 .bar-fill { height: 100%; background: linear-gradient(90deg, #4f8cff, #7ee787); }
+                .bar-fill.range-low { background: #4f8cff; }
+                .bar-fill.range-in { background: #7ee787; }
+                .bar-fill.range-high { background: #f97583; }
+                .pyramid-legend { display: flex; gap: 18px; flex-wrap: wrap;
+                                   color: var(--muted); font-size: 12px; margin-top: 10px; }
+                .pyramid-legend .key { display: inline-flex; align-items: center; gap: 6px; }
+                .pyramid-legend .swatch { width: 10px; height: 10px; border-radius: 3px;
+                                          display: inline-block; }
+                .swatch-low { background: #4f8cff; }
+                .swatch-in { background: #7ee787; }
+                .swatch-high { background: #f97583; }
                 .bar-value { text-align: right; font-variant-numeric: tabular-nums; }
                 .bar-hint { color: var(--muted); font-size: 12px; }
                 .split { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }

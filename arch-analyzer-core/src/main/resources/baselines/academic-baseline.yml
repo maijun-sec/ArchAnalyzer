@@ -26,14 +26,19 @@
 # to its source, and that a team can replace the whole set with its own
 # calibration without touching a criterion.
 #
-# The mechanism analysis also names ND_RANGE and HIT_RANGE here. No rule of
-# this tool uses them yet: they belong to the normal distance and the hit rate
-# criteria, and those criteria have no rule. They are left out rather than
-# carried as numbers nothing can read.
+# The mechanism analysis also names ND_RANGE and HIT_RANGE here. The four
+# numbers of the two ranges are in the file: they are read by the report,
+# which draws the metrics pyramid with a colour per ratio - red above the
+# upper bound, blue below the lower bound, green inside. Both ends carry
+# meaning: an inheritance that is too wide is as wrong as one that is too
+# narrow.
 #
-# The file holds ten constants. Seven of them are read by the rule files:
+# The file holds fourteen constants. Seven of them are read by the rule files:
 # FEW, VERY_HIGH, TIGHT_COHESION, WOC_GOD_CLASS, CPFD_MANY, LOC_BLOB_CLASS and
-# DEPTH_HIERARCHY_MAX. The three that are not read by a rule are the academic
+# DEPTH_HIERARCHY_MAX. Four of them are read by the report: the ends of the
+# two industry ranges of the inheritance ratios, ND_RANGE_LOW, ND_RANGE_HIGH,
+# HIT_RANGE_LOW and HIT_RANGE_HIGH. The three that are not read by a rule are
+# the academic
 # reference points of the criteria whose operative number this tool
 # calibrated: ATFD_FEATURE_ENVY (5) and LAA_FEATURE_ENVY (0.333) are the
 # thresholds of the feature envy of Lanza & Marinescu, the same numbers as
@@ -79,6 +84,14 @@ constants:
   # class in the form of the inFusion help documentation. The documentation
   # says "several" and gives no number, so this one is this tool's choice.
   CPFD_MANY: 3
+  # The lower and the upper end of the industry range of the normal distance
+  # of the descendants (NDD), which is the average inheritance width.
+  ND_RANGE_LOW: 0.2
+  ND_RANGE_HIGH: 0.6
+  # The lower and the upper end of the industry range of the height of the
+  # inheritance tree (HIT), which is the average inheritance depth.
+  HIT_RANGE_LOW: 0.1
+  HIT_RANGE_HIGH: 0.3
 
 sources:
   FEW: "Academic baseline: Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), FEW=5"
@@ -91,3 +104,7 @@ sources:
   LOC_BLOB_CLASS: "Tool documentation: Blob Class of the inFusion help documentation v1.8.0, LOC>1000"
   DEPTH_HIERARCHY_MAX: "Academic baseline: the upper limit of the inheritance depth, 6 (Lanza & Marinescu 2006)"
   CPFD_MANY: "Tool documentation: the God Class criterion of the inFusion help documentation v1.8.0 says 'many CPFD' and gives no number; 3 is the choice of this tool"
+  ND_RANGE_LOW: "Academic baseline: the industry range of the normal distance of the descendants (NDD) of the inFusion help documentation v1.8.0, 0.2 to 0.6"
+  ND_RANGE_HIGH: "Academic baseline: the industry range of the normal distance of the descendants (NDD) of the inFusion help documentation v1.8.0, 0.2 to 0.6"
+  HIT_RANGE_LOW: "Academic baseline: the industry range of the height of the inheritance tree (HIT) of the inFusion help documentation v1.8.0, 0.1 to 0.3"
+  HIT_RANGE_HIGH: "Academic baseline: the industry range of the height of the inheritance tree (HIT) of the inFusion help documentation v1.8.0, 0.1 to 0.3"
