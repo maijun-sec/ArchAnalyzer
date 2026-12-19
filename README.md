@@ -15,7 +15,7 @@ Current state: **all nine frontends — Java, C/C++, Python, TypeScript, JavaScr
 | Bad smells | **32 kinds** (31 rules + the architectural cycle dependency) | more than inFusion's 24 kinds |
 | Language frontends | Java (java-parser), C/C++ (libclang), Python (CPython ast), TypeScript / JavaScript (TS compiler), ArkTS (the official ArkTS compiler), Kotlin (Kotlin compiler), Go (a vendored ANTLR grammar, Go 1.18 generics included), Rust (a vendored ANTLR grammar, the traits, the macros and the generics included) | peers, the main code of one never references another, they only share the core (only the test domain depends on each other) |
 | Reports | JSON (machine contract) + HTML (self-contained review page) + the dependency map, the city and the inheritance (a page each of its own) | five views of the same data |
-| Tests | 1457 | core 354 / java 59 / cxx 83 / python 397 / typescript 177 / arkts 88 / kotlin 93 / go 97 / rust 69 / audit 40 (including the cross-language consistency checks, the model round-trip losslessness checks, the absolute ground truth of all 106 metric ids, the table of all 106 metric ids in all nine languages over the first program - 204 cells and 1836 numbers - over the second one - 787 cells and 7083 numbers - and over the third one, the reach program, which holds the twelve measures that the two other programs never reach, and over the fourth one, the facets program, which holds the facets that the three other programs never reach - the hand-counted truth of the second program, the 1767 numbers of the report of all nine languages, the 660 findings of the rules in Java, TypeScript, JavaScript, Python, C/C++, ArkTS, Kotlin and Go, the 99 findings of the 31 rules of Rust, the 27 cases that pin the decision points of the complexity in all eight languages, and the capability matrix of the 106 measures in the nine languages - 954 cells, every cell with a verdict and with the facts that justify it) |
+| Tests | 1467 | core 361 / java 59 / cxx 83 / python 397 / typescript 177 / arkts 88 / kotlin 93 / go 97 / rust 69 / audit 43 (including the cross-language consistency checks, the model round-trip losslessness checks, the absolute ground truth of all 106 metric ids, the table of all 106 metric ids in all nine languages over the first program - 204 cells and 1836 numbers - over the second one - 787 cells and 7083 numbers - and over the third one, the reach program, which holds the twelve measures that the two other programs never reach, and over the fourth one, the facets program, which holds the facets that the three other programs never reach - the hand-counted truth of the second program, the 1767 numbers of the report of all nine languages, the 660 findings of the rules in Java, TypeScript, JavaScript, Python, C/C++, ArkTS, Kotlin and Go, the 99 findings of the 31 rules of Rust, the 27 cases that pin the decision points of the complexity in all eight languages, and the capability matrix of the 106 measures in the nine languages - 954 cells, every cell with a verdict and with the facts that justify it) |
 
 > **Metric definitions**: the definition of every metric, its literature source and the deviations made on purpose are written in
 > [`docs/en/metric-definitions.md`](docs/en/metric-definitions.md). The threshold calibration process is recorded in the same document.
@@ -205,6 +205,9 @@ java -cp $cp io.archanalyzer.core.cli.Main dump-model `
 java -cp $cp io.archanalyzer.core.cli.Main analyze `
      --model build\model.json -o build\report.json --html build\report.html
 
+# the model of the run in the MSE format of the FAMIX metamodel (inFamix writes it, the polymetric views read it)
+java -cp $cp io.archanalyzer.core.cli.Main analyze -s arch-analyzer-java\src\test\resources\sample --lang java --mse build\model.mse
+
 # the accuracy audit: how far the symbol resolution went, where it did not go, which measures rest on what
 java -cp $cp io.archanalyzer.core.cli.Main audit `
      -s arch-analyzer-java\src\test\resources\sample --lang java `
@@ -227,6 +230,7 @@ CLI options:
 | `--city-color <measure>` | the measure the colour of a building is bound to: `defects` by default; a measure other than the defects is read in the four quarters of the values it takes in the city |
 | `--city-order <measure>` | the measure that orders the buildings of a district: `LOC` by default; the biggest buildings are shown first and the rest is summed up into one block |
 | `--inheritance <file>` | the inheritance of the system as a page of its own: the types are the boxes, the rows of the drawing are the depths of the inheritance tree, a solid line is an inheritance and a dashed line is a promise that a class keeps |
+| `--mse <file>` | the model of the run in the MSE format of the FAMIX metamodel: the format inFamix writes and the polymetric views read, so that a tool of that family can open the model of this run |
 | `--query <text>` | ask a question about the analysis and print the answer: `edge ...` asks about the dependencies, `entity ...` asks about the entities and their measures |
 | `--query-output <file>` | write the answer of the question as JSON, so that a build can read it |
 | `--impact <range>` | the reach of a change: the range of commits to read, for example `HEAD~3..HEAD`; the report names the entities the change reaches and how far it travels |
@@ -263,6 +267,33 @@ Measured on the samples of the repository (8 types of Java and 8 types of TypeSc
 the packages, the types, the members, the lines of code, the complexity and the
 findings of the one run are the sums of the two runs, and the quality index of the
 system is one number (120.78 per thousand lines) instead of two (116.31 and 123.73).
+
+### The model in the MSE format
+
+MSE is the format of the FAMIX metamodel: the model of a system as a list of nodes,
+and every node holding the measures of the entity it stands for. It is the format
+inFamix writes and the format the polymetric views read, so `--mse <file>` hands the
+model of the run to a tool of that family.
+
+The file holds the language of the model, a namespace and a package for every package
+of the model, a file anchor for every file, a class for every type, a method for every
+member, an attribute for every field, the inheritance of the types, the data accesses
+and the calls. The measures are the ones the readers of the format know: `CBO`, `NOA`,
+`NOM`, `NOPUBM`, `DIT`, `LCC`, `LCOM`, `CPFD`, `RFC`, `TCC` and `WOC` for a class,
+and `LOC`, `CYCLO`, `ATFD`, `MAXNESTING` and `NOPAR` for a method. A measure the run does not hold
+is left out rather than guessed.
+
+The free functions of a package belong to no type, and the readers of the format need
+every method to belong to one, so a package that holds free functions gets a class of
+its own and the free functions are the members of that class.
+
+Measured on the samples of the repository: the file of the Java sample holds 8 classes,
+75 methods, 233 lines of code and 124 of complexity - the numbers the report of the same
+run holds. The parser of the format itself (the PEG grammar of the polymetric views)
+reads the file: 349 nodes, the same 8 classes, the same packages and the same files. A file
+of a system that spans two languages holds the classes of both, and the name of every
+package carries the language in front of it (`java::com::example::app` and
+`typescript::ts::shop`).
 
 ### Five views, one dataset
 

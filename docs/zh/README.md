@@ -15,7 +15,7 @@
 | 坏味道 | **32 种**（31 条规则 + 架构层的循环依赖） | 超过 inFusion 的 24 种 |
 | 语言前端 | Java（java-parser）、C/C++（libclang）、Python（CPython ast）、TypeScript / JavaScript（TS 编译器）、ArkTS（ArkTS 官方编译器）、Kotlin（Kotlin 编译器）、Go（内置 ANTLR 文法，含 Go 1.18 泛型）、Rust（内置 ANTLR 文法，含 trait、宏与泛型） | 平级、主代码互不引用，只共享 core（仅测试域互相依赖） |
 | 报告 | JSON（机器契约）+ HTML（自包含评审页）+ 依赖地图、城市图与继承关系图（各独立一页） | 同一份数据的五种看法 |
-| 测试 | 1457 个 | core 354 / java 59 / cxx 83 / python 397 / typescript 177 / arkts 88 / kotlin 93 / go 97 / rust 69 / audit 40（含跨语言一致性核对、模型往返无损核对、106 个指标 id 的绝对真值核对、第一个程序的 106 个度量 id 在九种语言下的逐格取值表（204 格、1836 个数）、第二个程序在九种语言下的同一张表（787 格、7083 个数）、第三个程序——reach 程序，放着另两个程序从未触及的那十二个度量——在九种语言下的同一张表、第四个程序——facets 程序，放着另三个程序从未触及的那些方面——在九种语言下的同一张表、第二个程序的手算真值、九种语言报告层的 1767 个数、Java / TypeScript / JavaScript / Python / C/C++ / ArkTS / Kotlin / Go 八门语言规则在 660 条发现上的逐条核对、Rust 的 31 条规则在 99 条发现上的逐条核对、八种语言里钉住复杂度判定点的 27 例，以及 106 个度量在九种语言里的能力矩阵——954 格，每一格一个判定与它的依据） |
+| 测试 | 1467 个 | core 361 / java 59 / cxx 83 / python 397 / typescript 177 / arkts 88 / kotlin 93 / go 97 / rust 69 / audit 43（含跨语言一致性核对、模型往返无损核对、106 个指标 id 的绝对真值核对、第一个程序的 106 个度量 id 在九种语言下的逐格取值表（204 格、1836 个数）、第二个程序在九种语言下的同一张表（787 格、7083 个数）、第三个程序——reach 程序，放着另两个程序从未触及的那十二个度量——在九种语言下的同一张表、第四个程序——facets 程序，放着另三个程序从未触及的那些方面——在九种语言下的同一张表、第二个程序的手算真值、九种语言报告层的 1767 个数、Java / TypeScript / JavaScript / Python / C/C++ / ArkTS / Kotlin / Go 八门语言规则在 660 条发现上的逐条核对、Rust 的 31 条规则在 99 条发现上的逐条核对、八种语言里钉住复杂度判定点的 27 例，以及 106 个度量在九种语言里的能力矩阵——954 格，每一格一个判定与它的依据） |
 
 > **度量口径**：每个度量的定义、文献出处与有意为之的偏差，写在
 > [`metric-definitions.md`](metric-definitions.md)。阈值标定过程也记在同一份文档里。
@@ -206,6 +206,9 @@ java -cp $cp io.archanalyzer.core.cli.Main dump-model `
 java -cp $cp io.archanalyzer.core.cli.Main analyze `
      --model build\model.json -o build\report.json --html build\report.html
 
+# 这一轮运行的模型，写成 FAMIX 元模型的 MSE 格式（inFamix 写它，多度量视图读它）
+java -cp $cp io.archanalyzer.core.cli.Main analyze -s arch-analyzer-java\src\test\resources\sample --lang java --mse build\model.mse
+
 # 准确性核查：符号解析准不准、没解析出来的地方在哪、哪些度量靠得住
 java -cp $cp io.archanalyzer.core.cli.Main audit `
      -s arch-analyzer-java\src\test\resources\sample --lang java `
@@ -228,6 +231,7 @@ CLI 选项：
 | `--city-color <measure>` | 楼颜色绑定的度量：默认 `defects`；绑的是别的度量时，按它在城市里取值所在的四分位来读 |
 | `--city-order <measure>` | 街区里建筑先后顺序的度量：默认 `LOC`；最大的楼先画，剩下的并成一块 |
 | `--inheritance <file>` | 系统的继承关系图（单独一页）：类型是图上的盒子，图的一行就是继承树的一层，实线是继承，虚线是类守的承诺 |
+| `--mse <file>` | 这一轮运行的模型，写成 FAMIX 元模型的 MSE 格式：inFamix 写的就是它，多度量视图读的就是它，那个家族的工具因此能读这一轮的模型 |
 | `--query <text>` | 问一个问题并打印答案：`edge ...` 问依赖，`entity ...` 问实体与它们的度量 |
 | `--query-output <file>` | 把问题的答案写成 JSON，好让构建来读 |
 | `--impact <range>` | 一次改动的波及范围：要读的 commit 区间，例如 `HEAD~3..HEAD`；报告会点名这次改动波及的实体，以及它走多远 |
@@ -260,6 +264,27 @@ CLI 选项：
 在仓库的样例上实测（Java 8 个类型、TypeScript 8 个类型）：一次运行的包、类型、成员、
 代码行数、复杂度与缺陷条数都是两次运行之和，而系统的质量指数是一个数
 （每千行 120.78），不是两个（116.31 与 123.73）。
+
+### 模型写成 MSE 格式
+
+MSE 是 FAMIX 元模型的格式：一个系统的模型写成一串节点，每个节点带着它所代表的那个
+实体的度量。inFamix 写的就是这个格式，多度量视图读的就是这个格式，所以
+`--mse <file>` 把这一轮运行的模型交给那个家族的工具。
+
+文件里有模型的语言、模型里每个包的一个命名空间与一个包、每个文件一个文件锚点、
+每个类型一个类、每个成员一个方法、每个字段一个属性、类型之间的继承、数据访问与
+调用。写进去的度量是格式的读者认识的那几个：类层是 `CBO`、`NOA`、`NOM`、
+`NOPUBM`、`DIT`、`LCC`、`LCOM`、`CPFD`、`RFC`、`TCC`、`WOC`，方法层是 `LOC`、
+`CYCLO`、`ATFD`、`MAXNESTING`、`NOPAR`。运行里没有的度量宁可不写，也不猜。
+
+包里的自由函数不属于任何类型，而格式的读者要求每个方法都属于一个类，所以有自由
+函数的包会得到一个自己的类，自由函数就是这个类的成员。
+
+在仓库的样例上实测：Java 样例的文件里有 8 个类、75 个方法、233 行代码、124 点复杂度
+——与同一轮报告里的数字一致。格式自己的解析器（多度量视图的 PEG 文法）读得了这个
+文件：349 个节点，同样的 8 个类、同样的包、同样的文件。跨两种语言的系统的文件里
+两种语言的类都在，每个包的名字前面都带着语言（`java::com::example::app` 与
+`typescript::ts::shop`）。
 
 ### 五种看法，一份数据
 
