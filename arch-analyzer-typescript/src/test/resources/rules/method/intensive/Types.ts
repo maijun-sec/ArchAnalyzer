@@ -1,45 +1,87 @@
 /**
- * The first of the three types whose state the method of the other file
- * reaches into.
+ * The first of the three types whose operations the method of the other file calls.
  */
 export class First {
 
-    public one: number = 1;
+    public one(): number {
+        return 1;
+    }
 
-    public two: number = 2;
+    public two(): number {
+        return 2;
+    }
 
-    public three: number = 3;
+    public three(): number {
+        return 3;
+    }
 
-    public four: number = 4;
+    public four(): number {
+        return 4;
+    }
 
 }
 
 /**
- * The next of the three.
+ * The second of the three.
  */
 export class Second {
 
-    public one: number = 1;
+    public one(): number {
+        return 1;
+    }
 
-    public two: number = 2;
+    public two(): number {
+        return 2;
+    }
 
-    public three: number = 3;
+    public three(): number {
+        return 3;
+    }
 
-    public four: number = 4;
+    public four(): number {
+        return 4;
+    }
 
 }
 
 /**
- * The next of the three.
+ * The third of the three.
  */
 export class Third {
 
-    public one: number = 1;
+    public one(): number {
+        return 1;
+    }
 
-    public two: number = 2;
+    public two(): number {
+        return 2;
+    }
 
-    public three: number = 3;
+    public three(): number {
+        return 3;
+    }
 
-    public four: number = 4;
+    public four(): number {
+        return 4;
+    }
+
+}
+
+/**
+ * A type with three operations only.
+ */
+export class Sparse {
+
+    public one(): number {
+        return 1;
+    }
+
+    public two(): number {
+        return 2;
+    }
+
+    public three(): number {
+        return 3;
+    }
 
 }

@@ -184,10 +184,8 @@ class GoRuleGroundTruthTest {
         assertFindings(dir.resolve("method.json"), RULES.resolve("method"), List.of(
                 finding("FEATURE_ENVY", "envy.Envious.Total(1)", "MEDIUM", 2.4,
                         "atfd", 6.0, "fdp", 1.0, "laa", 0.0),
-                finding("FEATURE_ENVY", "intensive.Intensive.Total(3)", "MEDIUM", 4.0,
-                        "atfd", 12.0, "fdp", 3.0, "laa", 0.0),
                 finding("INTENSIVE_COUPLING", "intensive.Intensive.Total(3)", "MEDIUM", 1.92,
-                        "atfd", 12.0, "fdp", 3.0),
+                        "external_calls", 12.0, "external_types", 3.0),
                 finding("BLOB_OPERATION", "blob.Blob.Blob(1)",
                         "MEDIUM", 1.92, "cyclo", 12.0, "loc", 40.0),
                 finding("MESSAGE_CHAINS", "chains.Chained.Length(0)", "MEDIUM", 1.92,
@@ -201,16 +199,20 @@ class GoRuleGroundTruthTest {
                 // nothing but attributes are data classes as well.
                 finding("DATA_CLASS", "envy.Bag", "LOW", 0.8,
                         "noa", 6.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
-                finding("DATA_CLASS", "intensive.First", "LOW", 0.53,
-                        "noa", 4.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
-                finding("DATA_CLASS", "intensive.Second", "LOW", 0.53,
-                        "noa", 4.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
-                finding("DATA_CLASS", "intensive.Third", "LOW", 0.53,
-                        "noa", 4.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
                 finding("LONG_METHOD", "lengthy.LongOne.Long(1)", "LOW", 0.48,
                         "loc", 84.0),
                 finding("LONG_PARAMETER_LIST", "params.ManyParameters.Combine(6)", "LOW", 0.6,
-                        "nparam", 6.0)));
+                        "nparam", 6.0),
+                // Go has no static members, so a type that holds
+                // nothing but its methods is a utility class as well.
+                finding("UTILITY_CLASS", "intensive.First", "LOW", 0.4,
+                        "nom", 4.0, "noa", 0.0),
+                finding("UTILITY_CLASS", "intensive.Second", "LOW", 0.4,
+                        "nom", 4.0, "noa", 0.0),
+                finding("UTILITY_CLASS", "intensive.Third", "LOW", 0.4,
+                        "nom", 4.0, "noa", 0.0),
+                finding("UTILITY_CLASS", "intensive.Sparse", "LOW", 0.3,
+                        "nom", 3.0, "noa", 0.0)));
     }
 
     @Test
@@ -254,10 +256,16 @@ class GoRuleGroundTruthTest {
                 "nom", 17.0, "unused_members", 17.0));
         expected.add(finding("UTILITY_CLASS", "excessive.Excessive", "LOW", 0.6,
                 "noa", 0.0, "nom", 21.0));
+
         expected.add(finding("UTILITY_CLASS", "god.GodClass", "LOW", 0.6,
                 "noa", 0.0, "nom", 17.0));
         expected.add(finding("UTILITY_CLASS", "schizo.Schizophrenic", "LOW", 0.6,
                 "noa", 0.0, "nom", 13.0));
+        // The client of the excessive class calls seventeen of its members:
+        // the calls are many and they concentrate in one type, so it is an
+        // intensive coupling. The god class of Go has no client.
+        expected.add(finding("INTENSIVE_COUPLING", "excessive.ExcessiveClient.Use(0)",
+                "MEDIUM", 2.72, "external_calls", 17.0, "external_types", 1.0));
         assertFindings(dir.resolve("coupling.json"), RULES.resolve("coupling"), expected);
     }
 

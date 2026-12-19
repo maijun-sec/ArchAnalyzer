@@ -1,17 +1,26 @@
 package intensive
 
 /**
- * A method that reaches into three types and into twelve attributes.
+ * A method that calls the twelve operations of three types.
  *
- * atfd = 12 and fdp = 3. The criterion of the rule is atfd > 10 and
- * fdp <= 3, and the method is a feature envy as well, because it reads
- * nothing of its own class.
+ * external_calls = 12 and external_types = 3. The criterion of the rule is
+ * external_calls > 10 and external_types <= 3: the method calls a large
+ * number of the operations of other types, and those calls concentrate in
+ * three classes.
  */
 class Intensive {
 
     fun total(first: First, second: Second, third: Third): Int {
-        return first.one + first.two + first.three + first.four
-                + second.one + second.two + second.three + second.four
-                + third.one + third.two + third.three + third.four
+        return first.one() + first.two() + first.three() + first.four()
+                + second.one() + second.two() + second.three() + second.four()
+                + third.one() + third.two() + third.three() + third.four()
+    }
+
+    /**
+     * A method that calls three operations of one type: too few calls to be
+     * an intensive coupling, even though they are of the same type.
+     */
+    fun sparse(sparse: Sparse): Int {
+        return sparse.one() + sparse.two() + sparse.three()
     }
 }

@@ -129,7 +129,7 @@ class CrossLanguageMetricAuditTest {
      * Java, per language. A language that starts or stops differing has to be
      * written down in the documentation of the audit.
      */
-    private static final Map<String, Integer> DIFFERING = Map.of("java", 0, "python", 37, "cxx", 2, "typescript", 33, "javascript", 54, "arkts", 36, "kotlin", 46, "go", 6, "rust", 5);
+    private static final Map<String, Integer> DIFFERING = Map.of("java", 0, "python", 37, "cxx", 2, "typescript", 33, "javascript", 56, "arkts", 36, "kotlin", 46, "go", 6, "rust", 5);
 
     /** The measures of the model. */
     private static final MetricRegistry REGISTRY = Analyzer.defaultMetrics();
@@ -328,6 +328,8 @@ class CrossLanguageMetricAuditTest {
         table.put("method:Sample.run|NLOC", new double[] {16.0,13.0,16.0,16.0,16.0,16.0,16.0,16.0,16.0});
         table.put("method:Sample.run|NPARAM", new double[] {4.0,4.0,4.0,4.0,4.0,4.0,4.0,4.0,4.0});
         table.put("method:Sample.run|RECURSIVE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("method:Sample.run|EXTERNAL_CALLS", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
+        table.put("method:Sample.run|EXTERNAL_TYPES", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
         table.put("method:Sample.step|ATFD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Sample.step|ATFD_W", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Sample.step|CALLERS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -341,6 +343,8 @@ class CrossLanguageMetricAuditTest {
         table.put("method:Sample.step|NLOC", new double[] {3.0,2.0,3.0,3.0,3.0,3.0,3.0,3.0,3.0});
         table.put("method:Sample.step|NPARAM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Sample.step|RECURSIVE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("method:Sample.step|EXTERNAL_CALLS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("method:Sample.step|EXTERNAL_TYPES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Helper.add|ATFD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Helper.add|ATFD_W", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Helper.add|CALLERS", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
@@ -354,6 +358,8 @@ class CrossLanguageMetricAuditTest {
         table.put("method:Helper.add|NLOC", new double[] {4.0,3.0,4.0,4.0,4.0,4.0,4.0,4.0,4.0});
         table.put("method:Helper.add|NPARAM", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("method:Helper.add|RECURSIVE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("method:Helper.add|EXTERNAL_CALLS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("method:Helper.add|EXTERNAL_TYPES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         return table;
     }
 

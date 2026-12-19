@@ -1,44 +1,55 @@
 package intensive
 
 /**
- * The first of the three types whose state the method of the other file
- * reaches into.
+ * The first of the three types whose operations the method of the other file calls.
  */
 class First {
 
-    val one: Int = 1
+    fun one(): Int = 1
 
-    val two: Int = 2
+    fun two(): Int = 2
 
-    val three: Int = 3
+    fun three(): Int = 3
 
-    val four: Int = 4
+    fun four(): Int = 4
 }
 
 /**
- * The next of the three.
+ * The second of the three.
  */
 class Second {
 
-    val one: Int = 1
+    fun one(): Int = 1
 
-    val two: Int = 2
+    fun two(): Int = 2
 
-    val three: Int = 3
+    fun three(): Int = 3
 
-    val four: Int = 4
+    fun four(): Int = 4
 }
 
 /**
- * The next of the three.
+ * The third of the three.
  */
 class Third {
 
-    val one: Int = 1
+    fun one(): Int = 1
 
-    val two: Int = 2
+    fun two(): Int = 2
 
-    val three: Int = 3
+    fun three(): Int = 3
 
-    val four: Int = 4
+    fun four(): Int = 4
+}
+
+/**
+ * A type with three operations only.
+ */
+class Sparse {
+
+    fun one(): Int = 1
+
+    fun two(): Int = 2
+
+    fun three(): Int = 3
 }

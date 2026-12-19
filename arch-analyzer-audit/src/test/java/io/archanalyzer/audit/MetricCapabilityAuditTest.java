@@ -61,7 +61,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * whether the measure can mean the same thing at all. A measure that computes is not
  * necessarily a measure that says something.
  *
- * <p>Every one of the 108 ids is given a verdict in each of the nine languages, and the
+ * <p>Every one of the 110 ids is given a verdict in each of the nine languages, and the
  * verdict is one of three:
  *
  * <ul>
@@ -198,13 +198,16 @@ class MetricCapabilityAuditTest {
      */
     private static Map<String, List<String>> degraded() {
         Map<String, List<String>> map = new LinkedHashMap<>();
-        // No measure is degraded in any language of the audit. The JavaScript
-        // family of the coupling used to be the only one: a JavaScript source
-        // writes no type for a parameter, so the receiver of a call was not
-        // known and the whole family read zero. The frontend asks the call
-        // sites now what they fill the parameter with, so the coupling of a
-        // JavaScript program is the coupling of the same program in Java. The
-        // facets program of the audit is the evidence of it.
+        // The two measures of the coupling that count the calls a method makes
+        // are degraded in JavaScript, the one language of the audit that writes
+        // no type for a parameter. The frontend asks the call sites what they
+        // fill the parameter with, so the receiver of a call is known as long as
+        // a call site hands the object over; a method that nobody calls has no
+        // known receiver and no external call at all. The shapes program of the
+        // audit is the evidence of it: JavaScript reads 0 there where the eight
+        // other languages read 2.
+        map.put("EXTERNAL_CALLS", List.of("javascript"));
+        map.put("EXTERNAL_TYPES", List.of("javascript"));
         return map;
     }
 
@@ -355,7 +358,7 @@ class MetricCapabilityAuditTest {
     @DisplayName("every measure of the registry has a verdict in every language")
     void everyMeasureOfTheRegistryHasAVerdictInEveryLanguage() {
         List<String> ids = idsOfRegistry();
-        assertEquals(108, ids.size(), "the number of the ids of the registry");
+        assertEquals(110, ids.size(), "the number of the ids of the registry");
         for (String id : ids) {
             for (String language : LANGUAGES) {
                 String verdict = verdict(id, language);
@@ -399,15 +402,15 @@ class MetricCapabilityAuditTest {
     @DisplayName("the numbers of the verdicts are the ones the audit writes down")
     void theNumbersOfTheVerdictsAreTheOnesTheAuditWritesDown() {
         Map<String, int[]> expected = new LinkedHashMap<>();
-        expected.put("java", new int[] {101, 0, 7, 0});
-        expected.put("python", new int[] {104, 0, 4, 0});
-        expected.put("cxx", new int[] {105, 0, 3, 0});
-        expected.put("typescript", new int[] {108, 0, 0, 0});
-        expected.put("javascript", new int[] {101, 0, 7, 0});
-        expected.put("arkts", new int[] {108, 0, 0, 0});
-        expected.put("kotlin", new int[] {106, 0, 2, 0});
-        expected.put("go", new int[] {92, 0, 16, 0});
-        expected.put("rust", new int[] {94, 0, 14, 0});
+        expected.put("java", new int[] {103, 0, 7, 0});
+        expected.put("python", new int[] {106, 0, 4, 0});
+        expected.put("cxx", new int[] {107, 0, 3, 0});
+        expected.put("typescript", new int[] {110, 0, 0, 0});
+        expected.put("javascript", new int[] {101, 2, 7, 0});
+        expected.put("arkts", new int[] {110, 0, 0, 0});
+        expected.put("kotlin", new int[] {108, 0, 2, 0});
+        expected.put("go", new int[] {94, 0, 16, 0});
+        expected.put("rust", new int[] {96, 0, 14, 0});
         for (String language : LANGUAGES) {
             int full = 0;
             int degraded = 0;

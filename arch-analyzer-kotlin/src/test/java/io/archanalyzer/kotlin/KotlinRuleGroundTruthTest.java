@@ -180,10 +180,8 @@ class KotlinRuleGroundTruthTest {
                         "chain_length", 6.0),
                 finding("FEATURE_ENVY", "envy.Envious.total(1)", "MEDIUM", 2.4,
                         "atfd", 6.0, "fdp", 1.0, "laa", 0.0),
-                finding("FEATURE_ENVY", "intensive.Intensive.total(3)", "MEDIUM", 4.0,
-                        "atfd", 12.0, "fdp", 3.0, "laa", 0.0),
                 finding("INTENSIVE_COUPLING", "intensive.Intensive.total(3)",
-                        "MEDIUM", 1.92, "atfd", 12.0, "fdp", 3.0),
+                        "MEDIUM", 1.92, "external_calls", 12.0, "external_types", 3.0),
                 finding("BLOB_OPERATION", "blob.Blob.blob(1)",
                         "MEDIUM", 1.92, "cyclo", 12.0, "loc", 45.0),
                 finding("DEEP_NESTING", "nesting.DeeplyNested.nested(1)", "MEDIUM", 1.4,
@@ -195,12 +193,6 @@ class KotlinRuleGroundTruthTest {
                 // compiler, so they are data classes.
                 finding("DATA_CLASS", "envy.Bag", "LOW", 0.8,
                         "noa", 6.0, "nom_acc", 6.0, "nom_nonacc", 1.0, "wmc_sub", 1.0),
-                finding("DATA_CLASS", "intensive.First", "LOW", 0.53,
-                        "noa", 4.0, "nom_acc", 4.0, "nom_nonacc", 1.0, "wmc_sub", 1.0),
-                finding("DATA_CLASS", "intensive.Second", "LOW", 0.53,
-                        "noa", 4.0, "nom_acc", 4.0, "nom_nonacc", 1.0, "wmc_sub", 1.0),
-                finding("DATA_CLASS", "intensive.Third", "LOW", 0.53,
-                        "noa", 4.0, "nom_acc", 4.0, "nom_nonacc", 1.0, "wmc_sub", 1.0),
                 finding("LONG_METHOD", "lengthy.LongOne.longMethod(1)", "LOW", 0.47,
                         "loc", 94.0),
                 finding("LONG_PARAMETER_LIST", "params.ManyParameters.combine(6)",
@@ -242,6 +234,13 @@ class KotlinRuleGroundTruthTest {
                 "delegations", 21.0, "nom", 22.0));
         expected.add(finding("MIDDLE_MAN", "schizo.Schizophrenic", "LOW", 0.8,
                 "delegations", 13.0, "nom", 14.0));
+        // The client of the god class calls thirteen of its members and
+        // builds one of them, so it makes fourteen calls of one type: it is
+        // an intensive coupling. The client of the excessive class builds
+        // seventeen targets of its own, so its thirty-five calls spread over
+        // eighteen types and it is not one.
+        expected.add(finding("INTENSIVE_COUPLING", "god.GodClient.use(5)", "MEDIUM", 2.24,
+                "external_calls", 14.0, "external_types", 1.0));
         assertFindings(dir.resolve("coupling.json"), RULES.resolve("coupling"), expected);
     }
 

@@ -311,6 +311,14 @@ class MetricGroundTruthTest {
      * callers of {@code u1} is two, and the number of the members of the
      * system that would have to be looked at when a member of the type
      * changes is three, the third one being the recursive member itself.
+     *
+     * <p>The external calls of a member are the calls it makes to the
+     * operations of the other types: the member {@code u1} calls one
+     * operation of {@code V}, the member {@code u3} calls the same one, and
+     * the member {@code u4} calls two operations of its own type, which are
+     * not external at all. The member {@code w1} calls one operation of
+     * {@code U} and one of {@code X}, so it calls two operations of two
+     * types.
      */
     static void assertCoupling(Set<String> covered) {
         SystemModel model = newModel("coupling");
@@ -401,6 +409,25 @@ class MetricGroundTruthTest {
         assertMetric(context, covered, "ACCESSED_TYPES", u, 2);
         assertMetric(context, covered, "CPFD", u, 2);
         assertMetric(context, covered, "SHARED_ATTRIBUTES", u, 1);
+
+        // The external calls of a member are the calls it makes to the
+        // operations of the other types, and the external types are the
+        // types that declare them.
+        assertMetric(context, covered, "EXTERNAL_CALLS", u1, 1);
+        assertMetric(context, covered, "EXTERNAL_TYPES", u1, 1);
+        assertMetric(context, covered, "EXTERNAL_CALLS", u3, 1);
+        assertMetric(context, covered, "EXTERNAL_TYPES", u3, 1);
+        // The two calls of u4 are calls of its own type, so they are not
+        // external ones.
+        assertMetric(context, covered, "EXTERNAL_CALLS", u4, 0);
+        assertMetric(context, covered, "EXTERNAL_TYPES", u4, 0);
+        assertMetric(context, covered, "EXTERNAL_CALLS", v1, 1);
+        assertMetric(context, covered, "EXTERNAL_TYPES", v1, 1);
+        // The calls of w1 reach two types, so there are two external types.
+        assertMetric(context, covered, "EXTERNAL_CALLS", w1, 2);
+        assertMetric(context, covered, "EXTERNAL_TYPES", w1, 2);
+        assertMetric(context, covered, "EXTERNAL_CALLS", w2, 1);
+        assertMetric(context, covered, "EXTERNAL_TYPES", w2, 1);
 
         // The type V calls one method, so the response for class is one.
         assertMetric(context, covered, "RFC", v, 1);

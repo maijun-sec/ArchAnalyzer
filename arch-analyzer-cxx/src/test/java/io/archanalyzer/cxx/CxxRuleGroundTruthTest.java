@@ -161,22 +161,14 @@ class CxxRuleGroundTruthTest {
                         "chain_length", 7.0),
                 finding("FEATURE_ENVY", "Envious::total(1)", "MEDIUM", 2.4,
                         "atfd", 6.0, "fdp", 1.0, "laa", 0.0),
-                finding("FEATURE_ENVY", "Intensive::total(3)", "MEDIUM", 4.0,
-                        "atfd", 12.0, "fdp", 3.0, "laa", 0.0),
                 finding("INTENSIVE_COUPLING", "Intensive::total(3)", "MEDIUM", 1.92,
-                        "atfd", 12.0, "fdp", 3.0),
+                        "external_calls", 12.0, "external_types", 3.0),
                 finding("DEEP_NESTING", "DeeplyNested::nested(1)", "MEDIUM", 1.4,
                         "max_nesting", 4.0),
                 finding("COMPLEX_METHOD", "ComplexOne::complex(1)", "LOW", 0.44,
                         "cyclo", 22.0),
                 finding("DATA_CLASS", "Bag", "LOW", 0.8,
                         "noa", 6.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
-                finding("DATA_CLASS", "First", "LOW", 0.53,
-                        "noa", 4.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
-                finding("DATA_CLASS", "Second", "LOW", 0.53,
-                        "noa", 4.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
-                finding("DATA_CLASS", "Third", "LOW", 0.53,
-                        "noa", 4.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
                 finding("LONG_METHOD", "LongOne::long_method(1)", "LOW", 0.47,
                         "loc", 94.0),
                 finding("LONG_PARAMETER_LIST", "ManyParameters::combine(6)", "LOW", 0.48,
@@ -218,6 +210,14 @@ class CxxRuleGroundTruthTest {
                 "delegations", 21.0, "nom", 21.0));
         expected.add(finding("MIDDLE_MAN", "Schizophrenic", "LOW", 0.8,
                 "delegations", 13.0, "nom", 13.0));
+        // The client of the god class calls thirteen of its members and the
+        // client of the excessive class calls seventeen of them: both make
+        // many calls that concentrate in one type, so both are intensive
+        // couplings.
+        expected.add(finding("INTENSIVE_COUPLING", "ExcessiveClient::use(0)", "MEDIUM", 2.72,
+                "external_calls", 17.0, "external_types", 1.0));
+        expected.add(finding("INTENSIVE_COUPLING", "GodClient::use(5)", "MEDIUM", 2.08,
+                "external_calls", 13.0, "external_types", 1.0));
         assertFindings(dir.resolve("coupling.json"), RULES.resolve("coupling"), expected);
     }
 

@@ -148,22 +148,14 @@ class PythonRuleGroundTruthTest {
                         "chain_length", 7.0),
                 finding("FEATURE_ENVY", "envy.Envious.total(1)", "MEDIUM", 2.4,
                         "atfd", 6.0, "fdp", 1.0, "laa", 0.0),
-                finding("FEATURE_ENVY", "intensive.Intensive.total(3)", "MEDIUM", 4.0,
-                        "atfd", 12.0, "fdp", 3.0, "laa", 0.0),
                 finding("INTENSIVE_COUPLING", "intensive.Intensive.total(3)",
-                        "MEDIUM", 1.92, "atfd", 12.0, "fdp", 3.0),
+                        "MEDIUM", 1.92, "external_calls", 12.0, "external_types", 3.0),
                 finding("DEEP_NESTING", "nesting.DeeplyNested.nested(1)", "MEDIUM", 1.87,
                         "max_nesting", 4.0),
                 finding("COMPLEX_METHOD", "complex.ComplexOne.complex(1)", "LOW", 0.44,
                         "cyclo", 22.0),
                 finding("DATA_CLASS", "envy.Bag", "LOW", 0.8,
                         "noa", 6.0, "nom_nonacc", 1.0, "wmc_sub", 1.0),
-                finding("DATA_CLASS", "intensive.First", "LOW", 0.53,
-                        "noa", 4.0, "nom_nonacc", 1.0, "wmc_sub", 1.0),
-                finding("DATA_CLASS", "intensive.Second", "LOW", 0.53,
-                        "noa", 4.0, "nom_nonacc", 1.0, "wmc_sub", 1.0),
-                finding("DATA_CLASS", "intensive.Third", "LOW", 0.53,
-                        "noa", 4.0, "nom_nonacc", 1.0, "wmc_sub", 1.0),
                 finding("LONG_METHOD", "lengthy.LongOne.long_method(1)", "LOW", 0.54,
                         "loc", 94.0),
                 finding("LONG_PARAMETER_LIST", "params.ManyParameters.combine(6)",
@@ -213,6 +205,14 @@ class PythonRuleGroundTruthTest {
                 "delegations", 21.0, "nom", 21.0));
         expected.add(finding("MIDDLE_MAN", "schizo.Schizophrenic", "LOW", 0.8,
                 "delegations", 13.0, "nom", 13.0));
+        // The client of the god class calls thirteen of its members and the
+        // client of the excessive class calls seventeen of them: both make
+        // many calls that concentrate in one type, so both are intensive
+        // couplings.
+        expected.add(finding("INTENSIVE_COUPLING", "excessive.ExcessiveClient.use(0)", "MEDIUM", 2.72,
+                "external_calls", 17.0, "external_types", 1.0));
+        expected.add(finding("INTENSIVE_COUPLING", "god.GodClient.use(5)", "MEDIUM", 2.08,
+                "external_calls", 13.0, "external_types", 1.0));
         assertFindings(dir.resolve("coupling.json"), RULES.resolve("coupling"), expected);
     }
 

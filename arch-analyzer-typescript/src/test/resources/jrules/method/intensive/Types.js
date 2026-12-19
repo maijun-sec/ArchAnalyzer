@@ -1,57 +1,132 @@
 /**
- * The first of the three types whose state the method of the other file
- * reaches into.
+ * The first of the three types whose operations the method of the other file calls.
  */
 export class First {
 
-    /** @type {number} */
-    one = 1;
+    /**
+     * @returns {number} the one operation
+     */
+    one() {
+        return 1;
+    }
 
-    /** @type {number} */
-    two = 2;
+    /**
+     * @returns {number} the two operation
+     */
+    two() {
+        return 2;
+    }
 
-    /** @type {number} */
-    three = 3;
+    /**
+     * @returns {number} the three operation
+     */
+    three() {
+        return 3;
+    }
 
-    /** @type {number} */
-    four = 4;
+    /**
+     * @returns {number} the four operation
+     */
+    four() {
+        return 4;
+    }
 
 }
 
 /**
- * The next of the three.
+ * The second of the three.
  */
 export class Second {
 
-    /** @type {number} */
-    one = 1;
+    /**
+     * @returns {number} the one operation
+     */
+    one() {
+        return 1;
+    }
 
-    /** @type {number} */
-    two = 2;
+    /**
+     * @returns {number} the two operation
+     */
+    two() {
+        return 2;
+    }
 
-    /** @type {number} */
-    three = 3;
+    /**
+     * @returns {number} the three operation
+     */
+    three() {
+        return 3;
+    }
 
-    /** @type {number} */
-    four = 4;
+    /**
+     * @returns {number} the four operation
+     */
+    four() {
+        return 4;
+    }
 
 }
 
 /**
- * The next of the three.
+ * The third of the three.
  */
 export class Third {
 
-    /** @type {number} */
-    one = 1;
+    /**
+     * @returns {number} the one operation
+     */
+    one() {
+        return 1;
+    }
 
-    /** @type {number} */
-    two = 2;
+    /**
+     * @returns {number} the two operation
+     */
+    two() {
+        return 2;
+    }
 
-    /** @type {number} */
-    three = 3;
+    /**
+     * @returns {number} the three operation
+     */
+    three() {
+        return 3;
+    }
 
-    /** @type {number} */
-    four = 4;
+    /**
+     * @returns {number} the four operation
+     */
+    four() {
+        return 4;
+    }
+
+}
+
+/**
+ * A type with three operations only.
+ */
+export class Sparse {
+
+    /**
+     * @returns {number} the one operation
+     */
+    one() {
+        return 1;
+    }
+
+    /**
+     * @returns {number} the two operation
+     */
+    two() {
+        return 2;
+    }
+
+    /**
+     * @returns {number} the three operation
+     */
+    three() {
+        return 3;
+    }
 
 }

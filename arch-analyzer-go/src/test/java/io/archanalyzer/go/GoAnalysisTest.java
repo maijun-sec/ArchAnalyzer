@@ -219,7 +219,11 @@ class GoAnalysisTest {
         // The rules that the sample does not trigger are asked as well: a
         // rule that is never evaluated would look like a rule that never
         // fires.
-        assertEquals(26, result.flaws().size(), "the hits of the sample: " + hits);
+        // The criterion of the intensive coupling counts the external calls
+        // of the method now, and the method of the sample that the old
+        // criterion reported reads twelve attributes of another type and calls
+        // no external method at all - so the sample has one finding less.
+        assertEquals(25, result.flaws().size(), "the hits of the sample: " + hits);
     }
 
     private FlawInstance flaw(String id, String entityFqn) {

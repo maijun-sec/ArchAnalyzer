@@ -302,4 +302,75 @@ public final class CrossProceduralMetrics {
             return callers.size();
         }
     }
+
+    /**
+     * The number of the operations of other types that the member calls.
+     *
+     * <p>An operation is external when the type that declares it is a type of
+     * the project and not the type of the member itself: a call to a free
+     * function of another package is not an operation of a type, and a call to
+     * a sibling of its own type is not external either. A call that the
+     * resolver did not resolve is not counted - the model does not know what
+     * it points at.
+     *
+     * <p>It is the measure the Intensive Coupling criterion of the inFusion
+     * help documentation v1.8.0 reads: a method that calls a large number of
+     * external methods, and those calls concentrate in a few classes.
+     */
+    public static final class ExternalCalls implements MetricCalculator<BehaviouralNode, Integer> {
+        @Override public String id() { return "EXTERNAL_CALLS"; }
+        @Override public MetricScope scope() { return MetricScope.METHOD; }
+
+        @Override
+        public Integer compute(BehaviouralNode method, MetricContext ctx) {
+            return externalCallsOf(method, ctx).size();
+        }
+    }
+
+    /**
+     * The number of the types whose operations the member calls.
+     *
+     * <p>It is the other side of the criterion of the Intensive Coupling: the
+     * external calls are many, and they concentrate in a few classes, so the
+     * number of the classes they concentrate in is the measure that says how
+     * concentrated they are.
+     */
+    public static final class ExternalTypes implements MetricCalculator<BehaviouralNode, Integer> {
+        @Override public String id() { return "EXTERNAL_TYPES"; }
+        @Override public MetricScope scope() { return MetricScope.METHOD; }
+
+        @Override
+        public Integer compute(BehaviouralNode method, MetricContext ctx) {
+            Set<String> types = new LinkedHashSet<>();
+            for (String call : externalCallsOf(method, ctx)) {
+                TypeNode owner = ctx.ownerOfMember(call);
+                if (owner != null) {
+                    types.add(owner.fqn());
+                }
+            }
+            return types.size();
+        }
+    }
+
+    /**
+     * The operations of other types that the member calls.
+     *
+     * <p>The calls that the member makes to its own type are not external,
+     * and a call to a free function is not the operation of a type at all.
+     */
+    private static Set<String> externalCallsOf(BehaviouralNode method, MetricContext ctx) {
+        Set<String> external = new LinkedHashSet<>();
+        String own = method.owner() == null ? null : method.owner().fqn();
+        for (String call : method.calledMethods()) {
+            TypeNode owner = ctx.ownerOfMember(call);
+            if (owner == null) {
+                continue;
+            }
+            if (own != null && own.equals(owner.fqn())) {
+                continue;
+            }
+            external.add(call);
+        }
+        return external;
+    }
 }

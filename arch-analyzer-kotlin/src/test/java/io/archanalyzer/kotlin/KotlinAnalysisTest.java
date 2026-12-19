@@ -137,7 +137,12 @@ class KotlinAnalysisTest {
         expected.put("DIVERGENT_CHANGE", 1);
         expected.put("SPECULATIVE_GENERALITY", 1);
         expected.put("FEATURE_ENVY", 4);
-        expected.put("INTENSIVE_COUPLING", 1);
+        // The criterion of the intensive coupling reads the calls that a
+        // method makes to the operations of the other types. The member of
+        // the sample that reads twelve attributes of three types calls no
+        // operation of another type, so it is not an intensive coupling
+        // any more: the rule is about the calls and not about the data.
+        expected.put("INTENSIVE_COUPLING", 0);
         expected.put("LONG_METHOD", 1);
         // No method of the sample is long and complicated at the same time,
         // so the rule of the blob operation finds nothing.
@@ -160,7 +165,7 @@ class KotlinAnalysisTest {
         // of another package finds nothing.
         expected.put("GLOBAL_DATA_ACCESS", 0);
         assertEquals(expected, hits, "the sample does not exercise the rule set as it should");
-        assertEquals(42, analyse().flaws().size());
+        assertEquals(41, analyse().flaws().size());
     }
 
     @Test

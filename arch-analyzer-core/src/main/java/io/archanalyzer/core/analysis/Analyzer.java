@@ -199,6 +199,8 @@ public final class Analyzer {
                 new RelationShapeMetrics.DuplicationRatio(),
                 new RelationShapeMetrics.ChainLength(),
                 new CrossProceduralMetrics.AtfdWeighted(),
+                new CrossProceduralMetrics.ExternalCalls(),
+                new CrossProceduralMetrics.ExternalTypes(),
                 new CrossProceduralMetrics.ClientClasses(),
                 new CrossProceduralMetrics.IndirectDependencies(),
                 new CrossProceduralMetrics.UnusedMembers(),

@@ -333,10 +333,8 @@ class RustRuleGroundTruthTest {
                         "MEDIUM", 3.2, "cyclo", 22.0, "loc", 67.0),
                 finding("FEATURE_ENVY", "method.envy.Envious.total(1)", "MEDIUM", 2.4,
                         "atfd", 6.0, "fdp", 1.0, "laa", 0.0),
-                finding("FEATURE_ENVY", "method.intensive.Intensive.total(3)", "MEDIUM", 4.0,
-                        "atfd", 12.0, "fdp", 3.0, "laa", 0.0),
                 finding("INTENSIVE_COUPLING", "method.intensive.Intensive.total(3)",
-                        "MEDIUM", 1.92, "atfd", 12.0, "fdp", 3.0),
+                        "MEDIUM", 1.92, "external_calls", 12.0, "external_types", 3.0),
                 // The chain of the calls is written in the source and the
                 // frontend of Rust keeps the chains of the calls: the
                 // reading of the attribute is not a link of the chain, for
@@ -357,18 +355,22 @@ class RustRuleGroundTruthTest {
                 // that holds no member at all is a data class as well.
                 finding("DATA_CLASS", "method.envy.Bag", "LOW", 0.8,
                         "noa", 6.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
-                finding("DATA_CLASS", "method.intensive.First", "LOW", 0.53,
-                        "noa", 4.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
-                finding("DATA_CLASS", "method.intensive.Second", "LOW", 0.53,
-                        "noa", 4.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
-                finding("DATA_CLASS", "method.intensive.Third", "LOW", 0.53,
-                        "noa", 4.0, "nom_nonacc", 0.0, "wmc_sub", 0.0),
                 finding("LONG_METHOD", "method.lengthy.LongOne.long(1)", "LOW", 0.48,
                         "loc", 84.0),
                 // The receiver of a member is not a parameter, so the six
                 // parameters are the six the signature writes.
                 finding("LONG_PARAMETER_LIST", "method.params.ManyParameters.combine(6)",
-                        "LOW", 0.6, "nparam", 6.0)));
+                        "LOW", 0.6, "nparam", 6.0),
+                // The operations of Rust are static functions, so a
+                // type that holds nothing but them is a utility class.
+                finding("UTILITY_CLASS", "method.intensive.First", "LOW", 0.4,
+                        "nom", 4.0, "noa", 0.0),
+                finding("UTILITY_CLASS", "method.intensive.Second", "LOW", 0.4,
+                        "nom", 4.0, "noa", 0.0),
+                finding("UTILITY_CLASS", "method.intensive.Third", "LOW", 0.4,
+                        "nom", 4.0, "noa", 0.0),
+                finding("UTILITY_CLASS", "method.intensive.Sparse", "LOW", 0.3,
+                        "nom", 3.0, "noa", 0.0)));
     }
 
     @Test
@@ -412,10 +414,16 @@ class RustRuleGroundTruthTest {
                 "nom", 17.0, "unused_members", 17.0));
         expected.add(finding("UTILITY_CLASS", "coupling.excessive.Excessive", "LOW", 0.6,
                 "noa", 0.0, "nom", 21.0));
+
         expected.add(finding("UTILITY_CLASS", "coupling.god.GodClass", "LOW", 0.6,
                 "noa", 0.0, "nom", 17.0));
         expected.add(finding("UTILITY_CLASS", "coupling.schizo.Schizophrenic", "LOW", 0.6,
                 "noa", 0.0, "nom", 13.0));
+        // The client of the excessive class calls seventeen of its members:
+        // the calls are many and they concentrate in one type, so it is an
+        // intensive coupling. The god class of Rust has no client.
+        expected.add(finding("INTENSIVE_COUPLING", "coupling.excessive.ExcessiveClient.call(1)",
+                "MEDIUM", 2.72, "external_calls", 17.0, "external_types", 1.0));
         assertFindings(dir.resolve("coupling.json"), RULES.resolve("coupling"), expected);
     }
 

@@ -149,10 +149,8 @@ class JavaScriptRuleGroundTruthTest {
                         "chain_length", 7.0),
                 finding("FEATURE_ENVY", "envy.Envious.total(1)", "MEDIUM", 2.4,
                         "atfd", 6.0, "fdp", 1.0, "laa", 0.0),
-                finding("FEATURE_ENVY", "intensive.Intensive.total(3)", "MEDIUM", 4.0,
-                        "atfd", 12.0, "fdp", 3.0, "laa", 0.0),
                 finding("INTENSIVE_COUPLING", "intensive.Intensive.total(3)",
-                        "MEDIUM", 1.92, "atfd", 12.0, "fdp", 3.0),
+                        "MEDIUM", 1.92, "external_calls", 12.0, "external_types", 3.0),
                 finding("BLOB_OPERATION", "blob.Blob.blob(1)",
                         "MEDIUM", 1.92, "cyclo", 12.0, "loc", 45.0),
                 finding("DEEP_NESTING", "nesting.DeeplyNested.nested(1)", "MEDIUM", 1.4,
@@ -197,6 +195,14 @@ class JavaScriptRuleGroundTruthTest {
                 "delegations", 21.0, "nom", 21.0));
         expected.add(finding("MIDDLE_MAN", "schizo.Schizophrenic", "LOW", 0.8,
                 "delegations", 11.0, "nom", 11.0));
+        // The client of the god class calls thirteen of its members and the
+        // client of the excessive class calls seventeen of them: both make
+        // many calls that concentrate in one type, so both are intensive
+        // couplings.
+        expected.add(finding("INTENSIVE_COUPLING", "excessive.ExcessiveClient.use(0)", "MEDIUM", 2.72,
+                "external_calls", 17.0, "external_types", 1.0));
+        expected.add(finding("INTENSIVE_COUPLING", "god.GodClient.use(5)", "MEDIUM", 2.08,
+                "external_calls", 13.0, "external_types", 1.0));
         assertFindings(dir.resolve("coupling.json"), RULES.resolve("coupling"), expected);
     }
 

@@ -129,7 +129,7 @@ class ShapesMetricAuditTest {
      */
     private static final Map<String, Integer> DIFFERING = Map.of(
             "java", 0, "python", 84, "cxx", 72, "typescript", 20,
-            "javascript", 68, "arkts", 20, "kotlin", 96, "go", 70, "rust", 74);
+            "javascript", 70, "arkts", 20, "kotlin", 96, "go", 70, "rust", 74);
 
     /** The measures of the model. */
     private static final MetricRegistry REGISTRY = Analyzer.defaultMetrics();
@@ -888,6 +888,8 @@ class ShapesMetricAuditTest {
         table.put("method:Base.value|CHAIN_LENGTH", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Base.value|ATFD_W", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Base.value|RECURSIVE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("method:Base.value|EXTERNAL_CALLS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("method:Base.value|EXTERNAL_TYPES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Middle.twice|CYCLO", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("method:Middle.twice|LOC", new double[] {3.0,2.0,3.0,3.0,3.0,3.0,3.0,3.0,3.0});
         table.put("method:Middle.twice|ATFD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -901,6 +903,8 @@ class ShapesMetricAuditTest {
         table.put("method:Middle.twice|CHAIN_LENGTH", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Middle.twice|ATFD_W", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Middle.twice|RECURSIVE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("method:Middle.twice|EXTERNAL_CALLS", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
+        table.put("method:Middle.twice|EXTERNAL_TYPES", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("method:Recur.fact|CYCLO", new double[] {2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0});
         table.put("method:Recur.fact|LOC", new double[] {6.0,4.0,6.0,6.0,6.0,6.0,6.0,6.0,6.0});
         table.put("method:Recur.fact|ATFD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -914,6 +918,8 @@ class ShapesMetricAuditTest {
         table.put("method:Recur.fact|CHAIN_LENGTH", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Recur.fact|ATFD_W", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Recur.fact|RECURSIVE", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
+        table.put("method:Recur.fact|EXTERNAL_CALLS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("method:Recur.fact|EXTERNAL_TYPES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Twin.one|CYCLO", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("method:Twin.one|LOC", new double[] {8.0,7.0,8.0,8.0,8.0,8.0,8.0,8.0,8.0});
         table.put("method:Twin.one|ATFD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -927,6 +933,8 @@ class ShapesMetricAuditTest {
         table.put("method:Twin.one|CHAIN_LENGTH", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Twin.one|ATFD_W", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Twin.one|RECURSIVE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("method:Twin.one|EXTERNAL_CALLS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("method:Twin.one|EXTERNAL_TYPES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Counter.bump|CYCLO", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("method:Counter.bump|LOC", new double[] {4.0,4.0,4.0,4.0,4.0,4.0,4.0,4.0,6.0});
         table.put("method:Counter.bump|ATFD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -940,6 +948,8 @@ class ShapesMetricAuditTest {
         table.put("method:Counter.bump|CHAIN_LENGTH", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Counter.bump|ATFD_W", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Counter.bump|RECURSIVE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("method:Counter.bump|EXTERNAL_CALLS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("method:Counter.bump|EXTERNAL_TYPES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:App.use|CYCLO", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("method:App.use|LOC", new double[] {3.0,2.0,3.0,3.0,3.0,3.0,3.0,3.0,3.0});
         table.put("method:App.use|ATFD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -953,6 +963,8 @@ class ShapesMetricAuditTest {
         table.put("method:App.use|CHAIN_LENGTH", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:App.use|ATFD_W", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:App.use|RECURSIVE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("method:App.use|EXTERNAL_CALLS", new double[] {2.0,2.0,2.0,2.0,0.0,2.0,2.0,2.0,2.0});
+        table.put("method:App.use|EXTERNAL_TYPES", new double[] {2.0,2.0,2.0,2.0,0.0,2.0,2.0,2.0,2.0});
         return table;
     }
 

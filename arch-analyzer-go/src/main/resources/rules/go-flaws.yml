@@ -264,9 +264,9 @@ rules:
   - id: INTENSIVE_COUPLING
     name: Intensive Coupling
     scope: METHOD
-    condition: "atfd > 10 and fdp <= 3"
+    condition: "external_calls > 10 and external_types <= 3"
     source: "Intensive Coupling of the inFusion help documentation v1.8.0"
-    thresholdSource: "Calibrated by this tool (inFusion gives no number)"
+    thresholdSource: "Calibrated by this tool: more than ten external calls that concentrate in at most three types (inFusion gives no number)"
     severity: MEDIUM
     weight: 0.8
     designProperties: [COUPLING]
