@@ -52,7 +52,7 @@ the pictures are part of the product and not a report that is exported from it.
 | Dependency graph | drawn per C4 level, interactive | the edges of the model were a flat table in the HTML report and an array in the JSON report | a dedicated interactive page, on the package level and on the type level, and the report of the same run links into it edge by edge |
 | The edges in a report | the graph is the view; the edges are reached through it | every edge of the model was a row of a table | one row per pair of packages, with the number of the edges of the model behind it, and a link into the map |
 | Layers of the architecture | four levels (context, container, component, code) | none | the dependency order is drawn in layers, the packages that nothing depends on at the top |
-| Cycles | a metric of the coupling dimension | the CYCLIC_DEPENDENCIES rule at the architecture layer | the same rule, and the cycles are drawn, listed and marked on the map |
+| Cycles | a metric of the coupling dimension | the CYCLIC_DEPENDENCIES rule at the architecture layer | the same rule, and the cycles are drawn, listed and marked on the map, and the finding of a cycle names the edge that closes it and the type that causes it |
 | Hub components | a metric of the coupling dimension | CBO, fan-in and fan-out as measures | the same measures, and the hubs are named in the report and on the map |
 | Export of the graph for another tool | the ecosystem draws the same data with Mermaid | none | the page writes the graph out as a Mermaid diagram, with a copy button |
 | Service map (API producers and consumers) | yes | no | a service map, drawn from the services the project declares |

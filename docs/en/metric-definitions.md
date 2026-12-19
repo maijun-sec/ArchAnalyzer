@@ -2500,8 +2500,10 @@ The self analysis report can be reproduced with the following command:
 Until this round the thresholds had only been calibrated on the **Java sources of the tool itself**
 (see `gap-list.md`, F2). This round puts the calibration on a **real project** for the first
 time: the standard library of Python 3.15 on this machine (`Lib/`, 2678 `.py` files, about
-1 076 000 lines of source). It is not a toy: the model holds **173 packages / 7891 types /
-58 029 members / 5096 free functions / 789 603 lines of code**.
+1 076 000 lines of source). It is not a toy: the model of the code of today holds **173
+packages / 9 220 types / 60 055 members / 5 812 free functions / 804 825 lines of code** -
+the resolver of today names more types than the one of the round that measured the corpus
+the first time, and the model grew with it.
 
 **The tool was repaired before it was calibrated.** The first pass over the whole library did not
 finish - the resolver followed two variables that call each other in a circle until the stack ran
@@ -2575,7 +2577,7 @@ that live **outside** the asyncio subset and are in the model when the whole lib
 The nine attributes are attributes that really cannot be read (most of them are added at run time),
 and the 22 calls point outside the scope of the analysis for the most part.
 
-The whole library moved with it (the size of the model did not change: 173 packages / 7891 types /
+The whole library moved with it (the size of the model did not change in that round: 173 packages / 7891 types /
 58 029 members / 5096 free functions / 789 603 lines of code; the analysis of the whole library
 finished in **438 seconds**):
 
@@ -2652,19 +2654,21 @@ and **every one of the "resolved" is one that was reported as a gap before**.
 ### 12.2 The hit rate of the academic baseline on a real project
 
 The thresholds are no longer looked at only in the self analysis. This is what every constant of
-the academic baseline does on this corpus:
+the academic baseline does on this corpus, measured again with the code of today: the model holds
+9 220 types, 60 055 members and 173 packages, and its completeness is 99.40% (1 973 unresolved
+references of 328 295).
 
 | Threshold | What it is measured over | Hits | Share |
 |---|---|---|---|
-| `wmc >= 47` (`VERY_HIGH`) | 7 891 types | 428 | 5.42% |
-| `woc > 65` (`WOC_GOD_CLASS`) | 7 891 types | 271 | 3.43% |
-| `tcc < 0.333` (`TIGHT_COHESION`) | 7 891 types | 3 218 | 40.78% |
-| `cpfd >= 3` (`CPFD_MANY`) | 7 891 types | 23 | 0.29% |
-| `loc > 1000` (`LOC_BLOB_CLASS`) | 7 891 types | 96 | 1.22% |
-| `dit > 6` (`DEPTH_HIERARCHY_MAX`) | 7 891 types | 17 | 0.22% |
-| `atfd > 5` (`FEW`) | 58 029 methods | 58 | 0.10% |
-| `laa < 0.333` (`LAA_FEATURE_ENVY`) | 58 029 methods | 1 645 | 2.83% |
-| `cyclo > 10` (`CYCLOMATIC_HIGH`) | 58 029 methods | 896 | 1.54% |
+| `wmc >= 47` (`VERY_HIGH`) | 9 220 types | 429 | 4.65% |
+| `woc > 65` (`WOC_GOD_CLASS`) | 9 220 types | 270 | 2.93% |
+| `tcc < 0.333` (`TIGHT_COHESION`) | 9 220 types | 3 490 | 37.85% |
+| `cpfd >= 3` (`CPFD_MANY`) | 9 220 types | 67 | 0.73% |
+| `loc > 1000` (`LOC_BLOB_CLASS`) | 9 220 types | 92 | 1.00% |
+| `dit > 6` (`DEPTH_HIERARCHY_MAX`) | 9 220 types | 28 | 0.30% |
+| `atfd > 5` (`FEW`) | 60 055 methods | 117 | 0.19% |
+| `laa < 0.333` (`LAA_FEATURE_ENVY`) | 60 055 methods | 2 505 | 4.17% |
+| `cyclo > 10` (`CYCLOMATIC_HIGH`) | 60 055 methods | 929 | 1.55% |
 
 (`ATFD_FEATURE_ENVY` is the same number as `FEW` (5) and `LAA_FEATURE_ENVY` is the same number as
 `TIGHT_COHESION` (0.333), so each of the two is written down once.)
@@ -2673,13 +2677,13 @@ The distributions were measured as well:
 
 | Measure | p50 | p90 | p95 | p99 | Largest |
 |---|---|---|---|---|---|
-| WMC | 4 | 29 | 49 | 138.1 | 797 |
-| ATFD | 0 | 0 | 0 | 2 | 41 |
-| TCC | 0.8 | 1.0 | 1.0 | 1.0 | 1.0 |
-| LOC | 18 | 215 | 372.5 | 1 135.1 | 5 456 |
+| WMC | 3 | 25 | 44 | 120.81 | 797 |
+| ATFD | 0 | 0 | 1 | 3 | 41 |
+| TCC | 1 | 1 | 1 | 1 | 1 |
+| LOC | 13 | 188 | 335.05 | 993.25 | 5 320 |
 | CYCLO | 1 | 4 | 6 | 13 | 119 |
 | NPARAM | 0 | 2 | 3 | 5 | 26 |
-| DIT | 2 | 3 | 4 | 6 | 8 |
+| DIT | 2 | 3 | 4 | 6 | 9 |
 | CPFD | 0 | 0 | 1 | 2 | 10 |
 
 ### 12.3 The hit rate of the 31 rules on a real project
@@ -2690,51 +2694,54 @@ scope of the rule):
 
 | Rule | Scope | Hits | Denominator | Share |
 |---|---|---|---|---|
-| GLOBAL_DATA_ACCESS | TYPE | 5 068 | 7 891 | 64.23% |
-| REFUSED_BEQUEST | TYPE | 2 974 | 7 891 | 37.69% |
-| SAP_BREAKER | PACKAGE | 76 | 173 | 43.93% |
-| UNSTABLE_DEPENDENCIES | PACKAGE | 61 | 173 | 35.26% |
-| DEEP_NESTING | METHOD | 2 009 | 58 029 | 3.46% |
-| SPECULATIVE_GENERALITY | TYPE | 1 580 | 7 891 | 20.02% |
-| LONG_PARAMETER_LIST | METHOD | 863 | 58 029 | 1.49% |
-| LONG_METHOD | METHOD | 849 | 58 029 | 1.46% |
-| DUPLICATED_CODE | TYPE | 606 | 7 891 | 7.68% |
-| DATA_CLASS | TYPE | 553 | 7 891 | 7.01% |
-| TRADITION_BREAKER | TYPE | 519 | 7 891 | 6.58% |
-| MIDDLE_MAN | TYPE | 415 | 7 891 | 5.26% |
-| SIGNIFICANT_SIBLING_DUPLICATION | TYPE | 401 | 7 891 | 5.08% |
-| COMPLEX_METHOD | METHOD | 180 | 58 029 | 0.31% |
-| DIVERGENT_CHANGE | TYPE | 98 | 7 891 | 1.24% |
-| SCHIZOPHRENIC_CLASS | TYPE | 71 | 7 891 | 0.90% |
-| BLOB_CLASS | TYPE | 65 | 7 891 | 0.82% |
-| FEATURE_ENVY | METHOD | 52 | 58 029 | 0.09% |
-| SHOTGUN_SURGERY | TYPE | 47 | 7 891 | 0.60% |
-| UNNECESSARY_COUPLING | TYPE | 40 | 7 891 | 0.51% |
-| EXCESSIVE_COUPLING | TYPE | 38 | 7 891 | 0.48% |
-| UNDERUTILIZED_INTERFACE | TYPE | 19 | 7 891 | 0.24% |
-| DISTORTED_HIERARCHY | TYPE | 17 | 7 891 | 0.22% |
-| INTENSIVE_COUPLING | METHOD | 9 | 58 029 | 0.02% |
-| GOD_CLASS_INFUSION | TYPE | 8 | 7 891 | 0.10% |
-| UTILITY_CLASS | TYPE | 2 | 7 891 | 0.03% |
-| DATA_CLUMPS | TYPE | 1 | 7 891 | 0.01% |
-| GOD_CLASS | TYPE | 0 | 7 891 | 0.00% |
-| MESSAGE_CHAINS | METHOD | 0 | 58 029 | 0.00% |
+| DEEP_NESTING | METHOD | 2 060 | 60 055 | 3.43% |
+| REFUSED_BEQUEST | TYPE | 1 864 | 9 220 | 20.22% |
+| SPECULATIVE_GENERALITY | TYPE | 1 598 | 9 220 | 17.33% |
+| GLOBAL_DATA_ACCESS | TYPE | 1 344 | 9 220 | 14.58% |
+| SIGNIFICANT_INTERNAL_DUPLICATION | TYPE | 1 035 | 9 220 | 11.23% |
+| TRADITION_BREAKER | TYPE | 883 | 9 220 | 9.58% |
+| LONG_PARAMETER_LIST | METHOD | 879 | 60 055 | 1.46% |
+| LONG_METHOD | METHOD | 868 | 60 055 | 1.45% |
+| BLOB_OPERATION | METHOD | 792 | 60 055 | 1.32% |
+| DATA_CLASS | TYPE | 654 | 9 220 | 7.09% |
+| DUPLICATED_CODE | TYPE | 634 | 9 220 | 6.88% |
+| MIDDLE_MAN | TYPE | 475 | 9 220 | 5.15% |
+| SIGNIFICANT_SIBLING_DUPLICATION | TYPE | 413 | 9 220 | 4.48% |
+| COMPLEX_METHOD | METHOD | 187 | 60 055 | 0.31% |
+| DIVERGENT_CHANGE | TYPE | 142 | 9 220 | 1.54% |
+| SCHIZOPHRENIC_CLASS | TYPE | 116 | 9 220 | 1.26% |
+| FEATURE_ENVY | METHOD | 103 | 60 055 | 0.17% |
+| DISTORTED_HIERARCHY | TYPE | 91 | 9 220 | 0.99% |
+| BLOB_CLASS | TYPE | 61 | 9 220 | 0.66% |
+| SHOTGUN_SURGERY | TYPE | 58 | 9 220 | 0.63% |
+| EXCESSIVE_COUPLING | TYPE | 51 | 9 220 | 0.55% |
+| UNNECESSARY_COUPLING | TYPE | 46 | 9 220 | 0.50% |
+| UNSTABLE_DEPENDENCIES | PACKAGE | 41 | 173 | 23.70% |
+| INTENSIVE_COUPLING | METHOD | 17 | 60 055 | 0.03% |
+| GOD_CLASS_INFUSION | TYPE | 12 | 9 220 | 0.13% |
+| UNDERUTILIZED_INTERFACE | TYPE | 9 | 9 220 | 0.10% |
+| UTILITY_CLASS | TYPE | 2 | 9 220 | 0.02% |
+| DATA_CLUMPS | TYPE | 1 | 9 220 | 0.01% |
+| MESSAGE_CHAINS | METHOD | 1 | 60 055 | 0.00% |
+| GOD_CLASS | TYPE | 0 | 9 220 | 0.00% |
 
 (`CYCLIC_DEPENDENCIES` comes from the rule set of the core and is not in the rule file of
 Python: it fires once on this corpus.)
 
 Two things are to be read out of this table. First, **no rule floods**: the noisiest one,
-`GLOBAL_DATA_ACCESS`, reaches 64% because the standard library really does have a lot of
-module-level global variables (the resolution of the GLOBAL kind of reference is 100%, it misses
-none) - its noise is real and is not built out of failed resolutions. Second, **two rules do not
-fire at all on this real project**: `GOD_CLASS` (the form of Lanza: WMC, AFD and TCC at the same
-time) and `MESSAGE_CHAINS` (a chain of at least 5). They do fire in the self analysis of this
-repository (`GOD_CLASS` once / `MESSAGE_CHAINS` 134 times), so they are not dead rules - they are simply **hard to meet in
-the way Python is written**. It is written down here so that a reader of a report knows that
-"nothing was reported" does not mean "nothing is wrong". The corpus holds **16 622 findings of
-28 kinds** in total, the QDI is **16 948.2** and **21.46** per thousand lines (the same ruler on
-this repository gives 1337.50 / 39.56 - the standard library is quieter, because its module
-boundaries are clearer than the ones of this repository).
+`REFUSED_BEQUEST`, reaches 20.22% because the standard library really does have a lot of
+classes that inherit members they never use; the second one, `GLOBAL_DATA_ACCESS`, reaches
+14.58% because the module-level global variables of the standard library are many (the
+resolution of the GLOBAL kind of reference is 100%, it misses none) - the noise of both is real
+and is not built out of failed resolutions. Second, **one rule does not fire at all on this
+real project**: `GOD_CLASS` (the form of Lanza: WMC, AFD and TCC at the same time). It does
+fire in the self analysis of this repository (`GOD_CLASS` 3 times), so it is not a dead rule -
+it is simply **hard to meet in the way Python is written**. It is written down here so that a
+reader of a report knows that "nothing was reported" does not mean "nothing is wrong". The
+corpus holds **14 505 findings of 31 kinds** in total, the QDI is **16 216.8** and **20.15** per
+thousand lines (23.47 per thousand effective lines) (the same ruler on this repository gives
+2376.6 / 36.03 - the standard library is quieter, because its module boundaries are clearer
+than the ones of this repository).
 
 ### 12.4 The third layer of thresholds on a real project: the adaptive baseline found a defect of its own
 
@@ -2743,13 +2750,13 @@ This round ran it, and **it found a defect of its own**.
 
 The adaptive layer replaces three thresholds with the quantiles of the project under analysis:
 `VERY_HIGH` from the 90th percentile of WMC, `FEW` from the 90th percentile of the class level
-ATFD_MAX, `TIGHT_COHESION` from the 10th percentile of TCC (7891 types as the sample, 30 types as
+ATFD_MAX, `TIGHT_COHESION` from the 10th percentile of TCC (9220 types as the sample, 30 types as
 the threshold of the sample size). On this corpus:
 
 | Constant | Academic baseline | What the adaptive layer computed | Verdict |
 |---|---|---|---|
-| `VERY_HIGH` | 47 | 29 (the P90 of WMC) | taken |
-| `FEW` | 5 | **0** (the P90 of the class level ATFD_MAX: not one of the 7891 types reads foreign data) | a zero bound |
+| `VERY_HIGH` | 47 | 25 (the P90 of WMC) | taken |
+| `FEW` | 5 | **0** (the P90 of the class level ATFD_MAX: not one of the 9220 types reads foreign data) | a zero bound |
 | `TIGHT_COHESION` | 0.333 | **0** (the P10 of TCC: 10% of the types have a cohesion of 0) | a zero bound |
 
 **A bound of zero is not a calibration.** The measures these thresholds are compared with are never
@@ -2759,10 +2766,10 @@ layer made two rules disappear without a sound:
 
 | | Academic baseline | Adaptive baseline (before the fix) |
 |---|---|---|
-| `FEATURE_ENVY` | 52 | **0** |
-| `GOD_CLASS_INFUSION` | 8 | **0** |
-| findings in total | 16 622 | 16 562 (60 fewer, two kinds fewer) |
-| QDI | 16 948.2 (21.46 per thousand lines) | 16 828.2 (21.31 per thousand lines) |
+| `FEATURE_ENVY` | 103 | **0** |
+| `GOD_CLASS_INFUSION` | 12 | **0** |
+| findings in total | 14 505 | 14 390 (115 fewer, two kinds fewer) |
+| QDI | 16 216.8 (20.15 per thousand lines) | 15 986.8 (19.86 per thousand lines) |
 
 **A bound of zero now keeps the academic value, and the report says why** (and it says so when
 there are too few samples as well). On the same corpus after the repair:
@@ -2770,11 +2777,11 @@ there are too few samples as well). On the same corpus after the repair:
 | Constant | Value | What the report says |
 |---|---|---|
 | `FEW` | 5 | the P90 of ATFD_MAX = 0 → a zero bound makes the criteria that use it unsatisfiable (that switches the rule off, it does not calibrate it), the academic value 5 is used |
-| `VERY_HIGH` | 29 | the P90 of WMC = 29 (the academic baseline is 47) |
+| `VERY_HIGH` | 25 | the P90 of WMC = 25 (the academic baseline is 47) |
 | `TIGHT_COHESION` | 0.333 | the P10 of TCC = 0 → a zero bound … the academic value 0.333 is used |
 
-The findings are back to **16 622 of 28 kinds**, the same as under the academic baseline. Taking
-`VERY_HIGH` from 47 down to 29 changed no finding at all, because `GOD_CLASS` is held back by
+The findings are back to **14 505 of 31 kinds**, the same as under the academic baseline. Taking
+`VERY_HIGH` from 47 down to 25 changed no finding at all, because `GOD_CLASS` is held back by
 `afd > 5` and not by the WMC - a fact about where a criterion is blocked says as much about
 thresholds as the number of findings does.
 
@@ -2787,7 +2794,7 @@ changes the language: the **`lib/` directory of npm** on this machine (111 files
 
 Before the analysis one thing was checked first: **whether the measure is alive at all**. The
 candidate of the exposed-state criterion (A2, `npa >= 3 and noa == npa and nom <= 2`) fires on
-**none** of the types of this corpus, while it fires on 6.88% of the types of the standard
+**none** of the types of this corpus, while it fires on 6.79% of the types of the standard
 library of Python. Two readings are possible: the code of npm is better encapsulated, or **the
 measure is dead on JavaScript**.
 
@@ -2871,11 +2878,11 @@ The **same ruler** (the candidate criterion `npa >= 3 and noa == npa and nom <= 
 
 | Corpus | Language | Types | `NOA == NPA` | The criterion fires | `npa >= 5` | `npa >= 8` |
 |---|---|---|---|---|---|---|
-| the standard library of Python 3.15 | Python | 7 891 | 87.8% | **6.88%** (543) | 2.52% (199) | 0.67% (53) |
+| the standard library of Python 3.15 | Python | 9 220 | 88.6% | **6.79%** (626) | 2.51% (231) | 0.66% (61) |
 | the `java.util` of the JDK 25 | Java | 1 195 | 35.2% | **0.75%** (9) | 0.17% (2) | 0.00% |
 | the `lib/` of npm | JavaScript | 82 | 85.4% | **35.37%** (29) | 10.98% (9) | 0.00% |
 
-This is the **hard evidence** for the conclusion of A2: the same criterion gives 0.75%, 6.88%
+This is the **hard evidence** for the conclusion of A2: the same criterion gives 0.75%, 6.79%
 and 35.37% on three languages - two orders of magnitude apart. **A cross-language threshold is
 not "inaccurate", it is "meaningless"**: the code of Python keeps its state in attributes (the
 naming convention of PEP 8 does not tell them apart), the code of the JDK hides its state behind
@@ -2888,12 +2895,12 @@ The sensitivity of the threshold was measured as well (`nom <= 2` fixed, only th
 
 | The lower bound of `npa` | the standard library of Python | the `java.util` of the JDK | the `lib/` of npm |
 |---|---|---|---|
-| 3 | 7.07% | 0.92% | 35.37% |
-| 4 | 4.06% | 0.42% | 18.29% |
-| 5 | 2.52% | 0.17% | 10.98% |
-| 6 | 1.89% | 0.00% | 1.22% |
-| 8 | 0.67% | 0.00% | 0.00% |
-| 10 | 0.49% | 0.00% | 0.00% |
+| 3 | 6.79% | 0.92% | 35.37% |
+| 4 | 3.89% | 0.42% | 18.29% |
+| 5 | 2.51% | 0.17% | 10.98% |
+| 6 | 1.88% | 0.00% | 1.22% |
+| 8 | 0.66% | 0.00% | 0.00% |
+| 10 | 0.46% | 0.00% | 0.00% |
 
 **No lower bound puts the three languages in the same band** - that is not a problem that a
 threshold solves, it is a problem of the meaning: what `NPA` means depends on the language, so

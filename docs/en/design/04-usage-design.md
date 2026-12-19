@@ -377,16 +377,16 @@ the `architecture.yml` in the same directory (if there is one) is read as well, 
 
 ## 10. Capacity and performance
 
-Measured (the Java sources of this repository, 31 packages / 503 classes / 3458 members / 33 806 lines):
+Measured (the Java sources of this repository, 81 packages / 911 classes / 5760 members / 65 966 lines):
 
 | Measure | Value |
 |---|---|
 | the time of the analysis | see `build/full-build.log` and `build/cli-self-repo.log` |
-| the completeness of the model | 100% (33 278 references, 1 unresolved) |
-| the defects found | 879, covering 27 kinds of code smell |
-| the QDI | 1337.50, 39.56 per thousand lines |
+| the completeness of the model | 100% (58 767 references, 1 unresolved) |
+| the defects found | 1 596, covering 31 kinds of code smell |
+| the QDI | 2376.6, 36.03 per thousand lines (39.7 per thousand effective lines) |
 
-A completeness of 100% means that one reference of the 33 278 did not land on an entity of the model ——
+A completeness of 100% means that one reference of the 58 767 did not land on an entity of the model ——
 the `Helper` of the sample of the default package, which declares no package, so the symbol solver has
 no package to look in; analysed on its own, every sample is at 100%.
 
@@ -396,19 +396,17 @@ no package to look in; analysed on its own, every sample is at 100%.
 | Measure | Value |
 |---|---|
 | the size of the corpus | 2678 files / about 1 076 000 lines of source |
-| the size of the model | 173 packages / 7891 types / 58 029 members / 5096 free functions / 789 603 lines of code |
-| the time of the analysis | 436 seconds (`-Xmx6g`, JDK 25.0.2), about 0.16 seconds per file |
-| the completeness of the model | 70.63% (377 475 references, 110 847 unresolved) |
-| the defects found | 16 622, covering 28 kinds of code smell |
-| the QDI | 16 948.2, 21.46 per thousand lines |
+| the size of the model | 173 packages / 9 220 types / 60 055 members / 5 812 free functions / 804 825 lines of code |
+| the time of the analysis | 1 793 seconds for the analysis and the HTML report together (`-Xmx6g`, JDK 25.0.2), about 0.67 seconds per file |
+| the completeness of the model | 99.40% (328 295 references, 1 973 unresolved) |
+| the defects found | 14 505, covering 31 kinds of code smell |
+| the QDI | 16 216.8, 20.15 per thousand lines (23.47 per thousand effective lines) |
 
-That 70.63% is the **ceiling of a dynamic language**, not a failure of the resolver: the type
-references and the global accesses are both resolved at 100%, and what is left of the gap is
-almost entirely the calls (42.75%) —— most of them point outside the scope of the analysis (the
-functions that C implements, the packages of third parties, the objects that are injected at run
-time). The same resolver reaches 99.59% on one self-contained package (`Lib/asyncio`), where the
-resolution of the calls is 99.57% and of the attributes 99.92%.
+That 99.40% is what the resolver reaches on the whole library now: the type references and the
+global accesses are at 100%, the calls at 99.45% and the attributes at 99.03%. The 1 973 that are
+left point outside the scope of the analysis (the functions that C implements, the packages of
+third parties, the objects that are injected at run time).
 
 The first pass over this corpus **did not finish**: the resolver followed two variables that call
 each other in a circle until the stack ran out. After the repair one pass over the whole library
-takes 436 seconds (see the Metric Definitions, §12.1 and §11, items 32 to 40).
+takes 1 793 seconds with the report of the run (see the Metric Definitions, §12.1 and §11, items 32 to 40).
