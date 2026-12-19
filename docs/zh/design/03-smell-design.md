@@ -50,7 +50,7 @@
 | `GOD_CLASS_INFUSION` | 上帝类（inFusion 口径）(God Class, inFusion form) | TYPE | `woc > ${WOC_GOD_CLASS} and tcc < ${TIGHT_COHESION} and cpfd >= ${CPFD_MANY}` | MEDIUM | 1.0 | 按职责拆分这个类型（Extract Class），把不相关的数据访问分开 | [COHESION, COUPLING, SIZE_COMPLEXITY] | inFusion 帮助文档 v1.8.0 God Class（CPFD 多 ∧ WOC > 65 ∧ TCC < 1/3）；机制分析指出两套判据并存、各自标定 | 工具文档（baselines/academic-baseline.yml）：WOC_GOD_CLASS=65、TIGHT_COHESION=0.333（均出自 inFusion 帮助文档）、CPFD_MANY=3（帮助文档只写「多」，数值是本工具自定） |
 | `BLOB_CLASS` | 臃肿类 (Blob Class) | TYPE | `loc > ${LOC_BLOB_CLASS} and cyclo > 100` | MEDIUM | 0.7 | 按职责拆分类，或将大方法提取为独立方法 | [SIZE_COMPLEXITY] | inFusion 帮助文档 v1.8.0 Blob Class（体量大 + 圈复杂度高 + 嵌套深） | 学术基线（baselines/academic-baseline.yml）：LOC_BLOB_CLASS=1000；圈复杂度阈值由本工具标定 |
 | `DATA_CLASS` | 数据类 (Data Class) | TYPE | `noa >= 3 and nom_acc >= 4 and nom_nonacc <= 2 and wmc_sub <= 3` | LOW | 0.4 | 将行为移入数据类，或用 Record 替代 | [ENCAPSULATION] | inFusion 帮助文档 v1.8.0 Data Class（轻量类 + 大量 getter/setter 或 public 属性 + 低复杂度 + 高频引用） | getter 阈值参考 PMD DataClass 的 3；其余项由本工具按语言标定 |
-| `SCHIZOPHRENIC_CLASS` | 精神分裂的类 (Schizophrenic Class) | TYPE | `tcc < 0.2 and cbo > 10` | MEDIUM | 0.8 | 将不同职责分割到其他类中 | [COHESION, COUPLING] | inFusion 帮助文档 v1.8.0 Schizophrenic Class（低内聚 + 定义大量接口 + 被不同 client 使用） | 本工具标定（inFusion 未给出数值） |
+| `SCHIZOPHRENIC_CLASS` | 精神分裂的类 (Schizophrenic Class) | TYPE | `tcc < 0.2 and nif > 1 and client_classes > 2` | MEDIUM | 0.8 | 将不同职责分割到其他类中 | [COHESION, COUPLING] | inFusion 帮助文档 v1.8.0 Schizophrenic Class（低内聚 + 定义大量接口 + 被不同 client 使用） | 本工具标定（inFusion 未给出数值）：内聚低于 0.2、兑现的契约多于一个、client 类型多于两个 |
 | `DISTORTED_HIERARCHY` | 扭曲的层次 (Distorted Hierarchy) | TYPE | `dit > ${DEPTH_HIERARCHY_MAX} or ndd > 10` | MEDIUM | 0.6 | 减少继承深度并增加层次宽度 | [HIERARCHIES] | inFusion 帮助文档 v1.8.0 Distorted Hierarchy（继承过窄或过深） | 学术基线（baselines/academic-baseline.yml）：DEPTH_HIERARCHY_MAX=6（研究指出人脑难记超过 6 层）；十个直接子类的宽度由本工具标定（inFusion 帮助文档只说「过窄」，没有给数值） |
 | `UNDERUTILIZED_INTERFACE` | 未充分利用的接口 (Underutilized Interface) | TYPE | `is_interface == 1 and fanin == 0 and nom >= 1` | LOW | 0.3 | 未被外部使用的接口不应预先提供 | [ENCAPSULATION] | inFusion 帮助文档 v1.8.0 Underutilized Interface（对外暴露但大量未被其他模块使用） | 本工具标定（inFusion 未给出数值） |
 | `EXCESSIVE_COUPLING` | 过度耦合 (Excessive Coupling) | TYPE | `cbo > 20` | MEDIUM | 0.7 | 引入抽象层，提取并封装被依赖的操作 | [COUPLING] | inFusion 帮助文档 v1.8.0 Intensive Coupling（调用大量外部方法，且集中于少数几个类） | 本工具标定（inFusion 未给出数值） |
@@ -110,7 +110,7 @@
 
 ### 4.1 差异总览
 
-31 条规则里，**18 条在九种语言中判据完全一致**，10 条因语言语义不同而改了判据，另有 3 条不在全部九种语言里（一条是“Go 与 Rust 不适用、直接删除”，一条是“Go 与 C/C++ 不适用”，一条是“Java 不适用”）。
+31 条规则里，**17 条在九种语言中判据完全一致**，11 条因语言语义不同而改了判据，另有 3 条不在全部九种语言里（一条是“Go 与 Rust 不适用、直接删除”，一条是“Go 与 C/C++ 不适用”，一条是“Java 不适用”）。
 
 | 规则 | 语言 | 判定式 |
 |---|---|---|
@@ -121,6 +121,8 @@
 | `DATA_CLASS` \| JavaScript \| `noa >= 3 and nom_acc >= 2 and nom_nonacc <= 2 and wmc_sub <= 3` | inFusion 帮助文档 v1.8.0 Data Class（轻量类 + 大量 getter/setter 或 public 属性 + 低复杂度 + 高频引用） | getter 阈值参考 PMD DataClass 的 3；其余项由本工具按语言标定 |
 | `DATA_CLASS` \| ArkTS \| `noa >= 3 and nom_acc >= 3 and nom_nonacc <= 1 and wmc_sub <= 3` | inFusion 帮助文档 v1.8.0 Data Class（轻量类 + 大量 getter/setter 或 public 属性 + 低复杂度 + 高频引用） | getter 阈值参考 PMD DataClass 的 3；其余项由本工具按语言标定 |
 | `DATA_CLASS` \| Kotlin \| `noa >= 3 and nom_acc >= 3 and nom_nonacc <= 2 and wmc_sub <= 3` | inFusion 帮助文档 v1.8.0 Data Class（轻量类 + 大量 getter/setter 或 public 属性 + 低复杂度 + 高频引用） | getter 阈值参考 PMD DataClass 的 3；其余项由本工具按语言标定 |
+| `SCHIZOPHRENIC_CLASS` \| Java / C/C++ / Python / TypeScript / ArkTS / Kotlin / Go / Rust \| `tcc < 0.2 and nif > 1 and client_classes > 2` | inFusion 帮助文档 v1.8.0 Schizophrenic Class（低内聚 + 定义大量接口 + 被不同 client 使用） | 本工具标定（inFusion 未给出数值）：内聚低于 0.2、兑现的契约多于一个、client 类型多于两个 |
+| `SCHIZOPHRENIC_CLASS` \| JavaScript \| `tcc < 0.2 and client_classes > 2` | inFusion 帮助文档 v1.8.0 Schizophrenic Class（低内聚 + 定义大量接口 + 被不同 client 使用）；JavaScript 没有接口也没有抽象类，判据里的契约数恒为 0，那一段不读 | 本工具标定（inFusion 未给出数值）：内聚低于 0.2、client 类型多于两个 |
 | `DISTORTED_HIERARCHY` \| Java / C/C++ / Python / TypeScript / JavaScript / ArkTS / Kotlin \| `dit > ${DEPTH_HIERARCHY_MAX} or ndd > 10` | inFusion 帮助文档 v1.8.0 Distorted Hierarchy（继承过窄或过深） | 学术基线（baselines/academic-baseline.yml）：DEPTH_HIERARCHY_MAX=6（研究指出人脑难记超过 6 层）；十个直接子类的宽度由本工具标定（inFusion 帮助文档只说「过窄」，没有给数值） |
 | `DISTORTED_HIERARCHY` \| Go / Rust \| `dit > 2 or ndd > 10` | inFusion 帮助文档 v1.8.0 Distorted Hierarchy（继承过窄或过深） | 学术基线（baselines/academic-baseline.yml）：DEPTH_HIERARCHY_MAX=6（研究指出人脑难记超过 6 层）；十个直接子类的宽度由本工具标定（inFusion 帮助文档只说「过窄」，没有给数值） |
 | `UNDERUTILIZED_INTERFACE` \| Java / TypeScript / ArkTS / Kotlin / Go / Rust \| `is_interface == 1 and fanin == 0 and nom >= 1` | inFusion 帮助文档 v1.8.0 Underutilized Interface（对外暴露但大量未被其他模块使用） | 本工具标定（inFusion 未给出数值） |
@@ -171,6 +173,12 @@
     访问器是类的成员，而 AFD 以成员数为分母，访问器会把平均值摊薄；其余七种语言用 `${FEW}`（=5）。
     **这一条此前没有写进本节** —— 本轮逐条核对规则文件时发现（Kotlin 的 `afd` 阈值与其余七种语言不同），本轮补上。
 13. **`BLOB_OPERATION`** —— 臃肿操作的长度取该语言「长方法」上限的一半（Java / C/C++ / TypeScript / JavaScript / Kotlin 40 行，Python / Go / Rust 35 行，ArkTS 60 行），这样又长**又**复杂的方法会先于长方法与复杂方法两个单值规则被找到。
+14. **`SCHIZOPHRENIC_CLASS`** —— inFusion 的判据有三段：低内聚 **且** 定义大量接口 **且** 被不同的
+    client 使用。规则现在把三段都读进来：`tcc < 0.2 and nif > 1 and client_classes > 2`。
+    `NIF` 是一个类型兑现的契约数（直接父类型里的接口、注解或抽象类），`CLIENT_CLASSES` 是调用它的
+    不同类型数。**JavaScript 少读中间那一段**（`tcc < 0.2 and client_classes > 2`）：该语言没有接口
+    也没有抽象类，契约数恒为 0，那一段会让规则永远无法命中。后果写在这里：JavaScript 里一个内聚
+    低、被三个 client 使用的类型会被报出来，而其余八种语言里，它还必须兑现一个以上的契约才会被报。
 
 ### 4.3 Go 为什么少两条、Rust 少一条：`REFUSED_BEQUEST` 与 `UNNECESSARY_COUPLING`
 
@@ -314,7 +322,7 @@ JSON 报告把它们放在 `byFlawImpact` 一节里。单个的值取该类各�
 | `MIDDLE_MAN` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
 | `REFUSED_BEQUEST` | 0 | 0 | 0 | 0 | 1 | 0 | 1 | 0 | 2 |
 | `SAP_BREAKER` | 1 | 0 | 1 | 1 | 0 | 1 | 6 | 0 | 10 |
-| `SCHIZOPHRENIC_CLASS` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 2 |
+| `SCHIZOPHRENIC_CLASS` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `SHOTGUN_SURGERY` | 0 | 0 | 0 | 1 | 0 | 0 | 2 | 1 | 4 |
 | `SIGNIFICANT_INTERNAL_DUPLICATION` | 0 | 0 | 1 | 1 | 0 | 0 | 1 | 0 | 3 |
 | `SIGNIFICANT_SIBLING_DUPLICATION` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -324,7 +332,7 @@ JSON 报告把它们放在 `byFlawImpact` 一节里。单个的值取该类各�
 | `UNNECESSARY_COUPLING` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `UNSTABLE_DEPENDENCIES` | 2 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 3 |
 | `UTILITY_CLASS` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 2 |
-| **合计** | 18 | 0 | 21 | 25 | 13 | 3 | 42 | 27 | 149 |
+| **合计** | 18 | 0 | 21 | 25 | 13 | 3 | 41 | 26 | 147 |
 
 > 注：本表的数字是**逐条按当前代码重生成的报告核对过的**（`build/report-<lang>.json`），
 > 每一列的合计也与同一份报告的缺陷条数对过。本表只放**命中数**：每种坏味道的出处与阈值出处见 §2，
@@ -335,6 +343,12 @@ JSON 报告把它们放在 `byFlawImpact` 一节里。单个的值取该类各�
 > `DISTORTED_HIERARCHY` 的宽度支（十个直接子类）在这些样例上没有增加命中：
 > 八个样例里没有哪个类有十个直接子类。`COMPLEX_METHOD` 那一行**此前是错的** ——
 > 它写的是 ArkTS 1、Go 2 且没有合计；实测是 ArkTS 1、Go 1，合计 2 条。
+>
+> 本轮 `SCHIZOPHRENIC_CLASS` 的变化：inFusion 的判据有三段（低内聚、定义大量接口、
+> 被不同 client 使用），规则现在把三段都读进来，所以它在**八个样例工程上一个都不
+> 命中**：旧判据的两处命中（Kotlin 1、Go 1）落在两个样例工程的上帝类上 —— 它们内聚
+> 低、耦合高，却一个契约也不兑现，inFusion 的判据不认为它们是精神分裂的类。规则的
+> 真值样例在九种语言上各报出一条。
 >
 > 注：Rust 在本表里没有一列：Rust 模块自己没有带真阳性的样例工程（见《语言前端设计报告》§2.9），
 > 没有可测量的对象。

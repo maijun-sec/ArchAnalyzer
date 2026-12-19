@@ -359,7 +359,7 @@ FQN 是「包 FQN + `.` + 变量名」，`owner()` 为 null。
 | GOD_CLASS_INFUSION | TYPE | `woc > ${WOC_GOD_CLASS} and tcc < ${TIGHT_COHESION} and cpfd >= ${CPFD_MANY}` | inFusion 帮助文档 v1.8.0 God Class（WOC>65、TCC<1/3、CPFD 多；CPFD 的数字 3 是本工具自定） |
 | BLOB_CLASS | TYPE | `loc > ${LOC_BLOB_CLASS} and cyclo > 100` | 工具策略 |
 | DATA_CLASS | TYPE | `noa >= 3 and nom_acc >= 4 and nom_nonacc <= 2 and wmc_sub <= 3` | 工具策略 |
-| SCHIZOPHRENIC_CLASS | TYPE | `tcc < 0.2 and cbo > 10` | 工具策略 |
+| SCHIZOPHRENIC_CLASS | TYPE | `tcc < 0.2 and nif > 1 and client_classes > 2`（JavaScript 用 `tcc < 0.2 and client_classes > 2`：该语言没有接口也没有抽象类，判据里的契约数恒为 0） | 工具策略 |
 | DISTORTED_HIERARCHY | TYPE | `dit > ${DEPTH_HIERARCHY_MAX} or ndd > 10` | 工具策略（inFusion 区间为 5–7；十个直接子类的宽度由本工具标定） |
 | UNDERUTILIZED_INTERFACE | TYPE | `is_interface == 1 and fanin == 0 and nom >= 1`（JavaScript 用 `is_exported == 1 and fanin == 0 and nom >= 1`；C/C++ 与 Python 用 `is_abstract == 1`） | 工具策略 |
 | EXCESSIVE_COUPLING | TYPE | `cbo > 20` | Briand 1996 的常用阈值 |
@@ -2152,9 +2152,9 @@ Python 的 31 条规则在这份语料上的命中（分母是规则作用域里
 | SIGNIFICANT_SIBLING_DUPLICATION | TYPE | 413 | 9 220 | 4.48% |
 | COMPLEX_METHOD | METHOD | 187 | 60 055 | 0.31% |
 | DIVERGENT_CHANGE | TYPE | 142 | 9 220 | 1.54% |
-| SCHIZOPHRENIC_CLASS | TYPE | 116 | 9 220 | 1.26% |
 | FEATURE_ENVY | METHOD | 103 | 60 055 | 0.17% |
 | DISTORTED_HIERARCHY | TYPE | 91 | 9 220 | 0.99% |
+| SAP_BREAKER | PACKAGE | 67 | 173 | 38.73% |
 | BLOB_CLASS | TYPE | 61 | 9 220 | 0.66% |
 | SHOTGUN_SURGERY | TYPE | 58 | 9 220 | 0.63% |
 | EXCESSIVE_COUPLING | TYPE | 51 | 9 220 | 0.55% |
@@ -2166,6 +2166,7 @@ Python 的 31 条规则在这份语料上的命中（分母是规则作用域里
 | UTILITY_CLASS | TYPE | 2 | 9 220 | 0.02% |
 | DATA_CLUMPS | TYPE | 1 | 9 220 | 0.01% |
 | MESSAGE_CHAINS | METHOD | 1 | 60 055 | 0.00% |
+| SCHIZOPHRENIC_CLASS | TYPE | 1 | 9 220 | 0.01% |
 | GOD_CLASS | TYPE | 0 | 9 220 | 0.00% |
 
 （`CYCLIC_DEPENDENCIES` 来自 core 的规则集，不在 Python 的规则文件里：它在这份语料上命中 1 次。）
@@ -2178,7 +2179,7 @@ Python 的 31 条规则在这份语料上的命中（分母是规则作用域里
 二是**有一条规则在这份真实工程上完全打不出**：`GOD_CLASS`（Lanza 口径：WMC、AFD、TCC 三条同时满足）。
 它在本仓库的自分析里是打出来的（`GOD_CLASS` 3 次），所以不是死规则，只是**在 Python 的写法下很难成立**——
 这一点写在这里，是为了让读报告的人知道「没报」不等于「没问题」。
-整份语料上共 **14 505 条缺陷、31 种**，QDI **16 216.8**、每千行 **20.15** 条（每千行有效代码 23.47 条）
+整份语料上共 **14 390 条缺陷、31 种**，QDI **16 032.8**、每千行 **19.92** 条（每千行有效代码 23.2 条）
 （同一把尺子量本仓库是 2376.6 / 36.03，量标准库反而更安静——
 因为标准库的模块边界比本仓库清楚）。
 
@@ -2203,8 +2204,8 @@ Python 的 31 条规则在这份语料上的命中（分母是规则作用域里
 |---|---|---|
 | `FEATURE_ENVY` | 103 | **0** |
 | `GOD_CLASS_INFUSION` | 12 | **0** |
-| 缺陷总数 | 14 505 | 14 390（少 115 条，少 2 种） |
-| QDI | 16 216.8（每千行 20.15） | 15 986.8（每千行 19.86） |
+| 缺陷总数 | 14 390 | 14 275（少 115 条，少 2 种） |
+| QDI | 16 032.8（每千行 19.92） | 15 802.8（每千行 19.64） |
 
 **零界现在改用学术基线，并在报告里写明为什么**（样本不足时也写明）。修好之后同一份语料上：
 
@@ -2214,7 +2215,7 @@ Python 的 31 条规则在这份语料上的命中（分母是规则作用域里
 | `VERY_HIGH` | 25 | WMC 的 P90 = 25（学术基线 47） |
 | `TIGHT_COHESION` | 0.333 | TCC 的 P10 = 0 → 零界……改用学术基线 0.333 |
 
-缺陷回到 **14 505 条、31 种**，与学术基线一样。`VERY_HIGH` 从 47 降到 25 没有改变任何一条告警，
+缺陷回到 **14 390 条、31 种**，与学术基线一样。`VERY_HIGH` 从 47 降到 25 没有改变任何一条告警，
 因为 `GOD_CLASS` 卡在 `afd > 5` 上，而不是卡在 WMC 上——
 这条卡在哪里的事实，也说明「阈值」从来不等于「一条告警」。
 

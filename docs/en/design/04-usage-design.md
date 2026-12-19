@@ -399,8 +399,8 @@ no package to look in; analysed on its own, every sample is at 100%.
 | the size of the model | 173 packages / 9 220 types / 60 055 members / 5 812 free functions / 804 825 lines of code |
 | the time of the analysis | 1 793 seconds for the analysis and the HTML report together (`-Xmx6g`, JDK 25.0.2), about 0.67 seconds per file |
 | the completeness of the model | 99.40% (328 295 references, 1 973 unresolved) |
-| the defects found | 14 505, covering 31 kinds of code smell |
-| the QDI | 16 216.8, 20.15 per thousand lines (23.47 per thousand effective lines) |
+| the defects found | 14 390, covering 31 kinds of code smell |
+| the QDI | 16 032.8, 19.92 per thousand lines (23.2 per thousand effective lines) |
 
 That 99.40% is what the resolver reaches on the whole library now: the type references and the
 global accesses are at 100%, the calls at 99.45% and the attributes at 99.03%. The 1 973 that are

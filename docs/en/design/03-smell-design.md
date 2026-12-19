@@ -52,7 +52,7 @@ other eight languages are in §4.
 | `GOD_CLASS_INFUSION` | God Class (inFusion form) | TYPE | `woc > ${WOC_GOD_CLASS} and tcc < ${TIGHT_COHESION} and cpfd >= ${CPFD_MANY}` | MEDIUM | 1.0 | Split this type by responsibility (Extract Class) and separate the unrelated data accesses | [COHESION, COUPLING, SIZE_COMPLEXITY] | God Class of the inFusion help documentation v1.8.0 (many CPFD AND WOC > 65 AND TCC < 1/3); the mechanism analysis points out that two sets of criteria live side by side and that each is calibrated on its own | Tool documentation (baselines/academic-baseline.yml): WOC_GOD_CLASS=65, TIGHT_COHESION=0.333 (both from the inFusion help documentation), CPFD_MANY=3 (the documentation only says 'many', the number is the choice of this tool) |
 | `BLOB_CLASS` | Blob Class | TYPE | `loc > ${LOC_BLOB_CLASS} and cyclo > 100` | MEDIUM | 0.7 | Split the class by responsibility, or extract the big method into a method of its own | [SIZE_COMPLEXITY] | Blob Class of the inFusion help documentation v1.8.0 (a large body + a high cyclomatic complexity + deep nesting) | Academic baseline (baselines/academic-baseline.yml): LOC_BLOB_CLASS=1000; the threshold of the cyclomatic complexity is calibrated by this tool |
 | `DATA_CLASS` | Data Class | TYPE | `noa >= 3 and nom_acc >= 4 and nom_nonacc <= 2 and wmc_sub <= 3` | LOW | 0.4 | Move the behaviour into the data class, or replace it with a Record | [ENCAPSULATION] | Data Class of the inFusion help documentation v1.8.0 (a light class + many getters and setters or public attributes + a low complexity + many references) | The threshold of 3 for the getters follows the DataClass rule of PMD; the rest is calibrated by this tool per language |
-| `SCHIZOPHRENIC_CLASS` | Schizophrenic Class | TYPE | `tcc < 0.2 and cbo > 10` | MEDIUM | 0.8 | Split the different responsibilities into other classes | [COHESION, COUPLING] | Schizophrenic Class of the inFusion help documentation v1.8.0 (a low cohesion + many interfaces + different clients use it) | Calibrated by this tool (inFusion gives no number) |
+| `SCHIZOPHRENIC_CLASS` | Schizophrenic Class | TYPE | `tcc < 0.2 and nif > 1 and client_classes > 2` | MEDIUM | 0.8 | Split the different responsibilities into other classes | [COHESION, COUPLING] | Schizophrenic Class of the inFusion help documentation v1.8.0 (a low cohesion + many interfaces + different clients use it) | Calibrated by this tool (inFusion gives no number): the cohesion under 0.2, more than one contract and more than two client types |
 | `DISTORTED_HIERARCHY` | Distorted Hierarchy | TYPE | `dit > ${DEPTH_HIERARCHY_MAX} or ndd > 10` | MEDIUM | 0.6 | Reduce the depth of the inheritance and widen the hierarchy | [HIERARCHIES] | Distorted Hierarchy of the inFusion help documentation v1.8.0 (an inheritance that is too narrow or too deep) | Academic baseline (baselines/academic-baseline.yml): DEPTH_HIERARCHY_MAX=6 (research says that a human mind does not hold more than six levels); the width of ten direct subclasses is calibrated by this tool (the documentation of inFusion says 'too narrow' and gives no number) |
 | `UNDERUTILIZED_INTERFACE` | Underutilized Interface | TYPE | `is_interface == 1 and fanin == 0 and nom >= 1` | LOW | 0.3 | An interface that no outside code uses should not be provided in advance | [ENCAPSULATION] | Underutilized Interface of the inFusion help documentation v1.8.0 (it is exposed but hardly any other module uses it) | Calibrated by this tool (inFusion gives no number) |
 | `EXCESSIVE_COUPLING` | Excessive Coupling | TYPE | `cbo > 20` | MEDIUM | 0.7 | Introduce a layer of abstraction, extract the operation that is depended on and encapsulate it | [COUPLING] | Intensive Coupling of the inFusion help documentation v1.8.0 (it calls many external methods and they are concentrated in a few classes) | Calibrated by this tool (inFusion gives no number) |
@@ -113,7 +113,7 @@ continuous number that enters the QDI.
 
 ### 4.1 At a glance
 
-Of the 31 rules, **18 have exactly the same criterion in all nine languages**, 10 differ because
+Of the 31 rules, **17 have exactly the same criterion in all nine languages**, 11 differ because
 the semantics of the language differ, and 3 are not held by all nine of them (one of them is "not applicable to Go and to Rust, therefore deleted", one is "not applicable to Go and to C/C++", one is "not applicable to Java").
 
 | Rule | Language | Criterion |
@@ -125,6 +125,8 @@ the semantics of the language differ, and 3 are not held by all nine of them (on
 | `DATA_CLASS` \| JavaScript \| `noa >= 3 and nom_acc >= 2 and nom_nonacc <= 2 and wmc_sub <= 3` | Data Class of the inFusion help documentation v1.8.0 (a light class + many getters and setters or public attributes + a low complexity + many references) | The threshold of 3 for the getters follows the DataClass rule of PMD; the rest is calibrated by this tool per language |
 | `DATA_CLASS` \| ArkTS \| `noa >= 3 and nom_acc >= 3 and nom_nonacc <= 1 and wmc_sub <= 3` | Data Class of the inFusion help documentation v1.8.0 (a light class + many getters and setters or public attributes + a low complexity + many references) | The threshold of 3 for the getters follows the DataClass rule of PMD; the rest is calibrated by this tool per language |
 | `DATA_CLASS` \| Kotlin \| `noa >= 3 and nom_acc >= 3 and nom_nonacc <= 2 and wmc_sub <= 3` | Data Class of the inFusion help documentation v1.8.0 (a light class + many getters and setters or public attributes + a low complexity + many references) | The threshold of 3 for the getters follows the DataClass rule of PMD; the rest is calibrated by this tool per language |
+| `SCHIZOPHRENIC_CLASS` \| Java / C/C++ / Python / TypeScript / ArkTS / Kotlin / Go / Rust \| `tcc < 0.2 and nif > 1 and client_classes > 2` | Schizophrenic Class of the inFusion help documentation v1.8.0 (a low cohesion + many interfaces + different clients use it) | Calibrated by this tool (inFusion gives no number): the cohesion under 0.2, more than one contract and more than two client types |
+| `SCHIZOPHRENIC_CLASS` \| JavaScript \| `tcc < 0.2 and client_classes > 2` | Schizophrenic Class of the inFusion help documentation v1.8.0 (a low cohesion + many interfaces + different clients use it); JavaScript has no interface and no abstract class, so the number of the contracts of the criterion is zero there and the criterion is read without it | Calibrated by this tool (inFusion gives no number): the cohesion under 0.2 and more than two client types |
 | `DISTORTED_HIERARCHY` \| Java / C/C++ / Python / TypeScript / JavaScript / ArkTS / Kotlin \| `dit > ${DEPTH_HIERARCHY_MAX} or ndd > 10` | Distorted Hierarchy of the inFusion help documentation v1.8.0 (an inheritance that is too narrow or too deep) | Academic baseline (baselines/academic-baseline.yml): DEPTH_HIERARCHY_MAX=6 (research says that a human mind does not hold more than six levels); the width of ten direct subclasses is calibrated by this tool (the documentation of inFusion says 'too narrow' and gives no number) |
 | `DISTORTED_HIERARCHY` \| Go / Rust \| `dit > 2 or ndd > 10` | Distorted Hierarchy of the inFusion help documentation v1.8.0 (an inheritance that is too narrow or too deep) | Academic baseline (baselines/academic-baseline.yml): DEPTH_HIERARCHY_MAX=6 (research says that a human mind does not hold more than six levels); the width of ten direct subclasses is calibrated by this tool (the documentation of inFusion says 'too narrow' and gives no number) |
 | `UNDERUTILIZED_INTERFACE` \| Java / TypeScript / ArkTS / Kotlin / Go / Rust \| `is_interface == 1 and fanin == 0 and nom >= 1` | Underutilized Interface of the inFusion help documentation v1.8.0 (it is exposed but hardly any other module uses it) | Calibrated by this tool (inFusion gives no number) |
@@ -199,6 +201,16 @@ the semantics of the language differ, and 3 are not held by all nine of them (on
     language counts as long (40 lines for Java, 35 for Python and Go, 60 for ArkTS), so that the method
     that is long **and** complicated is found before the single limits of the long method and of the
     complex method are reached.
+14. **`SCHIZOPHRENIC_CLASS`** — the criterion of inFusion has three clauses: a low cohesion **and**
+    many interfaces **and** different clients use it. The rule reads all three of them:
+    `tcc < 0.2 and nif > 1 and client_classes > 2`. `NIF` is the measure of the contracts a type
+    fulfils (an interface, an annotation or an abstract class among its direct parents) and
+    `CLIENT_CLASSES` is the number of the different types that call it. **JavaScript reads the
+    criterion without the middle clause** (`tcc < 0.2 and client_classes > 2`): the language has no
+    interface and no abstract class, so its number of contracts is zero there and the clause would
+    make the rule unsatisfiable. The consequence is written down: a type of JavaScript with a low
+    cohesion that three clients use is reported there, and in the other eight languages it is
+    reported only if it fulfils more than one contract as well.
 
 ### 4.3 Why Go has two rules less and Rust one: `REFUSED_BEQUEST` and `UNNECESSARY_COUPLING`
 
@@ -355,7 +367,7 @@ sample is in the *Language Frontend Design Report*).
 | `MIDDLE_MAN` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
 | `REFUSED_BEQUEST` | 0 | 0 | 0 | 0 | 1 | 0 | 1 | 0 | 2 |
 | `SAP_BREAKER` | 1 | 0 | 1 | 1 | 0 | 1 | 6 | 0 | 10 |
-| `SCHIZOPHRENIC_CLASS` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 2 |
+| `SCHIZOPHRENIC_CLASS` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `SHOTGUN_SURGERY` | 0 | 0 | 0 | 1 | 0 | 0 | 2 | 1 | 4 |
 | `SIGNIFICANT_INTERNAL_DUPLICATION` | 0 | 0 | 1 | 1 | 0 | 0 | 1 | 0 | 3 |
 | `SIGNIFICANT_SIBLING_DUPLICATION` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -365,7 +377,7 @@ sample is in the *Language Frontend Design Report*).
 | `UNNECESSARY_COUPLING` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `UNSTABLE_DEPENDENCIES` | 2 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 3 |
 | `UTILITY_CLASS` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 2 |
-| **Total** | 18 | 0 | 21 | 25 | 13 | 3 | 42 | 27 | 149 |
+| **Total** | 18 | 0 | 21 | 25 | 13 | 3 | 41 | 26 | 147 |
 
 > Note: the numbers of this table were **checked one by one against the reports that the current
 > code writes** (`build/report-<lang>.json`), and the sum of every column was checked against the
@@ -378,6 +390,14 @@ sample is in the *Language Frontend Design Report*).
 > subclasses) adds no hit here: no class of the eight samples has ten of them. The row of the
 > `COMPLEX_METHOD` was **wrong before** - it read ArkTS 1 and Go 2 and carried no total; the
 > measured row is ArkTS 1, Go 1 and a total of 2.
+>
+> What this round changed for `SCHIZOPHRENIC_CLASS`: the criterion of inFusion has three
+> clauses (a low cohesion, many interfaces and different clients), and the rule now reads
+> all three of them. It therefore fires on **none** of the eight sample projects: the two
+> hits of the old criterion (Kotlin 1, Go 1) were on the god classes of the two samples,
+> which have a low cohesion and a high coupling but fulfil no contract at all, and the
+> criterion of inFusion does not call them schizophrenic. The truth samples of the rule
+> report one in every one of the nine languages.
 >
 > Note: Rust has no column here: the Rust module has no sample project with true positives of its
 > own (see the *Language Frontend Design Report* §2.9), so there is nothing to measure there.

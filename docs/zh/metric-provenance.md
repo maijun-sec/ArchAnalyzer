@@ -248,7 +248,7 @@ P10；样本不足时回退到学术基线。方案只规定了「样本不足�
 | `GOD_CLASS_INFUSION` | 上帝类（inFusion 口径）(God Class, inFusion form) | inFusion 帮助文档 v1.8.0 God Class（CPFD 多 ∧ WOC > 65 ∧ TCC < 1/3）；机制分析指出两套判据并存、各自标定 | 工具文档：WOC_GOD_CLASS=65、TIGHT_COHESION=0.333（均出自 inFusion 帮助文档）、CPFD_MANY=3（帮助文档只写「多」，**数值是本工具自定**） |
 | `BLOB_CLASS` | 臃肿类 (Blob Class) | inFusion 帮助文档 v1.8.0 Blob Class（体量大 + 圈复杂度高 + 嵌套深） | 学术基线：LOC_BLOB_CLASS=1000；圈复杂度阈值由本工具标定 |
 | `DATA_CLASS` | 数据类 (Data Class) | inFusion 帮助文档 v1.8.0 Data Class（轻量类 + 大量 getter/setter 或 public 属性 + 低复杂度 + 高频引用） | getter 阈值参考 PMD DataClass 的 3；其余项由本工具按语言标定 |
-| `SCHIZOPHRENIC_CLASS` | 精神分裂的类 (Schizophrenic Class) | inFusion 帮助文档 v1.8.0 Schizophrenic Class（低内聚 + 定义大量接口 + 被不同 client 使用） | 本工具标定（inFusion 未给出数值） |
+| `SCHIZOPHRENIC_CLASS` | 精神分裂的类 (Schizophrenic Class) | inFusion 帮助文档 v1.8.0 Schizophrenic Class（低内聚 + 定义大量接口 + 被不同 client 使用） | 本工具标定（inFusion 未给出数值）：内聚低于 0.2、兑现的契约多于一个、client 类型多于两个；JavaScript 少读契约那一段（该语言没有接口也没有抽象类） |
 | `DISTORTED_HIERARCHY` | 扭曲的层次 (Distorted Hierarchy) | inFusion 帮助文档 v1.8.0 Distorted Hierarchy（继承过窄或过深） | 学术基线：DEPTH_HIERARCHY_MAX=6（研究指出人脑难记超过 6 层） |
 | `UNDERUTILIZED_INTERFACE` | 未充分利用的接口 (Underutilized Interface) | inFusion 帮助文档 v1.8.0 Underutilized Interface（对外暴露但大量未被其他模块使用） | 本工具标定（inFusion 未给出数值）；JavaScript 的判据落在**导出的类型**上（`is_exported == 1 and fanin == 0 and nom >= 1`），C/C++ 与 Python 用 `is_abstract == 1`，其余五种用 `is_interface == 1` |
 | `EXCESSIVE_COUPLING` | 过度耦合 (Excessive Coupling) | inFusion 帮助文档 v1.8.0 Intensive Coupling（调用大量外部方法，且集中于少数几个类） | 本工具标定（inFusion 未给出数值） |

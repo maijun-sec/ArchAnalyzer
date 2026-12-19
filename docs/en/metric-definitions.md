@@ -367,7 +367,7 @@ All the thresholds live in the YAML; the criteria and the source of the threshol
 | GOD_CLASS_INFUSION | TYPE | `woc > ${WOC_GOD_CLASS} and tcc < ${TIGHT_COHESION} and cpfd >= ${CPFD_MANY}` | the God Class of the inFusion help documentation v1.8.0 (WOC>65, TCC<1/3, CPFD many; the number 3 of the CPFD is defined by this tool) |
 | BLOB_CLASS | TYPE | `loc > ${LOC_BLOB_CLASS} and cyclo > 100` | tool strategy |
 | DATA_CLASS | TYPE | `noa >= 3 and nom_acc >= 4 and nom_nonacc <= 2 and wmc_sub <= 3` | tool strategy |
-| SCHIZOPHRENIC_CLASS | TYPE | `tcc < 0.2 and cbo > 10` | tool strategy |
+| SCHIZOPHRENIC_CLASS | TYPE | `tcc < 0.2 and nif > 1 and client_classes > 2` (JavaScript uses `tcc < 0.2 and client_classes > 2`: the language has no interface and no abstract class, so the number of the contracts of the criterion is zero there) | tool strategy |
 | DISTORTED_HIERARCHY | TYPE | `dit > ${DEPTH_HIERARCHY_MAX} or ndd > 10` | tool strategy (the interval of inFusion is 5–7; the width of ten direct subclasses is calibrated by this tool) |
 | UNDERUTILIZED_INTERFACE | TYPE | `is_interface == 1 and fanin == 0 and nom >= 1` (JavaScript uses `is_exported == 1 and fanin == 0 and nom >= 1`; C/C++ and Python use `is_abstract == 1`) | tool strategy |
 | EXCESSIVE_COUPLING | TYPE | `cbo > 20` | the threshold in common use in Briand 1996 |
@@ -2710,9 +2710,9 @@ scope of the rule):
 | SIGNIFICANT_SIBLING_DUPLICATION | TYPE | 413 | 9 220 | 4.48% |
 | COMPLEX_METHOD | METHOD | 187 | 60 055 | 0.31% |
 | DIVERGENT_CHANGE | TYPE | 142 | 9 220 | 1.54% |
-| SCHIZOPHRENIC_CLASS | TYPE | 116 | 9 220 | 1.26% |
 | FEATURE_ENVY | METHOD | 103 | 60 055 | 0.17% |
 | DISTORTED_HIERARCHY | TYPE | 91 | 9 220 | 0.99% |
+| SAP_BREAKER | PACKAGE | 67 | 173 | 38.73% |
 | BLOB_CLASS | TYPE | 61 | 9 220 | 0.66% |
 | SHOTGUN_SURGERY | TYPE | 58 | 9 220 | 0.63% |
 | EXCESSIVE_COUPLING | TYPE | 51 | 9 220 | 0.55% |
@@ -2724,6 +2724,7 @@ scope of the rule):
 | UTILITY_CLASS | TYPE | 2 | 9 220 | 0.02% |
 | DATA_CLUMPS | TYPE | 1 | 9 220 | 0.01% |
 | MESSAGE_CHAINS | METHOD | 1 | 60 055 | 0.00% |
+| SCHIZOPHRENIC_CLASS | TYPE | 1 | 9 220 | 0.01% |
 | GOD_CLASS | TYPE | 0 | 9 220 | 0.00% |
 
 (`CYCLIC_DEPENDENCIES` comes from the rule set of the core and is not in the rule file of
@@ -2739,8 +2740,8 @@ real project**: `GOD_CLASS` (the form of Lanza: WMC, AFD and TCC at the same tim
 fire in the self analysis of this repository (`GOD_CLASS` 3 times), so it is not a dead rule -
 it is simply **hard to meet in the way Python is written**. It is written down here so that a
 reader of a report knows that "nothing was reported" does not mean "nothing is wrong". The
-corpus holds **14 505 findings of 31 kinds** in total, the QDI is **16 216.8** and **20.15** per
-thousand lines (23.47 per thousand effective lines) (the same ruler on this repository gives
+corpus holds **14 390 findings of 31 kinds** in total, the QDI is **16 032.8** and **19.92** per
+thousand lines (23.2 per thousand effective lines) (the same ruler on this repository gives
 2376.6 / 36.03 - the standard library is quieter, because its module boundaries are clearer
 than the ones of this repository).
 
@@ -2769,8 +2770,8 @@ layer made two rules disappear without a sound:
 |---|---|---|
 | `FEATURE_ENVY` | 103 | **0** |
 | `GOD_CLASS_INFUSION` | 12 | **0** |
-| findings in total | 14 505 | 14 390 (115 fewer, two kinds fewer) |
-| QDI | 16 216.8 (20.15 per thousand lines) | 15 986.8 (19.86 per thousand lines) |
+| findings in total | 14 390 | 14 275 (115 fewer, two kinds fewer) |
+| QDI | 16 032.8 (19.92 per thousand lines) | 15 802.8 (19.64 per thousand lines) |
 
 **A bound of zero now keeps the academic value, and the report says why** (and it says so when
 there are too few samples as well). On the same corpus after the repair:
@@ -2781,7 +2782,7 @@ there are too few samples as well). On the same corpus after the repair:
 | `VERY_HIGH` | 25 | the P90 of WMC = 25 (the academic baseline is 47) |
 | `TIGHT_COHESION` | 0.333 | the P10 of TCC = 0 → a zero bound … the academic value 0.333 is used |
 
-The findings are back to **14 505 of 31 kinds**, the same as under the academic baseline. Taking
+The findings are back to **14 390 of 31 kinds**, the same as under the academic baseline. Taking
 `VERY_HIGH` from 47 down to 25 changed no finding at all, because `GOD_CLASS` is held back by
 `afd > 5` and not by the WMC - a fact about where a criterion is blocked says as much about
 thresholds as the number of findings does.

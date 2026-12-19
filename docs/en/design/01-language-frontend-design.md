@@ -93,7 +93,7 @@ Every frontend ships an externalised YAML file (`resources/rules/<lang>-flaws.ym
 | Packages | directories |
 | Membership | methods hang on their class; module functions and module variables hang on the package |
 | Rules | `python-flaws.yml`, **31** (indentation depth, parameter count and accessors differ) |
-| Sample | 3 packages / 6 types / 23 members / 261 lines / 146 references / 20 flaws, completeness 100% |
+| Sample | 3 packages / 6 types / 23 members / 261 lines / 148 references / 21 flaws, completeness 100% |
 
 **Known limits**: only the literal names of the dynamic attributes are visible (`setattr`, `getattr` and `delattr` with a literal name are in the model; a name that is a variable is not; the dictionary style attributes `obj.__dict__["x"]` are in the model as well); same-named overloads cannot be told apart, so a link is rather missed than guessed wrong.
 **The type of the result of a call is the one the callee declares** (`-> T`): the frontend **links every signature first and every body afterwards**, so a caller that stands before the callee is no problem; a name without a receiver reaches the module level (a method of a class needs `self.` in Python), and two module level functions that carry it are not told apart (nothing is guessed).
@@ -109,7 +109,7 @@ Every frontend ships an externalised YAML file (`resources/rules/<lang>-flaws.ym
 | Packages | directories; the source root is the **parent** of the top level directory, because the contract requires a parent package before its children |
 | Membership | members hang on their type; top level functions and global variables hang on the package |
 | Rules | `typescript-flaws.yml`, **31** |
-| Sample | 4 packages / 8 types / 39 members / 354 lines / 230 references / 24 flaws, completeness 100% |
+| Sample | 4 packages / 8 types / 39 members / 354 lines / 230 references / 25 flaws, completeness 100% |
 
 **Known limits**: the language libraries (`lib.*.d.ts`) have to be unpacked as well — without them the checker degrades everything to `any`; node must be on the machine (`ARCHANALYZER_NODE` overrides it).
 
@@ -187,8 +187,8 @@ Every frontend ships an externalised YAML file (`resources/rules/<lang>-flaws.ym
 |---|---|---|---|---|---|---|---|
 | Java | A | java-parser 3.28.2 | annotations + symbol solving | 27 | 3 / 8 / 75 / 233 | 266 (0) | 18 |
 | C/C++ | A | libclang 18.1.1 | libclang | 27 | 2 / 2 / 6 / 19 | 11 (0) | 0 |
-| Python | A | CPython `ast` | annotations + `ast` | 28 | 3 / 6 / 23 / 261 | 146 (0) | 20 |
-| TypeScript | B | TS compiler 6.0.3 | **TypeChecker** | 28 | 4 / 8 / 39 / 354 | 230 (0) | 24 |
+| Python | A | CPython `ast` | annotations + `ast` | 28 | 3 / 6 / 23 / 261 | 148 (0) | 21 |
+| TypeScript | B | TS compiler 6.0.3 | **TypeChecker** | 28 | 4 / 8 / 39 / 354 | 230 (0) | 25 |
 | JavaScript | B | TS compiler 6.0.3 | **checkJs inference** | 28 | 3 / 8 / 32 / 215 | 136 (0) | 13 |
 | ArkTS | B | the ArkTS compiler `@ohos/typescript` 4.2.3-r2 | **TypeChecker** | 28 | 5 / 7 / 20 / 81 | 41 (0) | 3 |
 | Kotlin | A | kotlin-compiler-embeddable 2.5.0 | **analysis API** | 28 | 8 / 43 / 170 / 625 | 430 (0) | 41 |
