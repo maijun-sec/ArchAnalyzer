@@ -118,7 +118,12 @@ class KotlinAnalysisTest {
         expected.put("UNDERUTILIZED_INTERFACE", 1);
         expected.put("EXCESSIVE_COUPLING", 0);
         expected.put("DATA_CLUMPS", 5);
-        expected.put("REFUSED_BEQUEST", 1);
+        // The criterion of inFusion reads the share of the inherited members
+        // that are neither used nor overridden, so the subclass that only
+        // repeats the behaviour of its parent is reported as well: it
+        // refuses the state of the parent and its accessor, which is two
+        // of the three members it inherits.
+        expected.put("REFUSED_BEQUEST", 2);
         expected.put("TRADITION_BREAKER", 1);
         expected.put("MIDDLE_MAN", 1);
         expected.put("UTILITY_CLASS", 1);
@@ -155,7 +160,7 @@ class KotlinAnalysisTest {
         // of another package finds nothing.
         expected.put("GLOBAL_DATA_ACCESS", 0);
         assertEquals(expected, hits, "the sample does not exercise the rule set as it should");
-        assertEquals(41, analyse().flaws().size());
+        assertEquals(42, analyse().flaws().size());
     }
 
     @Test

@@ -156,9 +156,12 @@ class KotlinRuleGroundTruthTest {
     @DisplayName("the rules of the hierarchies fire on their own samples")
     void theRulesOfTheHierarchiesFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("hierarchy.json"), RULES.resolve("hierarchy"), List.of(
-                finding("REFUSED_BEQUEST", "refused.Refuser", "MEDIUM", 1.8,
-                        "ancestors", 1.0, "inherited_fields", 1.0,
-                        "inherited_used", 0.0, "inherited_ops_used", 0.0),
+                finding("REFUSED_BEQUEST", "refused.Refuser", "MEDIUM", 3.6,
+                        "ancestors", 1.0, "inherited_members", 3.0,
+                        "inherited_refused", 3.0),
+                finding("REFUSED_BEQUEST", "refused.MethodRefuser", "MEDIUM", 3.6,
+                        "ancestors", 1.0, "inherited_members", 1.0,
+                        "inherited_refused", 1.0),
                 finding("DISTORTED_HIERARCHY", "deep.Level6", "MEDIUM", 1.4,
                         "dit", 7.0, "ndd", 1.0),
                 finding("DISTORTED_HIERARCHY", "deep.Level7", "MEDIUM", 1.6,

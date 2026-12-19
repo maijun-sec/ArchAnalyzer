@@ -289,6 +289,76 @@ public final class RelationShapeMetrics {
         }
     }
 
+
+    /**
+     * The number of the members that the type could inherit.
+     *
+     * <p>It is the state and the behaviour of the ancestors of the type: the
+     * attributes and the operations of the parent classes. A contract is not
+     * counted - an interface carries a promise and not an implementation, so
+     * there is nothing in it to inherit (see the deviation 17 of the metric
+     * definitions).
+     */
+    public static final class InheritedMembers implements MetricCalculator<TypeNode, Integer> {
+        @Override public String id() { return "INHERITED_MEMBERS"; }
+        @Override public MetricScope scope() { return MetricScope.TYPE; }
+
+        @Override
+        public Integer compute(TypeNode type, MetricContext ctx) {
+            List<TypeNode> ancestors = inheritingAncestors(type, ctx);
+            return inheritingFieldCount(ancestors) + memberNamesOf(ancestors).size();
+        }
+    }
+
+    /**
+     * The number of the inherited members that the type neither uses nor overrides.
+     *
+     * <p>An inherited attribute is used when a member of the type reads it or
+     * writes it, an inherited operation is used when the type replaces it or
+     * calls it. What is left is what the child inherits and refuses - the
+     * numerator of the share that the criterion of the refused bequest reads.
+     */
+    public static final class InheritedRefused implements MetricCalculator<TypeNode, Integer> {
+        @Override public String id() { return "INHERITED_REFUSED"; }
+        @Override public MetricScope scope() { return MetricScope.TYPE; }
+
+        @Override
+        public Integer compute(TypeNode type, MetricContext ctx) {
+            List<TypeNode> ancestors = inheritingAncestors(type, ctx);
+            Set<String> inheritedOps = memberNamesOf(ancestors);
+            Set<String> ancestorFqns = new HashSet<>();
+            for (TypeNode ancestor : ancestors) {
+                ancestorFqns.add(ancestor.fqn());
+            }
+            Set<String> usedFields = new LinkedHashSet<>();
+            Set<String> overridden = new LinkedHashSet<>();
+            Set<String> called = new LinkedHashSet<>();
+            for (BehaviouralNode member : type.members()) {
+                for (String access : member.accessesOwnData()) {
+                    String provider = access.substring(0, access.indexOf('#'));
+                    if (ancestorFqns.contains(provider)) {
+                        usedFields.add(access);
+                    }
+                }
+                if (!member.isConstructor() && inheritedOps.contains(member.signature())) {
+                    overridden.add(member.signature());
+                }
+                for (String calledMethod : member.calledMethods()) {
+                    called.add(BehaviouralNode.memberNameOf(calledMethod));
+                }
+            }
+            int refusedOps = 0;
+            for (String signature : inheritedOps) {
+                String name = signature.substring(0, signature.indexOf('('));
+                if (!overridden.contains(signature) && !called.contains(name)) {
+                    refusedOps++;
+                }
+            }
+            int refusedFields = Math.max(0, inheritingFieldCount(ancestors) - usedFields.size());
+            return refusedFields + refusedOps;
+        }
+    }
+
     /** The number of distinct attributes that the members of a type access. */
     public static final class Attributes implements MetricCalculator<TypeNode, Integer> {
         @Override public String id() { return "ATTR"; }
@@ -495,6 +565,15 @@ public final class RelationShapeMetrics {
     }
 
     /**
+     * The ancestors of the type that it inherits members from.
+     *
+     * <p>A contract is left out: an interface carries a promise and not an
+     * implementation, so a type that keeps it inherits nothing from it (see
+     * the deviation 17 of the metric definitions). The language of Go has no
+     * class inheritance at all, and the only tree it has is the tree of the
+     * contracts, so there is nothing to inherit there either.
+     */
+    /**
      * The signatures of the members of a list of types.
      *
      * <p>The signature is the name and the number of parameters, so that two
@@ -502,6 +581,30 @@ public final class RelationShapeMetrics {
      * the other. The constructors are left out: a constructor is never
      * inherited.
      */
+    private static List<TypeNode> inheritingAncestors(TypeNode type, MetricContext ctx) {
+        List<TypeNode> out = new ArrayList<>();
+        for (TypeNode ancestor : ctx.hierarchyAncestors(type)) {
+            if (ancestor.kind() != TypeKind.INTERFACE && ancestor.kind() != TypeKind.ANNOTATION) {
+                out.add(ancestor);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The attributes that the ancestors of the list carry.
+     *
+     * <p>The attributes of a contract are left out, for the same reason as its
+     * operations are: a contract carries a promise and not an implementation.
+     */
+    private static int inheritingFieldCount(List<TypeNode> ancestors) {
+        int count = 0;
+        for (TypeNode ancestor : ancestors) {
+            count += ancestor.fields().size();
+        }
+        return count;
+    }
+
     private static Set<String> memberNamesOf(List<TypeNode> types) {
         Set<String> names = new HashSet<>();
         for (TypeNode type : types) {

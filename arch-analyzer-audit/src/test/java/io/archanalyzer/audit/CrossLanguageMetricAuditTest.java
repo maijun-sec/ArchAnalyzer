@@ -204,6 +204,8 @@ class CrossLanguageMetricAuditTest {
         table.put("type:Sample|HIT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Sample|INDIRECT_DEPS", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
         table.put("type:Sample|INHERITED_FIELDS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("type:Sample|INHERITED_MEMBERS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("type:Sample|INHERITED_REFUSED", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Sample|INHERITED_OPS_USED", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Sample|INHERITED_USED", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Sample|IS_ABSTRACT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -272,6 +274,8 @@ class CrossLanguageMetricAuditTest {
         table.put("type:Helper|HIT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Helper|INDIRECT_DEPS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Helper|INHERITED_FIELDS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("type:Helper|INHERITED_MEMBERS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("type:Helper|INHERITED_REFUSED", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Helper|INHERITED_OPS_USED", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Helper|INHERITED_USED", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Helper|IS_ABSTRACT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});

@@ -193,6 +193,25 @@ class MetricGroundTruthStructureTest {
         assertMetric(context, covered, "INHERITED_OPS_USED", leaf, 0);
         assertMetric(context, covered, "INHERITED_OPS_USED", contract, 0);
         assertMetric(context, covered, "INHERITED_OPS_USED", impl, 1);
+        // The members a type can inherit are the attributes and the
+        // operations of its parent classes: the middle inherits the field
+        // and the two operations of the base, the leaf inherits that field,
+        // the two operations of the base and the two operations of the
+        // middle, the operation that the two of them share counted once.
+        // The middle reads the field of the base and replaces one of its
+        // two operations, so only the other one is refused; the leaf uses
+        // none of them, so all the four are refused.
+        assertMetric(context, covered, "INHERITED_MEMBERS", base, 0);
+        assertMetric(context, covered, "INHERITED_MEMBERS", mid, 3);
+        assertMetric(context, covered, "INHERITED_MEMBERS", leaf, 4);
+        assertMetric(context, covered, "INHERITED_MEMBERS", contract, 0);
+        assertMetric(context, covered, "INHERITED_MEMBERS", impl, 0);
+
+        assertMetric(context, covered, "INHERITED_REFUSED", base, 0);
+        assertMetric(context, covered, "INHERITED_REFUSED", mid, 1);
+        assertMetric(context, covered, "INHERITED_REFUSED", leaf, 4);
+        assertMetric(context, covered, "INHERITED_REFUSED", contract, 0);
+        assertMetric(context, covered, "INHERITED_REFUSED", impl, 0);
 
         // The package holds the five types: the average number of direct
         // descendants is two fifths, the average height of the trees that
@@ -203,6 +222,58 @@ class MetricGroundTruthStructureTest {
         assertMetric(context, covered, "DESCENDANT_RATIO", pkg, 0.4);
 
         assertNotUsed(midB1);
+    }
+
+    /**
+     * The tree of the contracts: a contract that keeps to another contract
+     * inherits nothing from it.
+     *
+     * <pre>
+     *   interface Iface { int if1; void i1(); }
+     *   interface Ext extends Iface { void i1(); }
+     * </pre>
+     *
+     * <p>The two of them are contracts, so the edge between them is an edge
+     * of the inheritance family and the depth of the extension is two. What
+     * it does not carry is any member to inherit: a contract states what a
+     * type has to do and not what it has, so the operations of the promise
+     * are not members that the extension inherits. The criterion of the
+     * refused bequest reads the share of the inherited members that are
+     * neither used nor overridden, and a contract that inherits nothing has
+     * no share to refuse - it is not a refused bequest.
+     */
+    static void assertContractTree(Set<String> covered) {
+        SystemModel model = new SystemModel("contract-tree");
+        PackageNode pkg = new PackageNode("p", "p", PackageNode.Kind.PACKAGE,
+                null, "p.java", 1, 100);
+        model.addPackage(pkg);
+
+        TypeNode contract = new TypeNode("p.Iface", "Iface", TypeKind.INTERFACE, true,
+                pkg, "Iface.java", 1, 100);
+        TypeNode extended = new TypeNode("p.Ext", "Ext", TypeKind.INTERFACE, true,
+                pkg, "Ext.java", 1, 100);
+        for (TypeNode type : new TypeNode[]{contract, extended}) {
+            model.addType(type);
+            pkg.addType(type);
+        }
+        extended.addSuperType(contract);
+        contract.addSubType(extended);
+        model.addRelation(new Relation(RelationKind.INHERIT, extended, contract));
+
+        StructuralNode if1 = new StructuralNode("p.Iface.if1", "if1", contract, pkg,
+                "Iface.java", 1, 1, false);
+        if1.setVisibility(Visibility.PUBLIC);
+        contract.addField(if1);
+
+        member(contract, "i1", 0);
+        member(extended, "i1", 0);
+
+        MetricContext context = new MetricContext(model);
+
+        assertMetric(context, covered, "INHERITED_MEMBERS", contract, 0);
+        assertMetric(context, covered, "INHERITED_MEMBERS", extended, 0);
+        assertMetric(context, covered, "INHERITED_REFUSED", contract, 0);
+        assertMetric(context, covered, "INHERITED_REFUSED", extended, 0);
     }
 
     private static void assertNotUsed(BehaviouralNode member) {
@@ -528,6 +599,12 @@ class MetricGroundTruthStructureTest {
         @DisplayName("the inheritance of the types is the one counted by hand")
         void theInheritanceIsTheOneCountedByHand() {
             assertInheritance(new HashSet<>());
+        }
+
+        @Test
+        @DisplayName("a contract that keeps to another contract inherits nothing")
+        void aContractThatKeepsToAnotherContractInheritsNothing() {
+            assertContractTree(new HashSet<>());
         }
     }
 

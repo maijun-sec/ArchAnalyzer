@@ -206,6 +206,8 @@ public final class Analyzer {
                 new CrossProceduralMetrics.AffectedCallers(),
                 new CrossProceduralMetrics.SharedAttributes(),
                 new RelationShapeMetrics.InheritedFields(),
+                new RelationShapeMetrics.InheritedMembers(),
+                new RelationShapeMetrics.InheritedRefused(),
                 new CohesionMetrics.CohesivePairs(),
                 new CohesionMetrics.CohesiveMembers(),
                 new CohesionMetrics.NonCohesiveMembers(),

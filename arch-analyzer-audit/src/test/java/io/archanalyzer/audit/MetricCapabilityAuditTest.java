@@ -61,7 +61,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * whether the measure can mean the same thing at all. A measure that computes is not
  * necessarily a measure that says something.
  *
- * <p>Every one of the 106 ids is given a verdict in each of the nine languages, and the
+ * <p>Every one of the 108 ids is given a verdict in each of the nine languages, and the
  * verdict is one of three:
  *
  * <ul>
@@ -180,6 +180,8 @@ class MetricCapabilityAuditTest {
         // contract holds no field.
         map.put("INHERITED_USED", List.of("go", "rust"));
         map.put("INHERITED_FIELDS", List.of("go", "rust"));
+        map.put("INHERITED_MEMBERS", List.of("go", "rust"));
+        map.put("INHERITED_REFUSED", List.of("go", "rust"));
         // A language without an abstract class has no abstractness.
         map.put("A", List.of("javascript"));
         map.put("SYS_ABSTRACTNESS", List.of("javascript"));
@@ -353,7 +355,7 @@ class MetricCapabilityAuditTest {
     @DisplayName("every measure of the registry has a verdict in every language")
     void everyMeasureOfTheRegistryHasAVerdictInEveryLanguage() {
         List<String> ids = idsOfRegistry();
-        assertEquals(106, ids.size(), "the number of the ids of the registry");
+        assertEquals(108, ids.size(), "the number of the ids of the registry");
         for (String id : ids) {
             for (String language : LANGUAGES) {
                 String verdict = verdict(id, language);
@@ -397,15 +399,15 @@ class MetricCapabilityAuditTest {
     @DisplayName("the numbers of the verdicts are the ones the audit writes down")
     void theNumbersOfTheVerdictsAreTheOnesTheAuditWritesDown() {
         Map<String, int[]> expected = new LinkedHashMap<>();
-        expected.put("java", new int[] {99, 0, 7, 0});
-        expected.put("python", new int[] {102, 0, 4, 0});
-        expected.put("cxx", new int[] {103, 0, 3, 0});
-        expected.put("typescript", new int[] {106, 0, 0, 0});
-        expected.put("javascript", new int[] {99, 0, 7, 0});
-        expected.put("arkts", new int[] {106, 0, 0, 0});
-        expected.put("kotlin", new int[] {104, 0, 2, 0});
-        expected.put("go", new int[] {92, 0, 14, 0});
-        expected.put("rust", new int[] {94, 0, 12, 0});
+        expected.put("java", new int[] {101, 0, 7, 0});
+        expected.put("python", new int[] {104, 0, 4, 0});
+        expected.put("cxx", new int[] {105, 0, 3, 0});
+        expected.put("typescript", new int[] {108, 0, 0, 0});
+        expected.put("javascript", new int[] {101, 0, 7, 0});
+        expected.put("arkts", new int[] {108, 0, 0, 0});
+        expected.put("kotlin", new int[] {106, 0, 2, 0});
+        expected.put("go", new int[] {92, 0, 16, 0});
+        expected.put("rust", new int[] {94, 0, 14, 0});
         for (String language : LANGUAGES) {
             int full = 0;
             int degraded = 0;
@@ -569,8 +571,8 @@ class MetricCapabilityAuditTest {
         expected.put("javascript", 7);
         expected.put("arkts", 0);
         expected.put("kotlin", 2);
-        expected.put("go", 13);
-        expected.put("rust", 11);
+        expected.put("go", 15);
+        expected.put("rust", 13);
         Set<String> inEveryLanguage = null;
         for (String language : LANGUAGES) {
             Set<String> never = neverFiring(language);

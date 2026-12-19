@@ -158,9 +158,9 @@ rules:
   - id: REFUSED_BEQUEST
     name: Refused Bequest
     scope: TYPE
-    condition: "ancestors >= 1 and inherited_fields > 0 and inherited_used == 0 and inherited_ops_used == 0"
+    condition: "ancestors >= 1 and inherited_members > 0 and inherited_refused / inherited_members > 0.5"
     source: "Refused Parent Bequest of the inFusion help documentation v1.8.0; Fowler, Refactoring: Refused Bequest"
-    thresholdSource: "Calibrated by this tool (inFusion gives no number)"
+    thresholdSource: "Calibrated by this tool: more than half of the inherited members are neither used nor overridden (inFusion gives no number)"
     severity: MEDIUM
     weight: 0.9
     designProperties: [HIERARCHIES, COHESION]

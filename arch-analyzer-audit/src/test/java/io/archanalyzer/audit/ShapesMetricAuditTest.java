@@ -128,8 +128,8 @@ class ShapesMetricAuditTest {
      * documentation of the audit.
      */
     private static final Map<String, Integer> DIFFERING = Map.of(
-            "java", 0, "python", 83, "cxx", 66, "typescript", 20,
-            "javascript", 67, "arkts", 20, "kotlin", 92, "go", 66, "rust", 70);
+            "java", 0, "python", 84, "cxx", 72, "typescript", 20,
+            "javascript", 68, "arkts", 20, "kotlin", 96, "go", 70, "rust", 74);
 
     /** The measures of the model. */
     private static final MetricRegistry REGISTRY = Analyzer.defaultMetrics();
@@ -235,6 +235,8 @@ class ShapesMetricAuditTest {
         table.put("type:Base|AFFECTED_CALLERS", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("type:Base|SHARED_ATTRIBUTES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Base|INHERITED_FIELDS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("type:Base|INHERITED_MEMBERS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("type:Base|INHERITED_REFUSED", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Base|CM_PAIRS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,1.0,0.0,0.0});
         table.put("type:Base|CM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,2.0,0.0,0.0});
         table.put("type:Base|NCM", new double[] {1.0,1.0,2.0,1.0,1.0,1.0,0.0,1.0,1.0});
@@ -303,6 +305,8 @@ class ShapesMetricAuditTest {
         table.put("type:Middle|AFFECTED_CALLERS", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("type:Middle|SHARED_ATTRIBUTES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Middle|INHERITED_FIELDS", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0,0.0});
+        table.put("type:Middle|INHERITED_MEMBERS", new double[] {2.0,2.0,3.0,2.0,2.0,2.0,3.0,0.0,0.0});
+        table.put("type:Middle|INHERITED_REFUSED", new double[] {1.0,1.0,2.0,1.0,1.0,1.0,2.0,0.0,0.0});
         table.put("type:Middle|CM_PAIRS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Middle|CM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Middle|NCM", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
@@ -371,6 +375,8 @@ class ShapesMetricAuditTest {
         table.put("type:Leaf|AFFECTED_CALLERS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Leaf|SHARED_ATTRIBUTES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Leaf|INHERITED_FIELDS", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0,0.0});
+        table.put("type:Leaf|INHERITED_MEMBERS", new double[] {3.0,3.0,4.0,3.0,3.0,3.0,4.0,0.0,0.0});
+        table.put("type:Leaf|INHERITED_REFUSED", new double[] {2.0,2.0,3.0,2.0,2.0,2.0,3.0,0.0,0.0});
         table.put("type:Leaf|CM_PAIRS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Leaf|CM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Leaf|NCM", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
@@ -439,6 +445,8 @@ class ShapesMetricAuditTest {
         table.put("type:Contract|AFFECTED_CALLERS", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
         table.put("type:Contract|SHARED_ATTRIBUTES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Contract|INHERITED_FIELDS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("type:Contract|INHERITED_MEMBERS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("type:Contract|INHERITED_REFUSED", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Contract|CM_PAIRS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Contract|CM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Contract|NCM", new double[] {1.0,1.0,2.0,1.0,1.0,1.0,1.0,1.0,1.0});
@@ -507,6 +515,8 @@ class ShapesMetricAuditTest {
         table.put("type:ContractImpl|AFFECTED_CALLERS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:ContractImpl|SHARED_ATTRIBUTES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:ContractImpl|INHERITED_FIELDS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("type:ContractImpl|INHERITED_MEMBERS", new double[] {0.0,1.0,2.0,0.0,1.0,0.0,0.0,0.0,0.0});
+        table.put("type:ContractImpl|INHERITED_REFUSED", new double[] {0.0,0.0,1.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:ContractImpl|CM_PAIRS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:ContractImpl|CM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:ContractImpl|NCM", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
@@ -575,6 +585,8 @@ class ShapesMetricAuditTest {
         table.put("type:Color|AFFECTED_CALLERS", new double[] {0.0,0.0,0.0,0.0,Double.NaN,0.0,0.0,0.0,0.0});
         table.put("type:Color|SHARED_ATTRIBUTES", new double[] {0.0,0.0,0.0,0.0,Double.NaN,0.0,0.0,0.0,0.0});
         table.put("type:Color|INHERITED_FIELDS", new double[] {0.0,0.0,0.0,0.0,Double.NaN,0.0,0.0,0.0,0.0});
+        table.put("type:Color|INHERITED_MEMBERS", new double[] {0.0,0.0,0.0,0.0,Double.NaN,0.0,0.0,0.0,0.0});
+        table.put("type:Color|INHERITED_REFUSED", new double[] {0.0,0.0,0.0,0.0,Double.NaN,0.0,0.0,0.0,0.0});
         table.put("type:Color|CM_PAIRS", new double[] {0.0,0.0,0.0,0.0,Double.NaN,0.0,0.0,0.0,0.0});
         table.put("type:Color|CM", new double[] {0.0,0.0,0.0,0.0,Double.NaN,0.0,0.0,0.0,0.0});
         table.put("type:Color|NCM", new double[] {0.0,0.0,0.0,0.0,Double.NaN,0.0,0.0,0.0,0.0});
@@ -643,6 +655,8 @@ class ShapesMetricAuditTest {
         table.put("type:Counter|AFFECTED_CALLERS", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
         table.put("type:Counter|SHARED_ATTRIBUTES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Counter|INHERITED_FIELDS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("type:Counter|INHERITED_MEMBERS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("type:Counter|INHERITED_REFUSED", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Counter|CM_PAIRS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Counter|CM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Counter|NCM", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
@@ -711,6 +725,8 @@ class ShapesMetricAuditTest {
         table.put("type:Recur|AFFECTED_CALLERS", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("type:Recur|SHARED_ATTRIBUTES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Recur|INHERITED_FIELDS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("type:Recur|INHERITED_MEMBERS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("type:Recur|INHERITED_REFUSED", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Recur|CM_PAIRS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Recur|CM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Recur|NCM", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
@@ -779,6 +795,8 @@ class ShapesMetricAuditTest {
         table.put("type:Twin|AFFECTED_CALLERS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Twin|SHARED_ATTRIBUTES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Twin|INHERITED_FIELDS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("type:Twin|INHERITED_MEMBERS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("type:Twin|INHERITED_REFUSED", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Twin|CM_PAIRS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Twin|CM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Twin|NCM", new double[] {2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0});
@@ -847,6 +865,8 @@ class ShapesMetricAuditTest {
         table.put("type:App|AFFECTED_CALLERS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:App|SHARED_ATTRIBUTES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:App|INHERITED_FIELDS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("type:App|INHERITED_MEMBERS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
+        table.put("type:App|INHERITED_REFUSED", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:App|CM_PAIRS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:App|CM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:App|NCM", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});

@@ -113,6 +113,10 @@ class CxxRuleGroundTruthTest {
                         "client_classes", 5.0, "nom", 8.0),
                 finding("SIGNIFICANT_SIBLING_DUPLICATION", "SiblingOne", "MEDIUM", 1.76,
                         "dup_lines_sibling", 11.0),
+                finding("REFUSED_BEQUEST", "SiblingOne", "MEDIUM", 3.6,
+                        "ancestors", 1.0, "inherited_members", 1.0, "inherited_refused", 1.0),
+                finding("REFUSED_BEQUEST", "SiblingTwo", "MEDIUM", 3.6,
+                        "ancestors", 1.0, "inherited_members", 1.0, "inherited_refused", 1.0),
                 finding("SIGNIFICANT_SIBLING_DUPLICATION", "SiblingTwo", "MEDIUM", 1.76,
                         "dup_lines_sibling", 11.0),
                 finding("DATA_CLASS", "DataCarrier", "LOW", 0.4,
@@ -133,9 +137,12 @@ class CxxRuleGroundTruthTest {
     @DisplayName("the rules of the hierarchies fire on their own samples")
     void theRulesOfTheHierarchiesFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("hierarchy.json"), RULES.resolve("hierarchy"), List.of(
-                finding("REFUSED_BEQUEST", "Refuser", "MEDIUM", 1.8,
-                        "ancestors", 1.0, "inherited_fields", 1.0,
-                        "inherited_used", 0.0, "inherited_ops_used", 0.0),
+                finding("REFUSED_BEQUEST", "Refuser", "MEDIUM", 3.6,
+                        "ancestors", 1.0, "inherited_members", 2.0,
+                        "inherited_refused", 2.0),
+                finding("REFUSED_BEQUEST", "MethodRefuser", "MEDIUM", 3.6,
+                        "ancestors", 1.0, "inherited_members", 1.0,
+                        "inherited_refused", 1.0),
                 finding("DISTORTED_HIERARCHY", "Level6", "MEDIUM", 1.4,
                         "dit", 7.0, "ndd", 1.0),
                 finding("DISTORTED_HIERARCHY", "Level7", "MEDIUM", 1.6,
