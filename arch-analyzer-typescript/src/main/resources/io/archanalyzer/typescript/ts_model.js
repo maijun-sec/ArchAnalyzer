@@ -428,6 +428,8 @@ function buildModel(root, excludes, mode, project) {
     globals: new Map(),
     globalNames: new Set(),
     callSiteTypes: new Map(),
+    moduleFunctions: new Map(),
+    derivedTypes: new Map(),
     relations: [],
     references: {
       total: 0,
@@ -442,6 +444,7 @@ function buildModel(root, excludes, mode, project) {
   recordUnusedImports(ctx);
   ctx.checker = createChecker(ctx);
   resolveTypeNames(ctx);
+  indexDerivedTypes(ctx);
   markAccessors(ctx);
   analyseMembers(ctx);
   recordGlobalAccesses(ctx);
@@ -558,6 +561,7 @@ function parseFile(file) {
     packageFqn: ROOT_PACKAGE,
     expectedTypes: new Set(),
     importedNames: new Set(),
+    moduleBindings: new Map(),
   };
   parsed.commentByLine = commentIndex(parsed);
   return parsed;
@@ -683,6 +687,16 @@ function collectImports(file) {
           file.importedNames.add(pair[1]);
         }
         collectExpectedTypes(file, required, pairs);
+        // `const other = require('./other')` binds the module itself, and
+        // the module may hand out a function that has no name of its own:
+        // the binding is kept, so that the call of the name can reach the
+        // function that the module holds.
+        if (ts.isIdentifier(declaration.name)) {
+          const target = resolveModule(file, required);
+          if (target) {
+            file.moduleBindings.set(declaration.name.text, normalizePath(target.path));
+          }
+        }
       }
     }
   }
@@ -1115,11 +1129,51 @@ function isModuleExports(expression) {
     && expression.expression.text === 'module'
     && expression.name.text === 'exports';
 }
+
+/**
+ * The function that a file hands out the CommonJS way.
+ *
+ * <p>`module.exports = async (npm, opts) => { ... }` hands out a function
+ * that has no name of its own. The module holds it all the same, so the
+ * model holds it as a member of the package the module belongs to, under
+ * the name of the module itself: the name the source calls it by is the
+ * name that the importer binds it under, and that name belongs to the
+ * importer.
+ */
+function collectModuleFunction(ctx, file) {
+  for (const statement of file.sourceFile.statements) {
+    if (!ts.isExpressionStatement(statement)) {
+      continue;
+    }
+    const expression = statement.expression;
+    if (!ts.isBinaryExpression(expression)
+        || expression.operatorToken.kind !== ts.SyntaxKind.EqualsToken
+        || !isModuleExports(expression.left)) {
+      continue;
+    }
+    const right = expression.right;
+    if (!ts.isArrowFunction(right) && !ts.isFunctionExpression(right)) {
+      continue;
+    }
+    const member = addPackageMember(ctx, file, right, file.packageFqn, moduleFunctionName(file), null);
+    if (member) {
+      ctx.moduleFunctions.set(normalizePath(file.path), member.fqn);
+    }
+  }
+}
+
+/** The name that the function of a module is known by: the name of the module. */
+function moduleFunctionName(file) {
+  const base = path.basename(file.path);
+  const dot = base.indexOf('.');
+  return dot > 0 ? base.substring(0, dot) : base;
+}
 /** Registers the types, their attributes and their members. */
 function collectTypes(ctx) {
   for (const file of ctx.files) {
     file.exportedNames = exportedNames(file.sourceFile.statements);
     collectStatements(ctx, file, file.sourceFile.statements, file.packageFqn, '');
+    collectModuleFunction(ctx, file);
   }
 }
 
@@ -1784,6 +1838,7 @@ function addPackageMember(ctx, file, node, packageFqn, name, declaration) {
     member.maxNesting = measured.maxDepth;
   }
   member.sourceLineHashes = sourceLineHashes(file, startLine, endLine);
+  return member;
 }
 
 /** A variable of a file that belongs to no class. */
@@ -2776,6 +2831,26 @@ function handleCall(ctx, checker, member, call) {
   const arity = call.arguments ? call.arguments.length : 0;
   const target = findCallTarget(ctx, member, owner, name, arity);
   const line = lineOfNode(member.file, call);
+  if (!target && owner) {
+    // The class may leave the member to the classes that derive from it:
+    // the reference is counted and resolved, and no edge is drawn, for the
+    // frontend cannot say which of them holds the member.
+    if (findMemberInDerived(ctx, owner, name, arity)) {
+      referenceType(ctx, REFERENCE_CALL, member.file, name, true, line, true);
+      return;
+    }
+  }
+  if (!target && !owner && ts.isIdentifier(callee)) {
+    // The name may be the name that the module behind a `require` binds:
+    // the module hands out a function that has no name of its own, and
+    // the call of the name reaches the function that the module holds.
+    const handed = findModuleFunction(ctx, member, name);
+    if (handed) {
+      referenceType(ctx, REFERENCE_CALL, member.file, name, true, line, true);
+      member.calledMethods.push(handed.fqn);
+      return;
+    }
+  }
   if (!target) {
     // The name was looked for in the model and was not found. It counts
     // only when the frontend can tell that the name belongs to the
@@ -2938,6 +3013,67 @@ function findMemberInHierarchy(ctx, typeFqn, name, arity) {
   return null;
 }
 /**
+ * The classes that derive from a type.
+ *
+ * <p>The index is built once, after the names of the types are resolved:
+ * a class that derives from another one is the place where a member that
+ * the base class leaves to its children is held.
+ */
+function indexDerivedTypes(ctx) {
+  for (const type of ctx.types.values()) {
+    for (const supertype of type.supertypes) {
+      let derived = ctx.derivedTypes.get(supertype);
+      if (!derived) {
+        derived = new Set();
+        ctx.derivedTypes.set(supertype, derived);
+      }
+      derived.add(type.fqn);
+    }
+  }
+}
+
+/**
+ * The member that the classes derived from a type hold.
+ *
+ * <p>A class may leave a member to the classes that derive from it: the
+ * base class reads `this.exec(args)`, and every concrete class declares
+ * `exec`. The frontend cannot say which of them holds the member, so the
+ * member is found and no edge is drawn - a wrong edge is worse than none.
+ */
+function findMemberInDerived(ctx, typeFqn, name, arity) {
+  const seen = new Set();
+  const stack = [typeFqn];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (!current || seen.has(current)) {
+      continue;
+    }
+    seen.add(current);
+    const derived = ctx.derivedTypes.get(current);
+    if (!derived) {
+      continue;
+    }
+    for (const child of derived) {
+      const type = ctx.types.get(child);
+      if (!type) {
+        continue;
+      }
+      const candidates = type.members.filter(function (candidate) {
+        return candidate.simpleName === name && !candidate.isConstructor;
+      });
+      const found = arity === null || arity === undefined
+        ? (candidates.length > 0 ? candidates[0] : null)
+        : pickByArity(candidates, arity);
+      if (found) {
+        return found;
+      }
+      stack.push(child);
+    }
+  }
+  return null;
+}
+
+/**
  * The member a call points at.
  *
  * The name and the number of arguments have to match a member that the model
@@ -2983,6 +3119,31 @@ function pickByArity(candidates, arity) {
 }
 
 /**
+ * The function that a module hands out, when the name is the name that the
+ * importer binds it under.
+ *
+ * <p>A module that hands out a function that has no name of its own is
+ * reached through the binding of the `require` that imports it: the name
+ * the importer uses is the name of the function there, and the function
+ * itself is the one that the module holds.
+ */
+function findModuleFunction(ctx, member, name) {
+  const bindings = member.file.moduleBindings;
+  if (!bindings) {
+    return null;
+  }
+  const modulePath = bindings.get(name);
+  if (!modulePath) {
+    return null;
+  }
+  const fqn = ctx.moduleFunctions.get(modulePath);
+  if (!fqn) {
+    return null;
+  }
+  return ctx.members.get(fqn) || null;
+}
+
+/**
  * A read of the data of a type.
  *
  * The attribute may be inherited, and then the type that declares it is the
@@ -3024,6 +3185,13 @@ function handleAccess(ctx, checker, member, access) {
     // reference is counted and resolved, and no edge is drawn: a member is
     // not data.
     if (findMemberNamed(ctx, provider.fqn, name)) {
+      referenceType(ctx, REFERENCE_FIELD, member.file, name, true, line, true);
+      return;
+    }
+    // The class may leave the member to the classes that derive from it:
+    // the reference is counted and resolved, and no edge is drawn, for the
+    // frontend cannot say which of them holds the member.
+    if (findMemberInDerived(ctx, provider.fqn, name, null)) {
       referenceType(ctx, REFERENCE_FIELD, member.file, name, true, line, true);
       return;
     }
