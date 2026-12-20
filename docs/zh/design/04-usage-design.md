@@ -8,7 +8,7 @@
 |---|---|---|---|
 | **命令行** | `io.archanalyzer.core.cli.Main` | CI 门禁、人工评审、批量跑 | 需要把前端 jar 放进 classpath |
 | **作为库** | `Analyzer` / `FrontendRegistry` / `RuleLoader` | 自定义工具、插入自己的平台、单元测试 | 需要写 Java 代码 |
-| **模型契约** | `archanalyzer.model.v4` | 进程外前端、异语言前端、长期存档 | `dump-model` 写出，`analyze --model` 读入 |
+| **模型契约** | `archanalyzer.model.v5` | 进程外前端、异语言前端、长期存档 | `dump-model` 写出，`analyze --model` 读入 |
 
 三者用的是**同一套东西**：输入是源码，输出是报告；区别只在中间多了一层契约。
 
@@ -277,7 +277,7 @@ List<Rule> rules = RuleLoader.load(Path.of("team-flaws.yml"));
 ArchitectureConfig config = ArchitectureConfig.load(Path.of("architecture.yml"));
 ```
 
-## 6. 模型契约 `archanalyzer.model.v4`
+## 6. 模型契约 `archanalyzer.model.v5`
 
 契约的权威定义在 `core/model/ModelJson.java`，这里的 record 就是 JSON 的字段。
 
@@ -360,16 +360,16 @@ java -cp $cp io.archanalyzer.core.cli.Main analyze `
 
 ## 10. 容量与性能
 
-实测（本仓库自身的 Java 源码，共 83 个包 / 962 个类 / 6 221 个成员 / 72 945 行）：
+实测（本仓库自身的 Java 源码，共 83 个包 / 964 个类 / 6 229 个成员 / 73 014 行）：
 
 | 指标 | 值 |
 |---|---|
 | 分析耗时 | 见 `build/full-build.log` 与 `build/cli-self-repo.log` |
-| 模型完整度 | 100%（64 090 个引用，0 个未解析） |
+| 模型完整度 | 100%（64 181 个引用，0 个未解析） |
 | 检出缺陷 | 1 658 条，覆盖 33 种坏味道 |
-| QDI | 3 950.56，每千行 54.16 条（每千行有效代码 59.61 条） |
+| QDI | 3 951.51，每千行 54.12 条（每千行有效代码 59.57 条） |
 
-完整度 100% 意味着 64 090 次引用全都落到了模型里的实体上。之前唯一没落上去的那一次 —— 默认包样例里的
+完整度 100% 意味着 64 181 次引用全都落到了模型里的实体上。之前唯一没落上去的那一次 —— 默认包样例里的
 `Helper`（该文件没有包声明，符号求解器没有包可以落）—— 现在解析得到了（符号求解器的源根已经补齐，见 D16）。
 
 **真实工程上的容量**（本机 Python 3.15 标准库 `Lib/`，2678 个 `.py` 文件、源码约 107.6 万行）：

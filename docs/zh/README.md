@@ -15,7 +15,7 @@
 | 坏味道 | **34 种**（33 条规则 + 架构层的循环依赖） | 超过 inFusion 的 24 种 |
 | 语言前端 | Java（java-parser）、C/C++（libclang）、Python（CPython ast）、TypeScript / JavaScript（TS 编译器）、ArkTS（ArkTS 官方编译器）、Kotlin（Kotlin 编译器）、Go（内置 ANTLR 文法，含 Go 1.18 泛型）、Rust（内置 ANTLR 文法，含 trait、宏与泛型） | 平级、主代码互不引用，只共享 core（仅测试域互相依赖） |
 | 报告 | JSON（机器契约）+ HTML（自包含评审页）+ 依赖地图、城市图与继承关系图（各独立一页） | 同一份数据的五种看法 |
-| 测试 | 1529 个 | core 389 / java 59 / cxx 84 / python 398 / typescript 199 / arkts 93 / kotlin 94 / go 98 / rust 70 / audit 45（含跨语言一致性核对、模型往返无损核对、111 个指标 id 的绝对真值核对、第一个程序的 111 个度量 id 在九种语言下的逐格取值表（208 格、1872 个数）、第二个程序在九种语言下的同一张表（807 格、7193 个数）、第三个程序——reach 程序，放着另两个程序从未触及的那十三个度量——在九种语言下的同一张表、第四个程序——facets 程序，放着另三个程序从未触及的那些方面——在九种语言下的同一张表、第二个程序的手算真值、九种语言报告层的 1767 个数、Java / TypeScript / JavaScript / Python / C/C++ / ArkTS / Kotlin / Go 八门语言的规则样例在 696 条发现上的逐条核对、Rust 的 33 条规则在 106 条发现上的逐条核对、八种语言里钉住复杂度判定点的 27 例，以及 111 个度量在九种语言里的能力矩阵——999 格，每一格一个判定与它的依据，以及规则对照一份植入缺陷语料的标定——36 个包里的 44 个缺陷，Java 规则集的 32 条规则查准率与查全率各为 100%） |
+| 测试 | 1533 个 | core 389 / java 59 / cxx 84 / python 398 / typescript 201 / arkts 95 / kotlin 94 / go 98 / rust 70 / audit 45（含跨语言一致性核对、模型往返无损核对、111 个指标 id 的绝对真值核对、第一个程序的 111 个度量 id 在九种语言下的逐格取值表（208 格、1872 个数）、第二个程序在九种语言下的同一张表（807 格、7193 个数）、第三个程序——reach 程序，放着另两个程序从未触及的那十三个度量——在九种语言下的同一张表、第四个程序——facets 程序，放着另三个程序从未触及的那些方面——在九种语言下的同一张表、第二个程序的手算真值、九种语言报告层的 1767 个数、Java / TypeScript / JavaScript / Python / C/C++ / ArkTS / Kotlin / Go 八门语言的规则样例在 696 条发现上的逐条核对、Rust 的 33 条规则在 106 条发现上的逐条核对、八种语言里钉住复杂度判定点的 27 例，以及 111 个度量在九种语言里的能力矩阵——999 格，每一格一个判定与它的依据，以及规则对照一份植入缺陷语料的标定——36 个包里的 44 个缺陷，Java 规则集的 32 条规则查准率与查全率各为 100%） |
 
 > **度量口径**：每个度量的定义、文献出处与有意为之的偏差，写在
 > [`metric-definitions.md`](metric-definitions.md)。阈值标定过程也记在同一份文档里。
@@ -239,7 +239,7 @@ CLI 选项：
 | `--lang <ids>` | 强制使用某个前端（`java` / `cxx` / `python` / `typescript` / `javascript` / `arkts` / `kotlin` / `go`）；用逗号分隔写上多个 id，就是一次运行量一个跨多种语言的系统：各语言的模型并成一个模型，每种语言拿到自己的命名空间，一种语言的规则只作用在那种语言的实体上 |
 | `--compile-commands <file>` | 读取 CMake 生成的 `compile_commands.json`，按各文件自己的编译参数解析 |
 | `--exclude <path>` | 跳过这个路径片段（可重复）。构建产物目录（`target` / `build` / `out` / `dist` / `node_modules` / `__pycache__` / `.git` 等）默认已排除 |
-| `--model <file>` | 分析一个模型文件（由异语言前端写出的 `archanalyzer.model.v4`） |
+| `--model <file>` | 分析一个模型文件（由异语言前端写出的 `archanalyzer.model.v5`） |
 | `--fail-on-high` | 检出 HIGH/CRITICAL 时退出码为 1（用于 CI） |
 | `--fail-on <severity>` | 按严重度设门禁：`HIGH` / `CRITICAL` / `MEDIUM` / `LOW` / `ANY`（不区分大小写）；`HIGH` 含 CRITICAL，与 `--fail-on-high` 同义 |
 | `--max-findings <n>` | 缺陷数大于 n 时退出码为 1；0 表示有缺陷就失败 |
@@ -425,7 +425,7 @@ TCC 的 P10；样本不足时回退到学术基线）。报告头部会写明本
     拷贝之间还会被当成「重复代码」。需要保留的地方用 `--exclude` 显式加回来。
 20. **前端不必用同一种语言实现**。核心只认中间模型，不认前端用什么语言产出它。
     因此有两条路：**JVM 内前端**（实现 `SourceFrontend`）与**进程外前端**
-    （任意语言实现，输出语言无关的模型 JSON `archanalyzer.model.v4`）。
+    （任意语言实现，输出语言无关的模型 JSON `archanalyzer.model.v5`）。
     契约已经实现：`ModelJson`（schema）、`ModelImporter`、`ModelExporter`，
     外加成对的 CLI 命令 `dump-model` 与 `analyze --model`。
     往返无损由 `ModelJsonRoundTripTest` 用真实样例工程盯着：

@@ -8,7 +8,7 @@ Usage Design Report
 |---|---|---|---|
 | **Command line** | `io.archanalyzer.core.cli.Main` | CI gates, human review, batch runs | the frontend jars on the classpath |
 | **As a library** | `Analyzer` / `FrontendRegistry` / `RuleLoader` | a custom tool, a platform integration, a unit test | writing Java code |
-| **Model contract** | `archanalyzer.model.v4` | a frontend outside the JVM, a frontend in another language, an archive | `dump-model` writes it, `analyze --model` reads it |
+| **Model contract** | `archanalyzer.model.v5` | a frontend outside the JVM, a frontend in another language, an archive | `dump-model` writes it, `analyze --model` reads it |
 
 All three consume the **same thing**: sources in, a report out. The difference is one contract in the
 middle.
@@ -285,7 +285,7 @@ List<Rule> rules = RuleLoader.load(Path.of("team-flaws.yml"));
 ArchitectureConfig config = ArchitectureConfig.load(Path.of("architecture.yml"));
 ```
 
-## 6. The model contract `archanalyzer.model.v4`
+## 6. The model contract `archanalyzer.model.v5`
 
 The authority of the contract is `core/model/ModelJson.java`: the records there are the fields of the
 JSON.
@@ -377,16 +377,16 @@ the `architecture.yml` in the same directory (if there is one) is read as well, 
 
 ## 10. Capacity and performance
 
-Measured (the Java sources of this repository, 83 packages / 962 classes / 6 221 members / 72 945 lines):
+Measured (the Java sources of this repository, 83 packages / 964 classes / 6 229 members / 73 014 lines):
 
 | Measure | Value |
 |---|---|
 | the time of the analysis | see `build/full-build.log` and `build/cli-self-repo.log` |
-| the completeness of the model | 100% (64 090 references, 0 unresolved) |
+| the completeness of the model | 100% (64 181 references, 0 unresolved) |
 | the defects found | 1 658, covering 33 kinds of code smell |
-| the QDI | 3 950.56, 54.16 per thousand lines (59.61 per thousand effective lines) |
+| the QDI | 3 951.51, 54.12 per thousand lines (59.57 per thousand effective lines) |
 
-A completeness of 100% means that every one of the 64 090 references landed on an entity of the model.
+A completeness of 100% means that every one of the 64 181 references landed on an entity of the model.
 The one that did not land on it before — the `Helper` of the sample of the default package, which declares
 no package, so the symbol solver had no package to look in — is resolved now (the source roots of the symbol
 solver were filled in, see D16).

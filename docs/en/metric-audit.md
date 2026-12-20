@@ -295,7 +295,7 @@ program that differ from the column of Java:
 | ArkTS | **20** | as TypeScript |
 | Go | **70** | Go has no class inheritance, so the measures of the hierarchy read zero and the inherited members are none; the enumeration is a type of an integer; the constants are globals; and the types are structures that are exported, where Java has classes that are not |
 | C/C++ | **72** | the namespace stands above the file, the destructor is a member and the enumeration is a type of the language; the destructor is an inherited member of the child class as well |
-| JavaScript | **68** | the enumeration is not a type at all, the parameters carry no type and the members are exported; the contract of the program is a class there, so the class that keeps it inherits its members |
+| JavaScript | **68** | the enumeration is not a type at all, the parameters carry no type and the members are exported; the contract of the program is a class there, so the class that keeps it inherits its members; and the package graph follows the imports, so the package dependencies of the system and the afferent coupling of the core are the same as in Java |
 | Python | **84** | the constructor is written down, the enumeration is a class of the standard library, the contract is a class, the attributes of an instance are public, and the global variable of the module is read; the contract is a class, so the class that keeps it inherits its members |
 | Kotlin | **96** | the compiler writes an accessor for every property and a constructor for every type, and the accessors are members; they are inherited members of the child class as well |
 | Rust | **74** | Rust has no class inheritance, its types are structures that are exported, the state of the module is a `static`, the accessor is decided on the body and the member of a trait implementation is private; the inherited members read zero |
@@ -556,6 +556,8 @@ The chain of the verification is therefore:
 | All nine frontends together | the tables of this document: **every measure of the registry, in every language**, over three programs (`arch-analyzer-audit`) |
 | The second program | the truth of the shapes program in Java, counted by hand (`ShapesGroundTruthTest`): ten types, ten members, forty two lines, five calls, one decision, a hierarchy of three levels, a contract, an enumeration, a copy of seven lines and a call across the packages |
 | The third program | the truth of the reach program: a chain of calls, a group of parameter types that travel together, a type that takes its data from a type of another package, a type that reads a global variable of another package, two types that write the same lines, two types that share a supertype and write the same lines, a member that reads a field of an ancestor, a static member, an attribute that three types read and a function at the scope of the module (`ReachMetricAuditTest`) |
+| The package graph of the script dialects | the imports of a package are a fact of the model (contract v5), and the truth of the shapes program says that the package dependencies of the system and the afferent coupling of the core are the same in JavaScript as in the other eight languages - the cells of the shapes program that differ from Java go from 70 to **68** (D211) |
+
 
 ## 7. What is left
 

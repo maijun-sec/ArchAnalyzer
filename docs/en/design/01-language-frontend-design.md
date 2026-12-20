@@ -9,13 +9,13 @@ The core of ArchAnalyzer is **language neutral**: it only knows the intermediate
 | Shape | Where the frontend runs | How it reaches the core | Produces |
 |---|---|---|---|
 | **A · in-JVM frontend** | same process | implements core's `SourceFrontend` SPI | builds the model directly |
-| **B · out-of-process frontend** | separate process | writes the language-neutral model JSON `archanalyzer.model.v4` | core deserializes it |
+| **B · out-of-process frontend** | separate process | writes the language-neutral model JSON `archanalyzer.model.v5` | core deserializes it |
 
 Both shapes produce **the same model**, so the metrics, the detection strategies and the quality model are shared outright. Everything that differs between languages lives in two places: the frontend (how the sources are read) and the externalised YAML rule set (thresholds and criteria).
 
 ### 1.1 The contract
 
-`core/model/ModelJson.java` is the single authority of the `archanalyzer.model.v4` schema:
+`core/model/ModelJson.java` is the single authority of the `archanalyzer.model.v5` schema:
 
 | Class | Role |
 |---|---|
@@ -25,7 +25,7 @@ Both shapes produce **the same model**, so the metrics, the detection strategies
 
 The five kinds of edge — **ACCESS / CALL / REFER / INHERIT / GLOBAL_ACCESS** — are produced by the frontend. Coupling, cohesion, package dependencies and cycle detection are all computed from them.
 
-The contract v2 records two facts more than v1: the **visibility** of the members and of the attributes (`visibility`) and the **returned type** of a member (`returnTypeFqn`); v3 adds the **accesses to the global data** (the edges `GLOBAL_ACCESS`) and v4 adds **whether a type is exposed to the other modules** (`exported`).
+The contract v2 records two facts more than v1: the **visibility** of the members and of the attributes (`visibility`) and the **returned type** of a member (`returnTypeFqn`); v3 adds the **accesses to the global data** (the edges `GLOBAL_ACCESS`), v4 adds **whether a type is exposed to the other modules** (`exported`), and v5 adds **the packages a package imports** (`imports`).
 They are filled in by the frontend, because only the frontend knows the access rules of the language and the way the code writes its types;
 the rule of every language is in the *Metric Definitions* §0.6, and a file of version 1 is still read, with a missing visibility derived from what the file does state.
 
