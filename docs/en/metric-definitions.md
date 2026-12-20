@@ -508,9 +508,15 @@ These are **deliberate** deviations; they are written here so that they can be a
    and of every method, so `a.M().Field` and `r := f(); r.Field` both reach the fields of the result, and a method that an embedding promotes
    is followed to the type that declares it. The ATFD / FDP of these places are no longer too small.
    Every type that is written in the sources (field, parameter, return value, type assertion, composite literal, `make`/`new`) is parsed.
-12. **The UI tree of ArkTS is invisible** — the builder calls of the declarative DSL of ArkUI (`Column() { Text('x') }`) **do not enter the model**:
-   the official compiler parses them cleanly (measured: 0 syntactic diagnostics), but they are neither types nor members,
-   so the UI nodes carry no metric. `build()` is still modelled correctly (the number of the lines and the state accesses are right).
+12. **The UI tree of ArkTS is in the model now** - the builder calls of the declarative DSL of ArkUI (`Column() { Text('x') }`)
+   **enter the model as calls of a free function of the package that writes the tree**: the names of the builders are in a list of
+   the script, a name that the project declares itself is a name of the project and not a builder, and a builder has no lines of
+   its own, for the framework writes it and not the project. **Measured on the sample of the frontend**: the references go from 41
+   to 47 (the calls of the members from 2 to 8) and the edges from 39 to 44 (the calls from 2 to 7); the members of the system go
+   from 20 to 23, the free functions from 2 to 5 and the complexity from 24 to 27, while the lines, the types, the packages and
+   the findings stay the same. **What stays**: the coupling of a type does not count the builders (`CBO`, `FANOUT` and
+   `EXTERNAL_CALLS` are unchanged, for a call of a free function is not the operation of a type), and the tree with chained
+   attributes (`Column() { ... }.justifyContent(...)`) is not read at all by the compiler that travels with the repository (D218).
    ArkTS accepts the `.ets` and the `.ts` suffix, so a project that mixes the two is read as a whole.
 13. **The types of JavaScript rest on inference** — the parameters of the callbacks are `any`,
    they do not count as references; a union type, a generic instance and an index signature have no single symbol and are not parsed as a type of the project.

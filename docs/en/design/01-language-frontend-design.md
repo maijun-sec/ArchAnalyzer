@@ -137,7 +137,7 @@ Every frontend ships an externalised YAML file (`resources/rules/<lang>-flaws.ym
 | Rules | `arkts-flaws.yml`, **33** |
 | Sample | 5 packages / 7 types / 20 members / 81 lines / 41 references / 3 flaws, completeness 100% |
 
-**Known limits**: the builder calls of the declarative ArkUI DSL (`Column() { Text('x') }`) **do not enter the model** — the official compiler parses them cleanly (measured: 0 syntactic diagnostics), but they are neither types nor members, so the UI tree is invisible; a decorated variable always counts as an attribute.
+**Known limits**: the builder calls of the declarative ArkUI DSL (`Column() { Text('x') }`) **are in the model now** - they enter it as calls of a free function of the package that writes the tree, the frontend knows the names of the builders, and the name of the project wins over the name of the framework; **what stays**: the coupling of a type does not count the builders (`CBO`, `FANOUT` and `EXTERNAL_CALLS` are unchanged), and the tree with chained attributes (`Column() { ... }.justifyContent(...)`) is not read at all by the compiler that travels with the repository; a decorated variable always counts as an attribute.
 
 ### 2.7 Kotlin
 

@@ -269,7 +269,7 @@ arch-analyzer analyze --model model.json -o report.json --html report.html
 |---|---|---|---|
 | 1 | **TypeScript** ✅ | 官方编译器现成，语法树与类型信息都有；生态最大，用的人最多 | 类型信息与「工程内/工程外」的判定规则要写清楚（**已做**：外部类型不计入 references，推不出的类型跳过不猜） |
 | 2 | **JavaScript** | 与 TS 共用一套前端骨架（同一份 TS 代码，allowJs 开关），边际成本最低 | 动态特性多，属性来源难判定 |
-| 3 | **ArkTS** | 复用 TS 前端，只差一次语法改写与一套规则 | `struct`/装饰器/ArkUI DSL 的边界要逐个试 |
+| 3 | **ArkTS** | 复用 TS 前端，只差一次语法改写与一套规则 | `struct`/装饰器/ArkUI DSL 的边界要逐个试（树的 DSL 现在读得懂了；它的属性链随本仓库走的编译器解析不了） |
 | 4 | **Kotlin** | 官方编译器是 JVM jar，能直接调 PSI，精度最高 | 本机缺 Kotlin 工具链，先做形态 A；Kotlin 的 data class 与 record 同构，模型要能表达 |
 | 5 | **Go** | tree-sitter 语法够用，但 Go 没有访问器惯例、没有继承（只有接口嵌入），度量口径要另定 | Go 的「接口嵌入」与 Java 的继承不同，继承族度量要重新定义口径 |
 

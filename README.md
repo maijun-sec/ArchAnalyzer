@@ -521,8 +521,9 @@ The condition expression language (**no script engine**, it only does numeric co
   `REFUSED_BEQUEST` does not apply to Go and has been deleted from the rule set of Go (31 rules instead of 36);
 - Go does no cross-expression inference (the type of `x := f()` is not inferred), the type of a call result is not propagated,
   and the ATFD / FDP of these places are too small;
-- The UI tree of ArkTS is invisible: the builder calls of the declarative ArkUI DSL are neither types nor members, so they do not enter the model —
-  the official compiler parses them cleanly (measured: 0 syntactic diagnostics), but the UI nodes have no metrics;
+- The UI tree of ArkTS is in the model now: the builder calls of the declarative ArkUI DSL enter it as calls of a free function of
+  the package that writes the tree, and the name of the project wins over the name of the framework; what stays is that the coupling
+  of a type does not count the builders, and that the tree with chained attributes is not read by the compiler that travels with the repository;
 - The types of JavaScript rely on inference: the fields without JSDoc and the callback parameters are all `any` and are not counted as references;
 - **the `UNDERUTILIZED_INTERFACE` of JavaScript has another marker**: JS has no interface syntax, so the criterion falls on the **exported types** (`is_exported == 1 and fanin == 0 and nom >= 1`), and "no module depends on it" means that nothing inside the analysed scope does;
   the rule is kept in the rule set so that the nine languages can be aligned rule by rule, the reason is written in the rule file and in the tests;
