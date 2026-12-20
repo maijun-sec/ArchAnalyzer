@@ -249,11 +249,12 @@ thresholds of the rules differ.
 | A receiver that nobody hands over | the type of the receiver of a call, when the parameter carries no type | The type of a parameter of a JavaScript source is taken from the call sites that fill it, so a method that nobody calls has no known receiver: the call edge is never built | `EXTERNAL_CALLS`, `EXTERNAL_TYPES` - the two measures that count the calls a method makes are too small in JavaScript, and the criterion of the Intensive Coupling reads them | High | open: the receiver has to be resolved through the type of the object the call site passes, and a method that nobody calls has no receiver at all - the shapes program of the audit reads 0 external calls in JavaScript where the eight other languages read 2 |
 | Low severity (7 gaps) | ambient declarations pollute the model, decorators are ignored, element access `a[0]` has no first class handling, generic type parameters, interface members counted as behaviour, mapped and conditional and literal types, enum members without a value, `satisfies` and the non null assertion | | | Low | listed row by row in the appendix of section 3.4 |
 
-### 3.5 ArkTS (`arch-analyzer-arkts`, 18 gaps)
+### 3.5 ArkTS (`arch-analyzer-arkts`, 17 gaps)
 
 The ArkTS compiler is an ArkTS branch of TypeScript 4.2.3
-(`tools/arkts-compiler/lib/typescript.js`), and a `.ets` file uses
-`ScriptKind.ETS`.
+(`tools/arkts-compiler/lib/typescript.js`): a `.ets` file uses
+`ScriptKind.ETS` and a `.ts` file uses `ScriptKind.TS`, so the compiler
+reads both.
 
 | Syntax feature | Needed AST construct | Current implementation | Affected | Severity | Fix |
 |---|---|---|---|---|---|
@@ -265,7 +266,7 @@ The ArkTS compiler is an ArkTS branch of TypeScript 4.2.3
 | The message chain `a.b.c()` | the length of the chain has to include a prefix that is not a call | `chainOf()` (`:1916-1937`) only goes further up when the head of the chain is a `CallExpression`, and `:1642` filters out the chains of length 1 | CHAIN_LENGTH is systematically too small and MESSAGE_CHAINS reports too little | Medium | let `chainOf` go further up when it meets a property access that is not a call; **done** (`ArkTSChainTest`, 2 cases) |
 | Generic type arguments | the type arguments have to reach REFER | `resolveTypeNames()` (`:1356-1396`) puts only the **first** type that resolves into `member.referencedTypes` (`:1370-1374`) | `Box<Order>` couples only to `Box` and CBO misses `Order` | Medium | collect every candidate and add them all as referenced; **done** (`ArkTSGenericTest`, 2 cases) |
 | Decorators | a place for the annotations in the model | They are collected (`:867-868`) but the DTO has no field for them (`ModelJson.java:130-141`) | the rules cannot tell a component from a state field, and the white list misses `ComponentV2`, so `@ComponentV2` produces a **false warning** (`:2796`) | Medium (**contract gap**) | add a list of decorators to `TypeDto` and `MemberDto`, and add `ComponentV2` to the white list; the white list now holds `ComponentV2` (**done**, `ArkTSComponentV2Test`, 2 cases), the place for the annotations is still a contract gap |
-| `.ts` files | the frontend should read a mixed project | Only `.ets` is recognised (`ArkTSFrontend.java:94`, `arkts_model.js:108`) | whole packages and whole types are missing, so NOC and LOC are too small | Medium | allow `.ts` - the compiler parses it already |
+| `.ts` files | the frontend should read a mixed project | Only `.ets` was recognised (`ArkTSFrontend.java:103`, `arkts_model.js:77`) | whole packages and whole types were missing, so NOC and LOC were too small | Medium | **done**: the frontend reads the two extensions of the language - `ArkTSFrontend.java:103` takes `.ets` and `.ts`, the script walks the same two extensions (`arkts_model.js:376`) and resolves a relative import to a `.ets` file or to a `.ts` file, in the order of the compiler of ArkTS (`arkts_model.js:609`). A declaration file (`.d.ts`) is left out, for it states a shape without writing it. The regression test is `ArkTSMixedProjectTest` (4 cases); with the fix turned off 2 of the 4 fail |
 | Low severity (9 gaps) | the type level `typeof` and `import()`, overload signatures, index and call signatures, computed property names, `??=`, `&&=` and `\|\|=`, the optional chain, tagged templates, file level destructuring variables, the import ownership of a file without a type declaration, `namespace A.B.C` | | | Low | listed row by row in the appendix of section 3.5 |
 
 ### 3.6 Kotlin (`arch-analyzer-kotlin`, 31 gaps)

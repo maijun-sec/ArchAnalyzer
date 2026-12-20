@@ -210,9 +210,9 @@ TypeScript 与 JavaScript 共用同一个提取器（`ts_model.js`），规则�
 | 没有人递过来的接收者 | 调用的接收者的类型，当参数不带类型时 | JavaScript 源码里参数的类型取自填充它的调用点，于是没有人调用的方法没有已知的接收者：调用边根本没建起来 | `EXTERNAL_CALLS`、`EXTERNAL_TYPES` —— 数「方法发出了多少调用」的两个度量在 JavaScript 上偏小，Intensive Coupling 的判据读的就是它们 | 高 | 未决：接收者必须经调用点传入的对象的类型去解析，而没有人调用的方法根本没有接收者 —— 审计的 shapes 程序在 JavaScript 上读到 0 次外部调用，另外八种语言读到 2 |
 | 低严重度（7 条） | 环境声明污染模型、装饰器被忽略、元素访问 `a[0]` 没有一等处理、泛型类型参数、接口成员被算作行为、映射/条件/字面量类型、枚举成员没有值、`satisfies` 与非空断言 | | | 低 | 逐条见 §3.4 附录 |
 
-### 3.5 ArkTS（`arch-analyzer-arkts`，18 条）
+### 3.5 ArkTS（`arch-analyzer-arkts`，17 条）
 
-ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/lib/typescript.js`），`.ets` 走 `ScriptKind.ETS`。
+ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/lib/typescript.js`）：`.ets` 走 `ScriptKind.ETS`，`.ts` 走 `ScriptKind.TS`，两种文件编译器都读。
 
 | 语法特性 | 需要的 AST 构造 | 当前实现 | 影响 | 严重度 | 修法 |
 |---|---|---|---|---|---|
@@ -224,7 +224,7 @@ ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/
 | 消息链 `a.b.c()` | 链长要含非调用前缀 | `chainOf()`（`:1916-1937`）只在链首是 `CallExpression` 时继续上溯，`:1642` 又过滤掉长度 1 的链 | CHAIN_LENGTH 系统性偏小 → MESSAGE_CHAINS 漏报 | 中 | `chainOf` 遇到非调用的属性访问也继续上溯；✅ 已修（`ArkTSChainTest`，2 例） |
 | 泛型类型实参 | 类型实参要进 REFER | `resolveTypeNames()`（`:1356-1396`）对每个参数只把**第一个解析成功**的类型放进 `member.referencedTypes`（`:1370-1374`） | `Box<Order>` 只耦合到 `Box`，CBO 漏计 `Order` | 中 | 收集全部候选并全部 `addReferenced`；✅ 已修（`ArkTSGenericTest`，2 例） |
 | 装饰器 | 模型的注解位 | 采到了（`:867-868`）但 DTO 里没有字段（`ModelJson.java:130-141`） | 规则无法区分组件与状态字段；白名单缺 `ComponentV2` → `@ComponentV2` 打出**伪告警**（`:2796`） | 中（**契约缺口**） | `TypeDto`/`MemberDto` 加 `decorators`；白名单补 `ComponentV2`；✅ 白名单已补 `ComponentV2`（`ArkTSComponentV2Test`，2 例），注解位仍是契约缺口 |
-| `.ts` 文件 | 前端应读混合工程 | 只认 `.ets`（`ArkTSFrontend.java:94`、`arkts_model.js:108`） | 整包/整类型缺失 → NOC/LOC 偏小 | 中 | 允许 `.ts`（编译器已能解析） |
+| `.ts` 文件 | 前端应读混合工程 | 只认 `.ets`（`ArkTSFrontend.java:103`、`arkts_model.js:77`） | 整包/整类型缺失 → NOC/LOC 偏小 | 中 | ✅ 已修：前端现在读这门语言的两种扩展名 —— `ArkTSFrontend.java:103` 认 `.ets` 与 `.ts`，脚本走同样的两种扩展名（`arkts_model.js:376`），相对 import 按编译器自己的顺序解析到 `.ets` 文件或 `.ts` 文件（`arkts_model.js:609`）。声明文件（`.d.ts`）不读 —— 它只写出形状，不写实现。回归测试 `ArkTSMixedProjectTest`（4 例）；把修法关掉后 4 例中 2 例失败 |
 | 低严重度（9 条） | 类型级 `typeof`/`import()`、重载签名、索引签名与调用签名、计算属性名、`??=`/`&&=`/`\|\|=` 与 `?.`、标签模板、文件级解构变量、无类型声明文件的 import 归属、`namespace A.B.C` | | | 低 | 逐条见 §3.5 附录 |
 
 ### 3.6 Kotlin（`arch-analyzer-kotlin`，31 条）

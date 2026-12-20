@@ -377,16 +377,16 @@ the `architecture.yml` in the same directory (if there is one) is read as well, 
 
 ## 10. Capacity and performance
 
-Measured (the Java sources of this repository, 83 packages / 956 classes / 6 183 members / 72 618 lines):
+Measured (the Java sources of this repository, 83 packages / 957 classes / 6 190 members / 72 679 lines):
 
 | Measure | Value |
 |---|---|
 | the time of the analysis | see `build/full-build.log` and `build/cli-self-repo.log` |
-| the completeness of the model | 100% (63 742 references, 0 unresolved) |
-| the defects found | 1 649, covering 33 kinds of code smell |
-| the QDI | 3 932.65, 54.16 per thousand lines (59.62 per thousand effective lines) |
+| the completeness of the model | 100% (63 807 references, 0 unresolved) |
+| the defects found | 1 651, covering 33 kinds of code smell |
+| the QDI | 3 938.36, 54.19 per thousand lines (59.65 per thousand effective lines) |
 
-A completeness of 100% means that every one of the 62 238 references landed on an entity of the model.
+A completeness of 100% means that every one of the 63 807 references landed on an entity of the model.
 The one that did not land on it before — the `Helper` of the sample of the default package, which declares
 no package, so the symbol solver had no package to look in — is resolved now (the source roots of the symbol
 solver were filled in, see D16).

@@ -533,7 +533,7 @@ No gap of the list of section 3 is open any more: G7 was closed this round, and 
 are all closed. What is still missing against ArchGuard is the runtime state, the row of the
 table of section 2 that is still marked "open": the readings of a running system, with an APM
 behind them. That is not a gap of the analysis of the source, and the gap list of this repository
-keeps the gaps of the analysis itself - five of them are open there, and that list is a document
+keeps the gaps of the analysis itself - three of them are open there, and that list is a document
 of its own.
 
 ## 11. The sources
