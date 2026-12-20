@@ -178,7 +178,7 @@ const MODES = {
  * emitted. The libraries of the language belong to the program as well,
  * because a type of the language that is unknown is a type that is wrong.
  */
-function compilerOptions() {
+function compilerOptions(project) {
   const options = {
     allowJs: true,
     checkJs: true,
@@ -189,7 +189,109 @@ function compilerOptions() {
     skipLibCheck: true,
     strict: false,
   };
+  if (project) {
+    // The configuration of the project is the truth about the way its
+    // imports are written: an import that names an alias of the "paths" is
+    // an import of a file of the project, and the compiler has to know it
+    // to resolve it.
+    const declared = project.options;
+    if (declared.baseUrl) {
+      options.baseUrl = declared.baseUrl;
+    }
+    if (declared.paths) {
+      options.paths = declared.paths;
+    }
+    // The JSX of the project: the way the elements of the markup are built
+    // is a fact of the project and not of the reader.
+    if (declared.jsx !== undefined) {
+      options.jsx = declared.jsx;
+    }
+    if (declared.jsxFactory) {
+      options.jsxFactory = declared.jsxFactory;
+    }
+    if (declared.jsxFragmentFactory) {
+      options.jsxFragmentFactory = declared.jsxFragmentFactory;
+    }
+  }
   return options;
+}
+
+/**
+ * The configuration of the project, read from its tsconfig.json.
+ *
+ * <p>A project of TypeScript declares the way its imports are written in a
+ * file called "tsconfig.json": the directory they start from and the
+ * aliases that map a name onto a directory of the project. The compiler
+ * reads that file, so the script reads it as well: an import that names an
+ * alias is an import of a file of the project, and the model has to know it
+ * to draw the edge.
+ *
+ * <p>The file is looked for in the root of the analysis and above it, the
+ * way the compiler of TypeScript looks for it. A project without one keeps
+ * the defaults, which is what the script used before.
+ */
+function readProjectConfig(root) {
+  const file = findConfigFile(root);
+  if (!file) {
+    return null;
+  }
+  try {
+    const read = ts.readConfigFile(file, ts.sys.readFile);
+    if (read.error || !read.config) {
+      reportConfigProblem(file, read.error);
+      return null;
+    }
+    const parsed = ts.parseJsonConfigFileContent(read.config, configHost(),
+      path.dirname(file), undefined, file);
+    if (!parsed || !parsed.options) {
+      return null;
+    }
+    return { file: file, options: parsed.options };
+  } catch (error) {
+    reportConfigProblem(file, error.message);
+    return null;
+  }
+}
+
+/**
+ * The host that reads the configuration.
+ *
+ * <p>The files of the project are collected by the script itself, so the
+ * host is asked for no file at all: the configuration is read for its
+ * options and for nothing else.
+ */
+function configHost() {
+  return {
+    useCaseSensitiveFileNames: ts.sys.useCaseSensitiveFileNames,
+    readDirectory: function () {
+      return [];
+    },
+    fileExists: ts.sys.fileExists,
+    readFile: ts.sys.readFile,
+  };
+}
+
+/** The tsconfig.json that belongs to a directory: the nearest one above it. */
+function findConfigFile(root) {
+  let directory = path.resolve(root);
+  for (;;) {
+    const candidate = path.join(directory, 'tsconfig.json');
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+    const parent = path.dirname(directory);
+    if (parent === directory) {
+      return null;
+    }
+    directory = parent;
+  }
+}
+
+/** Says that the configuration of the project cannot be read. */
+function reportConfigProblem(file, error) {
+  const reason = error && error.messageText ? error.messageText : String(error);
+  process.stderr.write('[typescript warning] the configuration of the project cannot be read ('
+    + file + '): ' + reason + '\n');
 }
 
 // ---------------------------------------------------------------------------
@@ -205,7 +307,8 @@ function main(argv) {
   const output = path.resolve(argv[1]);
   const excludes = readExcludes(argv);
   const mode = readMode(argv);
-  const model = buildModel(root, excludes, mode);
+  const project = readProjectConfig(root);
+  const model = buildModel(root, excludes, mode, project);
   const directory = path.dirname(output);
   if (directory && !fs.existsSync(directory)) {
     fs.mkdirSync(directory, { recursive: true });
@@ -286,7 +389,7 @@ function readExcludes(argv) {
  * order matters: an edge may point at a type that lives in another file of
  * the project, so every type has to be known before any edge is drawn.
  */
-function buildModel(root, excludes, mode) {
+function buildModel(root, excludes, mode, project) {
   const dialect = MODES[mode];
   const files = collectFiles(root, excludes, dialect.suffixes).map(function (file) {
     return parseFile(file);
@@ -297,6 +400,7 @@ function buildModel(root, excludes, mode) {
   }
   for (const file of files) {
     file.projectFiles = byPath;
+    file.projectConfig = project;
     collectImports(file);
   }
   const ctx = {
@@ -304,7 +408,7 @@ function buildModel(root, excludes, mode) {
     files: files,
     byPath: byPath,
     dialect: dialect,
-    options: compilerOptions(),
+    options: compilerOptions(project),
     packages: new Map(),
     types: new Map(),
     typeByDeclaration: new Map(),
@@ -586,12 +690,22 @@ function declaresType(file, moduleName, name) {
   return false;
 }
 
-/** The file a relative import points at, when it is one of the project files. */
+/**
+ * The file an import points at, when it is one of the project files.
+ *
+ * <p>A relative name is resolved against the directory of the file that
+ * imports it. A name that is not relative is resolved the way the compiler
+ * resolves it: through the "paths" of the configuration of the project and
+ * through its base directory.
+ */
 function resolveModule(file, moduleName) {
   const directory = path.dirname(file.path);
   const base = path.resolve(directory, moduleName);
   const candidates = [base + '.ts', base + '.tsx',
     path.join(base, 'index.ts'), path.join(base, 'index.tsx')];
+  for (const candidate of aliasedCandidates(file, moduleName)) {
+    candidates.push(candidate);
+  }
   for (const candidate of candidates) {
     const found = file.projectFiles.get(normalizePath(candidate));
     if (found) {
@@ -599,6 +713,73 @@ function resolveModule(file, moduleName) {
     }
   }
   return null;
+}
+
+/**
+ * The files that a name of the configuration of the project points at.
+ *
+ * <p>A project may map a name onto a directory of its own - the "@app/*"
+ * alias of the "paths" - and the compiler resolves such a name with those
+ * mappings. The script resolves them the same way, so that an import that
+ * names an alias is the import of a file of the project.
+ *
+ * <p>The patterns are tried from the longest to the shortest one, which is
+ * the order the compiler uses: the more specific mapping wins.
+ */
+function aliasedCandidates(file, moduleName) {
+  const project = file.projectConfig;
+  if (!project) {
+    return [];
+  }
+  const declared = project.options;
+  // A mapping without a base directory is relative to the configuration
+  // itself, which is what the compiler does.
+  const base = declared.baseUrl || path.dirname(project.file);
+  const paths = declared.paths;
+  const candidates = [];
+  if (paths) {
+    const patterns = Object.keys(paths).sort(function (first, second) {
+      return second.length - first.length;
+    });
+    for (const pattern of patterns) {
+      const star = pattern.indexOf('*');
+      if (star < 0) {
+        if (pattern !== moduleName) {
+          continue;
+        }
+        for (const target of paths[pattern]) {
+          candidates.push(path.resolve(base, target));
+        }
+        continue;
+      }
+      const prefix = pattern.slice(0, star);
+      const suffix = pattern.slice(star + 1);
+      if (moduleName.length < prefix.length + suffix.length) {
+        continue;
+      }
+      if (!moduleName.startsWith(prefix) || !moduleName.endsWith(suffix)) {
+        continue;
+      }
+      const matched = moduleName.slice(prefix.length, moduleName.length - suffix.length);
+      for (const target of paths[pattern]) {
+        candidates.push(path.resolve(base, target.replace('*', matched)));
+      }
+    }
+  }
+  if (!isRelativeName(moduleName)) {
+    candidates.push(path.resolve(base, moduleName));
+  }
+  const expanded = [];
+  for (const candidate of candidates) {
+    expanded.push(candidate + '.ts', candidate + '.tsx');
+    expanded.push(path.join(candidate, 'index.ts'), path.join(candidate, 'index.tsx'));
+  }
+  return expanded;
+}
+
+/** Whether the name of a module is a relative one. */
+function isRelativeName(moduleName) {
+  return moduleName.startsWith('.') || path.isAbsolute(moduleName);
 }
 
 /**
