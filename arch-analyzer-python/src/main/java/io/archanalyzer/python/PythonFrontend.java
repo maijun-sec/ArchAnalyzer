@@ -2525,6 +2525,7 @@ public final class PythonFrontend implements SourceFrontend {
                     continue;
                 }
                 TypeNode origin = ownerOfFile(file, from, builder, resolver);
+                from.addImport(to.fqn());
                 from.addOutgoing(to.fqn(), origin == null ? null : origin.fqn());
                 to.addIncoming(from.fqn());
             }

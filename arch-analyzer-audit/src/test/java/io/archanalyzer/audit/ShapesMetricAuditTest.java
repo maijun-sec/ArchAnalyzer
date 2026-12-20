@@ -92,9 +92,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li>Java, TypeScript, ArkTS and Kotlin can write an abstract class, so the base of the
  *       hierarchy is abstract. The other languages cannot.</li>
  *   <li>JavaScript does not state the type of a parameter, so the compiler cannot tell which
- *       type the receiver of a call belongs to, and the measures of the coupling stay at
- *       zero. This is a fact of the language: the frontend does not guess, because a guess
- *       would invent couplings that the code does not have.</li>
+ *       type the receiver of a call belongs to, and the measures of the coupling of the types
+ *       stay at zero. This is a fact of the language: the frontend does not guess, because a
+ *       guess would invent couplings that the code does not have. The application lives in a
+ *       package of its own and imports the package of the core, so the package graph follows
+ *       the import, and the measures of the coupling of the packages count the dependency
+ *       that the import states even when the types it names stay out of the model.</li>
  *   <li>Go writes its types as structures, so the eight types of the program are structures
  *       and not classes, and it writes the name of a type with a capital letter, so they
  *       are exported. Rust writes its types as structures and exports them with the
@@ -129,7 +132,7 @@ class ShapesMetricAuditTest {
      */
     private static final Map<String, Integer> DIFFERING = Map.of(
             "java", 0, "python", 84, "cxx", 72, "typescript", 20,
-            "javascript", 70, "arkts", 20, "kotlin", 96, "go", 70, "rust", 74);
+            "javascript", 68, "arkts", 20, "kotlin", 96, "go", 70, "rust", 74);
 
     /** The measures of the model. */
     private static final MetricRegistry REGISTRY = Analyzer.defaultMetrics();
@@ -160,19 +163,19 @@ class ShapesMetricAuditTest {
         table.put("system|SYS_CALLS", new double[] {5.0,5.0,5.0,5.0,3.0,5.0,5.0,5.0,5.0});
         table.put("system|SYS_DUPLICATION", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("system|SYS_TYPE_DEPS", new double[] {5.0,5.0,5.0,5.0,3.0,5.0,5.0,5.0,5.0});
-        table.put("system|SYS_PACKAGE_DEPS", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
+        table.put("system|SYS_PACKAGE_DEPS", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("pkg:core|NOC", new double[] {9.0,9.0,9.0,9.0,8.0,9.0,9.0,9.0,9.0});
         table.put("pkg:core|NOC_TREE", new double[] {9.0,9.0,9.0,9.0,8.0,9.0,9.0,9.0,9.0});
         table.put("pkg:core|IF", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("pkg:core|CE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("pkg:core|CA", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
+        table.put("pkg:core|CA", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("pkg:core|MAX_DEP_IF", new double[] {-1.0,-1.0,-1.0,-1.0,-1.0,-1.0,-1.0,-1.0,-1.0});
         table.put("pkg:core|A", new double[] {0.2222222222222222,0.0,0.1111111111111111,0.2222222222222222,0.0,0.2222222222222222,0.2222222222222222,0.1111111111111111,0.1111111111111111});
         table.put("pkg:core|DESCENDANT_RATIO", new double[] {0.2222222222222222,0.3333333333333333,0.3333333333333333,0.2222222222222222,0.375,0.2222222222222222,0.2222222222222222,0.0,0.0});
         table.put("pkg:core|AVG_NDD", new double[] {0.2222222222222222,0.3333333333333333,0.3333333333333333,0.2222222222222222,0.375,0.2222222222222222,0.2222222222222222,0.0,0.0});
         table.put("pkg:core|AVG_HIT", new double[] {0.2857142857142857,0.5,0.5,0.2857142857142857,0.6,0.2857142857142857,0.2857142857142857,0.0,0.0});
         table.put("pkg:core|D", new double[] {0.7777777777777778,1.0,0.8888888888888888,0.7777777777777778,1.0,0.7777777777777778,0.7777777777777778,0.8888888888888888,0.8888888888888888});
-        table.put("pkg:core|MIF", new double[] {0.1,0.1,0.1,0.1,0.0,0.1,0.1,0.1,0.1});
+        table.put("pkg:core|MIF", new double[] {0.1,0.1,0.1,0.1,0.1111111111111111,0.1,0.1,0.1,0.1});
         table.put("pkg:core|PACKAGE_LOC", new double[] {39.0,34.0,41.0,39.0,41.0,39.0,40.0,38.0,41.0});
         table.put("pkg:core|PACKAGE_CYCLO", new double[] {10.0,11.0,12.0,10.0,10.0,10.0,18.0,10.0,10.0});
         table.put("pkg:core|DUP_LINES_PACKAGE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});

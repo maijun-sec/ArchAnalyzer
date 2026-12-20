@@ -560,7 +560,7 @@ public final class AccuracyAudit {
             }
             packages.add(new ModelJson.PackageDto(pkg.fqn(), pkg.simpleName(), pkg.kind(),
                     pkg.parent(), pkg.sourceFile(), pkg.startLine(), pkg.endLine(),
-                    attributes, members));
+                    attributes, members, pkg.imports()));
         }
 
         List<ModelJson.RelationDto> relations = new ArrayList<>();

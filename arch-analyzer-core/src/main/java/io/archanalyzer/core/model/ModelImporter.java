@@ -95,6 +95,7 @@ public final class ModelImporter {
         Map<String, ModelEntity> entities = new LinkedHashMap<>();
 
         readPackages(document, model, packages, rename);
+        readImports(document, packages, rename);
         readTypes(document, model, packages, types, entities, rename);
         readHierarchy(document, types, rename);
         readAttributes(document, packages, types, entities, rename);
@@ -129,6 +130,44 @@ public final class ModelImporter {
             model.addPackage(pkg);
             if (parent != null) {
                 parent.addChild(pkg);
+            }
+        }
+    }
+
+    /**
+     * Reads the imports of the packages and builds the dependency edges.
+     *
+     * <p>An import is a dependency of the module that writes it on the
+     * module it names, whether the body of the module calls a member of it
+     * or not. A module that nobody calls and that holds no member of its
+     * own states no relation, so the package graph that follows the
+     * relations alone does not see it: the imports are read as well, so the
+     * package graph follows them.
+     *
+     * <p>The edges of the relations are derived as well, so a package that
+     * is reached by a call is a dependency of the package that calls it,
+     * whether the call is an import or not.
+     *
+     * @param document the language-neutral form of the model
+     * @param packages the packages of the model
+     * @param rename   the new name of an entity
+     */
+    private static void readImports(ModelJson.Document document,
+                                    Map<String, PackageNode> packages,
+                                    UnaryOperator<String> rename) {
+        for (ModelJson.PackageDto dto : document.packages()) {
+            PackageNode from = packages.get(rename.apply(dto.fqn()));
+            if (from == null) {
+                continue;
+            }
+            for (String imported : dto.imports()) {
+                PackageNode to = packages.get(rename.apply(imported));
+                if (to == null || to == from) {
+                    continue;
+                }
+                from.addImport(to.fqn());
+                from.addOutgoing(to.fqn(), null);
+                to.addIncoming(from.fqn());
             }
         }
     }

@@ -173,6 +173,7 @@ public final class RustModelBuilder {
         if (from == null || to == null || from == to) {
             return;
         }
+        from.addImport(to.fqn());
         from.addOutgoing(to.fqn(), null);
         to.addIncoming(from.fqn());
     }

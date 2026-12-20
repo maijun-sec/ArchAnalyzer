@@ -78,6 +78,17 @@ public final class PackageNode implements ModelEntity {
     /** FQN of the type that caused each outgoing edge, for drill-down. */
     private final Map<String, Set<String>> outgoingOrigins = new LinkedHashMap<>();
 
+    /**
+     * The packages that this one imports.
+     *
+     * <p>An import is a dependency of the module that writes it on the
+     * module it names, whether the body of the module calls a member of it
+     * or not. The fact belongs to the file, and the file belongs to the
+     * package, so the package holds it: the package graph follows the
+     * imports and not only the members that are called.
+     */
+    private final List<String> imports = new ArrayList<>();
+
     public PackageNode(String fqn,
                        String simpleName,
                        Kind kind,
@@ -159,6 +170,25 @@ public final class PackageNode implements ModelEntity {
     /** Records that {@code sourceFqn} depends on this package. */
     public void addIncoming(String sourceFqn) {
         incoming.computeIfAbsent(sourceFqn, k -> new LinkedHashSet<>()).add(sourceFqn);
+    }
+
+    /**
+     * Records that this package imports the package of that name.
+     *
+     * <p>The name is kept as it is written, so that the model can be written
+     * out and read back without losing the fact.
+     *
+     * @param targetFqn the package that is imported
+     */
+    public void addImport(String targetFqn) {
+        if (!imports.contains(targetFqn)) {
+            imports.add(targetFqn);
+        }
+    }
+
+    /** The packages that this one imports. */
+    public List<String> imports() {
+        return List.copyOf(imports);
     }
 
     /** Distinct packages this one depends on. */

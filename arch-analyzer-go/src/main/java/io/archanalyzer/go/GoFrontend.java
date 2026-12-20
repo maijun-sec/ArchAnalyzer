@@ -544,6 +544,7 @@ public final class GoFrontend implements SourceFrontend {
                 if (target == null || target == pkg) {
                     continue;
                 }
+                pkg.addImport(target.fqn());
                 pkg.addOutgoing(target.fqn(), null);
                 target.addIncoming(pkg.fqn());
             }

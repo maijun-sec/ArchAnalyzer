@@ -305,6 +305,7 @@ function buildModel(root, excludes) {
   };
 
   buildPackages(ctx);
+  buildPackageImports(ctx);
   collectTypes(ctx);
   recordUnusedImports(ctx);
   ctx.checker = createChecker(ctx);
@@ -316,8 +317,8 @@ function buildModel(root, excludes) {
 
   return {
     // The version of the model contract of the core. The script writes the
-    // facts of version 4 (whether a type is exposed), so it declares it.
-    version: 4,
+    // facts of version 5 (the packages a package imports), so it declares it.
+    version: 5,
     name: LANGUAGE + '-analysis',
     language: LANGUAGE,
     commentStyle: 'C_LIKE',
@@ -457,6 +458,7 @@ function parseFile(file) {
     commentByLine: new Map(),
     packageFqn: ROOT_PACKAGE,
     expectedTypes: new Set(),
+    importedModules: new Set(),
     declaredTypes: [],
   };
   parsed.commentByLine = commentIndex(parsed);
@@ -546,15 +548,26 @@ function lineOf(file, position) {
  */
 function collectImports(file) {
   for (const statement of file.sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement)) {
+    const reExport = ts.isExportDeclaration(statement);
+    if (!ts.isImportDeclaration(statement) && !reExport) {
       continue;
     }
     const specifier = statement.moduleSpecifier;
-    if (!ts.isStringLiteral(specifier)) {
+    // An export declaration without a module specifier - `export { A }` -
+    // names no module, and the compiler of ArkTS does not guard against a
+    // missing specifier, so it is checked here.
+    if (!specifier || !ts.isStringLiteral(specifier)) {
       continue;
     }
     const moduleName = specifier.text;
     if (!moduleName.startsWith('./') && !moduleName.startsWith('../')) {
+      continue;
+    }
+    recordImport(file, moduleName);
+    if (reExport) {
+      // A re-export names the module, so the package graph follows it. The
+      // names it hands out are not bound in the file that writes it, so they
+      // are not imports of that file.
       continue;
     }
     const clause = statement.importClause;
@@ -567,6 +580,21 @@ function collectImports(file) {
         file.expectedTypes.add(element.name.text);
       }
     }
+  }
+}
+
+/**
+ * Records the module that an import names.
+ *
+ * <p>The import is a dependency of the module that writes it on the module
+ * it names, whether the body of the module calls a member of it or not, so
+ * the file keeps the module it reaches: the package graph follows the
+ * imports and not only the members that are called.
+ */
+function recordImport(file, moduleName) {
+  const target = resolveModule(file, moduleName);
+  if (target) {
+    file.importedModules.add(normalizePath(target.path));
   }
 }
 
@@ -809,6 +837,37 @@ function buildPackages(ctx) {
   }
 }
 
+/**
+ * The packages that a package imports.
+ *
+ * <p>An import is a dependency of the module that writes it on the module
+ * it names, whether the body of the module calls a member of it or not. A
+ * module that nobody calls and that holds no member of its own states no
+ * relation, so the package graph that follows the relations alone does not
+ * see it: the imports are read as well.
+ */
+function buildPackageImports(ctx) {
+  for (const file of ctx.files) {
+    const from = ctx.packages.get(file.packageFqn);
+    if (!from) {
+      continue;
+    }
+    for (const modulePath of file.importedModules) {
+      const target = ctx.byPath.get(modulePath);
+      if (!target) {
+        continue;
+      }
+      const to = ctx.packages.get(target.packageFqn);
+      if (!to || to === from) {
+        continue;
+      }
+      if (from.imports.indexOf(to.fqn) < 0) {
+        from.imports.push(to.fqn);
+      }
+    }
+  }
+}
+
 function registerPackage(ctx, fqn, simpleName, parent, depth) {
   if (ctx.packages.has(fqn)) {
     return ctx.packages.get(fqn);
@@ -824,6 +883,7 @@ function registerPackage(ctx, fqn, simpleName, parent, depth) {
     depth: depth,
     attributes: [],
     members: [],
+    imports: [],
   };
   ctx.packages.set(fqn, pkg);
   return pkg;
@@ -3037,6 +3097,7 @@ function packageList(ctx) {
       endLine: pkg.endLine,
       attributes: pkg.attributes.map(attributeDto),
       members: pkg.members.map(memberDto),
+      imports: pkg.imports,
     };
   });
 }

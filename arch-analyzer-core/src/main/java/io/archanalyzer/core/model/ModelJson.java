@@ -89,7 +89,7 @@ public final class ModelJson {
      * read: it does not state the fact, so the types it holds are read as
      * types that are not exposed.
      */
-    public static final int VERSION = 4;
+    public static final int VERSION = 5;
 
     private ModelJson() {
     }
@@ -125,10 +125,12 @@ public final class ModelJson {
                               int startLine,
                               int endLine,
                               List<AttributeDto> attributes,
-                              List<MemberDto> members) {
+                              List<MemberDto> members,
+                              List<String> imports) {
         public PackageDto {
             attributes = attributes == null ? List.of() : List.copyOf(attributes);
             members = members == null ? List.of() : List.copyOf(members);
+            imports = imports == null ? List.of() : List.copyOf(imports);
         }
     }
 

@@ -60,7 +60,8 @@ public final class ModelExporter {
                     pkg.startLine(),
                     pkg.endLine(),
                     attributes(pkg.fields()),
-                    members(pkg.members())));
+                    members(pkg.members()),
+                    pkg.imports()));
         }
 
         List<ModelJson.TypeDto> types = new ArrayList<>();
