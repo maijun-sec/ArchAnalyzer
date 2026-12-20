@@ -31,7 +31,7 @@ the rule of every language is in the *Metric Definitions* §0.6, and a file of v
 
 ### 1.2 The rule sets
 
-Every frontend ships an externalised YAML file (`resources/rules/<lang>-flaws.yml`). The 32 rules are isomorphic to the core ones; **only the places where the language genuinely differs change the criterion** (see the *Bad Smell Design Report*).
+Every frontend ships an externalised YAML file (`resources/rules/<lang>-flaws.yml`). The rules are isomorphic to the ones of the core: the 32 that the two have in common, and the three module criteria of the core are not in the frontends yet - they are calibrated on their own corpora first; **only the places where the language genuinely differs change the criterion** (see the *Bad Smell Design Report*).
 
 ### 1.3 The type strategy
 
@@ -58,7 +58,7 @@ Every frontend ships an externalised YAML file (`resources/rules/<lang>-flaws.ym
 | Types | explicit annotations plus symbol solving; the components of a record and the accessors the compiler generates are both part of the model |
 | Packages | the Java packages |
 | Membership | members hang on their type; constructors are named by arity (`ctor(3)`) |
-| Rules | the 32 rules of the core |
+| Rules | the 35 rules of the core |
 | Sample | 3 packages / 8 types / 75 members / 233 lines / 266 references / 18 flaws, completeness 100% |
 
 **Known limits**: same-named overloads are told apart by name plus arity.

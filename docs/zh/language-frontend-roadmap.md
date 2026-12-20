@@ -9,7 +9,7 @@
 
 | 语言 | 前端用什么写 | 解析器 | 规则集 | 状态 |
 |---|---|---|---|---|
-| Java | Java | java-parser（含符号求解） | core 的 32 条 | ✅ |
+| Java | Java | java-parser（含符号求解） | core 的 35 条 | ✅ |
 | C/C++ | Java | libclang.dll（FFM 绑定） | `cxx-flaws.yml` 32 条 | ✅ |
 | Python | Java + Python 脚本 | CPython 自带的 `ast` | `python-flaws.yml` 33 条 | ✅ |
 | TypeScript | Java 启动器 + JavaScript 投影脚本 | TypeScript 编译器（webjar，随 jar 打包） | `typescript-flaws.yml` 33 条 | ✅ |

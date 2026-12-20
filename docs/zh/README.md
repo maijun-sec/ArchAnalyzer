@@ -11,11 +11,11 @@
 
 | | 数量 | 说明 |
 |---|---|---|
-| 度量 | **115 个度量计算器**（111 个不重复的度量 id） | SIZE / COHESION / COUPLING / INHERITANCE / 形态 / 关系 / 跨过程 / 包形态 / 系统级 / 可见性 |
-| 坏味道 | **34 种**（33 条规则 + 架构层的循环依赖） | 超过 inFusion 的 24 种 |
+| 度量 | **117 个度量计算器**（113 个不重复的度量 id） | SIZE / COHESION / COUPLING / INHERITANCE / 形态 / 关系 / 跨过程 / 包形态 / 系统级 / 可见性 |
+| 坏味道 | **37 种**（36 条规则 + 架构层的循环依赖） | 超过 inFusion 的 24 种 |
 | 语言前端 | Java（java-parser）、C/C++（libclang）、Python（CPython ast）、TypeScript / JavaScript（TS 编译器）、ArkTS（ArkTS 官方编译器）、Kotlin（Kotlin 编译器）、Go（内置 ANTLR 文法，含 Go 1.18 泛型）、Rust（内置 ANTLR 文法，含 trait、宏与泛型） | 平级、主代码互不引用，只共享 core（仅测试域互相依赖） |
 | 报告 | JSON（机器契约）+ HTML（自包含评审页）+ 依赖地图、城市图与继承关系图（各独立一页） | 同一份数据的五种看法 |
-| 测试 | 1533 个 | core 389 / java 59 / cxx 84 / python 398 / typescript 201 / arkts 95 / kotlin 94 / go 98 / rust 70 / audit 45（含跨语言一致性核对、模型往返无损核对、111 个指标 id 的绝对真值核对、第一个程序的 111 个度量 id 在九种语言下的逐格取值表（208 格、1872 个数）、第二个程序在九种语言下的同一张表（807 格、7193 个数）、第三个程序——reach 程序，放着另两个程序从未触及的那十三个度量——在九种语言下的同一张表、第四个程序——facets 程序，放着另三个程序从未触及的那些方面——在九种语言下的同一张表、第二个程序的手算真值、九种语言报告层的 1767 个数、Java / TypeScript / JavaScript / Python / C/C++ / ArkTS / Kotlin / Go 八门语言的规则样例在 696 条发现上的逐条核对、Rust 的 33 条规则在 106 条发现上的逐条核对、八种语言里钉住复杂度判定点的 27 例，以及 111 个度量在九种语言里的能力矩阵——999 格，每一格一个判定与它的依据，以及规则对照一份植入缺陷语料的标定——36 个包里的 44 个缺陷，Java 规则集的 32 条规则查准率与查全率各为 100%） |
+| 测试 | 1533 个 | core 389 / java 59 / cxx 84 / python 398 / typescript 201 / arkts 95 / kotlin 94 / go 98 / rust 70 / audit 45（含跨语言一致性核对、模型往返无损核对、113 个指标 id 的绝对真值核对、第一个程序的 113 个度量 id 在九种语言下的逐格取值表（208 格、1872 个数）、第二个程序在九种语言下的同一张表（807 格、7193 个数）、第三个程序——reach 程序，放着另两个程序从未触及的那十三个度量——在九种语言下的同一张表、第四个程序——facets 程序，放着另三个程序从未触及的那些方面——在九种语言下的同一张表、第二个程序的手算真值、九种语言报告层的 1767 个数、Java / TypeScript / JavaScript / Python / C/C++ / ArkTS / Kotlin / Go 八门语言的规则样例在 699 条发现上的逐条核对、Rust 的 33 条规则在 106 条发现上的逐条核对、八种语言里钉住复杂度判定点的 27 例，以及 113 个度量在九种语言里的能力矩阵——1017 格，每一格一个判定与它的依据，以及规则对照一份植入缺陷语料的标定——39 个包里的 47 个缺陷，Java 规则集的 35 条规则查准率与查全率各为 100%） |
 
 > **度量口径**：每个度量的定义、文献出处与有意为之的偏差，写在
 > [`metric-definitions.md`](metric-definitions.md)。阈值标定过程也记在同一份文档里。
@@ -31,7 +31,7 @@ ArchAnalyzer/
 ├── arch-analyzer-core/            # 语言无关核心（不含任何具体语言的代码）
 │   ├── model/                     #   FAMIX 式中间模型
 │   ├── frontend/                  #   SourceFrontend SPI + ServiceLoader 发现
-│   ├── metrics/                   #   度量引擎与 115 个度量计算器（111 个不重复 id）
+│   ├── metrics/                   #   度量引擎与 117 个度量计算器（113 个不重复 id）
 │   ├── detection/                 #   表达式语言、规则加载、判定引擎
 │   ├── quality/                   #   质量模型与 QDI
 │   ├── architecture/              #   包图、循环依赖
@@ -72,8 +72,8 @@ ArchAnalyzer/
 │   │   ├── infusion-mechanics-and-plan.md  #   inFusion 机制剖析与实现方案
 │   │   └── design/                 #   ★ 四份设计报告
 │   │       ├── 01-language-frontend-design.md  #   按语言：九种语言各一节 + 横向对照
-│   │       ├── 02-metric-design.md  #   按指标：115 个计算器、111 个 id、四种作用域
-│   │       ├── 03-smell-design.md  #   按坏味道：33 条规则 + 架构层 1 条 + 跨语言差异
+│   │       ├── 02-metric-design.md  #   按指标：117 个计算器、113 个 id、四种作用域
+│   │       ├── 03-smell-design.md  #   按坏味道：36 条规则 + 架构层 1 条 + 跨语言差异
 │   │       └── 04-usage-design.md  #   按使用方式：CLI / 库 / CI / 契约 / 环境要求
 │   └── zh/                          #   中文文档（同名文件，中文正文）
 │       ├── README.md               #   中文 README（英文版是仓库根目录的 README.md）
@@ -111,7 +111,7 @@ ArchAnalyzer/
    │                                                          │
    │   model/       FAMIX 中间模型（Type/Method/Field +      │
    │                ACCESS/CALL/REFER/INHERIT 四类边）        │
-   │   metrics/     115 个度量（SIZE / COHESION / COUPLING /  │
+   │   metrics/     117 个度量（SIZE / COHESION / COUPLING /  │
    │                INHERITANCE / 形态 / 关系 / 包形态 / 系统）        │
    │   detection/   规则表达式语言 + 规则加载 + 判定引擎       │
    │   quality/     质量模型 + QDI                            │
@@ -307,7 +307,7 @@ MSE 是 FAMIX 元模型的格式：一个系统的模型写成一串节点，每
 |---|---|---|
 | `core rules/class-flaws.yml` | 21 | God Class、God Class（inFusion 口径）、Blob Class、Data Class、Schizophrenic Class、Distorted Hierarchy、Unnecessary Coupling、Underutilized Interface、Excessive Coupling、Data Clumps、Refused Bequest、Tradition Breaker、Middle Man、Utility Class、Duplicated Code、Significant Sibling Duplication、Significant Internal Duplication、Divergent Change、Speculative Generality、Shotgun Surgery、Exposed State |
 | `core rules/method-flaws.yml` | 8 | Feature Envy、Intensive Coupling、Long Method、Blob Operation、Complex Method、Long Parameter List、Message Chains、Deep Nesting |
-| `core rules/package-flaws.yml` | 3 | SAP Breaker、Unstable Dependencies、Significant External Duplication |
+| `core rules/package-flaws.yml` | 6 | SAP Breaker、Unstable Dependencies、Significant External Duplication、God Module、Blob Module、Data Module |
 | `cxx rules/cxx-flaws.yml` | 32 | 与上面一一对应，判据按 C/C++ 语义调整 |
 | `python rules/python-flaws.yml` | 33 | 与上面一一对应，判据按 Python 语义调整（缩进、参数、属性） |
 | `typescript rules/typescript-flaws.yml` | 33 | 与上面一一对应，判据按 TypeScript 语义调整（属性访问、类成员） |
@@ -384,7 +384,7 @@ TCC 的 P10；样本不足时回退到学术基线）。报告头部会写明本
    这个测试在开发中抓出过 Java 前端「从未登记参数类型」的真实缺陷。
    **耦合族也已纳入跨语言对照**（调用关系条数、FANOUT / FANIN / CBO / AFD / ATFD / FDP / LAA）：
    每对样例都带一个协作者，样例调用它并读它的状态，耦合因此是模型里的事实而不是一个只能相信的数。
-   **每个度量还有自己的绝对真值**：核心引擎的手工模型给 111 个指标 id 各配一个手算的期望值，
+   **每个度量还有自己的绝对真值**：核心引擎的手工模型给 113 个指标 id 各配一个手算的期望值，
    元测试 `everyMeasureHasAValueCountedByHand` 让「新增指标而不配真值」变成构建失败；
    八个前端各读一个小到能用铅笔核对的样例，把复杂度、嵌套深度、LOC/NLOC、可见性、
    访问器判定与耦合族断言成绝对值（`MetricGroundTruthTest` 系列，共 96 例）。
@@ -503,7 +503,7 @@ TCC 的 P10；样本不足时回退到学术基线）。报告头部会写明本
   因此一个**没有导入**就使用的工程内类型不再按名字串联 —— 这是「不猜」的代价，不是缺陷；
 - TypeScript 前端要求本机有 node（在 PATH 上，或用 `ARCHANALYZER_NODE` 指定）；
 - Go 没有实现继承：INHERIT 边只表示接口嵌入，继承族度量量的因此是接口嵌入的深度与宽度；
-  `REFUSED_BEQUEST` 在 Go 上不适用，已从 Go 的规则集里删除（31 条而非 33 条）；
+  `REFUSED_BEQUEST` 在 Go 上不适用，已从 Go 的规则集里删除（31 条而非 36 条）；
 - Go 不做跨表达式推断（`x := f()` 的类型不推），调用结果类型不传播，
   这些位置的 ATFD / FDP 偏小；
 - ArkTS 的 UI 树不可见：ArkUI 声明式 DSL 里的构建调用既不是类型也不是成员，不进模型 ——
@@ -534,16 +534,16 @@ TCC 的 P10；样本不足时回退到学术基线）。报告头部会写明本
 | 文档 | 内容 |
 |---|---|
 | [`metric-definitions.md`](metric-definitions.md) | 每个度量的口径、文献出处、有意为之的偏差，以及阈值标定记录 |
-| [`metric-provenance.md`](metric-provenance.md) | 出处台账：111 个度量 id 与 33 条坏味道规则逐条指到文献、工具帮助文档或坏味道目录，并区分「文献 / 派生 / 本工具自定义」三档 |
+| [`metric-provenance.md`](metric-provenance.md) | 出处台账：113 个度量 id 与 36 条坏味道规则逐条指到文献、工具帮助文档或坏味道目录，并区分「文献 / 派生 / 本工具自定义」三档 |
 | [`gap-list.md`](gap-list.md) | 欠缺清单：还差什么、卡在哪、代价多少，按模型 / 规则 / 度量 / 前端 / 引擎 / 测试 / 文档七类列出 |
 | [`design/01-language-frontend-design.md`](design/01-language-frontend-design.md) | 按语言：九种语言各一节（形态、解析器、类型策略、样例数字、已知限制）+ 横向对照 + 新增一种语言的代价 |
-| [`design/02-metric-design.md`](design/02-metric-design.md) | 按指标：115 个计算器 / 111 个 id / 四种作用域、完整指标表、同一 id 的多作用域、恒为 0 的指标 |
+| [`design/02-metric-design.md`](design/02-metric-design.md) | 按指标：117 个计算器 / 113 个 id / 四种作用域、完整指标表、同一 id 的多作用域、恒为 0 的指标 |
 | [`design/03-smell-design.md`](design/03-smell-design.md) | 按坏味道：33 种的逐条判据与严重度带、13 条有跨语言差异的规则、表达式语言、QDI 算法 |
 | [`design/04-usage-design.md`](design/04-usage-design.md) | 按使用方式：命令行、库嵌入、CI 门禁、模型契约、环境要求、扩展步骤、故障排查 |
 | [`cpp-frontend-guide.md`](cpp-frontend-guide.md) | C++ 前端的实现记录与实测 ABI 结论 |
 | [`frontend-capability-audit.md`](frontend-capability-audit.md) | 九种语言前端能力审计：每种语言能测什么、测不了什么、为什么 |
-| [`metric-capability-audit.md`](metric-capability-audit.md) | 度量能力审计：111 个度量在九种语言里各自能表示什么意思——999 格，每一格一个判定——以及它查出的欠缺 |
-| [`metric-audit.md`](metric-audit.md) | 度量审计：111 个度量 id 逐格取值（第一个程序 208 格、1872 个数，第二个程序 807 格、7193 个数，第三个程序的十三个度量与第四个程序的十一个度量，都写成九种语言），以及审计查出的事 |
+| [`metric-capability-audit.md`](metric-capability-audit.md) | 度量能力审计：113 个度量在九种语言里各自能表示什么意思——1017 格，每一格一个判定——以及它查出的欠缺 |
+| [`metric-audit.md`](metric-audit.md) | 度量审计：113 个度量 id 逐格取值（第一个程序 208 格、1872 个数，第二个程序 807 格、7193 个数，第三个程序的十三个度量与第四个程序的十一个度量，都写成九种语言），以及审计查出的事 |
 | [`rust-support.md`](rust-support.md) | Rust 支持：三个文法选项的评估、文法在 28 个真实 crate 上的实测、Rust 逼出来的两个模型决定、做出来的东西、规则的真值与极限 |
 | [`language-frontend-roadmap.md`](language-frontend-roadmap.md) | 下一轮语言支持清单（JS / TS / ArkTS / Kotlin / Go）、前端形态与模型契约、顺序与风险 |
 | [`infusion-mechanics-and-plan.md`](infusion-mechanics-and-plan.md) | inFusion 三段式推理引擎的完整机制剖析、24 类缺陷的判据与阈值来源、Java 语境下的实现映射表 |

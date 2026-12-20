@@ -6,7 +6,7 @@ Language Frontend Roadmap
 
 | Language | Frontend written in | Parser | Rule set | Status |
 |---|---|---|---|---|
-| Java | Java | java-parser (with symbol solving) | core's 32 rules | ✅ |
+| Java | Java | java-parser (with symbol solving) | core's 35 rules | ✅ |
 | C/C++ | Java | libclang.dll (FFM binding) | `cxx-flaws.yml` 32 rules | ✅ |
 | Python | Java + Python script | the `ast` module built into CPython | `python-flaws.yml` 33 rules | ✅ |
 | TypeScript | Java launcher + JavaScript projection script | TypeScript compiler (webjar, bundled into the jar) | `typescript-flaws.yml` 33 rules | ✅ |

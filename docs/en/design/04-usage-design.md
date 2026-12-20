@@ -383,8 +383,8 @@ Measured (the Java sources of this repository, 83 packages / 964 classes / 6 229
 |---|---|
 | the time of the analysis | see `build/full-build.log` and `build/cli-self-repo.log` |
 | the completeness of the model | 100% (64 181 references, 0 unresolved) |
-| the defects found | 1 658, covering 33 kinds of code smell |
-| the QDI | 3 951.51, 54.12 per thousand lines (59.57 per thousand effective lines) |
+| the defects found | 1 688, covering 36 kinds of code smell |
+| the QDI | 4 064.56, 55.47 per thousand lines (61.06 per thousand effective lines) |
 
 A completeness of 100% means that every one of the 64 181 references landed on an entity of the model.
 The one that did not land on it before — the `Helper` of the sample of the default package, which declares

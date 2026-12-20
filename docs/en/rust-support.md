@@ -313,7 +313,7 @@ functions of the packages - and both are fixed.
 
 **The accuracy of the numbers that are computed is a question of its own**, and it is the
 question F3 of the gap list: **the corpus with a known answer exists now** (see the smell
-design, section 11 - 44 planted defects, and every rule of the Java rule set finds the defect
+design, section 11 - 50 planted defects, and every rule of the Java rule set finds the defect
 it was planted with and reports nothing else), so the recall of the tool is known for the Java
 rule set. What is known of the other eight languages is the direction of the precision: the
 truth of the model, the truth of the measures and the truth of the rules are all checked by

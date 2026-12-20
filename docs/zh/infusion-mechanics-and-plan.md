@@ -1034,7 +1034,7 @@ public final class DetectionEngine {
 | 21 | Tradition Breaker | 子类重写父类方法且父类方法非抽象 | 自定 |
 | 22 | Underutilized Interface | 接口在项目内**无任何实现类被使用**（Java 化：从"全局函数外露"改为"接口无消费者"） | 需重新定义 |
 | 23 | Unnecessary Coupling | **未使用的 import**（Java 化：从"未使用头文件"改为"未使用 import"） | 直接对应，零成本 |
-| 1/2/10/16 | Blob/God Module/Schizophrenic Module | Java 模块 = Maven module；按模块聚合类/方法后套用类级规则 | 聚合后复用 |
+| 1/2/10/16 | Blob/God Module/Schizophrenic Module | Java 模块 = Maven module；按模块聚合类/方法后套用类级规则 | **其中三条已在包的粒度上落地** —— inFusion 的模块读作模型里的包，`GOD_MODULE`、`BLOB_MODULE`、`DATA_MODULE` 读这个包的大小、数据与行为；分裂模块还没有（D217） |
 | — | **Blob Operation** | 方法 CYCLO > 阈值 ∧ LOC > 阈值 | 自定 |
 
 **克隆检测实现建议**（Duplication 三型的基础）：

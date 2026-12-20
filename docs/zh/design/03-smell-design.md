@@ -20,11 +20,11 @@
 
 | | 数量 | 说明 |
 |---|---|---|
-| 坏味道 | **34 种** | 33 条规则 + 1 条架构层缺陷（包循环依赖） |
+| 坏味道 | **37 种** | 36 条规则 + 1 条架构层缺陷（包循环依赖） |
 | 规则集 | 9 份 | core 三份（class / method / package）+ 每个前端一份 |
-| 每份规则集的条数 | Java 32 / C/C++ 32 / Python 33 / TypeScript 33 / JavaScript 33 / ArkTS 33 / Kotlin 33 / Go 31 / Rust 32 | Go 少两条、Rust 少一条、C/C++ 少一条（见 §4.3） |
+| 每份规则集的条数 | Java 35 / C/C++ 32 / Python 33 / TypeScript 33 / JavaScript 33 / ArkTS 33 / Kotlin 33 / Go 31 / Rust 32 | Go 少两条、Rust 少一条、C/C++ 少一条（见 §4.3）；Java 在共用集合之外还多了 core 的三条模块族判据 |
 
-> inFusion 有 24 种坏味道，本工具多一条：包循环依赖在 inFusion 里是一类结构性缺陷，在这里与其它 33 条并列，计入同一个 QDI。
+> inFusion 有 24 种坏味道，本工具多一条：包循环依赖在 inFusion 里是一类结构性缺陷，在这里与其它 36 条并列，计入同一个 QDI。
 
 ### 1.3 层级
 
@@ -40,7 +40,7 @@
 每一条缺陷都带着它自己的判定式、实际值与阈值，报告里可以下钻到每一个子条件。
 这是“可以被讨论”的技术条件。
 
-## 2. 33 条规则清单
+## 2. 36 条规则清单
 
 判定式一栏给的是 **Java 规则集**（core 的基准）；其余八种语言的差异见 §4。
 
@@ -63,6 +63,9 @@
 | `SIGNIFICANT_INTERNAL_DUPLICATION` | 类内显著重复 (Significant Internal Duplication) | TYPE | `dup_lines_local >= 10` | MEDIUM | 0.8 | 抽取类中被写了两遍的部分 (Extract Method)，让它只写一遍 | [SIZE_COMPLEXITY, COHESION] | inFusion 帮助文档 v1.8.0 Significant Internal Duplication（一个类内部被写了两遍的代码）；Lanza & Marinescu 2006 Duplicated Code | 本工具标定：与 DUPLICATED_CODE 同口径（重复块为连续 5 行的规范化块，阈值 10 行） |
 | `SIGNIFICANT_SIBLING_DUPLICATION` | 显著兄弟重复 (Significant Sibling Duplication) | TYPE | `dup_lines_sibling >= 10` | MEDIUM | 0.8 | 把两个兄弟写重的部分上提到共同的父类 (Pull Up)，或抽取为共享的辅助类型 | [SIZE_COMPLEXITY, COHESION, HIERARCHIES] | inFusion 帮助文档 v1.8.0 三型重复之一（兄弟重复 Significant Sibling Duplication）；Lanza & Marinescu 2006 Duplicated Code（跨类重复） | 本工具标定：与 DUPLICATED_CODE 同口径（重复块为连续 5 行的规范化块，阈值 10 行）；「兄弟」的读法（共享同一个直接父类型）是本工具自定 |
 | `SIGNIFICANT_EXTERNAL_DUPLICATION` | 跨包显著重复 (Significant External Duplication) | PACKAGE | `dup_lines_package >= 10` | MEDIUM | 0.8 | 抽取两个包写重了的那块 (Extract Method / Extract Class)，或把它移进共享的辅助类型 | [SIZE_COMPLEXITY, COHESION] | inFusion 帮助文档 v1.8.0 Significant External Duplication（两个包写着同样的代码）；Lanza & Marinescu 2006 Duplicated Code | 本工具标定：与 DUPLICATED_CODE 同口径（重复块为连续 5 行的规范化块，阈值 10 行）；「外部」的读法（同一个块被两个不同的包写出）由本工具定义 |
+| `GOD_MODULE` | 上帝模块 (God Module) | PACKAGE | `package_cyclo >= 470` | MEDIUM | 1.0 | 把模块拆成各负一责的模块 | [SIZE_COMPLEXITY] | Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) 的上帝类判据，在模块的粒度上读：一个模块背着十个上帝类的行为；inFusion 帮助文档 v1.8.0 God Module | 学术基线（baselines/academic-baseline.yml）：VERY_HIGH=47，模块背着十个；「模块」的读法是模型里的包，由本工具定义 |
+| `BLOB_MODULE` | 臃肿模块 (Blob Module) | PACKAGE | `package_loc > ${LOC_BLOB_CLASS} and package_cyclo > 100` | MEDIUM | 0.7 | 把模块拆成各负一责的模块，并把大块的部分搬进独立模块 | [SIZE_COMPLEXITY] | inFusion 帮助文档 v1.8.0 Blob Class（体量大 + 圈复杂度高），在模块的粒度上读 | 学术基线（baselines/academic-baseline.yml）：LOC_BLOB_CLASS=1000；复杂度阈值取自类级判据 |
+| `DATA_MODULE` | 数据模块 (Data Module) | PACKAGE | `package_attributes >= 3 and package_methods == 0` | LOW | 0.4 | 把数据搬进拥有它的类型，或者让模块把行为带上 | [ENCAPSULATION] | inFusion 帮助文档 v1.8.0 Data Module（暴露太多数据 + 自己实现太少），在模块的粒度上读 | 属性的阈值取自 PMD 的数据类（三个），在模块的粒度上；「模块」的读法是模型里的包 —— 一个只有常量、没有行为的包 —— 由本工具定义 |
 | `DIVERGENT_CHANGE` | 发散式修改 (Divergent Change) | TYPE | `nom >= 8 and client_classes >= 5` | MEDIUM | 0.8 | 按职责拆分类，或把不同客户端的需求交给不同的协作者 | [COHESION, SIZE_COMPLEXITY] | Fowler《Refactoring》 Divergent Change（一个类因不同的原因而以不同的方式变化） | 本工具标定（Fowler 未给出数值） |
 | `SPECULATIVE_GENERALITY` | 夸夸其谈的通用性 (Speculative Generality) | TYPE | `nom >= 8 and unused_members >= 5` | LOW | 0.4 | 删除没有人使用的成员，只保留真正被调用到的那些 | [SIZE_COMPLEXITY] | Fowler《Refactoring》 Speculative Generality（为永远不会出现的需求预留的抽象） | 本工具标定（Fowler 未给出数值） |
 | `SHOTGUN_SURGERY` | 霰弹式修改 (Shotgun Surgery) | TYPE | `shared_attributes >= 2 and noa >= 3` | MEDIUM | 0.9 | 把需要一起修改的数据收拢到一个地方，或改用回调/事件把改动点集中起来 | [COUPLING, COHESION] | Fowler《Refactoring》 Shotgun Surgery；inFusion 帮助文档 v1.8.0 Shotgun Surgery | 本工具标定（inFusion 未给出数值） |
@@ -119,7 +122,7 @@ inFusion 把影响度的内部公式留在了产品里。
 
 ### 4.1 差异总览
 
-33 条规则里，**17 条在九种语言中判据完全一致**，13 条因语言语义不同而改了判据，另有 3 条不在全部九种语言里（一条是“Go 与 Rust 不适用、直接删除”，一条是“Go 与 C/C++ 不适用”，一条是“Java 不适用”）。
+36 条规则里，**17 条在九种语言中判据完全一致**，13 条因语言语义不同而改了判据，另有 6 条不在全部九种语言里（模块族的三条判据只在 core 的规则集里、其余八种前端还没有；一条是“Go 与 Rust 不适用、直接删除”，一条是“Go 与 C/C++ 不适用”，一条是“Java 不适用”）。
 
 | 规则 | 语言 | 判定式 |
 |---|---|---|
@@ -164,6 +167,9 @@ inFusion 把影响度的内部公式留在了产品里。
 | `EXPOSED_STATE` \| JavaScript \| `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 7` | inFusion 帮助文档 v1.8.0 Data Class 一族的暴露状态：类型把它的每一个属性都交了出去，而不是把状态留住并提供访问器 | 本工具为这几种语言各自在该语言的一种真实工程上标定（npm 的 lib/ 目录）：该工程里让这条判据报出的类型不超过百分之二的最小公开属性个数是 7（JavaScript 报出 82 个里的 1 个） |
 | `EXPOSED_STATE` \| TypeScript \| `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 9` | inFusion 帮助文档 v1.8.0 Data Class 一族的暴露状态：类型把它的每一个属性都交了出去，而不是把状态留住并提供访问器 | 本工具为这几种语言各自在该语言的一种真实工程上标定（zod 库 3.23.8）：该工程里让这条判据报出的类型不超过百分之二的最小公开属性个数是 9（TypeScript 报出 471 个里的 8 个） |
 | `EXPOSED_STATE` \| ArkTS \| `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 10` | inFusion 帮助文档 v1.8.0 Data Class 一族的暴露状态：类型把它的每一个属性都交了出去，而不是把状态留住并提供访问器 | 本工具为这几种语言各自在该语言的一种真实工程上标定（OpenHarmony 的应用样例）：该工程里让这条判据报出的类型不超过百分之二的最小公开属性个数是 10（ArkTS 报出 918 个里的 13 个） |
+| `GOD_MODULE` \| 仅 Java \| `package_cyclo >= 470` | Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) 的上帝类判据，在模块的粒度上读；inFusion 帮助文档 v1.8.0 God Module | 学术基线（baselines/academic-baseline.yml）：VERY_HIGH=47，模块背着十个；「模块」的读法是模型里的包，由本工具定义 |
+| `BLOB_MODULE` \| 仅 Java \| `package_loc > ${LOC_BLOB_CLASS} and package_cyclo > 100` | inFusion 帮助文档 v1.8.0 Blob Class（体量大 + 圈复杂度高），在模块的粒度上读 | 学术基线（baselines/academic-baseline.yml）：LOC_BLOB_CLASS=1000；复杂度阈值取自类级判据 |
+| `DATA_MODULE` \| 仅 Java \| `package_attributes >= 3 and package_methods == 0` | inFusion 帮助文档 v1.8.0 Data Module（暴露太多数据 + 自己实现太少），在模块的粒度上读 | 属性的阈值取自 PMD 的数据类（三个），在模块的粒度上；「模块」的读法是模型里的包 —— 一个只有常量、没有行为的包 —— 由本工具定义 |
 
 ### 4.2 每条差异的理由
 
@@ -219,11 +225,11 @@ type FileReader struct{ f *os.File }   // 不继承 Reader，而是包含它的�
 
 这样的代码不可能“拒绝继承”——它没有继承任何状态，也没有需要重写什么。
 若硬把这条规则留下来，它就会是一条**永远不会命中的死规则**。
-因此 Go 的规则集是 **31 条**，而不是 33 条。
+因此 Go 的规则集是 **31 条**，而不是 36 条。
 删除一条不适用的规则、并把理由写进文档，比“保留一条不可能命中的规则”更实在。
 
 Rust 在这一点上与 Go 相同：trait 是承诺而不是父类，同样没有可以“拒绝”的父状态，
-所以 `REFUSED_BEQUEST` 也不在 Rust 的规则集里 —— Rust 的规则集是 **32 条**，而不是 33 条。
+所以 `REFUSED_BEQUEST` 也不在 Rust 的规则集里 —— Rust 的规则集是 **32 条**，而不是 36 条。
 
 另一条规则的情况不同。Go 里未使用的 import 是编译错误，根本不存在；C/C++ 用的是 `#include`
 而不是 import —— 这两种语言里没有「多余耦合」这件事，规则不适用。
@@ -429,10 +435,10 @@ JSON 报告把它们放在 `byFlawImpact` 一节里。单个的值取该类各�
 
 | 语料里有什么 | 数量 |
 |---|---|
-| 语料的包数 | 36 |
-| 植入的缺陷数 | 44 |
-| Java 规则集的规则数 | 32 |
-| 恰好只报出被植入那个缺陷的规则数 | 32 |
+| 语料的包数 | 39 |
+| 植入的缺陷数 | 50 |
+| Java 规则集的规则数 | 35 |
+| 恰好只报出被植入那个缺陷的规则数 | 35 |
 | 误报数 | 0 |
 | 漏报数 | 0 |
 

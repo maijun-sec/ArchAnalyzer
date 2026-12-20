@@ -24,7 +24,7 @@ Every calculator declares its scope, and the scope decides which ids a rule may 
 | `PACKAGE` | 15 | one package (directory / namespace) | `ce + ca > 0 and abs(a + if - 1) > 0.3` |
 | `SYSTEM` | 15 | the whole system | none (reported, never judged) |
 
-In total **115 metric calculators and 111 distinct metric ids**.
+In total **117 metric calculators and 113 distinct metric ids**.
 The id count is lower because **one id may exist in several scopes**: the engine picks the variant
 that matches the scope of the rule, so a method rule may say `cyclo > 20` and a class rule may say the
 same thing about the sum.
@@ -62,7 +62,7 @@ The metrics never rescan the member collections; **they read the edges of the mo
 `MetricContext` builds the index once per analysis and five metric chains share it.
 Fixing one place fixes five at once: that was the main conclusion of the accuracy audit.
 
-## 2. The complete metric list (115 calculators)
+## 2. The complete metric list (117 calculators)
 
 The table follows the implementation groups. The **definition** column is the javadoc of the
 calculator, taken from the code; the Chinese edition of this table lives in the first part and

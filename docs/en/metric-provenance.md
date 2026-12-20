@@ -9,8 +9,8 @@ The Provenance Ledger of the Measures and the Bad Smells
 > withdrawn, or it is declared as defined by this tool, and then it may only support
 > criteria that have a source of their own.
 
-This ledger is the account of that rule. It lists the source of every one of the 111
-measure ids and of the 33 bad smell rules, and it sorts the sources into three grades,
+This ledger is the account of that rule. It lists the source of every one of the 113
+measure ids and of the 36 bad smell rules, and it sorts the sources into three grades,
 so that it is visible at a glance which measures were learned, which were derived and
 which were written here.
 
@@ -265,10 +265,10 @@ repository.
 
 ## 3. The bad smells: the source of every rule and of its numbers
 
-> The criteria of the table below were **checked one by one against the rule files**: the 33 rules of
-> section 2 of the code smell design report, the 33 rules of section 9 of the Metric Definitions and
-> the cross-language criteria of section 4.1 of the code smell design report (34 rows, **126 "rule x
-> language" pairs**) are **the same** as the eight rule files - the criteria of 121 of the pairs are
+> The criteria of the table below were **checked one by one against the rule files**: the 36 rules of
+> section 2 of the code smell design report, the 35 rules of section 9 of the Metric Definitions and
+> the cross-language criteria of section 4.1 of the code smell design report (37 rows, **129 "rule x
+> language" pairs**) are **the same** as the eight rule files - the criteria of 124 of the pairs are
 > word for word the ones of the rule files, and the other five are the "does not apply to this
 > language" rows that the document writes down (Go and Rust have no implementation inheritance; Go
 > and C/C++ have no unused import; Java has no global variable).
@@ -307,6 +307,9 @@ repository.
 | `DEEP_NESTING` | Deep Nesting | the deep nesting of the Blob Class criterion of the inFusion help documentation v1.8.0; Long Method of Fowler, Refactoring | calibrated per language by this tool |
 | `SAP_BREAKER` | SAP Breaker | the Stable Abstraction Principle of Martin, Design Principles and Code Packages (1979); SAP Breaker of the inFusion help documentation v1.8.0 | academic baseline: a tolerance of 0.3 (the inFusion help documentation v1.8.0) |
 | `UNSTABLE_DEPENDENCIES` | Unstable Dependencies | the Stable Dependencies Principle of Martin, Design Principles and Code Packages (1979); Unstable Dependencies of the inFusion help documentation v1.8.0 | a structural decision, no threshold |
+| `GOD_MODULE` | God Module | The God Class criterion of Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), read at the granularity of the module; God Module of the inFusion help documentation v1.8.0 | academic baseline: VERY_HIGH=47, and the module carries ten of them; the reading of the module is the package of the model, and it is defined by this tool |
+| `BLOB_MODULE` | Blob Module | Blob Class of the inFusion help documentation v1.8.0 (a large body, a high complexity), read at the granularity of the module | academic baseline: LOC_BLOB_CLASS=1000; the threshold of the complexity is the one of the criterion of the class |
+| `DATA_MODULE` | Data Module | Data Module of the inFusion help documentation v1.8.0 (exposes too much data, implements too little itself), read at the granularity of the module | the threshold of the attributes follows the 3 of PMD DataClass; the reading of the module is the package of the model - a package that holds constants and no behaviour - and it is defined by this tool |
 
 ## 4. The corrections of this round
 

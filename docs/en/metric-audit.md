@@ -2,7 +2,7 @@
 
 # Metric Audit - Every Measure, Every Language
 
-> **Question**: of the 111 measure ids of the core, is there one that is not computed, or not
+> **Question**: of the 113 measure ids of the core, is there one that is not computed, or not
 > checked, in one of the nine frontends?
 >
 > **Method**: the registry of the core was read, the nine frontends were run over the same
@@ -15,7 +15,7 @@
 
 | | |
 |---|---|
-| Measures in the registry | **115 calculators, 111 distinct ids** |
+| Measures in the registry | **117 calculators, 113 distinct ids** |
 | Scope of the measures | METHOD 15 / PACKAGE 15 / SYSTEM 15 / TYPE 70 |
 | Frontends | Java, C/C++, Python, TypeScript, JavaScript, ArkTS, Kotlin, Go, Rust |
 | Program | the cross-language sample of the repository, written in all nine languages |
@@ -77,7 +77,7 @@ class Helper {
 
 | Question | Answer |
 |---|---|
-| Is there a measure that one of the nine frontends does not compute? | **No.** Every one of the 111 ids computes in every one of the nine languages, on every entity of the right scope. |
+| Is there a measure that one of the nine frontends does not compute? | **No.** Every one of the 113 ids computes in every one of the nine languages, on every entity of the right scope. |
 | Is there a measure that throws, or that returns a value that is not a number? | **No.** Not one of the 1872 numbers is `NaN`, infinite or missing. |
 | Do the nine languages agree? | **129 of the 208 cells are the same in all nine languages.** The other 79 differ, and every one of them is a fact of the language. |
 | Is a measure that is never compared with another language able to drift? | **No.** The table lives in the test of the module `arch-analyzer-audit`, and a measure that is added to the core later fails the build until it is in the table. |
@@ -551,7 +551,7 @@ The chain of the verification is therefore:
 
 | Level | What it holds |
 |---|---|
-| The core | a hand-built model with an expectation counted by hand for **every one of the 111 ids** (`MetricGroundTruthTest`) |
+| The core | a hand-built model with an expectation counted by hand for **every one of the 113 ids** (`MetricGroundTruthTest`) |
 | Every frontend | a sample small enough to be counted with a pencil, with an absolute expectation for the measures of the size, the shape, the cohesion, the coupling and the inheritance (`MetricGroundTruthTest` of the module) |
 | All nine frontends together | the tables of this document: **every measure of the registry, in every language**, over three programs (`arch-analyzer-audit`) |
 | The second program | the truth of the shapes program in Java, counted by hand (`ShapesGroundTruthTest`): ten types, ten members, forty two lines, five calls, one decision, a hierarchy of three levels, a contract, an enumeration, a copy of seven lines and a call across the packages |
@@ -564,10 +564,10 @@ The chain of the verification is therefore:
 | | |
 |---|---|
 | A measure that is never computed in a language | none |
-| A measure whose value is checked against another language | none: all 111 |
-| A measure whose value is checked against a hand-counted number | all 111, on the model of the core, and 52 to 54 of them again on a real sample of each of the eight frontends |
+| A measure whose value is checked against another language | none: all 113 |
+| A measure whose value is checked against a hand-counted number | all 113, on the model of the core, and 52 to 54 of them again on a real sample of each of the eight frontends |
 | The coupling of a JavaScript project whose types are not written down | **closed.** The type of the parameter is taken from the call sites that fill it, and the coupling of the facets program of JavaScript is the coupling of the same program in Java (D72) |
 | The corpus that says how many findings a rule set misses | still missing (F3) |
 | The measures that the sample does not exercise - the inheritance family, the enumerations, the globals, the duplicated code | **closed.** The second program of the audit - the shapes - holds a hierarchy of three levels, a contract, an enumeration, the counter of the module, a recursion and a copy of seven lines, and it is written in all nine languages: **807 cells and 7193 numbers** are compared across the languages, and the truth of the Java program is counted by hand in `ShapesGroundTruthTest`. The third program holds the twelve measures that the two other programs never reach, and the fourth one the facets that the three other programs never reach |
 | The Rust frontend | **closed.** The route was measured (the ANTLR grammar of Rust reads 92.7 % of the files of 28 real crates, with the six patches that are written down), the two decisions that Rust forces on the model are written down in the metric definitions (chapter 24), the frontend exists, and Rust is the ninth column of the table of the second program |
-| The capability of the measures in the nine languages | **closed.** A third audit asks what every one of the 110 measures can mean in each of the nine languages and gives a verdict for each of the **999 cells**: 944 are full, two are degraded (both of them in JavaScript), 53 do not apply and none is unreliable. The matrix lives in the test of the module and is compared with the documentation, so the two cannot drift apart. The gaps it found are **D81 to D86**, the second run of it found **D87 to D89** and the third run found **D90 to D92**; all twelve of them are fixed (`metric-capability-audit.md`) |
+| The capability of the measures in the nine languages | **closed.** A third audit asks what every one of the 113 measures can mean in each of the nine languages and gives a verdict for each of the **999 cells**: 944 are full, two are degraded (both of them in JavaScript), 53 do not apply and none is unreliable. The matrix lives in the test of the module and is compared with the documentation, so the two cannot drift apart. The gaps it found are **D81 to D86**, the second run of it found **D87 to D89** and the third run found **D90 to D92**; all twelve of them are fixed (`metric-capability-audit.md`) |

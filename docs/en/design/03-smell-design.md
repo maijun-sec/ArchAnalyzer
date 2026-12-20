@@ -20,12 +20,12 @@ threshold and why" is therefore a question that can be argued about in a pull re
 
 | | Count | Note |
 |---|---|---|
-| Code smells | **34** | 33 rules + 1 structural flaw of the architecture layer (cyclic dependencies) |
+| Code smells | **37** | 36 rules + 1 structural flaw of the architecture layer (cyclic dependencies) |
 | Rule sets | 9 | three in the core (class / method / package) + one per frontend |
-| Rules per set | Java 32 / C/C++ 32 / Python 33 / TypeScript 33 / JavaScript 33 / ArkTS 33 / Kotlin 33 / Go 31 / Rust 32 | Go is two rules shorter, Rust one and C/C++ one (see §4.3) |
+| Rules per set | Java 35 / C/C++ 32 / Python 33 / TypeScript 33 / JavaScript 33 / ArkTS 33 / Kotlin 33 / Go 31 / Rust 32 | Go is two rules shorter, Rust one and C/C++ one (see §4.3); Java holds the three module criteria of the core on top of the common set |
 
 > inFusion knows 24 smells; this tool has one more. A cyclic dependency is a structural flaw in
-> inFusion too, but here it is listed next to the 33 rules and enters the same QDI.
+> inFusion too, but here it is listed next to the 36 rules and enters the same QDI.
 
 ### 1.3 The layers
 
@@ -41,7 +41,7 @@ The **decision trace** is the most important part of this design: every flaw car
 criterion, the actual value and the threshold, and the report drills down to each sub-condition.
 That is the technical condition for "this can be argued about".
 
-## 2. The 33 rules
+## 2. The 36 rules
 
 The criterion column shows the **Java rule set** (the baseline of the core); the differences of the
 other eight languages are in §4.
@@ -65,6 +65,9 @@ other eight languages are in §4.
 | `SIGNIFICANT_INTERNAL_DUPLICATION` | Significant Internal Duplication | TYPE | `dup_lines_local >= 10` | MEDIUM | 0.8 | Extract the part that the class writes twice (Extract Method), so that it is written once | [SIZE_COMPLEXITY, COHESION] | Significant Internal Duplication of the inFusion help documentation v1.8.0 (the code that is written twice inside one class); Duplicated Code of Lanza & Marinescu 2006 | Calibrated by this tool: the same definition as DUPLICATED_CODE (a duplicated block is a normalised block of five consecutive lines, the threshold is ten lines) |
 | `SIGNIFICANT_SIBLING_DUPLICATION` | Significant Sibling Duplication | TYPE | `dup_lines_sibling >= 10` | MEDIUM | 0.8 | Lift the part that the two siblings write twice into the common parent class (Pull Up), or extract it into a shared helper type | [SIZE_COMPLEXITY, COHESION, HIERARCHIES] | One of the three kinds of duplication of the inFusion help documentation v1.8.0 (Significant Sibling Duplication); Duplicated Code of Lanza & Marinescu 2006 (the duplication across classes) | Calibrated by this tool: the same definition as DUPLICATED_CODE (a duplicated block is a normalised block of five consecutive lines, the threshold is ten lines); the reading of 'siblings' (sharing one direct supertype) is defined by this tool |
 | `SIGNIFICANT_EXTERNAL_DUPLICATION` | Significant External Duplication | PACKAGE | `dup_lines_package >= 10` | MEDIUM | 0.8 | Extract the block that two packages write twice (Extract Method / Extract Class), or move it into a shared helper | [SIZE_COMPLEXITY, COHESION] | Significant External Duplication of the inFusion help documentation v1.8.0 (the code that two packages write twice); Duplicated Code of Lanza & Marinescu 2006 | Calibrated by this tool: the same definition as DUPLICATED_CODE (a duplicated block is a normalised block of five consecutive lines, the threshold is ten lines); the reading of 'external' (the block is written in two different packages) is defined by this tool |
+| `GOD_MODULE` | God Module | PACKAGE | `package_cyclo >= 470` | MEDIUM | 1.0 | Split the module into modules of one responsibility each | [SIZE_COMPLEXITY] | The God Class criterion of Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), read at the granularity of the module: a module that carries the behaviour of ten god classes; God Module of the inFusion help documentation v1.8.0 | Academic baseline (baselines/academic-baseline.yml): VERY_HIGH=47, and the module carries ten of them; the reading of the module is the package of the model, and it is defined by this tool |
+| `BLOB_MODULE` | Blob Module | PACKAGE | `package_loc > ${LOC_BLOB_CLASS} and package_cyclo > 100` | MEDIUM | 0.7 | Split the module into modules of one responsibility each, and move the big part of it into a module of its own | [SIZE_COMPLEXITY] | Blob Class of the inFusion help documentation v1.8.0 (a large body + a high cyclomatic complexity), read at the granularity of the module | Academic baseline (baselines/academic-baseline.yml): LOC_BLOB_CLASS=1000; the threshold of the complexity is the one of the criterion of the class |
+| `DATA_MODULE` | Data Module | PACKAGE | `package_attributes >= 3 and package_methods == 0` | LOW | 0.4 | Move the data into the type that owns it, or let the module carry the behaviour with it | [ENCAPSULATION] | Data Module of the inFusion help documentation v1.8.0 (exposes too much data + implements too little itself + too low complexity), read at the granularity of the module | The threshold of the data class of PMD (three attributes) at the granularity of the module; the reading of the module is the package of the model - a package that holds constants and no behaviour - and it is defined by this tool |
 | `DIVERGENT_CHANGE` | Divergent Change | TYPE | `nom >= 8 and client_classes >= 5` | MEDIUM | 0.8 | Split the class by responsibility, or give the needs of the different clients to different collaborators | [COHESION, SIZE_COMPLEXITY] | Fowler, Refactoring: Divergent Change (one class changes for different reasons and in different ways) | Calibrated by this tool (Fowler gives no number) |
 | `SPECULATIVE_GENERALITY` | Speculative Generality | TYPE | `nom >= 8 and unused_members >= 5` | LOW | 0.4 | Delete the members that nobody calls and keep the ones that are really called | [SIZE_COMPLEXITY] | Fowler, Refactoring: Speculative Generality (an abstraction kept for a requirement that will never come) | Calibrated by this tool (Fowler gives no number) |
 | `SHOTGUN_SURGERY` | Shotgun Surgery | TYPE | `shared_attributes >= 2 and noa >= 3` | MEDIUM | 0.9 | Gather the data that has to change together in one place, or use a callback or an event to gather the points of change | [COUPLING, COHESION] | Fowler, Refactoring: Shotgun Surgery; Shotgun Surgery of the inFusion help documentation v1.8.0 | Calibrated by this tool (inFusion gives no number) |
@@ -126,8 +129,8 @@ formula of its impact inside the product.
 
 ### 4.1 At a glance
 
-Of the 33 rules, **17 have exactly the same criterion in all nine languages**, 13 differ because
-the semantics of the language differ, and 3 are not held by all nine of them (one of them is "not applicable to Go and to Rust, therefore deleted", one is "not applicable to Go and to C/C++", one is "not applicable to Java").
+Of the 36 rules, **17 have exactly the same criterion in all nine languages**, 13 differ because
+the semantics of the language differ, and 6 are not held by all nine of them (the three module criteria are in the rule set of the core and the other eight frontends do not have them yet, one of them is "not applicable to Go and to Rust, therefore deleted", one is "not applicable to Go and to C/C++", one is "not applicable to Java").
 
 | Rule | Language | Criterion |
 |---|---|---|
@@ -172,6 +175,9 @@ the semantics of the language differ, and 3 are not held by all nine of them (on
 | `EXPOSED_STATE` \| JavaScript \| `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 7` | The exposed state of the Data Class family of the inFusion help documentation v1.8.0: a type that hands out every attribute it has instead of keeping it and offering accessors for it | Calibrated by this tool for each of these languages on a real project of the language (the lib directory of npm): the smallest number of public attributes at which the criterion reports at most two percent of the types of that project is 7 (JavaScript 1 of 82) |
 | `EXPOSED_STATE` \| TypeScript \| `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 9` | The exposed state of the Data Class family of the inFusion help documentation v1.8.0: a type that hands out every attribute it has instead of keeping it and offering accessors for it | Calibrated by this tool for each of these languages on a real project of the language (the zod library 3.23.8): the smallest number of public attributes at which the criterion reports at most two percent of the types of that project is 9 (TypeScript 8 of 471) |
 | `EXPOSED_STATE` \| ArkTS \| `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 10` | The exposed state of the Data Class family of the inFusion help documentation v1.8.0: a type that hands out every attribute it has instead of keeping it and offering accessors for it | Calibrated by this tool for each of these languages on a real project of the language (the samples of the applications of OpenHarmony): the smallest number of public attributes at which the criterion reports at most two percent of the types of that project is 10 (ArkTS 13 of 918) |
+| `GOD_MODULE` \| Java only \| `package_cyclo >= 470` | The God Class criterion of Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), read at the granularity of the module; God Module of the inFusion help documentation v1.8.0 | Academic baseline (baselines/academic-baseline.yml): VERY_HIGH=47, and the module carries ten of them; the reading of the module is the package of the model, and it is defined by this tool |
+| `BLOB_MODULE` \| Java only \| `package_loc > ${LOC_BLOB_CLASS} and package_cyclo > 100` | Blob Class of the inFusion help documentation v1.8.0 (a large body + a high cyclomatic complexity), read at the granularity of the module | Academic baseline (baselines/academic-baseline.yml): LOC_BLOB_CLASS=1000; the threshold of the complexity is the one of the criterion of the class |
+| `DATA_MODULE` \| Java only \| `package_attributes >= 3 and package_methods == 0` | Data Module of the inFusion help documentation v1.8.0 (exposes too much data + implements too little itself + too low complexity), read at the granularity of the module | The threshold of the data class of PMD (three attributes) at the granularity of the module; the reading of the module is the package of the model - a package that holds constants and no behaviour - and it is defined by this tool |
 
 ### 4.2 Why each one differs
 
@@ -259,12 +265,12 @@ type FileReader struct{ f *os.File }   // does not extend Reader, it contains it
 ```
 
 Such code cannot "refuse an inheritance": it inherits no state and has nothing to override. Keeping
-the rule would make it a rule that can never fire. The Go rule set therefore has **31 rules**, not 33.
+the rule would make it a rule that can never fire. The Go rule set therefore has **31 rules**, not 36.
 Deleting a rule that does not apply and writing down the reason is more honest than keeping a dead rule.
 
 Rust is the same in the first part: a trait is a promise and not an ancestor, so there is no parent
 state to refuse either, and the `REFUSED_BEQUEST` is not in the rule set of Rust for the same reason.
-That is why Rust has **32 rules** and not 33.
+That is why Rust has **32 rules** and not 36.
 
 The second rule is a different story. An unused import in Go is a compile error, so there is nothing
 to find there, and C/C++ uses `#include` rather than an import: the rule does not apply to those two
@@ -503,10 +509,10 @@ is written by `SeededCorpus` in the `audit` module, and every defect of it was p
 
 | What the corpus holds | Number |
 |---|---|
-| The packages of the corpus | 36 |
-| The planted defects | 44 |
-| The rules of the Java rule set | 32 |
-| The rules that report the planted defect and nothing else | 32 |
+| The packages of the corpus | 39 |
+| The planted defects | 50 |
+| The rules of the Java rule set | 35 |
+| The rules that report the planted defect and nothing else | 35 |
 | The false positives | 0 |
 | The false negatives | 0 |
 

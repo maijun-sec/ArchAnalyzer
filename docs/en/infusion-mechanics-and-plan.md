@@ -1034,7 +1034,7 @@ This is **the most important point of difference between the in-house tool and i
 | 21 | Tradition Breaker | The subclass overrides a parent method and the parent method is not abstract | Self-defined |
 | 22 | Underutilized Interface | The interface has **no implementation class used** within the project (Java-ised: from "global functions are exposed" to "the interface has no consumer") | Must be redefined |
 | 23 | Unnecessary Coupling | **Unused imports** (Java-ised: from "unused header files" to "unused imports") | Direct correspondence, zero cost |
-| 1/2/10/16 | Blob/God Module/Schizophrenic Module | A Java module = a Maven module; aggregate classes/methods per module and then apply the class-level rules | Reused after aggregation |
+| 1/2/10/16 | Blob/God Module/Schizophrenic Module | A Java module = a Maven module; aggregate classes/methods per module and then apply the class-level rules | **Three of them are implemented at the granularity of the package** - the module of inFusion is read as the package of the model, and `GOD_MODULE`, `BLOB_MODULE` and `DATA_MODULE` read the size, the data and the behaviour of that package; the Schizophrenic Module is not (D217) |
 | — | **Blob Operation** | Method CYCLO > threshold ∧ LOC > threshold | Self-defined |
 
 **Implementation advice for clone detection** (the basis of the three types of Duplication):

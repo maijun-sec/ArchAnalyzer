@@ -7,7 +7,7 @@
 > 或者一本坏味道目录。指不到的，就不是度量，是本工具自己发明的东西：它要么被撤掉，
 > 要么被明确标注为「本工具自定义」，并且只许去支撑那些本身有出处的判据。
 
-这份台账是这条铁律的账本。它逐条列出 111 个度量 id 与 33 条坏味道规则的出处，
+这份台账是这条铁律的账本。它逐条列出 113 个度量 id 与 36 条坏味道规则的出处，
 并把出处分成三档，让「哪些是学来的、哪些是推来的、哪些是本工具自己写的」一眼可辨。
 
 ## 1. 出处的三档
@@ -242,11 +242,11 @@ P10；样本不足时回退到学术基线。方案只规定了「样本不足�
 允许支撑**本身有出处的判据** —— 这条规矩已经写在本仓库的规则文件与度量口径里。
 
 
-## 3. 坏味道：33 条规则的出处与阈值出处
+## 3. 坏味道：36 条规则的出处与阈值出处
 
-> 下表的判定式与代码里的规则文件**逐条核对过**：《坏味道设计报告》§2 的 32 条、
-> 《度量口径》§9 的 32 条，以及《坏味道设计报告》§4.1 的跨语言判定式（34 行、
-> **126 个「规则 × 语言」组合**）与八份规则文件**一致** —— 其中 121 个组合的判定式与规则文件
+> 下表的判定式与代码里的规则文件**逐条核对过**：《坏味道设计报告》§2 的 36 条、
+> 《度量口径》§9 的 35 条，以及《坏味道设计报告》§4.1 的跨语言判定式（37 行、
+> **129 个「规则 × 语言」组合**）与八份规则文件**一致** —— 其中 124 个组合的判定式与规则文件
 > 一字不差，另外 5 个是文档写明的「该语言不适用」（Go 与 Rust 没有实现继承；Go 与 C/C++ 没有
 > 未使用的 import；Java 没有全局变量）。
 
@@ -284,6 +284,9 @@ P10；样本不足时回退到学术基线。方案只规定了「样本不足�
 | `DEEP_NESTING` | 过深的嵌套 (Deep Nesting) | inFusion 帮助文档 v1.8.0 Blob Class 判据中的「嵌套深」；Fowler《Refactoring》 Long Method | 本工具按语言标定 |
 | `SAP_BREAKER` | 破坏稳定抽象原则 (SAP Breaker) | Martin《Design Principles and Code Packages》(1979) 的稳定抽象原则 SAP；inFusion 帮助文档 v1.8.0 SAP Breaker | 学术基线：容差 0.3（inFusion 帮助文档 v1.8.0） |
 | `UNSTABLE_DEPENDENCIES` | 不稳定依赖 (Unstable Dependencies) | Martin《Design Principles and Code Packages》(1979) 的稳定依赖原则 SDP；inFusion 帮助文档 v1.8.0 Unstable Dependencies | 结构判定，无阈值 |
+| `GOD_MODULE` | 上帝模块 (God Module) | Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) 的上帝类判据，在模块的粒度上读；inFusion 帮助文档 v1.8.0 God Module | 学术基线：VERY_HIGH=47，模块背着十个；「模块」的读法是模型里的包，由本工具定义 |
+| `BLOB_MODULE` | 臃肿模块 (Blob Module) | inFusion 帮助文档 v1.8.0 Blob Class（体量大、复杂度高），在模块的粒度上读 | 学术基线：LOC_BLOB_CLASS=1000；复杂度阈值取自类级判据 |
+| `DATA_MODULE` | 数据模块 (Data Module) | inFusion 帮助文档 v1.8.0 Data Module（暴露太多数据、自己实现太少），在模块的粒度上读 | 属性的阈值取自 PMD DataClass 的 3；「模块」的读法是模型里的包 —— 一个只有常量、没有行为的包 —— 由本工具定义 |
 
 ## 4. 本轮做的修正
 
