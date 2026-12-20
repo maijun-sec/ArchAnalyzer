@@ -61,7 +61,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * whether the measure can mean the same thing at all. A measure that computes is not
  * necessarily a measure that says something.
  *
- * <p>Every one of the 111 ids is given a verdict in each of the nine languages, and the
+ * <p>Every one of the 113 ids is given a verdict in each of the nine languages, and the
  * verdict is one of three:
  *
  * <ul>
@@ -358,7 +358,7 @@ class MetricCapabilityAuditTest {
     @DisplayName("every measure of the registry has a verdict in every language")
     void everyMeasureOfTheRegistryHasAVerdictInEveryLanguage() {
         List<String> ids = idsOfRegistry();
-        assertEquals(111, ids.size(), "the number of the ids of the registry");
+        assertEquals(113, ids.size(), "the number of the ids of the registry");
         for (String id : ids) {
             for (String language : LANGUAGES) {
                 String verdict = verdict(id, language);
@@ -402,15 +402,15 @@ class MetricCapabilityAuditTest {
     @DisplayName("the numbers of the verdicts are the ones the audit writes down")
     void theNumbersOfTheVerdictsAreTheOnesTheAuditWritesDown() {
         Map<String, int[]> expected = new LinkedHashMap<>();
-        expected.put("java", new int[] {104, 0, 7, 0});
-        expected.put("python", new int[] {107, 0, 4, 0});
-        expected.put("cxx", new int[] {108, 0, 3, 0});
-        expected.put("typescript", new int[] {111, 0, 0, 0});
-        expected.put("javascript", new int[] {102, 2, 7, 0});
-        expected.put("arkts", new int[] {111, 0, 0, 0});
-        expected.put("kotlin", new int[] {109, 0, 2, 0});
-        expected.put("go", new int[] {95, 0, 16, 0});
-        expected.put("rust", new int[] {97, 0, 14, 0});
+        expected.put("java", new int[] {106, 0, 7, 0});
+        expected.put("python", new int[] {109, 0, 4, 0});
+        expected.put("cxx", new int[] {110, 0, 3, 0});
+        expected.put("typescript", new int[] {113, 0, 0, 0});
+        expected.put("javascript", new int[] {104, 2, 7, 0});
+        expected.put("arkts", new int[] {113, 0, 0, 0});
+        expected.put("kotlin", new int[] {111, 0, 2, 0});
+        expected.put("go", new int[] {97, 0, 16, 0});
+        expected.put("rust", new int[] {99, 0, 14, 0});
         for (String language : LANGUAGES) {
             int full = 0;
             int degraded = 0;

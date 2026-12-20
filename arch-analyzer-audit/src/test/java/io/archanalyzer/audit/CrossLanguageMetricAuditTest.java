@@ -129,7 +129,7 @@ class CrossLanguageMetricAuditTest {
      * Java, per language. A language that starts or stops differing has to be
      * written down in the documentation of the audit.
      */
-    private static final Map<String, Integer> DIFFERING = Map.of("java", 0, "python", 37, "cxx", 2, "typescript", 33, "javascript", 56, "arkts", 36, "kotlin", 46, "go", 6, "rust", 5);
+    private static final Map<String, Integer> DIFFERING = Map.of("java", 0, "python", 38, "cxx", 2, "typescript", 34, "javascript", 57, "arkts", 37, "kotlin", 47, "go", 6, "rust", 5);
 
     /** The measures of the model. */
     private static final MetricRegistry REGISTRY = Analyzer.defaultMetrics();
@@ -174,7 +174,9 @@ class CrossLanguageMetricAuditTest {
         table.put("pkg|MIF", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("pkg|NOC", new double[] {2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0});
         table.put("pkg|NOC_TREE", new double[] {2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0});
+        table.put("pkg|PACKAGE_ATTRIBUTES", new double[] {3.0,3.0,3.0,3.0,3.0,3.0,3.0,3.0,3.0});
         table.put("pkg|PACKAGE_CYCLO", new double[] {5.0,7.0,5.0,7.0,7.0,7.0,13.0,5.0,5.0});
+        table.put("pkg|PACKAGE_METHODS", new double[] {3.0,5.0,3.0,5.0,5.0,5.0,11.0,3.0,3.0});
         table.put("pkg|PACKAGE_LOC", new double[] {23.0,23.0,23.0,30.0,30.0,30.0,36.0,23.0,23.0});
         table.put("type:Sample|ACCESSED_TYPES", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
         table.put("type:Sample|AFD", new double[] {0.5,0.5,0.5,0.5,0.0,0.5,0.16666666666666666,0.5,0.5});

@@ -54,6 +54,10 @@ class JavaRuleGroundTruthTest {
                         "is_enum", 0.0, "nom", 0.0, "npa", 12.0, "noa", 12.0,
                         "is_interface", 0.0),
                 finding("EXPOSED_STATE", "rules.simple.shotgun.Shared", "MEDIUM", 1.2, "is_interface", 0.0, "is_enum", 0.0, "nom", 0.0, "npa", 3.0, "noa", 3.0),
+                // The package of the exposed class holds twelve attributes and
+                // no behaviour at all: it is a data module as well.
+                finding("DATA_MODULE", "rules.simple.exposed", "MEDIUM", 1.6,
+                        "package_attributes", 12.0, "package_methods", 0.0),
                 // The two packages of the sample write the same block, so
                 // the copy that crosses the packages is the external
                 // duplication of the inFusion documentation.
@@ -160,6 +164,10 @@ class JavaRuleGroundTruthTest {
                 "cpfd", 5.0, "tcc", 0.0, "woc", 68.0));
         expected.add(finding("SCHIZOPHRENIC_CLASS", "rules.coupling.schizo.Schizophrenic",
                 "MEDIUM", 3.2, "tcc", 0.0, "nif", 2.0, "client_classes", 3.0));
+        // The capsules that the god class reads hold ten attributes between
+        // them and no behaviour: the package of them is a data module.
+        expected.add(finding("DATA_MODULE", "rules.coupling.capsules", "MEDIUM", 1.6,
+                "package_attributes", 10.0, "package_methods", 0.0));
         expected.add(finding("EXCESSIVE_COUPLING", "rules.coupling.excessive.Excessive",
                 "MEDIUM", 1.54, "cbo", 22.0));
         expected.add(finding("MIDDLE_MAN", "rules.coupling.excessive.Excessive", "LOW", 0.8,
@@ -303,6 +311,10 @@ class JavaRuleGroundTruthTest {
                 finding("SIGNIFICANT_INTERNAL_DUPLICATION", "blob.Blob",
                         "HIGH", 4.8, "dup_lines_local", 1200.0),
                 finding("BLOB_CLASS", "blob.Blob", "MEDIUM", 2.8, "loc", 1300.0, "cyclo", 400.0),
+                // The package of the blob class holds more than a thousand
+                // lines and a complexity of four hundred: a blob module.
+                finding("BLOB_MODULE", "blob", "MEDIUM", 2.8,
+                        "package_loc", 1300.0, "package_cyclo", 400.0),
                 finding("SPECULATIVE_GENERALITY", "blob.Blob", "LOW", 0.8,
                         "nom", 100.0, "unused_members", 100.0)));
     }

@@ -593,6 +593,9 @@ final class SeededTypeScope {
             capsule.add("}");
             corpus.write("seed.data", provider, capsule);
         }
+        // The three capsules hold data and no behaviour, so the package is a
+        // data module as well. The truth says so.
+        corpus.expectPackage("DATA_MODULE", "seed.data");
         List<String> body = new ArrayList<>();
         body.add("import seed.data.Alpha;");
         body.add("import seed.data.Beta;");
@@ -674,6 +677,9 @@ final class SeededTypeScope {
         body.add("}");
         corpus.write("seed.type.blob", "Blob", body);
         corpus.expectType("BLOB_CLASS", "seed.type.blob.Blob");
+        // The package that holds the blob class carries more than a blob class
+        // carries, so it is a blob module as well. The truth says so.
+        corpus.expectPackage("BLOB_MODULE", "seed.type.blob");
         corpus.expectType("SIGNIFICANT_INTERNAL_DUPLICATION", "seed.type.blob.Blob");
     }
 
@@ -700,5 +706,8 @@ final class SeededTypeScope {
         body.add("}");
         corpus.write("seed.type.exposed", "Exposed", body);
         corpus.expectType("EXPOSED_STATE", "seed.type.exposed.Exposed");
+        // The package holds data and no behaviour at all, so it is a data
+        // module as well. The truth says so.
+        corpus.expectPackage("DATA_MODULE", "seed.type.exposed");
     }
 }

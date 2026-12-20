@@ -120,6 +120,46 @@ public final class PackageShapeMetrics {
         }
     }
 
+
+    /**
+     * The data a package holds: the attributes of the types it declares and
+     * the global variables it declares itself.
+     *
+     * <p>This is the measure the Data Module criterion rests on: a module
+     * that hands out data and implements little carries this number high and
+     * the number of its behaviour low.
+     */
+    public static final class PackageAttributes implements MetricCalculator<PackageNode, Integer> {
+        @Override public String id() { return "PACKAGE_ATTRIBUTES"; }
+        @Override public MetricScope scope() { return MetricScope.PACKAGE; }
+
+        @Override
+        public Integer compute(PackageNode pkg, MetricContext ctx) {
+            int total = ctx.globalVariablesInPackage(pkg).size();
+            for (TypeNode type : ctx.typesInPackage(pkg)) {
+                total += type.fields().size();
+            }
+            return total;
+        }
+    }
+
+    /**
+     * The behaviour a package implements: the members of the types it
+     * declares and the free functions it declares.
+     */
+    public static final class PackageMethods implements MetricCalculator<PackageNode, Integer> {
+        @Override public String id() { return "PACKAGE_METHODS"; }
+        @Override public MetricScope scope() { return MetricScope.PACKAGE; }
+
+        @Override
+        public Integer compute(PackageNode pkg, MetricContext ctx) {
+            int total = ctx.freeFunctionsInPackage(pkg).size();
+            for (TypeNode type : ctx.typesInPackage(pkg)) {
+                total += type.members().size();
+            }
+            return total;
+        }
+    }
     /**
      * The number of parameters of a type that travel together.
      *

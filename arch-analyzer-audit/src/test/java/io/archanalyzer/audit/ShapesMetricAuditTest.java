@@ -131,8 +131,8 @@ class ShapesMetricAuditTest {
      * documentation of the audit.
      */
     private static final Map<String, Integer> DIFFERING = Map.of(
-            "java", 0, "python", 84, "cxx", 72, "typescript", 20,
-            "javascript", 68, "arkts", 20, "kotlin", 96, "go", 70, "rust", 74);
+            "java", 0, "python", 85, "cxx", 73, "typescript", 20,
+            "javascript", 69, "arkts", 20, "kotlin", 97, "go", 71, "rust", 75);
 
     /** The measures of the model. */
     private static final MetricRegistry REGISTRY = Analyzer.defaultMetrics();
@@ -178,6 +178,8 @@ class ShapesMetricAuditTest {
         table.put("pkg:core|MIF", new double[] {0.1,0.1,0.1,0.1,0.1111111111111111,0.1,0.1,0.1,0.1});
         table.put("pkg:core|PACKAGE_LOC", new double[] {39.0,34.0,41.0,39.0,41.0,39.0,40.0,38.0,41.0});
         table.put("pkg:core|PACKAGE_CYCLO", new double[] {10.0,11.0,12.0,10.0,10.0,10.0,18.0,10.0,10.0});
+        table.put("pkg:core|PACKAGE_ATTRIBUTES", new double[] {5.0,5.0,5.0,5.0,3.0,5.0,5.0,7.0,4.0});
+        table.put("pkg:core|PACKAGE_METHODS", new double[] {9.0,10.0,11.0,9.0,9.0,9.0,17.0,9.0,9.0});
         table.put("pkg:core|DUP_LINES_PACKAGE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Base|NOM", new double[] {1.0,2.0,2.0,1.0,1.0,1.0,3.0,1.0,1.0});
         table.put("type:Base|NOA", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});

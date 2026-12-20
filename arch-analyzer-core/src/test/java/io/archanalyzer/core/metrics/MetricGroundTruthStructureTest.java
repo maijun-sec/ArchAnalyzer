@@ -340,6 +340,12 @@ class MetricGroundTruthStructureTest {
                 app, "app.java", 1, 5, 1, 4, 2, false, false, false);
         app.addMember(freeFn);
 
+        // The data of the package: the attribute of the type A and the
+        // attribute of the type D. The package app.util holds no type with
+        // an attribute.
+        a.addField(new StructuralNode("app.A.field", "field", a, app, "A.java", 1, 1, false));
+        d.addField(new StructuralNode("lib.D.field", "field", d, lib, "D.java", 1, 1, false));
+
         a1.addCall("lib.D.d1(0)", "lib.D");
         c1.addCall("lib.D.d1(0)", "lib.D");
         model.addRelation(new Relation(RelationKind.CALL, a1, d1));
@@ -356,6 +362,17 @@ class MetricGroundTruthStructureTest {
         assertMetric(context, covered, "NOC_TREE", app, 3);
         assertMetric(context, covered, "NOC_TREE", appUtil, 1);
         assertMetric(context, covered, "NOC_TREE", lib, 1);
+
+        // The data and the behaviour of the package: the attributes of the
+        // types it holds, and the members of those types with the free
+        // functions it declares. The package app holds the members a1 and b1
+        // and the free function freeFn, so it holds three of them.
+        assertMetric(context, covered, "PACKAGE_ATTRIBUTES", app, 1);
+        assertMetric(context, covered, "PACKAGE_ATTRIBUTES", appUtil, 0);
+        assertMetric(context, covered, "PACKAGE_ATTRIBUTES", lib, 1);
+        assertMetric(context, covered, "PACKAGE_METHODS", app, 3);
+        assertMetric(context, covered, "PACKAGE_METHODS", appUtil, 1);
+        assertMetric(context, covered, "PACKAGE_METHODS", lib, 1);
 
         assertMetric(context, covered, "CE", app, 1);
         assertMetric(context, covered, "CE", appUtil, 1);

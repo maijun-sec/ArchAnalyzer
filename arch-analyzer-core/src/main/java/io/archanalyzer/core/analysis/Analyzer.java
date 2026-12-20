@@ -219,6 +219,8 @@ public final class Analyzer {
                 new PackageShapeMetrics.ModifiedInstability(),
                 new PackageShapeMetrics.PackageLoc(),
                 new PackageShapeMetrics.PackageCyclo(),
+                new PackageShapeMetrics.PackageAttributes(),
+                new PackageShapeMetrics.PackageMethods(),
                 new PackageShapeMetrics.DuplicatedLinesPackage(),
                 new PackageShapeMetrics.ClumpParameters(),
                 new SystemShapeMetrics.Types(),

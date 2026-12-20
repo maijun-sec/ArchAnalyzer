@@ -21,6 +21,7 @@ final class SeededPackageScope {
         sapBreaker(corpus);
         sapBreaker(corpus);
         externalDuplication(corpus);
+        modules(corpus);
     }
 
     /**
@@ -113,4 +114,110 @@ final class SeededPackageScope {
         corpus.expectType("DUPLICATED_CODE", "seed.ext.alpha.Alpha");
         corpus.expectType("DUPLICATED_CODE", "seed.ext.beta.Beta");
     }
+
+    /**
+     * The three criteria of the module scope.
+     *
+     * <p>The module of this tool is the package of the model, and the three
+     * packages below hold the three defects of the module scope: a module
+     * that carries too much behaviour, a module that carries too much code
+     * and a module that holds data and no behaviour.
+     */
+    private static void modules(SeededCorpus corpus) throws IOException {
+        godModule(corpus);
+        blobModule(corpus);
+        dataModule(corpus);
+    }
+
+    /**
+     * A module that carries the behaviour of ten god classes.
+     *
+     * <p>The module holds forty-eight types, and every one of them has a
+     * method of a complexity of ten, so the complexity of the module is four
+     * hundred and eighty and the criterion of the god module fires on it.
+     * The code of the module stays under a thousand lines, so that the
+     * criterion of the blob module does not fire on the same package.
+     *
+     * <p>The variable of a type has a length of its own, so that no two types
+     * of the module write the same block: a criterion that is planted for
+     * another defect must not fire here.
+     */
+    private static void godModule(SeededCorpus corpus) throws IOException {
+        for (int index = 1; index <= 48; index++) {
+            String name = "v".repeat(index);
+            List<String> body = new ArrayList<>();
+            body.add("/** A type of the god module. */");
+            body.add("public class God" + index + " {");
+            body.add("");
+            body.add("    /** The method that carries the complexity of the type. */");
+            body.add("    public int run(int running) {");
+            body.add("        int " + name + " = running;");
+            for (int branch = 0; branch < 9; branch++) {
+                body.add("        if (" + name + " > " + branch + ") { " + name + " = " + name + " + 1; }");
+            }
+            body.add("        return " + name + ";");
+            body.add("    }");
+            body.add("}");
+            corpus.write("seed.mod.god", "God" + index, body);
+        }
+        corpus.expectPackage("GOD_MODULE", "seed.mod.god");
+    }
+
+    /**
+     * A module that carries the code of a blob class.
+     *
+     * <p>The module holds fourteen types, and every one of them has a method
+     * of seventy-nine lines, so the module carries more than a thousand lines
+     * of code. The complexity of the module stays under the bound of the god
+     * module, so that the two criteria do not fire on the same package, and
+     * every method of it stays under the bounds of the criteria of the method
+     * scope.
+     */
+    private static void blobModule(SeededCorpus corpus) throws IOException {
+        for (int index = 1; index <= 14; index++) {
+            String name = "v".repeat(50 + index);
+            List<String> body = new ArrayList<>();
+            body.add("/** A type of the blob module. */");
+            body.add("public class Blob" + index + " {");
+            body.add("");
+            body.add("    /** The method that carries the code of the module. */");
+            body.add("    public int run(int running) {");
+            body.add("        int " + name + " = running;");
+            for (int step = 0; step < 68; step++) {
+                body.add("        " + name + " = " + name + " + 1;");
+            }
+            for (int branch = 0; branch < 7; branch++) {
+                body.add("        if (" + name + " > " + branch + ") { " + name + " = " + name + " + 1; }");
+            }
+            body.add("        return " + name + ";");
+            body.add("    }");
+            body.add("}");
+            corpus.write("seed.mod.blob", "Blob" + index, body);
+        }
+        corpus.expectPackage("BLOB_MODULE", "seed.mod.blob");
+    }
+
+    /**
+     * A module that holds data and no behaviour.
+     *
+     * <p>The module holds a type of five constants and no method at all. The
+     * constants are private, so that the criterion of the exposed state does
+     * not fire on the type: a criterion that is planted for another defect
+     * must not fire here.
+     */
+    private static void dataModule(SeededCorpus corpus) throws IOException {
+        List<String> body = new ArrayList<>();
+        body.add("/** The constants of the data module. */");
+        body.add("public class Constants {");
+        body.add("");
+        for (int index = 1; index <= 5; index++) {
+            body.add("    /** The constant number " + index + ". */");
+            body.add("    private static final int CONSTANT_" + index + " = " + index + ";");
+            body.add("");
+        }
+        body.add("}");
+        corpus.write("seed.mod.data", "Constants", body);
+        corpus.expectPackage("DATA_MODULE", "seed.mod.data");
+    }
 }
+

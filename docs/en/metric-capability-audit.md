@@ -2,17 +2,17 @@
 
 # Capability Audit - What Every Measure Can Say in Every Language
 
-> **Question**: of the 111 measure ids of the core, is there one that cannot mean the same
+> **Question**: of the 113 measure ids of the core, is there one that cannot mean the same
 > thing in one of the nine languages - either because the language has no such thing, or
 > because the tool cannot see it?
 
 > **Method**: the registry of the core was read and every one of its 115 calculators was
 > read with it, so that the model fact each measure rests on is known. The nine frontends
 > were then run over the three programs of the audit and over five little programs that
-> hold one fact each, and the facts of their models were measured. Every one of the 111 ids
+> hold one fact each, and the facts of their models were measured. Every one of the 113 ids
 > was then given a verdict in each of the nine languages.
 
-> **The result**: **999 cells** - 111 measures x 9 languages. **944 are full**, **two are
+> **The result**: **1017 cells** - 113 measures x 9 languages. **962 are full**, **two are
 > degraded** (both of them in JavaScript), **53 do not apply** and **none is unreliable**.
 > The measures that do not apply are facts of the languages and nothing is wrong with them.
 > The thirty-four cells that were degraded once were the ones of JavaScript, and they rest
@@ -26,10 +26,10 @@
 
 | | |
 |---|---|
-| Measures in the registry | **115 calculators, 111 distinct ids** |
+| Measures in the registry | **117 calculators, 113 distinct ids** |
 | Languages | Java, Python, C/C++, TypeScript, JavaScript, ArkTS, Kotlin, Go, Rust |
-| Cells | **999** (111 measures x 9 languages) |
-| Full | **944** |
+| Cells | **1017** (113 measures x 9 languages) |
+| Full | **962** |
 | Degraded | **2** |
 | Not applicable | **53** |
 | Unreliable | **0** |
@@ -56,15 +56,15 @@ sign of a broken measure looks like a clean bill of health.
 
 | Language | Full | Degraded | Not applicable | Unreliable | What the degraded ones are |
 |---|---|---|---|---|---|
-| Java | 104 | 0 | 7 | 0 | - |
-| Python | 107 | 0 | 4 | 0 | - |
-| C/C++ | 108 | 0 | 3 | 0 | - |
-| TypeScript | **111** | 0 | 0 | 0 | - |
-| JavaScript | 102 | 2 | 7 | 0 | `EXTERNAL_CALLS`, `EXTERNAL_TYPES` |
-| ArkTS | **111** | 0 | 0 | 0 | - |
-| Kotlin | 109 | 0 | 2 | 0 | - |
-| Go | 95 | 0 | 16 | 0 | - |
-| Rust | 97 | 0 | 14 | 0 | - |
+| Java | 106 | 0 | 7 | 0 | - |
+| Python | 109 | 0 | 4 | 0 | - |
+| C/C++ | 110 | 0 | 3 | 0 | - |
+| TypeScript | **113** | 0 | 0 | 0 | - |
+| JavaScript | 104 | 2 | 7 | 0 | `EXTERNAL_CALLS`, `EXTERNAL_TYPES` |
+| ArkTS | **113** | 0 | 0 | 0 | - |
+| Kotlin | 111 | 0 | 2 | 0 | - |
+| Go | 97 | 0 | 16 | 0 | - |
+| Rust | 99 | 0 | 14 | 0 | - |
 
 **Python holds every measure that its language has a use for**: the global data of Python is
 read with the parse tree and not with a text scan (D86), the read of a field of an ancestor
@@ -72,7 +72,7 @@ goes through the call of super (D87) and the chains of the calls are found in th
 tree (D88). The four measures that Python has no use for are the interface, the enumeration,
 the structure and the export mark.
 
-**TypeScript and ArkTS are the two languages in which every one of the 111 measures means
+**TypeScript and ArkTS are the two languages in which every one of the 113 measures means
 what it says.** They have an interface, an enumeration, a structure (a type alias), an
 export mark, a static member, a global variable, an import and a type for every parameter,
 and the frontend of the TypeScript compiler reads all of them. The seven other languages
@@ -186,6 +186,8 @@ JavaScript as in Java.
 | `MIF` | full | full | full | full | full | full | full | full | full |
 | `PACKAGE_LOC` | full | full | full | full | full | full | full | full | full |
 | `PACKAGE_CYCLO` | full | full | full | full | full | full | full | full | full |
+| `PACKAGE_ATTRIBUTES` | full | full | full | full | full | full | full | full | full |
+| `PACKAGE_METHODS` | full | full | full | full | full | full | full | full | full |
 | `CLUMP_PARAMS` | full | full | full | full | full | full | full | full | full |
 | `SYS_TYPES` | full | full | full | full | full | full | full | full | full |
 | `SYS_PACKAGES` | full | full | full | full | full | full | full | full | full |
@@ -273,7 +275,7 @@ is collected with the `ast` module of CPython, the `global` declaration says tha
 
 ## 6. The blind spots of the audit itself
 
-The audit compares the 111 measures across the nine languages on four programs. Such a
+The audit compares the 113 measures across the nine languages on four programs. Such a
 comparison is only as good as the programs: **a measure that never leaves zero is compared
 at zero**, and a change in it would not turn the build red.
 
@@ -362,7 +364,7 @@ matrix of the test, so that the two cannot drift apart.
 | Check | What it holds |
 |---|---|
 | every measure of the registry has a verdict in every language | a measure that is added to the core later and that is not classified fails the build |
-| the numbers of the verdicts are the ones this document writes down | 104/0/7, 107/0/4, 108/0/3, 111/0/0, 102/2/7, 111/0/0, 109/0/2, 95/0/16, 97/0/14 |
+| the numbers of the verdicts are the ones this document writes down | 106/0/7, 109/0/4, 110/0/3, 113/0/0, 104/2/7, 113/0/0, 111/0/2, 97/0/16, 99/0/14 |
 | the language that has no global variable holds none | Java holds no package level variable, the other eight hold at least one |
 | the languages that have no class inheritance hold no edge of the hierarchy of the classes | Go and Rust hold none, the other seven hold at least one |
 | the coupling of the JavaScript program that writes no type down is the coupling of the Java program | the facets program of the audit: the three measures of the coupling of a type are the same in JavaScript and in Java |
@@ -371,7 +373,7 @@ matrix of the test, so that the two cannot drift apart.
 | the enumeration of Python is a class of the model | the kind of the type `Color` of Python is `CLASS` |
 | the imports of Java and the `use` declarations of Rust are recorded | the Java sample records the import that nothing uses, and so does the Rust sample with its two `use` declarations |
 | the measures that the programs of the audit never exercise are the ones it writes down | 7, 5, 4, 0, 7, 0, 2, 15 and 13 measures, and no measure that no language reaches |
-| the documentation of the audit holds the matrix of the test | the 999 cells of this document are compared with the 999 cells of the test |
+| the documentation of the audit holds the matrix of the test | the 1017 cells of this document are compared with the 1017 cells of the test |
 
 **What this audit does not say**: it says nothing about whether a number is *right*. The
 truth of the numbers is the business of the other two audits of the module - the one that
