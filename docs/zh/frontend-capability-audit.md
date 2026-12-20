@@ -473,6 +473,7 @@ ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/
 | core（影响全部九种语言） | 新增 `NOO_SUPERCLASS` 指标；`TRADITION_BREAKER` 只算**父类**的覆盖，接口实现不再算「继承行为」 | `JavaTraditionBreakerTest`（3 例） | 回退判据后 1 failure（`Polite` 被误报）；恢复后 28 例全绿 |
 | core（影响全部九种语言） | 缺口的**说法**统一到 core 的一处：理由由引用的**种类**决定（`GapReason`：类型 / 属性 / 成员 / 父类型各一句），前端只报「种类、位置、名字」，同一处缺口在九种语言里读起来是同一句话 | `GapReasonTest`（3 例） | 回退后 3 例中 2 例失败；恢复后全绿 |
 | TypeScript / JavaScript | CommonJS 这门语言的写法被读了：`require` 的调用就是对它所指模块的一次 import，`module.exports` 与 `exports.Name` 是文件交出名字的方式（所以它交出的类型是**已暴露**的），`import x = require(...)` 是一次 import，`require` 绑定而没人用的名字是未使用的 import，再导出是对 barrel 背后模块的一次 import | `TypeScriptCommonJsTest`（7 例） | 无修复时 7 例中 3 例失败；修复后全绿。真实工程实测（一个 npm 库，109 个文件）：已暴露的类型从 **0** 个变成工程所持 82 个里的 **78** 个，「未被充分利用的接口」从 0 条涨到 **59** 条，工程的发现从 **202** 条变成 **261** 条；工程其余判据一条没动 |
+| TypeScript / JavaScript | 交出函数的模块把它记成所属那个包的成员，而一个类留给派生类的成员，在读它的那个类里也找得到 | `JavaScriptReachedMemberTest`（2 例） | 无修复时 2 例全失败；修复后全绿。真实工程实测（一个 npm 库，109 个文件）：未解析的引用从 **14** 条降到 **1** 条（剩下那一条是源码本身的缺口），模型的完整度从 **0.9927** 升到 **0.9995**；边从 1 350 条变成 **1 384** 条，发现从 261 条变成 **262** 条，QDI 从 537.54 变成 **539.49** |
 
 Java 样本的引用数因此从 TYPE 106 / FIELD 68 / CALL 79 变成 **TYPE 111 / FIELD 72 / CALL 83**，
 逐条可解释：构造器体多出 4 条属性访问（`GodClass` 3 条、`Money` 1 条），
