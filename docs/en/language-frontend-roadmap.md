@@ -328,6 +328,8 @@ the conclusions and the fix records are below; the four design reports are the r
 
 | 41 | P1 | **The configuration of a TypeScript project was never read** - the compiler options were hard coded, so an import that carried an alias of the "paths" of the tsconfig.json named nothing: no type, no call, no coupling, and no gap either | **Fixed.** The script reads the tsconfig.json of the project with the compiler itself and feeds `baseUrl`, `paths` and `jsx` into the options of the compiler, and it resolves the aliases the same way for the facts of the imports. The regression test is `TypeScriptPathAliasTest` (4 cases); with the fix turned off 3 of the 4 fail (D208) |
 
+| 42 | P1 | **A JSX element was not a call** - the markup of React is not a call expression, but it is a call: the element `<OrderCard order={order} />` builds the component OrderCard, and the walk of the body knew only the call shapes it knew | **Fixed.** The walk of the body knows the JSX element and reads it as a call to the component it names: a tag that names a type of the project builds that type, a tag that names a member of the project calls that member. The regression test is `TypeScriptJsxTest` (4 cases); with the fix turned off 2 of the 4 fail (D209) |
+
 ### 7.2 Known but not fixed (written here, not hidden)
 
 | # | Level | Finding | Decision |

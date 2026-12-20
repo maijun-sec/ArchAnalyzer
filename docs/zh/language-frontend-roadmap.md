@@ -338,6 +338,8 @@ arch-analyzer analyze --model model.json -o report.json --html report.html
 
 | 41 | P1 | **TypeScript 工程的配置从来没被读过** —— 编译器的选项写死，于是带着 `tsconfig.json` 的「paths」别名的 import 指不到任何东西：没有类型、没有调用、没有耦合，也没有缺口 | **已修。** 脚本用编译器自己读工程的 `tsconfig.json`，把 `baseUrl`、`paths`、`jsx` 喂给编译器的选项，import 的事实也用同一套别名规则解析。回归测试 `TypeScriptPathAliasTest`（4 例）；把修法关掉后 4 例中 3 例失败（D208） |
 
+| 42 | P1 | **JSX 元素不是调用** —— React 的标记不是调用表达式，但它就是一次调用：元素 `<OrderCard order={order} />` 构造了组件 OrderCard，而体遍历只认自己会的那几种调用形态 | **已修。** 体遍历现在认 JSX 元素，并把它读成对它所指组件的一次调用：标签指向工程里的类型就是构造那个类型，标签指向工程里的成员就是调用那个成员。回归测试 `TypeScriptJsxTest`（4 例）；把修法关掉后 4 例中 2 例失败（D209） |
+
 ### 7.2 已知而未修（写在这里，不藏着）
 
 | # | 级别 | 发现 | 决定 |
