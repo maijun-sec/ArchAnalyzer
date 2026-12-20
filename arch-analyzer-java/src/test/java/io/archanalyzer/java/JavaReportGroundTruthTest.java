@@ -244,14 +244,14 @@ class JavaReportGroundTruthTest {
 
         JsonNode qdi = root.get("qdi");
         assertValues(qdi, Map.of(
-                "total", 0.0,
-                "normalizedPerKloc", 0.0,
+                "total", 1.2,
+                "normalizedPerKloc", 48.0,
                 "totalLoc", 25.0));
-        assertEquals(Map.of(),
+        assertEquals(Map.of("EXPOSED_STATE", 1.2),
                 doubles(qdi.get("byFlawType")), "the flaws by type");
-        assertEquals(Map.of(),
+        assertEquals(Map.of("ENCAPSULATION", 1.2),
                 doubles(qdi.get("byDesignProperty")), "the flaws by property");
-        assertEquals(Map.of(),
+        assertEquals(Map.of("MAINTAINABILITY", 0.48, "REUSABILITY", 0.3),
                 doubles(qdi.get("byQualityAttribute")), "the flaws by attribute");
     }
 
@@ -260,8 +260,41 @@ class JavaReportGroundTruthTest {
     void theReportFindsTheFlawsThatAreThere(@TempDir Path dir) throws Exception {
         JsonNode root = analyze(dir);
         JsonNode flaws = root.get("flaws");
-        assertEquals(0, flaws.size(), "the flaws of the report");
-        assertEquals(Map.of(), doubles(root.get("flawCounts")),
+        // The goods of the shop hand out their three attributes and they
+        // have no other behaviour than one method, so they are an exposed
+        // state.
+        assertEquals(1, flaws.size(), "the flaws of the report");
+        JsonNode flaw = flaws.get(0);
+        assertEquals("EXPOSED_STATE", flaw.get("flawId").asText(),
+                "the flaw that was found");
+        assertEquals("com.example.truth.Goods", flaw.get("entity").asText(),
+                "the entity of the flaw");
+        assertEquals("MEDIUM", flaw.get("severity").asText(),
+                "the severity of the flaw");
+        assertEquals(1.2, flaw.get("score").asDouble(), 1e-9,
+                "the score of the flaw");
+        assertEquals(Map.ofEntries(
+                Map.entry("is_interface", 0.0),
+                Map.entry("is_enum", 0.0),
+                Map.entry("nom", 1.0),
+                Map.entry("npa", 3.0),
+                Map.entry("noa", 3.0)),
+                doubles(flaw.get("evidence")), "the evidence of the flaw");
+        JsonNode trace = flaw.get("trace");
+        assertEquals(5, trace.size(),
+                "the conditions of the criterion");
+        assertEquals(List.of(
+                "is_interface == 0.0",
+                "is_enum == 0.0",
+                "noa == npa",
+                "nom <= 2.0",
+                "npa >= 3.0"),
+                conditionsOf(trace), "the conditions of the criterion");
+        for (JsonNode step : trace) {
+            assertTrue(step.get("passed").asBoolean(),
+                    "the condition " + step.get("condition").asText());
+        }
+        assertEquals(Map.of("EXPOSED_STATE", 1.0), doubles(root.get("flawCounts")),
                 "the flaws by type");
     }
 

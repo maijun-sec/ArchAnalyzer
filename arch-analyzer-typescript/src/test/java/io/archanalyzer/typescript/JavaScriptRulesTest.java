@@ -90,4 +90,15 @@ class JavaScriptRulesTest {
         assertEquals("((is_exported == 1.0 and fanin == 0.0) and nom >= 1.0)",
                 DialectRules.conditionOf(rules(), "UNDERUTILIZED_INTERFACE"));
     }
+
+    @Test
+    @DisplayName("the threshold of the exposed state follows the language")
+    void theExposedStateThresholdFitsTheLanguage() throws IOException {
+        // The number of public attributes that counts as too much state
+        // is calibrated for the language: it is the smallest number at
+        // which the criterion reports at most two percent of the types of
+        // a real project of the language.
+        assertTrue(DialectRules.conditionOf(rules(), "EXPOSED_STATE").contains("npa >= 7.0"),
+                DialectRules.conditionOf(rules(), "EXPOSED_STATE"));
+    }
 }

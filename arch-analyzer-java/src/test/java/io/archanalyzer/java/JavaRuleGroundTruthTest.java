@@ -50,6 +50,10 @@ class JavaRuleGroundTruthTest {
     @DisplayName("the rules of the simple kinds fire on their own samples")
     void theRulesOfTheSimpleKindsFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("simple.json"), RULES.resolve("simple"), List.of(
+                finding("EXPOSED_STATE", "rules.simple.exposed.Exposed", "HIGH", 3.6,
+                        "is_enum", 0.0, "nom", 0.0, "npa", 12.0, "noa", 12.0,
+                        "is_interface", 0.0),
+                finding("EXPOSED_STATE", "rules.simple.shotgun.Shared", "MEDIUM", 1.2, "is_interface", 0.0, "is_enum", 0.0, "nom", 0.0, "npa", 3.0, "noa", 3.0),
                 // The two packages of the sample write the same block, so
                 // the copy that crosses the packages is the external
                 // duplication of the inFusion documentation.
@@ -117,6 +121,7 @@ class JavaRuleGroundTruthTest {
     @DisplayName("the rules of the members fire on their own samples")
     void theRulesOfTheMembersFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("method.json"), RULES.resolve("method"), List.of(
+                finding("EXPOSED_STATE", "rules.method.envy.Bag", "HIGH", 3.6, "is_interface", 0.0, "is_enum", 0.0, "nom", 0.0, "npa", 6.0, "noa", 6.0),
                 finding("FEATURE_ENVY", "rules.method.envy.Envious.total(1)", "MEDIUM", 2.4,
                         "atfd", 6.0, "fdp", 1.0, "laa", 0.0),
                 finding("INTENSIVE_COUPLING", "rules.method.intensive.Intensive.total(3)",

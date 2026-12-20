@@ -64,7 +64,7 @@ class CxxRulesTest {
             "FEATURE_ENVY", "INTENSIVE_COUPLING", "LONG_METHOD", "BLOB_OPERATION",
             "COMPLEX_METHOD", "LONG_PARAMETER_LIST", "MESSAGE_CHAINS", "DEEP_NESTING",
             "SHOTGUN_SURGERY", "SAP_BREAKER", "UNSTABLE_DEPENDENCIES",
-            "SIGNIFICANT_EXTERNAL_DUPLICATION", "GLOBAL_DATA_ACCESS");
+            "SIGNIFICANT_EXTERNAL_DUPLICATION", "GLOBAL_DATA_ACCESS", "EXPOSED_STATE");
 
     private final MetricRegistry registry = Analyzer.defaultMetrics();
 
@@ -119,5 +119,25 @@ class CxxRulesTest {
                         "severity band of " + rule.id() + " cannot be evaluated");
             }
         }
+    }
+
+    @Test
+    @DisplayName("the threshold of the exposed state follows the language")
+    void theExposedStateThresholdFitsTheLanguage() throws IOException {
+        // The number of public attributes that counts as too much state
+        // is calibrated for the language: it is the smallest number at
+        // which the criterion reports at most two percent of the types of
+        // a real project of the language.
+        assertTrue(conditionOf(rules(), "EXPOSED_STATE").contains("npa >= 3.0"),
+                conditionOf(rules(), "EXPOSED_STATE"));
+    }
+
+    private static String conditionOf(List<Rule> rules, String id) {
+        for (Rule rule : rules) {
+            if (rule.id().equals(id)) {
+                return rule.condition().describe();
+            }
+        }
+        throw new AssertionError("no rule " + id);
     }
 }

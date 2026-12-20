@@ -66,7 +66,7 @@ class TypeScriptFrontendTest {
         assertEquals("typescript", frontend.languageId());
         assertEquals("TypeScript (TypeScript compiler)", frontend.displayName());
         assertEquals(io.archanalyzer.core.frontend.CommentStyle.C_LIKE, frontend.commentStyle());
-        assertEquals(32, frontend.defaultRules().size());
+        assertEquals(33, frontend.defaultRules().size());
     }
 
     @Test

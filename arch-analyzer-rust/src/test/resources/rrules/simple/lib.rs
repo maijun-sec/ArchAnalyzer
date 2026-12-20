@@ -8,6 +8,7 @@ pub mod clump;
 pub mod data;
 pub mod diverge;
 pub mod dup;
+pub mod exposed;
 pub mod iface;
 pub mod middleman;
 pub mod shotgun;

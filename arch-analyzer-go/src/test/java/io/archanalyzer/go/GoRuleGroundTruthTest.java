@@ -104,6 +104,9 @@ class GoRuleGroundTruthTest {
     @DisplayName("the rules of the simple kinds fire on their own samples")
     void theRulesOfTheSimpleKindsFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("simple.json"), RULES.resolve("simple"), List.of(
+                finding("EXPOSED_STATE", "exposed.Exposed", "HIGH", 3.6,
+                        "is_interface", 0.0, "is_enum", 0.0, "nom", 0.0, "npa", 12.0,
+                        "noa", 12.0),
                 // The two packages of the sample write the same block, so
                 // the copy that crosses the packages is the external
                 // duplication of the inFusion documentation.
@@ -147,6 +150,7 @@ class GoRuleGroundTruthTest {
                         "MEDIUM", 1.76, "dup_lines_sibling", 11.0),
                 finding("SIGNIFICANT_SIBLING_DUPLICATION", "sibling.SiblingTwo",
                         "MEDIUM", 1.76, "dup_lines_sibling", 11.0),
+                finding("DATA_CLASS", "exposed.Exposed", "LOW", 0.8, "nom_nonacc", 0.0, "noa", 12.0, "wmc_sub", 0.0),
                 finding("DATA_CLASS", "data.Carrier", "LOW", 0.4,
                         "noa", 3.0, "nom_nonacc", 1.0, "wmc_sub", 1.0),
                 finding("DATA_CLASS", "shotgun.Shared", "LOW", 0.4,
@@ -189,6 +193,7 @@ class GoRuleGroundTruthTest {
     @DisplayName("the rules of the methods fire on their own samples")
     void theRulesOfTheMethodsFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("method.json"), RULES.resolve("method"), List.of(
+                finding("EXPOSED_STATE", "envy.Bag", "MEDIUM", 1.44, "is_interface", 0.0, "is_enum", 0.0, "nom", 0.0, "npa", 6.0, "noa", 6.0),
                 finding("FEATURE_ENVY", "envy.Envious.Total(1)", "MEDIUM", 2.4,
                         "atfd", 6.0, "fdp", 1.0, "laa", 0.0),
                 finding("INTENSIVE_COUPLING", "intensive.Intensive.Total(3)", "MEDIUM", 1.92,

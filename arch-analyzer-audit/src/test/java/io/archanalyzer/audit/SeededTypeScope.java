@@ -5,10 +5,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The twenty rules of the type scope, one package each.
+ * The twenty-one rules of the type scope, one package each.
  *
  * <p>Every package of this scope holds one defect and nothing else, so a
- * rule that reports more than the planted defect is wrong.
+ * rule that reports more than the planted defect is wrong. The one
+ * exception is the type of the shotgun surgery: it hands out its three
+ * attributes as well, so the truth names it for the exposed state too.
  */
 final class SeededTypeScope {
 
@@ -37,6 +39,7 @@ final class SeededTypeScope {
         godClass(corpus);
         godClassInfusion(corpus);
         blobClass(corpus);
+        exposedState(corpus);
     }
 
     /** A type with four attributes, four accessors and one other member. */
@@ -425,6 +428,9 @@ final class SeededTypeScope {
         }
         corpus.write("seed.type.shotgun", "Shared", body);
         corpus.expectType("SHOTGUN_SURGERY", "seed.type.shotgun.Shared");
+        // The type hands out its three attributes and it has no behaviour at
+        // all, so it is an exposed state as well. The truth says so.
+        corpus.expectType("EXPOSED_STATE", "seed.type.shotgun.Shared");
     }
 
     /** Two types of one package that write the same block. */
@@ -669,5 +675,30 @@ final class SeededTypeScope {
         corpus.write("seed.type.blob", "Blob", body);
         corpus.expectType("BLOB_CLASS", "seed.type.blob.Blob");
         corpus.expectType("SIGNIFICANT_INTERNAL_DUPLICATION", "seed.type.blob.Blob");
+    }
+
+    /**
+     * A type that hands out every attribute it has.
+     *
+     * <p>It has 3 public attributes and no behaviour at all: every one
+     * of them can be read and written from the outside, and there is not one
+     * accessor that would keep the state of the type to itself.
+     */
+    private static void exposedState(SeededCorpus corpus) throws IOException {
+        List<String> body = new ArrayList<>();
+        body.add("/**");
+        body.add(" * A type that hands out every attribute it has.");
+        body.add(" *");
+        body.add(" * It has no behaviour at all, so every one of its attributes can be");
+        body.add(" * read and written from the outside.");
+        body.add(" */");
+        body.add("public class Exposed {");
+        for (int index = 1; index <= 3; index++) {
+            body.add("    /** The attribute number " + index + ". */");
+            body.add("    public int attribute" + index + ";");
+        }
+        body.add("}");
+        corpus.write("seed.type.exposed", "Exposed", body);
+        corpus.expectType("EXPOSED_STATE", "seed.type.exposed.Exposed");
     }
 }

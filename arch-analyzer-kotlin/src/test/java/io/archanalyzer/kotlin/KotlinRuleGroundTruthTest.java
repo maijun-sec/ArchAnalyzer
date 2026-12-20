@@ -95,6 +95,9 @@ class KotlinRuleGroundTruthTest {
     @DisplayName("the rules of the simple kinds fire on their own samples")
     void theRulesOfTheSimpleKindsFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("simple.json"), RULES.resolve("simple"), List.of(
+                finding("EXPOSED_STATE", "exposed.Exposed", "HIGH", 3.6,
+                        "nom_nonacc", 1.0, "is_interface", 0.0, "is_enum", 0.0,
+                        "npa", 12.0, "noa", 12.0),
                 // The two packages of the sample write the same block, so
                 // the copy that crosses the packages is the external
                 // duplication of the inFusion documentation.
@@ -129,6 +132,8 @@ class KotlinRuleGroundTruthTest {
                 // The compiler writes the accessor of a property, so three
                 // attributes are three accessors and the carrier is a data
                 // class.
+                finding("DATA_CLASS", "exposed.Exposed", "MEDIUM", 1.6,
+                        "nom_acc", 12.0, "noa", 12.0, "nom_nonacc", 1.0, "wmc_sub", 1.0),
                 finding("DATA_CLASS", "data.DataCarrier", "LOW", 0.4,
                         "nom_acc", 3.0, "nom_nonacc", 2.0, "noa", 3.0, "wmc_sub", 2.0),
                 finding("DATA_CLASS", "shotgun.Shared", "LOW", 0.4,
@@ -181,6 +186,9 @@ class KotlinRuleGroundTruthTest {
     @DisplayName("the rules of the members fire on their own samples")
     void theRulesOfTheMembersFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("method.json"), RULES.resolve("method"), List.of(
+                finding("EXPOSED_STATE", "envy.Bag", "MEDIUM", 2.0 * (1.0 + 1.0 / 5.0) * 0.6,
+                        "nom_nonacc", 1.0, "is_interface", 0.0, "is_enum", 0.0,
+                        "npa", 6.0, "noa", 6.0),
                 // The chain is built of the calls alone, so the reading of the
                 // property is not a link of it and the chain is 6 and not 7.
                 finding("MESSAGE_CHAINS", "chains.Chained.length(0)", "MEDIUM", 1.92,

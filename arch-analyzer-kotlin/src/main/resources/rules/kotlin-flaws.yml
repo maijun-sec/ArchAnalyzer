@@ -465,3 +465,17 @@ rules:
     designProperties: [COUPLING]
     advice: Put the global variable into the module that owns it; do not read it from another package
 
+  - id: EXPOSED_STATE
+    name: Exposed State
+    scope: TYPE
+    condition: "is_interface == 0 and is_enum == 0 and noa == npa and nom_nonacc <= 2 and npa >= 5"
+    source: "The exposed state of the Data Class family of the inFusion help documentation v1.8.0: a type that hands out every attribute it has instead of keeping it and offering accessors for it"
+    thresholdSource: "Calibrated by this tool for Kotlin on the standard library of Kotlin 2.0.21: the smallest number of public attributes at which the criterion reports at most two percent of the types of that project is 5 (it reports 12 of the 660 types). The criterion of Kotlin counts the members that are not accessors, for the compiler writes the accessor of every property: a type whose properties are all public holds as many accessors as it has attributes, so the count of the methods would never be below the count of the attributes and the rule could never fire. The shape of the criterion (every attribute public, at most two ordinary methods, no interface and no enum) is the one of the candidate of the gap list: the properties of an interface are a promise and the constants of an enum are not state"
+    severity: MEDIUM
+    weight: 0.6
+    designProperties: [ENCAPSULATION]
+    advice: Keep the state behind accessors, or make the type an immutable record of its values
+    severityBands:
+      - when: "npa >= 10"
+        severity: HIGH
+        score: 3.0

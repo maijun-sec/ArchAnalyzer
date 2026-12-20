@@ -91,6 +91,11 @@ class CxxRuleGroundTruthTest {
     @DisplayName("the rules of the simple kinds fire on their own samples")
     void theRulesOfTheSimpleKindsFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("simple.json"), RULES.resolve("simple"), List.of(
+                finding("EXPOSED_STATE", "Exposed", "HIGH", 3.6,
+                        "noa", 12.0, "npa", 12.0, "is_enum", 0.0, "nom", 0.0,
+                        "is_interface", 0.0),
+                finding("EXPOSED_STATE", "DataCarrier", "MEDIUM", 1.2, "is_interface", 0.0, "is_enum", 0.0, "nom", 2.0, "npa", 3.0, "noa", 3.0),
+                finding("EXPOSED_STATE", "Shared", "MEDIUM", 1.2, "is_interface", 0.0, "is_enum", 0.0, "nom", 0.0, "npa", 3.0, "noa", 3.0),
                 // The two packages of the sample write the same block, so
                 // the copy that crosses the packages is the external
                 // duplication of the inFusion documentation.
@@ -126,6 +131,7 @@ class CxxRuleGroundTruthTest {
                         "ancestors", 1.0, "inherited_members", 1.0, "inherited_refused", 1.0),
                 finding("SIGNIFICANT_SIBLING_DUPLICATION", "SiblingTwo", "MEDIUM", 1.76,
                         "dup_lines_sibling", 11.0),
+                finding("DATA_CLASS", "Exposed", "MEDIUM", 1.6, "nom_nonacc", 0.0, "wmc_sub", 0.0, "noa", 12.0),
                 finding("DATA_CLASS", "DataCarrier", "LOW", 0.4,
                         "noa", 3.0, "nom_nonacc", 2.0, "wmc_sub", 2.0),
                 finding("DATA_CLASS", "Shared", "LOW", 0.4,
@@ -162,6 +168,7 @@ class CxxRuleGroundTruthTest {
     @DisplayName("the rules of the members fire on their own samples")
     void theRulesOfTheMembersFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("method.json"), RULES.resolve("method"), List.of(
+                finding("EXPOSED_STATE", "Bag", "HIGH", 3.6, "is_interface", 0.0, "is_enum", 0.0, "nom", 0.0, "npa", 6.0, "noa", 6.0),
                 finding("BLOB_OPERATION", "ComplexOne::complex(1)",
                         "MEDIUM", 3.2, "cyclo", 22.0, "loc", 67.0),
                 finding("MESSAGE_CHAINS", "Chained::length(0)", "HIGH", 3.36,

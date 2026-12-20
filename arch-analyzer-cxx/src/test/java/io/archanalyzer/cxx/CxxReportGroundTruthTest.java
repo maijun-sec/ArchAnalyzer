@@ -264,19 +264,23 @@ class CxxReportGroundTruthTest {
                 totalsOf(completeness.get("byKind")), "the references by kind");
 
         JsonNode qdi = root.get("qdi");
+        // The goods of the shop hand out their three attributes and they
+        // have no other behaviour than one method, so they are an exposed
+        // state as well as a data class.
         assertValues(qdi, Map.of(
-                "total", 0.4,
-                "normalizedPerKloc", 15.38,
+                "total", 1.6,
+                "normalizedPerKloc", 61.54,
                 "totalLoc", 26.0));
         assertEquals(Map.ofEntries(
-                Map.entry("DATA_CLASS", 0.4)),
+                Map.entry("DATA_CLASS", 0.4),
+                Map.entry("EXPOSED_STATE", 1.2)),
                 doubles(qdi.get("byFlawType")), "the flaws by type");
         assertEquals(Map.ofEntries(
-                Map.entry("ENCAPSULATION", 0.4)),
+                Map.entry("ENCAPSULATION", 1.6)),
                 doubles(qdi.get("byDesignProperty")), "the flaws by property");
         assertEquals(Map.ofEntries(
-                Map.entry("REUSABILITY", 0.1),
-                Map.entry("MAINTAINABILITY", 0.16)),
+                Map.entry("REUSABILITY", 0.4),
+                Map.entry("MAINTAINABILITY", 0.64)),
                 doubles(qdi.get("byQualityAttribute")), "the flaws by attribute");
     }
 
@@ -285,36 +289,60 @@ class CxxReportGroundTruthTest {
     void theReportFindsTheFlawsThatAreThere(@TempDir Path dir) throws Exception {
         JsonNode root = analyze(dir);
         JsonNode flaws = root.get("flaws");
-        assertEquals(1, flaws.size(),
+        assertEquals(2, flaws.size(),
                 "the flaws of the report");
+        // The exposed state weighs more than the data class, so it comes
+        // first: the goods hand out their three attributes and they have
+        // no other behaviour than one method.
         JsonNode flaw = flaws.get(0);
-        assertEquals("DATA_CLASS", flaw.get("flawId").asText(),
+        assertEquals("EXPOSED_STATE", flaw.get("flawId").asText(),
                 "the flaw that was found");
         assertEquals("Goods", flaw.get("entity").asText(),
                 "the entity of the flaw");
-        assertEquals("LOW", flaw.get("severity").asText(),
+        assertEquals("MEDIUM", flaw.get("severity").asText(),
                 "the severity of the flaw");
-        assertEquals(0.4, flaw.get("score").asDouble(), 1e-9,
+        assertEquals(1.2, flaw.get("score").asDouble(), 1e-9,
                 "the score of the flaw");
         assertEquals(Map.ofEntries(
-                Map.entry("wmc_sub", 1.0),
-                Map.entry("noa", 3.0),
-                Map.entry("nom_nonacc", 1.0)),
+                Map.entry("is_interface", 0.0),
+                Map.entry("is_enum", 0.0),
+                Map.entry("nom", 1.0),
+                Map.entry("npa", 3.0),
+                Map.entry("noa", 3.0)),
                 doubles(flaw.get("evidence")), "the evidence of the flaw");
         JsonNode trace = flaw.get("trace");
-        assertEquals(3, trace.size(),
+        assertEquals(5, trace.size(),
                 "the conditions of the criterion");
         assertEquals(List.of(
-                "noa >= 3.0",
-                "nom_nonacc <= 2.0",
-                "wmc_sub <= 3.0"),
+                "is_interface == 0.0",
+                "is_enum == 0.0",
+                "noa == npa",
+                "nom <= 2.0",
+                "npa >= 3.0"),
                 conditionsOf(trace), "the conditions of the criterion");
         for (JsonNode step : trace) {
             assertTrue(step.get("passed").asBoolean(),
                     "the condition " + step.get("condition").asText());
         }
+        // The data class is the second finding of the report: the goods
+        // hold three attributes and one method.
+        JsonNode dataClass = flaws.get(1);
+        assertEquals("DATA_CLASS", dataClass.get("flawId").asText(),
+                "the flaw that was found");
+        assertEquals("Goods", dataClass.get("entity").asText(),
+                "the entity of the flaw");
+        assertEquals("LOW", dataClass.get("severity").asText(),
+                "the severity of the flaw");
+        assertEquals(0.4, dataClass.get("score").asDouble(), 1e-9,
+                "the score of the flaw");
         assertEquals(Map.ofEntries(
-                Map.entry("DATA_CLASS", 1.0)),
+                Map.entry("wmc_sub", 1.0),
+                Map.entry("noa", 3.0),
+                Map.entry("nom_nonacc", 1.0)),
+                doubles(dataClass.get("evidence")), "the evidence of the flaw");
+        assertEquals(Map.ofEntries(
+                Map.entry("DATA_CLASS", 1.0),
+                Map.entry("EXPOSED_STATE", 1.0)),
                 doubles(root.get("flawCounts")), "the flaws by type");
     }
 

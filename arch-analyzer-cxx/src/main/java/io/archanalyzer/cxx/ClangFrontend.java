@@ -150,6 +150,16 @@ public final class ClangFrontend implements SourceFrontend {
     private static final String ANONYMOUS_NAMESPACE = "(anonymous namespace)::";
 
     /**
+     * The depth at which the walk through an expression stops.
+     *
+     * <p>Clang wraps the values of an expression in a tree of wrappers, and
+     * a program that nests its expressions deeply enough reaches this bound.
+     * The walk stops there: an expression that is nested deeper than this
+     * holds no call that a call chain would name.
+     */
+    private static final int MAX_EXPRESSION_DEPTH = 200;
+
+    /**
      * The access levels of libclang, as its own enumeration numbers them.
      *
      * <p>They are the values of {@code CX_CXXAccessSpecifier}: an invalid
@@ -2458,26 +2468,47 @@ public final class ClangFrontend implements SourceFrontend {
      * {@code b}. The wrapper is looked through, or the chains of the calls
      * of a C or C++ program are never found.
      *
+     * <p>The tree of the expressions is not always a tree: two cursors of
+     * the same kind, with the same name and on the same lines, share one
+     * identity, and a cursor may then be found among its own children.
+     * The cursors that are being looked through are remembered, so that
+     * such a cycle ends the walk instead of lasting forever - otherwise a
+     * header with a deeply nested expression takes the whole analysis down
+     * with a stack overflow.
+     *
      * @param expression the expression to look into
      * @param children  the children of every cursor of the unit
      * @return the call the expression holds, or null when it holds none
      */
     private CursorInfo callBelow(CursorInfo expression, Map<String, List<CursorInfo>> children) {
-        for (CursorInfo child : children.getOrDefault(expression.id(), List.of())) {
-            if (child.kind() == CursorKind.CALL_EXPR) {
-                return child;
-            }
+        return callBelow(expression, children, new HashSet<>(), 0);
+    }
+
+    /** The call that an expression holds, when it holds one. */
+    private CursorInfo callBelow(CursorInfo expression, Map<String, List<CursorInfo>> children,
+                                 Set<String> path, int depth) {
+        if (depth > MAX_EXPRESSION_DEPTH || !path.add(expression.id())) {
+            return null;
         }
-        for (CursorInfo child : children.getOrDefault(expression.id(), List.of())) {
-            if (child.kind() != CursorKind.UNEXPOSED_EXPR) {
-                continue;
+        try {
+            for (CursorInfo child : children.getOrDefault(expression.id(), List.of())) {
+                if (child.kind() == CursorKind.CALL_EXPR) {
+                    return child;
+                }
             }
-            CursorInfo inner = callBelow(child, children);
-            if (inner != null) {
-                return inner;
+            for (CursorInfo child : children.getOrDefault(expression.id(), List.of())) {
+                if (child.kind() != CursorKind.UNEXPOSED_EXPR) {
+                    continue;
+                }
+                CursorInfo inner = callBelow(child, children, path, depth + 1);
+                if (inner != null) {
+                    return inner;
+                }
             }
+            return null;
+        } finally {
+            path.remove(expression.id());
         }
-        return null;
     }
 
     /** The signatures of the code lines of a range. */

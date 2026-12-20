@@ -167,6 +167,12 @@ class KotlinAnalysisTest {
         // reads it, so the rule that reports the accesses to the global state
         // of another package finds nothing.
         expected.put("GLOBAL_DATA_ACCESS", 0);
+        // Every type of the sample that carries state keeps it behind a
+        // property, and the compiler writes the accessor of a property
+        // as a member of its own, so no type of the sample hands out
+        // every attribute it has with at most two methods: the rule of
+        // the exposed state finds nothing here.
+        expected.put("EXPOSED_STATE", 0);
         assertEquals(expected, hits, "the sample does not exercise the rule set as it should");
         assertEquals(43, analyse().flaws().size());
     }

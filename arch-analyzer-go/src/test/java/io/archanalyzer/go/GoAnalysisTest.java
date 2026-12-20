@@ -223,7 +223,11 @@ class GoAnalysisTest {
         // of the method now, and the method of the sample that the old
         // criterion reported reads twelve attributes of another type and calls
         // no external method at all - so the sample has one finding less.
-        assertEquals(25, result.flaws().size(), "the hits of the sample: " + hits);
+        // The rule of the exposed state asks for a type that hands out every
+        // one of its attributes and keeps no behaviour; four types of the
+        // sample are of that kind (Invoice, Order, Quote and AuditReport),
+        // so the sample has four findings more.
+        assertEquals(29, result.flaws().size(), "the hits of the sample: " + hits);
     }
 
     private FlawInstance flaw(String id, String entityFqn) {

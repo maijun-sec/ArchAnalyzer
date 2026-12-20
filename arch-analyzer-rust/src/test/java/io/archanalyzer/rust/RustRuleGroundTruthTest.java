@@ -129,6 +129,15 @@ class RustRuleGroundTruthTest {
     @DisplayName("the rules of the simple kinds fire on their own samples")
     void theRulesOfTheSimpleKindsFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("simple.json"), RULES.resolve("simple"), List.of(
+                finding("EXPOSED_STATE", "simple.exposed.Exposed", "HIGH", 3.6,
+                        "is_interface", 0.0, "noa", 12.0, "npa", 12.0, "is_enum", 0.0,
+                        "nom", 0.0),
+                finding("EXPOSED_STATE", "simple.data.Carrier", "MEDIUM", 2.0 * (1.0 + 0.0 / 3.0) * 0.6,
+                        "is_interface", 0.0, "noa", 3.0, "npa", 3.0, "is_enum", 0.0,
+                        "nom", 1.0),
+                finding("EXPOSED_STATE", "simple.shotgun.Shared", "MEDIUM", 2.0 * (1.0 + 0.0 / 3.0) * 0.6,
+                        "is_interface", 0.0, "noa", 3.0, "npa", 3.0, "is_enum", 0.0,
+                        "nom", 0.0),
                 // The two packages of the sample write the same block, so
                 // the copy that crosses the packages is the external
                 // duplication of the inFusion documentation.
@@ -172,6 +181,7 @@ class RustRuleGroundTruthTest {
                         "MEDIUM", 1.76, "dup_lines_sibling", 11.0),
                 finding("SIGNIFICANT_SIBLING_DUPLICATION", "simple.sibling.SiblingTwo",
                         "MEDIUM", 1.76, "dup_lines_sibling", 11.0),
+                finding("DATA_CLASS", "simple.exposed.Exposed", "LOW", 0.8, "nom_nonacc", 0.0, "wmc_sub", 0.0, "noa", 12.0),
                 finding("DATA_CLASS", "simple.data.Carrier", "LOW", 0.4,
                         "noa", 3.0, "nom_nonacc", 1.0, "wmc_sub", 1.0),
                 finding("DATA_CLASS", "simple.shotgun.Shared", "LOW", 0.4,
@@ -336,6 +346,7 @@ class RustRuleGroundTruthTest {
     @DisplayName("the rules of the methods fire on their own samples")
     void theRulesOfTheMethodsFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("method.json"), RULES.resolve("method"), List.of(
+                finding("EXPOSED_STATE", "method.envy.Bag", "HIGH", 3.6, "is_interface", 0.0, "is_enum", 0.0, "nom", 0.0, "npa", 6.0, "noa", 6.0),
                 finding("BLOB_OPERATION", "method.complex.ComplexOne.complex(1)",
                         "MEDIUM", 3.2, "cyclo", 22.0, "loc", 67.0),
                 finding("FEATURE_ENVY", "method.envy.Envious.total(1)", "MEDIUM", 2.4,

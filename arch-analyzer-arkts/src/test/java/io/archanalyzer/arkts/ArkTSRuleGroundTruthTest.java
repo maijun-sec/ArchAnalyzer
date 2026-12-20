@@ -83,6 +83,9 @@ class ArkTSRuleGroundTruthTest {
     @DisplayName("the rules of the simple kinds fire on their own samples")
     void theRulesOfTheSimpleKindsFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("simple.json"), RULES.resolve("simple"), List.of(
+                finding("EXPOSED_STATE", "exposed.Exposed", "MEDIUM", 2.0 * (1.0 + 2.0 / 10.0) * 0.6,
+                        "is_enum", 0.0, "nom", 0.0, "npa", 12.0, "noa", 12.0,
+                        "is_interface", 0.0),
                 // The two packages of the sample write the same block, so
                 // the copy that crosses the packages is the external
                 // duplication of the inFusion documentation.
