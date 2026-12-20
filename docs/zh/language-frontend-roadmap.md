@@ -340,6 +340,8 @@ arch-analyzer analyze --model model.json -o report.json --html report.html
 
 | 42 | P1 | **JSX 元素不是调用** —— React 的标记不是调用表达式，但它就是一次调用：元素 `<OrderCard order={order} />` 构造了组件 OrderCard，而体遍历只认自己会的那几种调用形态 | **已修。** 体遍历现在认 JSX 元素，并把它读成对它所指组件的一次调用：标签指向工程里的类型就是构造那个类型，标签指向工程里的成员就是调用那个成员。回归测试 `TypeScriptJsxTest`（4 例）；把修法关掉后 4 例中 2 例失败（D209） |
 
+| 43 | P1 | **这门语言的模块只按一种写法读** —— 写成 CommonJS 的工程用 `module.exports` 交出自己的类型、用一次 `require` 调用够到它需要的模块，barrel 则用带模块说明符的导出声明交出另一个模块的名字；提取器只读 `ImportDeclaration`，于是 CommonJS 工程里的类型没有暴露，「未被充分利用的接口」判据在它们身上永远触发不了，JavaScript 工程里相对的 `require` 也从来找不到它指名的 `.js` 文件 | **已修。** 这门语言 import 的每一种写法都被读了：`require` 的调用是一次 import，带着它绑定的名字；`module.exports` 与 `exports.Name` 是文件交出名字的方式（所以它交出的类型是已暴露的）；`import x = require(...)` 是一次 import；`require` 绑定而没人用的名字是未使用的 import；带模块说明符的 `ExportDeclaration` 是对 barrel 背后模块的一次 import。真实工程实测（一个 npm 库，109 个文件）：已暴露的类型从 **0** 个变成 82 个里的 **78** 个，「未被充分利用的接口」从 0 条涨到 **59** 条，发现从 **202** 条变成 **261** 条。回归测试 `TypeScriptCommonJsTest`（7 例）；把修法关掉后 7 例中 3 例失败（D210） |
+
 ### 7.2 已知而未修（写在这里，不藏着）
 
 | # | 级别 | 发现 | 决定 |
