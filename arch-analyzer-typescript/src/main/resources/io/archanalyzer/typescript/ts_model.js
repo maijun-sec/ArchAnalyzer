@@ -401,6 +401,7 @@ function buildModel(root, excludes, mode, project) {
   for (const file of files) {
     file.projectFiles = byPath;
     file.projectConfig = project;
+    file.suffixes = dialect.suffixes;
     collectImports(file);
   }
   const ctx = {
@@ -635,34 +636,175 @@ function lineOf(file, position) {
  */
 function collectImports(file) {
   for (const statement of file.sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement)) {
+    if (ts.isImportDeclaration(statement)) {
+      collectEsImport(file, statement);
       continue;
     }
-    // The names the imports of the file bind are the names a global
-    // variable may be known by: a variable that is imported under another
-    // name is read under that name.
-    for (const name of boundNames(statement)) {
+    // `export { A } from './other'` and `export * from './other'` are an
+    // import of the module that is named: the file reaches it, and the
+    // names it hands out are the names of that module.
+    if (ts.isExportDeclaration(statement) && statement.moduleSpecifier
+        && ts.isStringLiteral(statement.moduleSpecifier)) {
+      collectEsImport(file, statement);
+      continue;
+    }
+    // `import x = require('./other')` is an import of the TypeScript
+    // family, and it binds a name the way an import declaration does.
+    if (ts.isImportEqualsDeclaration(statement) && ts.isExternalModuleReference(statement.moduleReference)) {
+      const specifier = statement.moduleReference.expression;
+      if (!ts.isStringLiteral(specifier)) {
+        continue;
+      }
+      const name = statement.name.text;
       file.importedNames.add(name);
-    }
-    const specifier = statement.moduleSpecifier;
-    if (!ts.isStringLiteral(specifier)) {
+      collectExpectedTypes(file, specifier.text, [[name, name]]);
       continue;
     }
-    const moduleName = specifier.text;
-    if (!moduleName.startsWith('./') && !moduleName.startsWith('../')) {
-      continue;
-    }
-    const clause = statement.importClause;
-    if (!clause || !clause.namedBindings || !ts.isNamedImports(clause.namedBindings)) {
-      continue;
-    }
-    for (const element of clause.namedBindings.elements) {
-      const imported = element.propertyName ? element.propertyName.text : element.name.text;
-      if (declaresType(file, moduleName, imported)) {
-        file.expectedTypes.add(element.name.text);
+    // `const { A } = require('./other')` is an import of the CommonJS
+    // way: the names it binds are the names of the module it names.
+    if (ts.isVariableStatement(statement)) {
+      for (const declaration of statement.declarationList.declarations) {
+        const required = requireCall(declaration.initializer);
+        if (!required) {
+          continue;
+        }
+        const pairs = requiredPairs(declaration.name);
+        for (const pair of pairs) {
+          file.importedNames.add(pair[1]);
+        }
+        collectExpectedTypes(file, required, pairs);
       }
     }
   }
+}
+
+/**
+ * The import of an ES module, with the names it binds.
+ *
+ * <p>The names the imports of the file bind are the names a global
+ * variable may be known by: a variable that is imported under another
+ * name is read under that name.
+ *
+ * <p>A re-export is an import as well: `export { A } from './other'`
+ * binds the name A of the module './other', and `export * from
+ * './other'` binds every name of it. The names of a star re-export
+ * cannot be enumerated here, so only the module itself is reached.
+ */
+function collectEsImport(file, statement) {
+  for (const name of boundNames(statement)) {
+    file.importedNames.add(name);
+  }
+  const specifier = statement.moduleSpecifier;
+  if (!ts.isStringLiteral(specifier)) {
+    return;
+  }
+  collectExpectedTypes(file, specifier.text, importPairs(statement));
+}
+
+/**
+ * The names that an import or a re-export binds, with the names they
+ * carry in the module they come from.
+ *
+ * <p>An import binds a name of its own and reads it under the name of
+ * the module: `import { A as B }` binds B and reads A. A re-export hands
+ * the names of the module out under the names it writes: `export { A as
+ * B } from './other'` hands A out as B.
+ */
+function importPairs(statement) {
+  const pairs = [];
+  if (ts.isImportDeclaration(statement)) {
+    const clause = statement.importClause;
+    if (clause && clause.namedBindings && ts.isNamedImports(clause.namedBindings)) {
+      for (const element of clause.namedBindings.elements) {
+        const local = element.name.text;
+        const source = element.propertyName ? element.propertyName.text : local;
+        pairs.push([source, local]);
+      }
+    }
+    return pairs;
+  }
+  const clause = statement.exportClause;
+  if (clause && clause.elements) {
+    for (const specifier of clause.elements) {
+      const source = specifier.propertyName || specifier.name;
+      const local = specifier.name;
+      if (source && ts.isIdentifier(source) && local && ts.isIdentifier(local)) {
+        pairs.push([source.text, local.text]);
+      }
+    }
+  }
+  return pairs;
+}
+
+/**
+ * The names that a module of the project is expected to hold.
+ *
+ * <p>A name that is imported from a relative path belongs to the project:
+ * when the project does not hold it, the model misses a type that is
+ * really there. A name that comes from a package belongs to a library,
+ * and its absence from the model is not a gap in it.
+ */
+function collectExpectedTypes(file, moduleName, pairs) {
+  if (!moduleName.startsWith('./') && !moduleName.startsWith('../')) {
+    return;
+  }
+  for (const pair of pairs) {
+    if (declaresType(file, moduleName, pair[0])) {
+      file.expectedTypes.add(pair[1]);
+    }
+  }
+}
+
+/**
+ * The module a call of `require` names, when the call is one.
+ *
+ * <p>The call is the import of the CommonJS way: `require('./other')`
+ * names the file the module comes from, the way an import declaration
+ * does.
+ */
+function requireCall(node) {
+  if (!node || !ts.isCallExpression(node)) {
+    return null;
+  }
+  if (!ts.isIdentifier(node.expression) || node.expression.text !== 'require') {
+    return null;
+  }
+  if (node.arguments.length !== 1) {
+    return null;
+  }
+  const argument = node.arguments[0];
+  return ts.isStringLiteral(argument) ? argument.text : null;
+}
+
+/**
+ * The names that a binding of a CommonJS import binds, with the names
+ * they carry in the module they come from.
+ *
+ * <p>`const { A, B } = require('./other')` binds the names of the object
+ * the module hands out, and `const other = require('./other')` binds the
+ * module itself. A name that is bound under another name reads the name
+ * of the module: `const { A: B } = require('./other')` binds B and reads
+ * A.
+ */
+function requiredPairs(name) {
+  if (ts.isIdentifier(name)) {
+    return [[name.text, name.text]];
+  }
+  if (ts.isObjectBindingPattern(name)) {
+    const pairs = [];
+    for (const element of name.elements) {
+      if (!ts.isIdentifier(element.name)) {
+        continue;
+      }
+      const local = element.name.text;
+      const source = element.propertyName && ts.isIdentifier(element.propertyName)
+        ? element.propertyName.text
+        : local;
+      pairs.push([source, local]);
+    }
+    return pairs;
+  }
+  return [];
 }
 
 /** Whether the file a relative import points at declares a type of that name. */
@@ -701,8 +843,8 @@ function declaresType(file, moduleName, name) {
 function resolveModule(file, moduleName) {
   const directory = path.dirname(file.path);
   const base = path.resolve(directory, moduleName);
-  const candidates = [base + '.ts', base + '.tsx',
-    path.join(base, 'index.ts'), path.join(base, 'index.tsx')];
+  const suffixes = file.suffixes || ['.ts', '.tsx'];
+  const candidates = moduleCandidates(base, suffixes);
   for (const candidate of aliasedCandidates(file, moduleName)) {
     candidates.push(candidate);
   }
@@ -713,6 +855,27 @@ function resolveModule(file, moduleName) {
     }
   }
   return null;
+}
+
+/**
+ * The files a name of a module stands for.
+ *
+ * <p>The name stands for the file that carries the extension of the
+ * dialect, and for the file of the directory of that name. A name that
+ * already carries an extension stands for the file itself: the import of
+ * a CommonJS module often writes it.
+ */
+function moduleCandidates(base, suffixes) {
+  const candidates = [];
+  for (const suffix of suffixes) {
+    if (base.endsWith(suffix)) {
+      candidates.push(base);
+      continue;
+    }
+    candidates.push(base + suffix);
+    candidates.push(path.join(base, 'index' + suffix));
+  }
+  return candidates;
 }
 
 /**
@@ -770,9 +933,12 @@ function aliasedCandidates(file, moduleName) {
     candidates.push(path.resolve(base, moduleName));
   }
   const expanded = [];
+  const suffixes = file.suffixes || ['.ts', '.tsx'];
   for (const candidate of candidates) {
-    expanded.push(candidate + '.ts', candidate + '.tsx');
-    expanded.push(path.join(candidate, 'index.ts'), path.join(candidate, 'index.tsx'));
+    for (const suffix of suffixes) {
+      expanded.push(candidate + suffix);
+      expanded.push(path.join(candidate, 'index' + suffix));
+    }
   }
   return expanded;
 }
@@ -860,6 +1026,13 @@ function registerPackage(ctx, fqn, simpleName, parent, depth) {
  * exported at the bottom of the file with `export { Name }` carries no
  * modifier at all, and the statement is the only place where the
  * exposure shows.
+ *
+ * <p>The CommonJS way of handing a name out is the assignment to
+ * `module.exports` or to `exports`: `module.exports = Name` hands out
+ * the name Name, `module.exports = { A, B }` hands out the names A and
+ * B, and `exports.Name = ...` hands out the name Name. A name that is
+ * written as a property of the object that is handed out is the name
+ * of the property, for the object is what the module gives away.
  */
 function exportedNames(statements) {
   const names = new Set();
@@ -877,9 +1050,60 @@ function exportedNames(statements) {
       }
     } else if (ts.isExportAssignment(statement) && ts.isIdentifier(statement.expression)) {
       names.add(statement.expression.text);
+    } else if (ts.isExpressionStatement(statement)) {
+      for (const name of commonJsExported(statement.expression)) {
+        names.add(name);
+      }
     }
   }
   return names;
+}
+
+/**
+ * The names that an expression hands out in the CommonJS way.
+ *
+ * <p>The expression is the right hand side of an assignment to
+ * `module.exports` or to `exports`, or an assignment to a property of
+ * `module.exports`. An object literal hands out the names of its
+ * properties, and a name hands out itself.
+ */
+function commonJsExported(expression) {
+  const names = [];
+  if (!ts.isBinaryExpression(expression) || expression.operatorToken.kind !== ts.SyntaxKind.EqualsToken) {
+    return names;
+  }
+  const left = expression.left;
+  const right = expression.right;
+  if (isModuleExports(left)) {
+    if (ts.isIdentifier(right)) {
+      names.push(right.text);
+    } else if (ts.isObjectLiteralExpression(right)) {
+      for (const property of right.properties) {
+        if (ts.isShorthandPropertyAssignment(property)) {
+          names.push(property.name.text);
+        } else if (ts.isPropertyAssignment(property) && ts.isIdentifier(property.name)) {
+          names.push(property.name.text);
+        }
+      }
+    }
+    return names;
+  }
+  // `exports.Name = ...` and `module.exports.Name = ...`.
+  if (ts.isPropertyAccessExpression(left) && ts.isIdentifier(left.name)) {
+    const owner = left.expression;
+    if ((ts.isIdentifier(owner) && owner.text === 'exports') || isModuleExports(owner)) {
+      names.push(left.name.text);
+    }
+  }
+  return names;
+}
+
+/** Whether the expression is `module.exports`. */
+function isModuleExports(expression) {
+  return ts.isPropertyAccessExpression(expression)
+    && ts.isIdentifier(expression.expression)
+    && expression.expression.text === 'module'
+    && expression.name.text === 'exports';
 }
 /** Registers the types, their attributes and their members. */
 function collectTypes(ctx) {
@@ -1618,16 +1842,43 @@ function recordUnusedImports(ctx) {
     }
     const body = bodyWithoutImports(file);
     for (const statement of file.sourceFile.statements) {
-      if (!ts.isImportDeclaration(statement)) {
-        continue;
-      }
-      for (const name of boundNames(statement)) {
+      for (const name of boundNamesOf(statement)) {
         if (!mentions(body, name)) {
           owner.unusedImports.push(name);
         }
       }
     }
   }
+}
+
+/**
+ * The names that an import statement binds in the file that writes it.
+ *
+ * <p>An import declaration binds the names it imports, an import equals
+ * binds the name it is written under, and a call of `require` binds the
+ * names of the object that the module hands out.
+ */
+function boundNamesOf(statement) {
+  if (ts.isImportDeclaration(statement)) {
+    return boundNames(statement);
+  }
+  if (ts.isImportEqualsDeclaration(statement)
+      && ts.isExternalModuleReference(statement.moduleReference)) {
+    return [statement.name.text];
+  }
+  if (ts.isVariableStatement(statement)) {
+    const names = [];
+    for (const declaration of statement.declarationList.declarations) {
+      if (!requireCall(declaration.initializer)) {
+        continue;
+      }
+      for (const pair of requiredPairs(declaration.name)) {
+        names.push(pair[1]);
+      }
+    }
+    return names;
+  }
+  return [];
 }
 
 /** The type that owns the imports of the file. */
@@ -1669,6 +1920,25 @@ function bodyWithoutImports(file) {
   for (const statement of file.sourceFile.statements) {
     if (ts.isImportDeclaration(statement)) {
       ranges.push([statement.getStart(file.sourceFile), statement.getEnd()]);
+      continue;
+    }
+    // `import x = require('./other')` is an import as well, and the name
+    // it binds is not a use of it.
+    if (ts.isImportEqualsDeclaration(statement)
+        && ts.isExternalModuleReference(statement.moduleReference)) {
+      ranges.push([statement.getStart(file.sourceFile), statement.getEnd()]);
+      continue;
+    }
+    // The names a call of `require` binds are written in the call itself,
+    // so the declaration is cut out as well: a name that is written
+    // nowhere else is a name that nothing uses.
+    if (ts.isVariableStatement(statement)) {
+      for (const declaration of statement.declarationList.declarations) {
+        if (!requireCall(declaration.initializer)) {
+          continue;
+        }
+        ranges.push([declaration.getStart(file.sourceFile), declaration.getEnd()]);
+      }
     }
   }
   if (ranges.length === 0) {
