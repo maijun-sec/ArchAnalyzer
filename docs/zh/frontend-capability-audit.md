@@ -189,7 +189,7 @@
 
 > **测试资源的覆盖缺口**：`arch-analyzer-cxx/src/test/resources` 里 `switch`/`case`、`try`/`catch`、三元、`&&`/`||`、lambda、enum、union、匿名聚合体、`operator` 重载、转换运算符、`friend`、`typedef`/`using`、`#define`/`#if`、多重继承、位域、函数指针、`noexcept`、`constexpr`、`goto`、VLA **一次都没出现**。上面几条高严重度缺口之所以能长期存在，原因就在这里。
 
-### 3.4 TypeScript / JavaScript（`arch-analyzer-typescript`，20 条）
+### 3.4 TypeScript / JavaScript（`arch-analyzer-typescript`，19 条）
 
 TypeScript 与 JavaScript 共用同一个提取器（`ts_model.js`），规则阈值不同。
 
@@ -199,7 +199,7 @@ TypeScript 与 JavaScript 共用同一个提取器（`ts_model.js`），规则�
 | 重载与抽象/接口签名 | `MethodDeclaration` 的 `body === undefined` vs 有体 | 成员 FQN 是 `Type.name(arity)`，`addMember` 保留**第一个**同 FQN 的声明、其余丢弃并告警（`ts_model.js:935-945`）；复杂度只在 `if (node.body)` 时才量（`:985-989`） | 重载集**保留的是签名、丢掉的是实现**：LOC、NLOC、CYCLO/WMC、ATFD/LAA/FDP、CALL/ACCESS 全部丢失 → LONG_METHOD、COMPLEX_METHOD、FEATURE_ENVY、GOD_CLASS 全部偏低 | 高 | ✅ 已修：同名同元数时保留**有体**的那份，签名并入它（自由函数的重载同样处理） |
 | CommonJS 的 `require` / `module.exports` / `export =` / `import =` | `ImportEqualsDeclaration`、`require` 的 `CallExpression`、`module.exports` 赋值 | 只读 `ImportDeclaration`（`ts_model.js:558-587`）；`resolveModule` 只试 `.ts`/`.tsx`/`index.ts`（`:611-623`）；`require` 的调用没有目标成员 → 无边 | 全部耦合：CBO、扇入扇出、CE/CA/IF、EXCESSIVE_COUPLING、SAP_BREAKER、UNSTABLE_DEPENDENCIES、包环 —— **整个 JS 方言**在 CommonJS 项目上失效 | 高 | 把 `require("./x")` / `import x = require("./x")` 当相对 ES import 解析 |
 | 再导出 / barrel 文件 | `ExportDeclaration`（`export * from`、`export {a as b} from`） | 没有处理（`:509-538`、`:654-689`） | 包 CE/CA/IF、REFER、包环、SAP_BREAKER、UNSTABLE_DEPENDENCIES | 高 | 带模块说明符的 `ExportDeclaration` 当作对被导出名字的 import |
-| `tsconfig.json` 从不读 | `ts.readConfigFile` / `ts.parseJsonConfigFileContent` | 编译选项写死（`ts_model.js:210-222`），全文件没有 `tsconfig` 字样 | 路径别名（`@app/core/...`）的 import 全部不可解 → REFER/CALL 边缺失、扇入扇出错、包环检测失效、完备度算错 | 高 | 读 `tsconfig.json`，把 `paths`/`baseUrl`/`jsx` 喂给 `compilerOptions()` 与 `resolveModule` |
+| `tsconfig.json` 从不读 | `ts.readConfigFile` / `ts.parseJsonConfigFileContent` | 编译选项写死（`ts_model.js:181-193`），全文件没有 `tsconfig` 字样 | 路径别名（`@app/core/...`）的 import 全部不可解 → REFER/CALL 边缺失、扇入扇出错、包环检测失效、完备度算错 | 高 | ✅ 已修：脚本用编译器自己读工程的 `tsconfig.json`（分析根目录往上最近的那一个，`ts.readConfigFile` 与 `ts.parseJsonConfigFileContent`，`ts_model.js:233`），把 `baseUrl`、`paths`、`jsx` 喂给编译器的选项（`ts_model.js:181`），于是编译器能解析带别名的 import。脚本对 import 的事实也用同一套别名规则解析（`ts_model.js:729`）。回归测试 `TypeScriptPathAliasTest`（4 例）；把修法关掉后 4 例中 3 例失败 |
 | JSX 组件不是调用 | `JsxSelfClosingElement` / `JsxElement` | 体遍历只认 `NewExpression`、`AsExpression`、`CallExpression`、`PropertyAccessExpression`（`ts_model.js:1717-1747`）；JSX 元素**不是** `CallExpression` | React 代码库里 `<OrderCard order={order} />` 不产生 CALL 边 → CBO、CLIENT_CLASSES、UNUSED_MEMBERS、MESSAGE_CHAINS、FEATURE_ENVY 都在空图上算 | 高 | 把标识符形式的 JSX 标签当作对该组件的调用 |
 | 私有 `#` 字段 | `PropertyDeclaration` 的 `PrivateIdentifier` 名字 | `propertyName()` 只接受标识符/字符串/数字字面量（`:846-855`）→ 属性根本不建；体里仍读 `this.#x` → 查找失败并记成**未解析 FIELD 引用**（`:1826-1836`） | NOA、TCC/LCC（私有状态不可见 → 内聚看起来不对）、ATFD/LAA、准确率报告里的假缺口 | 中 | ✅ 已修：接受 `PrivateIdentifier` 作为属性名，并解析成 owner 的属性（`#` 字段按语言是 private，级别也一并改正） |
 | JavaScript 的可见性 | 修饰符（JavaScript 没有）与声明所在的**作用域** | `visibilityOf()` 对整个 JavaScript 方言一律返回包级（`ts_model.js:2926-2928`） | `NPA`（公开属性数）在 JavaScript 上**恒为 0**，`NOPUBM` 同为 0 → 封装度量读反，任何用到 `NPA` 的判据在 JavaScript 上都是死的 | 高 | ✅ 已修：JavaScript 没有访问控制，**类里的成员记为公开**（`#` 开头的私有字段仍是私有），**文件作用域的声明仍记为包级**（语言把它们绑在那个文件里）。回归测试 `JavaScriptVisibilityTest` 5 例；回退后 3 例失败（`NPA` 期望 3、实际 0） |

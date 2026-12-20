@@ -326,6 +326,8 @@ the conclusions and the fix records are below; the four design reports are the r
 
 | 40 | P1 | **A mixed ArkTS project lost the half of it that was written in TypeScript** - the frontend of ArkTS read the files of the language only, so a project that writes part of its code in ".ts" lost whole packages and whole types | **Fixed.** The frontend reads the files of both extensions now, and a relative import is resolved to a ".ets" file or to a ".ts" file, in the order of the compiler of ArkTS; a declaration file (".d.ts") is left out, for it states a shape without writing it. The regression test is `ArkTSMixedProjectTest` (4 cases); with the fix turned off 2 of the 4 fail (D207) |
 
+| 41 | P1 | **The configuration of a TypeScript project was never read** - the compiler options were hard coded, so an import that carried an alias of the "paths" of the tsconfig.json named nothing: no type, no call, no coupling, and no gap either | **Fixed.** The script reads the tsconfig.json of the project with the compiler itself and feeds `baseUrl`, `paths` and `jsx` into the options of the compiler, and it resolves the aliases the same way for the facts of the imports. The regression test is `TypeScriptPathAliasTest` (4 cases); with the fix turned off 3 of the 4 fail (D208) |
+
 ### 7.2 Known but not fixed (written here, not hidden)
 
 | # | Level | Finding | Decision |

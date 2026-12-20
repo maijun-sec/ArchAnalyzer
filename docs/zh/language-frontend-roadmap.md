@@ -336,6 +336,8 @@ arch-analyzer analyze --model model.json -o report.json --html report.html
 
 | 40 | P1 | **混合的 ArkTS 工程里写成 TypeScript 的那一半整体丢失** —— ArkTS 的前端只读这门语言的文件，于是把部分代码写成 `.ts` 的工程丢了整包与整类型 | **已修。** 前端现在读两种扩展名的文件，相对 import 按编译器自己的顺序解析到 `.ets` 文件或 `.ts` 文件；声明文件（`.d.ts`）只写出形状、不写实现，所以不读。回归测试 `ArkTSMixedProjectTest`（4 例）；把修法关掉后 4 例中 2 例失败（D207） |
 
+| 41 | P1 | **TypeScript 工程的配置从来没被读过** —— 编译器的选项写死，于是带着 `tsconfig.json` 的「paths」别名的 import 指不到任何东西：没有类型、没有调用、没有耦合，也没有缺口 | **已修。** 脚本用编译器自己读工程的 `tsconfig.json`，把 `baseUrl`、`paths`、`jsx` 喂给编译器的选项，import 的事实也用同一套别名规则解析。回归测试 `TypeScriptPathAliasTest`（4 例）；把修法关掉后 4 例中 3 例失败（D208） |
+
 ### 7.2 已知而未修（写在这里，不藏着）
 
 | # | 级别 | 发现 | 决定 |
