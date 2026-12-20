@@ -138,6 +138,41 @@ const ARKUI_DECORATORS = new Set([
 ]);
 
 /**
+ * The builders of the user interface of ArkUI.
+ *
+ * A builder is a function of the framework that the project calls without a
+ * receiver: Column() { Text('x') } is the way a component writes the tree of
+ * its interface. The framework is not part of the project, so the compiler
+ * does not know these names and the frontend has to know them itself.
+ *
+ * The list is the one of ArkUI of OpenHarmony: the containers, the basic
+ * components, the pickers and the two functions that write a part of a tree
+ * over a list. A name that is not in the list is not a builder, and a call of
+ * it stays what it was: a name that the model does not hold.
+ */
+const ARKUI_BUILDERS = new Set([
+  // The containers.
+  'Column', 'Row', 'Flex', 'Stack', 'Grid', 'GridRow', 'GridCol', 'GridItem',
+  'List', 'ListItem', 'Scroll', 'Swiper', 'SwiperItem', 'Tabs', 'TabContent',
+  'Navigation', 'NavDestination', 'NavRouter', 'NavPathStack', 'SideBarContainer',
+  'Split', 'WaterFlow', 'FlowItem', 'RelativeContainer', 'Panel', 'FormComponent',
+  'Menu', 'MenuItem', 'MenuItemGroup', 'SubMenu', 'MenuBar',
+  // The basic components.
+  'Text', 'Span', 'Image', 'Video', 'Audio', 'Canvas', 'Button', 'TextInput',
+  'TextArea', 'Search', 'Toggle', 'Checkbox', 'Radio', 'Select', 'Slider',
+  'Progress', 'LoadingProgress', 'Divider', 'Blank', 'Badge', 'Chip', 'Countdown',
+  'DataPanel', 'Gauge', 'ImageAnimator', 'QRCode', 'Marquee', 'RichEditor',
+  'SymbolGlyph', 'XComponent', 'TextClock', 'TextTimer', 'Hyperlink', 'SaveButton',
+  'PasteButton', 'RemoteWindow', 'AlphabetIndexer', 'ContentSlot',
+  // The pickers.
+  'DatePicker', 'DatePickerDialog', 'TimePicker', 'TimePickerDialog',
+  'MonthPicker', 'MonthPickerDialog', 'YearPicker', 'YearPickerDialog',
+  'CalendarPicker', 'TextPicker',
+  // The functions that write a part of a tree over a list.
+  'ForEach', 'LazyForEach', 'Repeat',
+]);
+
+/**
  * The levels of visibility, as the contract of the core names them.
  */
 const VISIBILITY_PUBLIC = 'PUBLIC';
@@ -295,6 +330,7 @@ function buildModel(root, excludes) {
     typeByDeclaration: new Map(),
     attributes: new Map(),
     members: new Map(),
+    builders: new Map(),
     relations: [],
     references: {
       total: 0,
@@ -313,6 +349,7 @@ function buildModel(root, excludes) {
   markAccessors(ctx);
   analyseMembers(ctx);
   recordGlobalAccesses(ctx);
+  registerBuilders(ctx);
   buildRelations(ctx);
 
   return {
@@ -1999,6 +2036,11 @@ function walkBody(ctx, checker, member) {
         }
       }
     }
+    if (isUiDescription(node)) {
+      // The tree of the user interface: the builder is called and the
+      // tree follows it in a block.
+      handleCall(ctx, checker, member, node);
+    }
     if (ts.isCallExpression(node)) {
       if (ts.isPropertyAccessExpression(node.expression)) {
         callees.add(node.expression);
@@ -2053,6 +2095,15 @@ function handleCall(ctx, checker, member, call) {
       referenceType(ctx, REFERENCE_CALL, member.file, name, false, line, true);
     } else if (!owner && ts.isIdentifier(callee) && isProjectName(ctx, checker, callee)) {
       referenceType(ctx, REFERENCE_CALL, member.file, name, false, line, true);
+    } else if (!owner && ts.isIdentifier(callee) && isArkUiBuilder(ctx, checker, callee, name)) {
+      // The call is a call of a builder of the framework of the user
+      // interface. The builder enters the model as a free function of the
+      // package that calls it, and the call is counted as a call of it.
+      const builder = builderMember(ctx, member, name, arity, line);
+      if (builder) {
+        referenceType(ctx, REFERENCE_CALL, member.file, name, true, line, true);
+        member.calledMethods.push(builder.fqn);
+      }
     }
     return;
   }
@@ -2067,6 +2118,142 @@ function handleCall(ctx, checker, member, call) {
   const attribute = accessorAttribute(ctx, target.ownerFqn, target.simpleName, target.arity);
   if (attribute) {
     addDataAccess(member, attribute.ownerFqn, attribute.simpleName, true);
+  }
+}
+
+/**
+ * Whether a call is a call of a builder of the user interface.
+ *
+ * A builder is a function of the framework of ArkUI, and the project calls
+ * it without a receiver: Column() { Text('x') } is the way a component
+ * writes the tree of its interface. The framework is not part of the
+ * project, so the compiler does not know these names and the frontend has
+ * to know them itself.
+ *
+ * The name is told apart by the list of the builders and by the fact that
+ * the compiler binds it to nothing: a name the project declares itself, or
+ * a name a parameter or a local variable carries, is a name of the project
+ * and not a name of the framework.
+ */
+function isArkUiBuilder(ctx, checker, node, name) {
+  if (!ARKUI_BUILDERS.has(name)) {
+    return false;
+  }
+  const symbol = symbolOf(checker, node);
+  if (!symbol) {
+    // The compiler knows nothing about the name: it belongs to the
+    // framework and to nothing else.
+    return true;
+  }
+  const declarations = symbol.declarations || [];
+  for (const declaration of declarations) {
+    const source = declaration.getSourceFile ? declaration.getSourceFile() : null;
+    if (source && ctx.byPath.has(normalizePath(source.fileName))) {
+      // The project declares the name itself - a variable, a parameter,
+      // a type or a function of it: the project wins over the framework.
+      return false;
+    }
+  }
+  // A name of a library is a name of the framework as well: the compiler
+  // binds Text to the interface of the DOM, and the builder of the user
+  // interface carries the same name.
+  return true;
+}
+
+/**
+ * Whether a node is the description of a component of the user interface.
+ *
+ * ArkUI writes the tree of an interface in a way of its own: the builder
+ * is called and the tree follows it in a block, as in Column() { Text('x') }.
+ * The compiler of ArkTS reads such a call as a node of its own and not as a
+ * call, so the frontend has to tell it apart: the name of the node is the
+ * name of the kind in the compiler.
+ */
+function isUiDescription(node) {
+  return ts.SyntaxKind[node.kind] === 'EtsComponentExpression';
+}
+
+/**
+ * The member of the model that stands for a builder of ArkUI.
+ *
+ * The builder belongs to the framework and to no type of the project, so
+ * the model holds it as a free function of the package that calls it: the
+ * package writes the tree of the user interface, and the tree is a part of
+ * the code of the package. The member has no lines of its own, for the
+ * builder is written by nobody.
+ *
+ * A builder is one member of a package, whatever the number of arguments
+ * the calls of it use: the tree is the same tree.
+ */
+function builderMember(ctx, member, name, arity, line) {
+  const key = member.packageFqn + ' ' + name;
+  const known = ctx.builders.get(key);
+  if (known) {
+    return known;
+  }
+  const fqn = member.packageFqn + '.' + name + '(' + arity + ')';
+  if (ctx.members.has(fqn)) {
+    // The project declares a function of that name itself: the project
+    // wins over the framework.
+    return null;
+  }
+  const builder = {
+    fqn: fqn,
+    simpleName: name,
+    ownerFqn: null,
+    packageFqn: member.packageFqn,
+    sourceFile: member.file.path,
+    startLine: line,
+    endLine: line,
+    complexity: 1,
+    loc: 0,
+    nloc: 0,
+    maxNesting: 0,
+    isConstructor: false,
+    isStatic: true,
+    visibility: VISIBILITY_PUBLIC,
+    isPublic: true,
+    isAccessor: false,
+    parameterTypes: [],
+    dataAccesses: [],
+    globalAccesses: [],
+    calledMethods: [],
+    calledTypes: [],
+    referencedTypes: [],
+    callChains: [],
+    sourceLineHashes: [],
+    decorators: [],
+    node: null,
+    file: member.file,
+    type: null,
+    parameters: [],
+    arity: arity,
+    returnTypeFqn: null,
+  };
+  ctx.builders.set(key, builder);
+  return builder;
+}
+
+/**
+ * Puts the builders of ArkUI into the model.
+ *
+ * The builders are found while the bodies are read, and they are put into
+ * the model afterwards: the phases that walk the members of the model read
+ * the body of every member, and a builder has no body.
+ */
+function registerBuilders(ctx) {
+  for (const builder of ctx.builders.values()) {
+    const pkg = ctx.packages.get(builder.packageFqn);
+    if (!pkg) {
+      continue;
+    }
+    if (ctx.members.has(builder.fqn)) {
+      // The project declares a function of that name itself: the project
+      // wins over the framework.
+      continue;
+    }
+    ctx.members.set(builder.fqn, builder);
+    pkg.members.push(builder);
   }
 }
 

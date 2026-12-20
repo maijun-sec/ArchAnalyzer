@@ -252,7 +252,10 @@ class ArkTSFrontendTest {
         // supertypes.
         assertEquals(8, model.referenceCounts(ReferenceKind.TYPE).total());
         assertEquals(30, model.referenceCounts(ReferenceKind.FIELD).total());
-        assertEquals(2, model.referenceCounts(ReferenceKind.CALL).total());
+        // The six calls of the builders of the tree of the interface are
+        // calls the model holds, so they are counted with the two calls of
+        // the project.
+        assertEquals(8, model.referenceCounts(ReferenceKind.CALL).total());
         assertEquals(1, model.referenceCounts(ReferenceKind.INHERIT).total());
     }
 
