@@ -236,7 +236,7 @@ definitions are the contract that the frontends are written against.
 | `const` and `static` at the module level are the globals of the module | `GAGD`, `GLOBAL_ACCESSES`, the global data access criterion | they are globals of the module, exactly like the variables of a Go package |
 | The fields of a struct are public or private one by one | the attributes | the visibility is per field, as it is in Java |
 
-### 4.4 The rule set: which of the 31 rules survive
+### 4.4 The rule set: which of the 32 rules survive
 
 | Rule | Rust |
 |---|---|
@@ -259,7 +259,7 @@ The plan of the section above was six steps, and the five of them are done:
 | 0 | **The grammar probe** | **done**: 28 crates, 586 files, 185,272 lines, and the six patches of section 3 |
 | 1 | **The frontend** | **done**: the module `arch-analyzer-rust`, the model builder, the type reader, the resolver, the complexity counter and the rule set |
 | 2 | **The metric definitions of Rust** | **done**: the chapter 24 of the metric definitions |
-| 3 | **The rule set** | **done**: `rust-flaws.yml`, the 31 rules of the core with the thresholds and the conditions that Rust changes |
+| 3 | **The rule set** | **done**: `rust-flaws.yml`, the 32 rules of the core with the thresholds and the conditions that Rust changes |
 | 4 | **The cross-language test** | **done**: Rust is the ninth column of the table of the audit, 807 cells, and 74 of them differ from the column of Java, each one explained |
 | 5 | **The sample project** | **done**: the samples of the rules and the truth of every rule that fires on them |
 
@@ -283,8 +283,7 @@ that borrows for a time, the macro of a module and the call of it, the variable 
 and the arms of a match.
 
 The rules of Rust have a truth of their own as well (`RustRuleGroundTruthTest`, 8 cases): the
-same seven groups of samples written in Rust - **43 sample files**, **32 rules** and **101
-findings** - and every expectation of it is counted by hand from the sample and the criterion.
+same seven groups of samples written in Rust - **44 sample files**, **33 rules** and **106 findings** - and every expectation of it is counted by hand from the sample and the criterion.
 **Every rule of the rule set of Rust fires on a sample of its own.** Two of them read the
 tree of the promises, and the samples of the hierarchies show it: the chain of four promises
 gives the depths 1,  2, 3 and 4, so the distorted hierarchy reports the third promise and the
@@ -314,7 +313,7 @@ functions of the packages - and both are fixed.
 
 **The accuracy of the numbers that are computed is a question of its own**, and it is the
 question F3 of the gap list: **the corpus with a known answer exists now** (see the smell
-design, section 11 - 42 planted defects, and every rule of the Java rule set finds the defect
+design, section 11 - 44 planted defects, and every rule of the Java rule set finds the defect
 it was planted with and reports nothing else), so the recall of the tool is known for the Java
 rule set. What is known of the other eight languages is the direction of the precision: the
 truth of the model, the truth of the measures and the truth of the rules are all checked by

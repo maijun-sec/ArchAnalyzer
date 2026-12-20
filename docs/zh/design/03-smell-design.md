@@ -20,11 +20,11 @@
 
 | | 数量 | 说明 |
 |---|---|---|
-| 坏味道 | **33 种** | 32 条规则 + 1 条架构层缺陷（包循环依赖） |
+| 坏味道 | **34 种** | 33 条规则 + 1 条架构层缺陷（包循环依赖） |
 | 规则集 | 9 份 | core 三份（class / method / package）+ 每个前端一份 |
-| 每份规则集的条数 | Java 31 / C/C++ 31 / Python 32 / TypeScript 32 / JavaScript 32 / ArkTS 32 / Kotlin 32 / Go 30 / Rust 31 | Go 少两条、Rust 少一条、C/C++ 少一条（见 §4.3） |
+| 每份规则集的条数 | Java 32 / C/C++ 32 / Python 33 / TypeScript 33 / JavaScript 33 / ArkTS 33 / Kotlin 33 / Go 31 / Rust 32 | Go 少两条、Rust 少一条、C/C++ 少一条（见 §4.3） |
 
-> inFusion 有 24 种坏味道，本工具多一条：包循环依赖在 inFusion 里是一类结构性缺陷，在这里与其它 32 条并列，计入同一个 QDI。
+> inFusion 有 24 种坏味道，本工具多一条：包循环依赖在 inFusion 里是一类结构性缺陷，在这里与其它 33 条并列，计入同一个 QDI。
 
 ### 1.3 层级
 
@@ -40,7 +40,7 @@
 每一条缺陷都带着它自己的判定式、实际值与阈值，报告里可以下钻到每一个子条件。
 这是“可以被讨论”的技术条件。
 
-## 2. 32 条规则清单
+## 2. 33 条规则清单
 
 判定式一栏给的是 **Java 规则集**（core 的基准）；其余八种语言的差异见 §4。
 
@@ -66,6 +66,7 @@
 | `DIVERGENT_CHANGE` | 发散式修改 (Divergent Change) | TYPE | `nom >= 8 and client_classes >= 5` | MEDIUM | 0.8 | 按职责拆分类，或把不同客户端的需求交给不同的协作者 | [COHESION, SIZE_COMPLEXITY] | Fowler《Refactoring》 Divergent Change（一个类因不同的原因而以不同的方式变化） | 本工具标定（Fowler 未给出数值） |
 | `SPECULATIVE_GENERALITY` | 夸夸其谈的通用性 (Speculative Generality) | TYPE | `nom >= 8 and unused_members >= 5` | LOW | 0.4 | 删除没有人使用的成员，只保留真正被调用到的那些 | [SIZE_COMPLEXITY] | Fowler《Refactoring》 Speculative Generality（为永远不会出现的需求预留的抽象） | 本工具标定（Fowler 未给出数值） |
 | `SHOTGUN_SURGERY` | 霰弹式修改 (Shotgun Surgery) | TYPE | `shared_attributes >= 2 and noa >= 3` | MEDIUM | 0.9 | 把需要一起修改的数据收拢到一个地方，或改用回调/事件把改动点集中起来 | [COUPLING, COHESION] | Fowler《Refactoring》 Shotgun Surgery；inFusion 帮助文档 v1.8.0 Shotgun Surgery | 本工具标定（inFusion 未给出数值） |
+| `EXPOSED_STATE` | 暴露状态 (Exposed State) | TYPE | `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 3` | MEDIUM | 0.6 | 把状态藏在访问器后面，或把类型换成不可变的记录 | [ENCAPSULATION] | inFusion 帮助文档 v1.8.0 Data Class 一族的暴露状态：类型把它的每一个属性都交了出去，而不是把状态留住并提供访问器 | 本工具为 Java 标定（依据 JDK 25 的公开 API）：该语言一个真实工程里，让这条判据报出的类型不超过百分之二的最小公开属性个数是 3（报出 2 778 个类型里的 5 个）。判据的形状（属性全部公开、方法不超过两个、不含接口与枚举）仍是缺口清单里候选的形状：接口的属性是承诺，枚举的常量不是状态 |
 | `UNNECESSARY_COUPLING` | 多余耦合 (Unnecessary Coupling) | TYPE | `unused_imports >= 1` | LOW | 0.3 | 删除没有被用到的 import | [COUPLING] | inFusion 帮助文档 v1.8.0 Unnecessary Coupling（文件 import 了它没有用到的类） | 结构判定，无阈值 |
 | `GLOBAL_DATA_ACCESS` | 全局数据访问 (Global Data Access) | TYPE | `cross_package_global_accesses >= 1` | MEDIUM | 0.4 | 把全局变量收进它所属的模块，不要从别的包直接读它 | [COUPLING] | inFusion 帮助文档 v1.8.0 GAGD 族（Global Access of Global Data） | 结构判定，无阈值 |
 | `FEATURE_ENVY` | 特性依恋 (Feature Envy) | METHOD | `fdp <= ${FEW} and atfd > ${FEW} and laa < ${TIGHT_COHESION}` | MEDIUM | 1.0 | 将方法移动到它最常访问的类中 (Move Method / Move Field) | [COUPLING, COHESION] | Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) Feature Envy（inFusion 与 iPlasma 采用同一套判据） | 学术基线（baselines/academic-baseline.yml）：FEW=5、LAA=1/3（Lanza & Marinescu 2006） |
@@ -118,7 +119,7 @@ inFusion 把影响度的内部公式留在了产品里。
 
 ### 4.1 差异总览
 
-32 条规则里，**18 条在九种语言中判据完全一致**，11 条因语言语义不同而改了判据，另有 3 条不在全部九种语言里（一条是“Go 与 Rust 不适用、直接删除”，一条是“Go 与 C/C++ 不适用”，一条是“Java 不适用”）。
+33 条规则里，**17 条在九种语言中判据完全一致**，13 条因语言语义不同而改了判据，另有 3 条不在全部九种语言里（一条是“Go 与 Rust 不适用、直接删除”，一条是“Go 与 C/C++ 不适用”，一条是“Java 不适用”）。
 
 | 规则 | 语言 | 判定式 |
 |---|---|---|
@@ -156,6 +157,13 @@ inFusion 把影响度的内部公式留在了产品里。
 | `UNNECESSARY_COUPLING` \| Go / C/C++ \| `—（该语言不适用）` | inFusion 帮助文档 v1.8.0 Unnecessary Coupling（文件 import 了它没有用到的类） | 结构判定，无阈值 |
 | `GLOBAL_DATA_ACCESS` \| Python / Kotlin / TypeScript / JavaScript / ArkTS / Go / C/C++ / Rust \| `cross_package_global_accesses >= 1` | inFusion 帮助文档 v1.8.0 GAGD 族（Global Access of Global Data） | 结构判定，无阈值 |
 | `GLOBAL_DATA_ACCESS` \| Java \| `—（该语言不适用）` | inFusion 帮助文档 v1.8.0 GAGD 族（Global Access of Global Data） | 结构判定，无阈值 |
+| `EXPOSED_STATE` \| Java / C/C++ / Rust \| `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 3` | inFusion 帮助文档 v1.8.0 Data Class 一族的暴露状态：类型把它的每一个属性都交了出去，而不是把状态留住并提供访问器 | 本工具为这几种语言各自在该语言的一种真实工程上标定（JDK 25 的公开 API、fmt 库 10.2.1、serde crate 1.0.210）：该工程里让这条判据报出的类型不超过百分之二的最小公开属性个数是 3（Java 报出 2 778 个里的 5 个；C/C++ 报出 1 618 个里的 17 个；Rust 报出 123 个里的 2 个） |
+| `EXPOSED_STATE` \| Kotlin \| `is_interface == 0 and is_enum == 0 and noa == npa and nom_nonacc <= 2 and npa >= 5` | inFusion 帮助文档 v1.8.0 Data Class 一族的暴露状态：类型把它的每一个属性都交了出去，而不是把状态留住并提供访问器 | 本工具为 Kotlin 在 Kotlin 2.0.21 标准库上标定：该工程里让这条判据报出的类型不超过百分之二的最小公开属性个数是 5（Kotlin 报出 660 个里的 12 个）。Kotlin 的判据计的是非访问器的成员，因为编译器会给每个属性写访问器 |
+| `EXPOSED_STATE` \| Go \| `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 5` | inFusion 帮助文档 v1.8.0 Data Class 一族的暴露状态：类型把它的每一个属性都交了出去，而不是把状态留住并提供访问器 | 本工具为这几种语言各自在该语言的一种真实工程上标定（gin 框架 1.10.0）：该工程里让这条判据报出的类型不超过百分之二的最小公开属性个数是 5（Go 报出 143 个里的 2 个） |
+| `EXPOSED_STATE` \| Python \| `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 6` | inFusion 帮助文档 v1.8.0 Data Class 一族的暴露状态：类型把它的每一个属性都交了出去，而不是把状态留住并提供访问器 | 本工具为这几种语言各自在该语言的一种真实工程上标定（Python 3.15 标准库）：该工程里让这条判据报出的类型不超过百分之二的最小公开属性个数是 6（Python 报出 9 220 个里的 173 个） |
+| `EXPOSED_STATE` \| JavaScript \| `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 7` | inFusion 帮助文档 v1.8.0 Data Class 一族的暴露状态：类型把它的每一个属性都交了出去，而不是把状态留住并提供访问器 | 本工具为这几种语言各自在该语言的一种真实工程上标定（npm 的 lib/ 目录）：该工程里让这条判据报出的类型不超过百分之二的最小公开属性个数是 7（JavaScript 报出 82 个里的 1 个） |
+| `EXPOSED_STATE` \| TypeScript \| `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 9` | inFusion 帮助文档 v1.8.0 Data Class 一族的暴露状态：类型把它的每一个属性都交了出去，而不是把状态留住并提供访问器 | 本工具为这几种语言各自在该语言的一种真实工程上标定（zod 库 3.23.8）：该工程里让这条判据报出的类型不超过百分之二的最小公开属性个数是 9（TypeScript 报出 471 个里的 8 个） |
+| `EXPOSED_STATE` \| ArkTS \| `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 10` | inFusion 帮助文档 v1.8.0 Data Class 一族的暴露状态：类型把它的每一个属性都交了出去，而不是把状态留住并提供访问器 | 本工具为这几种语言各自在该语言的一种真实工程上标定（OpenHarmony 的应用样例）：该工程里让这条判据报出的类型不超过百分之二的最小公开属性个数是 10（ArkTS 报出 918 个里的 13 个） |
 
 ### 4.2 每条差异的理由
 
@@ -188,6 +196,16 @@ inFusion 把影响度的内部公式留在了产品里。
     也没有抽象类，契约数恒为 0，那一段会让规则永远无法命中。后果写在这里：JavaScript 里一个内聚
     低、被三个 client 使用的类型会被报出来，而其余八种语言里，它还必须兑现一个以上的契约才会被报。
 
+15. **`EXPOSED_STATE`** —— 九种语言的判据形状相同，只有公开属性的个数不同：
+    `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= N`。这个数字按语言
+    在该语言的一种真实工程上标定（《度量口径》§12.7）：取该工程里让这条判据报出的类型不超过
+    百分之二的最小值。藏状态最好的三种语言（Java、C/C++ 与 Rust）要三个公开属性，Go 与 Kotlin
+    要五个，Python 要六个，JavaScript 要七个，TypeScript 要九个，ArkTS 要十个 —— ArkTS 的组件
+    写成一棵公开属性的树，所以那种语言的类型要交出更多才算暴露状态。接口与枚举在九种语言里都
+    不算：接口的属性是承诺，枚举的常量写不了。
+    Kotlin 是唯一一种判据形状也不同的语言：编译器会给每个属性写访问器，
+    所以属性全部公开的类型持有的访问器数与它的属性数一样多，方法数永远不会少于属性数；
+    所以 Kotlin 的判据计的是非访问器的成员（`nom_nonacc`）。
 ### 4.3 Go 为什么少两条、Rust 少一条：`REFUSED_BEQUEST` 与 `UNNECESSARY_COUPLING`
 
 Go 的类型系统没有“实现继承”：一个类不能继承另一个类的实现。
@@ -201,11 +219,11 @@ type FileReader struct{ f *os.File }   // 不继承 Reader，而是包含它的�
 
 这样的代码不可能“拒绝继承”——它没有继承任何状态，也没有需要重写什么。
 若硬把这条规则留下来，它就会是一条**永远不会命中的死规则**。
-因此 Go 的规则集是 **30 条**，而不是 32 条。
+因此 Go 的规则集是 **31 条**，而不是 33 条。
 删除一条不适用的规则、并把理由写进文档，比“保留一条不可能命中的规则”更实在。
 
 Rust 在这一点上与 Go 相同：trait 是承诺而不是父类，同样没有可以“拒绝”的父状态，
-所以 `REFUSED_BEQUEST` 也不在 Rust 的规则集里 —— Rust 的规则集是 **31 条**，而不是 32 条。
+所以 `REFUSED_BEQUEST` 也不在 Rust 的规则集里 —— Rust 的规则集是 **32 条**，而不是 33 条。
 
 另一条规则的情况不同。Go 里未使用的 import 是编译错误，根本不存在；C/C++ 用的是 `#include`
 而不是 import —— 这两种语言里没有「多余耦合」这件事，规则不适用。
@@ -412,9 +430,9 @@ JSON 报告把它们放在 `byFlawImpact` 一节里。单个的值取该类各�
 | 语料里有什么 | 数量 |
 |---|---|
 | 语料的包数 | 36 |
-| 植入的缺陷数 | 42 |
-| Java 规则集的规则数 | 31 |
-| 恰好只报出被植入那个缺陷的规则数 | 31 |
+| 植入的缺陷数 | 44 |
+| Java 规则集的规则数 | 32 |
+| 恰好只报出被植入那个缺陷的规则数 | 32 |
 | 误报数 | 0 |
 | 漏报数 | 0 |
 
@@ -429,7 +447,7 @@ JSON 报告把它们放在 `byFlawImpact` 一节里。单个的值取该类各�
 规则报出真值没有命名的实体就是误报，测试失败；真值命名的缺陷没有规则报出就是漏报，测试同样失败。
 语料够不到的规则被单独点名，因此没被测过的规则不会被当成「精确」报出来。
 
-本工具的第 32 条规则 `GLOBAL_DATA_ACCESS` 需要全局变量，而 Java 没有全局变量（静态字段属于它的类型，不属于整个程序），
+本工具的第 33 条规则 `GLOBAL_DATA_ACCESS` 需要全局变量，而 Java 没有全局变量（静态字段属于它的类型，不属于整个程序），
 所以它在一份 Python 语料上标定：两个模块，其中一个读另一个的全局变量。
 
 这次标定被验证过确实是一次测量：拿走一条真值，测试失败（多报），把一个植入缺陷改弱，测试同样失败（漏报），还后 文件按字节恢复。

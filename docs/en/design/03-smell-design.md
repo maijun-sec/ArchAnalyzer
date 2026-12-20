@@ -20,12 +20,12 @@ threshold and why" is therefore a question that can be argued about in a pull re
 
 | | Count | Note |
 |---|---|---|
-| Code smells | **33** | 32 rules + 1 structural flaw of the architecture layer (cyclic dependencies) |
+| Code smells | **34** | 33 rules + 1 structural flaw of the architecture layer (cyclic dependencies) |
 | Rule sets | 9 | three in the core (class / method / package) + one per frontend |
-| Rules per set | Java 31 / C/C++ 31 / Python 32 / TypeScript 32 / JavaScript 32 / ArkTS 32 / Kotlin 32 / Go 30 / Rust 31 | Go is two rules shorter, Rust one and C/C++ one (see §4.3) |
+| Rules per set | Java 32 / C/C++ 32 / Python 33 / TypeScript 33 / JavaScript 33 / ArkTS 33 / Kotlin 33 / Go 31 / Rust 32 | Go is two rules shorter, Rust one and C/C++ one (see §4.3) |
 
 > inFusion knows 24 smells; this tool has one more. A cyclic dependency is a structural flaw in
-> inFusion too, but here it is listed next to the 32 rules and enters the same QDI.
+> inFusion too, but here it is listed next to the 33 rules and enters the same QDI.
 
 ### 1.3 The layers
 
@@ -41,7 +41,7 @@ The **decision trace** is the most important part of this design: every flaw car
 criterion, the actual value and the threshold, and the report drills down to each sub-condition.
 That is the technical condition for "this can be argued about".
 
-## 2. The 32 rules
+## 2. The 33 rules
 
 The criterion column shows the **Java rule set** (the baseline of the core); the differences of the
 other eight languages are in §4.
@@ -68,6 +68,7 @@ other eight languages are in §4.
 | `DIVERGENT_CHANGE` | Divergent Change | TYPE | `nom >= 8 and client_classes >= 5` | MEDIUM | 0.8 | Split the class by responsibility, or give the needs of the different clients to different collaborators | [COHESION, SIZE_COMPLEXITY] | Fowler, Refactoring: Divergent Change (one class changes for different reasons and in different ways) | Calibrated by this tool (Fowler gives no number) |
 | `SPECULATIVE_GENERALITY` | Speculative Generality | TYPE | `nom >= 8 and unused_members >= 5` | LOW | 0.4 | Delete the members that nobody calls and keep the ones that are really called | [SIZE_COMPLEXITY] | Fowler, Refactoring: Speculative Generality (an abstraction kept for a requirement that will never come) | Calibrated by this tool (Fowler gives no number) |
 | `SHOTGUN_SURGERY` | Shotgun Surgery | TYPE | `shared_attributes >= 2 and noa >= 3` | MEDIUM | 0.9 | Gather the data that has to change together in one place, or use a callback or an event to gather the points of change | [COUPLING, COHESION] | Fowler, Refactoring: Shotgun Surgery; Shotgun Surgery of the inFusion help documentation v1.8.0 | Calibrated by this tool (inFusion gives no number) |
+| `EXPOSED_STATE` | Exposed State | TYPE | `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 3` | MEDIUM | 0.6 | Keep the state behind accessors, or make the type an immutable record of its values | [ENCAPSULATION] | The exposed state of the Data Class family of the inFusion help documentation v1.8.0: a type that hands out every attribute it has instead of keeping it and offering accessors for it | Calibrated by this tool for Java on the public API of the JDK 25: the smallest number of public attributes at which the criterion reports at most two percent of the types of that project is 3 (it reports 5 of the 2 778 types). The shape of the criterion (every attribute public, at most two methods, no interface and no enum) is the one of the candidate of the gap list: the properties of an interface are a promise and the constants of an enum are not state |
 | `UNNECESSARY_COUPLING` | Unnecessary Coupling | TYPE | `unused_imports >= 1` | LOW | 0.3 | Delete the imports that nothing uses | [COUPLING] | Unnecessary Coupling of the inFusion help documentation v1.8.0 (the file imports a class that it does not use) | A structural criterion, no threshold |
 | `GLOBAL_DATA_ACCESS` | Global Data Access | TYPE | `cross_package_global_accesses >= 1` | MEDIUM | 0.4 | Put the global variable into the module that owns it; do not read it from another package | [COUPLING] | The GAGD family of the inFusion help documentation v1.8.0 (Global Access of Global Data) | A structural criterion, no threshold |
 | `FEATURE_ENVY` | Feature Envy | METHOD | `fdp <= ${FEW} and atfd > ${FEW} and laa < ${TIGHT_COHESION}` | MEDIUM | 1.0 | Move the method into the class it accesses the most (Move Method / Move Field) | [COUPLING, COHESION] | Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), Feature Envy (inFusion and iPlasma use the same criterion) | Academic baseline (baselines/academic-baseline.yml): FEW=5, LAA=1/3 (Lanza & Marinescu 2006) |
@@ -125,7 +126,7 @@ formula of its impact inside the product.
 
 ### 4.1 At a glance
 
-Of the 32 rules, **18 have exactly the same criterion in all nine languages**, 11 differ because
+Of the 33 rules, **17 have exactly the same criterion in all nine languages**, 13 differ because
 the semantics of the language differ, and 3 are not held by all nine of them (one of them is "not applicable to Go and to Rust, therefore deleted", one is "not applicable to Go and to C/C++", one is "not applicable to Java").
 
 | Rule | Language | Criterion |
@@ -164,6 +165,13 @@ the semantics of the language differ, and 3 are not held by all nine of them (on
 | `UNNECESSARY_COUPLING` \| Go / C/C++ \| `— (not applicable to this language)` | Unnecessary Coupling of the inFusion help documentation v1.8.0 (the file imports a class that it does not use) | A structural criterion, no threshold |
 | `GLOBAL_DATA_ACCESS` \| Python / Kotlin / TypeScript / JavaScript / ArkTS / Go / C/C++ / Rust \| `cross_package_global_accesses >= 1` | The GAGD family of the inFusion help documentation v1.8.0 (Global Access of Global Data) | A structural criterion, no threshold |
 | `GLOBAL_DATA_ACCESS` \| Java \| `— (not applicable to this language)` | The GAGD family of the inFusion help documentation v1.8.0 (Global Access of Global Data) | A structural criterion, no threshold |
+| `EXPOSED_STATE` \| Java / C/C++ / Rust \| `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 3` | The exposed state of the Data Class family of the inFusion help documentation v1.8.0: a type that hands out every attribute it has instead of keeping it and offering accessors for it | Calibrated by this tool for each of these languages on a real project of the language (the public API of the JDK 25, the fmt library 10.2.1 and the serde crate 1.0.210): the smallest number of public attributes at which the criterion reports at most two percent of the types of that project is 3 (Java 5 of 2 778; C/C++ 17 of 1 618; Rust 2 of 123) |
+| `EXPOSED_STATE` \| Kotlin \| `is_interface == 0 and is_enum == 0 and noa == npa and nom_nonacc <= 2 and npa >= 5` | The exposed state of the Data Class family of the inFusion help documentation v1.8.0: a type that hands out every attribute it has instead of keeping it and offering accessors for it | Calibrated by this tool for Kotlin on the standard library of Kotlin 2.0.21: the smallest number of public attributes at which the criterion reports at most two percent of the types of that project is 5 (Kotlin 12 of 660). The criterion of Kotlin counts the members that are not accessors, for the compiler writes the accessor of every property |
+| `EXPOSED_STATE` \| Go \| `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 5` | The exposed state of the Data Class family of the inFusion help documentation v1.8.0: a type that hands out every attribute it has instead of keeping it and offering accessors for it | Calibrated by this tool for each of these languages on a real project of the language (the gin framework 1.10.0): the smallest number of public attributes at which the criterion reports at most two percent of the types of that project is 5 (Go 2 of 143) |
+| `EXPOSED_STATE` \| Python \| `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 6` | The exposed state of the Data Class family of the inFusion help documentation v1.8.0: a type that hands out every attribute it has instead of keeping it and offering accessors for it | Calibrated by this tool for each of these languages on a real project of the language (the standard library of Python 3.15): the smallest number of public attributes at which the criterion reports at most two percent of the types of that project is 6 (Python 173 of 9 220) |
+| `EXPOSED_STATE` \| JavaScript \| `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 7` | The exposed state of the Data Class family of the inFusion help documentation v1.8.0: a type that hands out every attribute it has instead of keeping it and offering accessors for it | Calibrated by this tool for each of these languages on a real project of the language (the lib directory of npm): the smallest number of public attributes at which the criterion reports at most two percent of the types of that project is 7 (JavaScript 1 of 82) |
+| `EXPOSED_STATE` \| TypeScript \| `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 9` | The exposed state of the Data Class family of the inFusion help documentation v1.8.0: a type that hands out every attribute it has instead of keeping it and offering accessors for it | Calibrated by this tool for each of these languages on a real project of the language (the zod library 3.23.8): the smallest number of public attributes at which the criterion reports at most two percent of the types of that project is 9 (TypeScript 8 of 471) |
+| `EXPOSED_STATE` \| ArkTS \| `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 10` | The exposed state of the Data Class family of the inFusion help documentation v1.8.0: a type that hands out every attribute it has instead of keeping it and offering accessors for it | Calibrated by this tool for each of these languages on a real project of the language (the samples of the applications of OpenHarmony): the smallest number of public attributes at which the criterion reports at most two percent of the types of that project is 10 (ArkTS 13 of 918) |
 
 ### 4.2 Why each one differs
 
@@ -224,6 +232,20 @@ the semantics of the language differ, and 3 are not held by all nine of them (on
     cohesion that three clients use is reported there, and in the other eight languages it is
     reported only if it fulfils more than one contract as well.
 
+15. **`EXPOSED_STATE`** — the criterion is the same in all nine languages except for the number of
+    public attributes it asks for: `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2
+    and npa >= N`. The number is calibrated per language on a real project of that language (the
+    Metric Definitions document, section 12.7): it is the smallest number at which the criterion
+    reports at most two percent of the types of that project. The three languages that hide their
+    state best (Java, C/C++ and Rust) ask for three public attributes, Go and Kotlin for five,
+    Python for six, JavaScript for seven, TypeScript for nine and ArkTS for ten - the components
+    of ArkTS are written as a tree of public properties, so a type of that language needs more of
+    them before its state counts as exposed. The interfaces and the enums are left out everywhere:
+    the properties of an interface are a promise and the constants of an enum cannot be written.
+    Kotlin is the one language where the criterion differs in its shape as well: the compiler writes
+    the accessor of every property, so a type whose properties are all public holds as many accessors
+    as it has attributes and the count of the methods would never be below the count of the attributes;
+    the criterion of Kotlin therefore counts the members that are not accessors (`nom_nonacc`).
 ### 4.3 Why Go has two rules less and Rust one: `REFUSED_BEQUEST` and `UNNECESSARY_COUPLING`
 
 Go has no implementation inheritance: a type cannot extend the implementation of another type.
@@ -237,12 +259,12 @@ type FileReader struct{ f *os.File }   // does not extend Reader, it contains it
 ```
 
 Such code cannot "refuse an inheritance": it inherits no state and has nothing to override. Keeping
-the rule would make it a rule that can never fire. The Go rule set therefore has **30 rules**, not 32.
+the rule would make it a rule that can never fire. The Go rule set therefore has **31 rules**, not 33.
 Deleting a rule that does not apply and writing down the reason is more honest than keeping a dead rule.
 
 Rust is the same in the first part: a trait is a promise and not an ancestor, so there is no parent
 state to refuse either, and the `REFUSED_BEQUEST` is not in the rule set of Rust for the same reason.
-That is why Rust has **31 rules** and not 32.
+That is why Rust has **32 rules** and not 33.
 
 The second rule is a different story. An unused import in Go is a compile error, so there is nothing
 to find there, and C/C++ uses `#include` rather than an import: the rule does not apply to those two
@@ -482,9 +504,9 @@ is written by `SeededCorpus` in the `audit` module, and every defect of it was p
 | What the corpus holds | Number |
 |---|---|
 | The packages of the corpus | 36 |
-| The planted defects | 42 |
-| The rules of the Java rule set | 31 |
-| The rules that report the planted defect and nothing else | 31 |
+| The planted defects | 44 |
+| The rules of the Java rule set | 32 |
+| The rules that report the planted defect and nothing else | 32 |
 | The false positives | 0 |
 | The false negatives | 0 |
 
@@ -506,7 +528,7 @@ the truth does not name is a false positive and fails the test, and a defect the
 no rule reports is a false negative and fails the test as well. A rule that no defect of the corpus
 reaches is named apart, so that a rule that was never measured cannot be reported as exact.
 
-The 32nd rule of the tool, `GLOBAL_DATA_ACCESS`, needs a global variable and Java has none (a static
+The 33rd rule of the tool, `GLOBAL_DATA_ACCESS`, needs a global variable and Java has none (a static
 field belongs to its type, not to the program), so it is measured on a corpus of Python: two modules,
 one of them reading the global of the other.
 

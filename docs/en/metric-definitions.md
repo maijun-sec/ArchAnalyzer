@@ -211,6 +211,8 @@ Java, which has no global variables.
 
 ---
 
+
+
 ## 1. The SIZE family (type scope)
 
 | id | Definition | Source | Deviation |
@@ -226,6 +228,8 @@ Java, which has no global variables.
 | `WOC` | a second name for the same value as `WMC` | Lanza & Marinescu 2006 (God Class uses WMC + DIT) | **this implementation gives only half of the WMC**: the DIT term is not added |
 | `CYCLO` | the sum of the cyclomatic complexity at type level | McCabe 1976 | the same value as `WMC`; both names are given |
 
+
+
 ## 2. The COHESION family (type scope)
 
 | id | Definition | Source | Deviation |
@@ -239,6 +243,8 @@ Java, which has no global variables.
 | `LCOM_H` | NCM / the number of the members that take part in the analysis | Hitz & Montazeri 1996 | the same source as `NCM`, only normalised |
 
 > **Definition correction record**: the old implementation called the "number of the related pairs" CM and the "number of the cohesive members" NCM, which is **exactly the opposite** of the naming of Lanza; the two have been swapped in this round.
+
+
 
 ## 3. The COUPLING family
 
@@ -264,6 +270,8 @@ Java, which has no global variables.
 > The accesses to global data (the family GAGD) belong to the coupling family as well: they say how much a
 > type depends on the global state of the system.
 
+
+
 ## 4. The INHERITANCE family
 
 | id | Scope | Definition | Source | Deviation |
@@ -284,6 +292,8 @@ interface (`NOO` / `NOI` / `NNEW`, see the deviation 15 of section 10) - so on o
 `ANCESTORS` is one smaller while `NOI` still counts the operations of the interface: one says "what does it
 inherit", the other says "what does it replace".
 
+
+
 ## 5. The shape family
 
 | id | Scope | Definition | Source | Deviation |
@@ -298,6 +308,8 @@ inherit", the other says "what does it replace".
 | `IS_EXPORTED` | type | whether the type is exposed to the other modules (1 or 0) | defined by this tool | the three frontends of the TypeScript family and the frontend of Rust fill it (they read the `export` modifier and the `pub` keyword); it is always 0 in the other languages |
 | `IS_INTERFACE` / `IS_ABSTRACT` / `IS_ENUM` / `IS_STRUCT` | type | the marker of the kind of the type | — | Python decides that a class is abstract by "it has abstract methods" |
 | `CLUMP_PARAMS` | type | the number of the parameter groups that occur together (the same group of parameters appears at the same time in the signature of a member) | Lanza & Marinescu 2006 (Data Clumps) | the ubiquitous types are excluded; the threshold is "≥3 owners"; the details are in §9 |
+
+
 
 ## 6. The relation family and the cross-procedural family (type scope, unless noted)
 
@@ -330,6 +342,8 @@ inherit", the other says "what does it replace".
 | `AFFECTED_CALLERS` | the number of the members that call the members of this type | defined by this tool | "how many places have to be touched when this changes" |
 | `SHARED_ATTRIBUTES` | the number of the attributes read by ≥3 external types | Fowler 1999 (Shotgun Surgery) | a type level criterion; the "change one place and many places move" in the sense of Fowler |
 
+
+
 ## 7. The package shape family
 
 | id | Definition | Source | Deviation |
@@ -345,6 +359,8 @@ inherit", the other says "what does it replace".
 | `PACKAGE_LOC` / `PACKAGE_CYCLO` | the sum of the lines and of the complexity of the types of the package (the free functions included) | defined by this tool | the attribute declaration lines are not included |
 | `DUP_LINES_PACKAGE` | the number of the code lines of the package that are copied in **another package** | the external duplication of the inFusion help documentation v1.8.0; **the reading of "external" is defined by this tool** | the block has to be written in two different packages; a copy that stays inside one package is the duplication of the types of that package and is counted there |
 | `AVG_NDD` / `AVG_HIT` / `DESCENDANT_RATIO` | see §4 | — | — |
+
+
 
 ## 8. The system family
 
@@ -362,7 +378,9 @@ inherit", the other says "what does it replace".
 
 ---
 
-## 9. The code smell criteria at a glance (32 rules + 1 rule at the architecture layer)
+
+
+## 9. The code smell criteria at a glance (33 rules + 1 rule at the architecture layer)
 
 All the thresholds live in the YAML; the criteria and the source of the thresholds are listed below.
 
@@ -387,6 +405,7 @@ All the thresholds live in the YAML; the criteria and the source of the threshol
 | DIVERGENT_CHANGE | TYPE | `nom >= 8 and client_classes >= 5` | Lanza & Marinescu 2006 |
 | SPECULATIVE_GENERALITY | TYPE | `nom >= 8 and unused_members >= 5` | Fowler 1999 |
 | SHOTGUN_SURGERY | TYPE | `shared_attributes >= 2 and noa >= 3` | Fowler 1999 |
+| EXPOSED_STATE | TYPE | `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 3` (Kotlin counts the members that are not accessors: `nom_nonacc <= 2`; the number of the public attributes follows the language: Java, C/C++ and Rust 3, Kotlin and Go 5, Python 6, JavaScript 7, TypeScript 9, ArkTS 10) | the exposed state of the Data Class family of the inFusion help documentation v1.8.0; the threshold is calibrated by this tool on nine real projects - the smallest number of public attributes at which the criterion reports at most two percent of the types of the project (section 12.7) |
 | UNNECESSARY_COUPLING | TYPE | `unused_imports >= 1` | the inFusion help documentation v1.8.0, Unnecessary Coupling (a structural decision, no threshold) |
 | GLOBAL_DATA_ACCESS | TYPE | `cross_package_global_accesses >= 1` | the inFusion help documentation v1.8.0, the family GAGD (a structural decision, no threshold) |
 | FEATURE_ENVY | METHOD | `fdp <= ${FEW} and atfd > ${FEW} and laa < ${TIGHT_COHESION}` | Lanza & Marinescu 2006 (FEW=5) |
@@ -413,6 +432,8 @@ Now:
 
 ---
 
+
+
 ## 10. The declaration of the deviations from the literature
 
 These are **deliberate** deviations; they are written here so that they can be audited:
@@ -432,16 +453,19 @@ These are **deliberate** deviations; they are written here so that they can be a
 | 11 | the components of a Java record count as attributes and the accessors generated by the compiler count as methods | they cannot be seen in the sources, but they do exist; without modelling them a record has no state, and the code that reads a record would not count as an access to foreign data |
 | 12 | the types of TypeScript come from the type checker of the compiler, but **what cannot be inferred is skipped, not guessed**; the types of the external libraries and the keyword types do not count as references | better to count too few references than to mistake an external type for a type of the project — otherwise the "model completeness" would be distorted. **Measured**: a type of the project that is used **without an import** is still found — the type checker gives the **declaration** of the symbol (which type in which file), and the model links it by that declaration instead of guessing it by the name; two files that are scripts (no import and no export at the top level) share the global scope, and a type of one may be used by the other. The regression tests are `TypeScriptScriptScopeTest` (3 cases) and `ArkTSScriptScopeTest` (1 case). The price falls on **JavaScript**, which has no annotation to read and whose types rely on inference |
 | 13 | the criterion of `TRADITION_BREAKER` in Go is `is_interface == 1 and noi >= 1 and nnew == 0`, while in the other seven languages it is `noo_superclass >= 1 and nnew == 0` | Go has no method overriding, the embedding of an interface is its only form of inheritance, and "embedding the interface of somebody else and writing nothing oneself" is the Go version of the "tradition breaker" - so the criterion of Go looks at the interfaces only: a concrete type that implements an interface and has no method of its own is not a tradition breaker, it is the most ordinary way of writing Go. The price: a flaw of the same name is not the same thing in Go and in the other languages, so the sets of the hits cannot be compared directly across languages |
-| 14 | the whole `REFUSED_BEQUEST` rule does not apply in Go and in Rust and has been removed from their rule sets (29 rules and 30 rules instead of 31) | an embedded interface carries no state and a trait is a promise and not an ancestor, so there is no state of a parent class to "refuse". Rather than keeping a rule that never fires, it is better to state the reason and to remove it |
+| 14 | the whole `REFUSED_BEQUEST` rule does not apply in Go and in Rust and has been removed from their rule sets (31 rules and 32 rules instead of 33) | an embedded interface carries no state and a trait is a promise and not an ancestor, so there is no state of a parent class to "refuse". Rather than keeping a rule that never fires, it is better to state the reason and to remove it |
 | 15 | the `TRADITION_BREAKER` of the other seven languages counts only the overrides of a **superclass** (`noo_superclass`) and not the ones of an interface | the criterion of the literature is "inherits from **a class**, only overrides the methods of the parent and adds nothing of its own". A type that implements an interface does replace the methods of that interface, but an interface carries a contract and not an implementation, so it inherits no behaviour at all. The price: `NOO` still counts the methods of an interface as overridden operations, as the literature does, so `NOO` and `NOO_SUPERCLASS` differ on a type that implements an interface |
 | 16 | the reading of "unrelated" of `CPFD` is "in another package and not an ancestor", and its threshold is 3 | the inFusion help documentation v1.8.0 says only "CPFD many" and "takes data from several **unrelated** classes"; it gives neither a definition nor a number. This tool reads "unrelated" as "from another package and not an ancestor" and takes 3; both are marked as defined by this tool in the rule and in the baseline. The price: CPFD is comparable across the languages (the decision of "the same package" depends on the definition of a package of each frontend), but it is not the same concept as the "unrelated" of the literature |
 | 17 | **the inheritance family treats only the hierarchy edge as an inheritance**: the edge between a class and an interface (`implements`) is not an inheritance edge, and the tree of the classes and the tree of the contracts are two trees of their own | the `DIT` and the inheritance tree of the literature count the **implemented interface** as well (the DIT of Chidamber & Kemerer 1994 is the depth to the root of the inheritance tree, so a class that implements an interface has a depth of at least 2). This tool holds that an interface carries a contract and not an implementation, and that a class which implements an interface inherits nothing from it (an interface carries no state to inherit), so that edge is the keeping of a promise and not an inheritance. The price: the `DIT` / `ANCESTORS` / `NDD` / `HIT` of the same code differ from the reading of the literature (they are smaller here); the figures of the literature are still kept in `NOO` / `NOI` / `NNEW`, where what is counted is "which operations were replaced", and the interface really was replaced. The criteria that use these measures (`DISTORTED_HIERARCHY` / `REFUSED_BEQUEST`) are therefore read in the convention of this tool |
 | 18 | **the refused bequest is a share of the inherited members, and the threshold of the share is a half** | the inFusion help documentation v1.8.0 gives the criterion of the refused parent bequest as "the share of the inherited members that are neither used nor overridden" and gives no number for it. The reading of "the inherited members" (the attributes and the operations of the parent classes, the contract apart - deviation 17) and the threshold of a half are **defined by this tool**. The price: the criterion fires on a child that refuses a part of what it inherits and not only on a child that uses none of it, so its set of hits is wider than the set of the hits of the reading of Lanza & Marinescu, where the child has to use none of the inherited memberson the standard library of Python 3.15 the criterion fires on 6 354 of the 9 220 types (68.92%) where the old one fired on 1 864 (20.22%): the test suite of the library is two thirds of the corpus, and a test class inherits the API of the class it tests and uses none of it; outside the `test` package the rule fires on 1 662 types (18.03% of all the types), and on the Java sources of this repository on 8 of the 942 types (0.85%). |
 | 19 | the two measures `EXTERNAL_CALLS` and `EXTERNAL_TYPES` have no source in the literature | they are defined by this tool. The wording of the inFusion help documentation v1.8.0 ("the method calls a large number of external methods, and those external methods concentrate in a few classes") is the source of the criterion, and inFusion gives no number, so the two numbers (more than ten external calls, at most three types) are calibrated by this tool. The price: the reading of "external" is the reading of this tool - the callee is declared by a type of the project and is not a member of the type of the method itself; a free function is not external, and a call that the frontend could not resolve is not counted at all, so a language whose frontends resolve fewer calls reports fewer external calls |
 | 20 | **the reading of "external" of `DUP_LINES_PACKAGE` is "the block is written in two different packages"** | the inFusion help documentation v1.8.0 gives the significant external duplication the scope "package/system" and the content "duplicated fragments across packages/modules", but it gives neither a definition of "external" nor a number. **The reading and the threshold (ten lines) are defined by this tool.** The price: a copy that stays inside one package is not an external duplication - that one is the duplication of the types of that package, and `DUPLICATED_CODE` reports it - so the rule reports the two packages that copy each other and not the copy inside a package. The block has the same definition as `DUPLICATED_CODE` (a normalised run of five lines) |
+| 21 | **the threshold of the exposed state follows the language, and the criterion of Kotlin counts the members that are not accessors** | the inFusion help documentation v1.8.0 gives the criterion of the exposed state but no number: a type that hands out every attribute it has instead of keeping it and offering accessors for it. The number of the public attributes is calibrated by this tool on a real project of every language - it is the smallest number at which the criterion reports at most two percent of the types of that project (section 12.7) - and the criterion of Kotlin counts the members that are not accessors, for the compiler writes the accessor of every property. Cost: the same code is not reported in the same way in the languages whose convention of accessors differs (a Java class with twelve public attributes is reported, a Kotlin class with the same twelve properties is not, for its accessors are twelve methods) |
 
 
 ---
+
+
 
 ## 11. Known limitations
 
@@ -2418,6 +2442,8 @@ These are **deliberate** deviations; they are written here so that they can be a
     1 973, the references go from 330 416 to 328 295,
     and the edges of the model go from 225 381 to 224 614.
     The regression test is `PythonReachedClassTest` (9 cases).
+
+
 ## 12. Threshold calibration record
 
 The thresholds of this round were not guessed: they were fixed after the measured distribution on the Java sources of the tool itself (244 types / 1244 members / about 10 000 lines).
@@ -2697,10 +2723,10 @@ The distributions were measured as well:
 | DIT | 2 | 3 | 4 | 6 | 9 |
 | CPFD | 0 | 0 | 1 | 2 | 10 |
 
-### 12.3 The hit rate of the 32 rules on a real project
+### 12.3 The hit rate of the 33 rules on a real project
 
 How often a rule fires on a real project is the most direct evidence of whether its threshold
-fits. The 32 rules of Python on this corpus (the denominator is the number of the entities in the
+fits. The 33 rules of Python on this corpus (the denominator is the number of the entities in the
 scope of the rule):
 
 | Rule | Scope | Hits | Denominator | Share |
@@ -2709,6 +2735,7 @@ scope of the rule):
 | DEEP_NESTING | METHOD | 2 060 | 60 055 | 3.43% |
 | SPECULATIVE_GENERALITY | TYPE | 1 598 | 9 220 | 17.33% |
 | GLOBAL_DATA_ACCESS | TYPE | 1 344 | 9 220 | 14.58% |
+| EXPOSED_STATE | TYPE | 173 | 9 220 | 1.88% |
 | SIGNIFICANT_INTERNAL_DUPLICATION | TYPE | 1 035 | 9 220 | 11.23% |
 | TRADITION_BREAKER | TYPE | 883 | 9 220 | 9.58% |
 | LONG_PARAMETER_LIST | METHOD | 879 | 60 055 | 1.46% |
@@ -2755,7 +2782,7 @@ The criterion of the refused bequest changed in this round, and the table above 
 
 Two things are to be read out of this table. First, **the noisiest rule is the refused bequest, and it is loud because of the corpus rather than because of the criterion**: it reaches 68.92% of the types, while the second one, `GLOBAL_DATA_ACCESS`, reaches 14.58% because the module-level global variables of the standard library are many (the resolution of the GLOBAL kind of reference is 100%, it misses none). The reason for the size of the first number is the composition of the corpus: **the test suite of the library is two thirds of its types** (6 318 of the 9 220), and a test class inherits the API of the class it tests and uses almost none of it - `test.test_pathlib.WindowsPathTest` inherits 346 members, the whole API of `pathlib.Path` and of the base class of the test, and refuses every one of them. **Outside the `test` package the rule fires on 1 662 types (18.03% of all the types)**, and on the Java sources of this repository it fires on 8 of the 942 types (0.85%): the rule is quiet on the code that is written to be used and loud on the code that is written to be inherited.
 
-Second, **one rule does not fire at all on this real project**: `GOD_CLASS` (the form of Lanza: WMC, AFD and TCC at the same time). It does fire in the self analysis of this repository (`GOD_CLASS` 3 times), so it is not a dead rule - it is simply **hard to meet in the way Python is written**. It is written down here so that a reader of a report knows that "nothing was reported" does not mean "nothing is wrong". The corpus holds **18 935 findings of 32 kinds** in total, the QDI is **41 704.38** and **51.82** per thousand lines (60.36 per thousand effective lines) (the same ruler on this repository gives 3 908.96 / 54.87 - the standard library is quieter, because its module boundaries are clearer than the ones of this repository).
+Second, **one rule does not fire at all on this real project**: `GOD_CLASS` (the form of Lanza: WMC, AFD and TCC at the same time). It does fire in the self analysis of this repository (`GOD_CLASS` 3 times), so it is not a dead rule - it is simply **hard to meet in the way Python is written**. It is written down here so that a reader of a report knows that "nothing was reported" does not mean "nothing is wrong". The corpus holds **19 108 findings of 33 kinds** in total, the QDI is **42 000.98** and **52.19** per thousand lines (60.79 per thousand effective lines) (the same ruler on this repository gives 3 932.65 / 54.16 - the standard library is quieter, because its module boundaries are clearer than the ones of this repository).
 
 ### 12.4 The third layer of thresholds on a real project: the adaptive baseline found a defect of its own
 
@@ -2923,6 +2950,102 @@ threshold solves, it is a problem of the meaning: what `NPA` means depends on th
 the criterion has to be **calibrated per language**, and it takes the **known right answers** (F3)
 to say which band is "too much exposed state".
 
+### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
+
+The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
+nine languages. This section is the answer: the criterion is a rule of all nine languages now
+(`EXPOSED_STATE`), and **every language has its own threshold**, measured on a real
+project of that language.
+
+**The method.** The threshold of a language is **the smallest number of public attributes at
+which the criterion reports at most two percent of the types of a real project of that
+language**. The two percent are the budget of the false positives: the criterion may report
+that share of the types of a real project at the most, and the threshold is the smallest
+bound that keeps it there. A bound of three is the least that counts, because three public
+attributes are the least that the candidate of the gap list called state.
+
+**The shape of the criterion** is the one of the candidate of the gap list - every attribute
+public, at most two methods - with three exceptions that the measurement forced:
+
+* **the interfaces are left out**: the properties of an interface are a promise and not the
+  state of an object, and an interface that hands out its properties hands out nothing.
+* **the enums are left out**: the constants of an enum are singletons that cannot be written,
+  and ten of the eleven candidates of `java.util` were enums.
+* **Kotlin counts the members that are not accessors**: the compiler writes the accessor of
+  every property, so a Kotlin type that hands out five properties has five members as well and
+  the criterion of at most two members would never hold - the rule of Kotlin asks for at most
+  two members that are not accessors.
+
+**The nine corpora** are real projects and not samples: the public API of the JDK 25 (the
+`java.util`, `java.lang`, `java.io`, `java.nio`, `java.net`, `java.time`, `java.text` and
+`java.math` packages, 1 409 files), the standard library of Kotlin 2.0.21, the gin framework 1.10.0,
+the standard library of Python 3.15, the zod library 3.23.8, the `lib/` directory of npm, the samples of
+the applications of OpenHarmony, the serde crate 1.0.210 and the fmt library 10.2.1.
+
+| Language | Corpus | Types | The types that match the shape | The threshold | Reported | The share |
+|---|---|---|---|---|---|---|
+| Java | the public API of the JDK 25 | 2 778 | 9 | 3 | 5 | 0.18% |
+| Kotlin | the standard library of Kotlin 2.0.21 | 660 | 225 | 5 | 12 | 1.82% |
+| C/C++ | the fmt library 10.2.1 | 1 618 | 107 | 3 | 17 | 1.05% |
+| Rust | the serde crate 1.0.210 | 123 | 5 | 3 | 2 | 1.63% |
+| Go | the gin framework 1.10.0 | 143 | 59 | 5 | 2 | 1.40% |
+| Python | the standard library of Python 3.15 | 9 220 | 2 168 | 6 | 173 | 1.88% |
+| JavaScript | the `lib/` directory of npm | 82 | 37 | 7 | 1 | 1.22% |
+| TypeScript | the zod library 3.23.8 | 471 | 241 | 9 | 8 | 1.70% |
+| ArkTS | the samples of the applications of OpenHarmony | 918 | 264 | 10 | 13 | 1.42% |
+
+**The same ruler, before and after**:
+
+| Language | the single threshold of 3 | the threshold of the language |
+|---|---|---|
+| Java | 0.18% | 0.18% |
+| Kotlin | 5.30% | 1.82% |
+| C/C++ | 1.05% | 1.05% |
+| Rust | 1.63% | 1.63% |
+| Go | 6.99% | 1.40% |
+| Python | 6.79% | 1.88% |
+| JavaScript | 36.59% | 1.22% |
+| TypeScript | 21.66% | 1.70% |
+| ArkTS | 15.14% | 1.42% |
+
+**The band is one band now**: the criterion reports between 0.18% and 1.88% of the types of
+the nine projects, where the single threshold of 3 reported between 0.18% and 36.59% - two
+orders of magnitude apart. The threshold of a language says how many public attributes a
+class of that language may hand out before its state counts as exposed, and the number
+differs for every language because the idioms differ: the code of the JDK hides its state
+behind private fields, the code of Python keeps its state in attributes, and the components
+of ArkTS are written as a tree of public properties.
+
+**Two of the nine corpora say something about themselves.** The standard library of Kotlin
+is written by a compiler that writes the accessor of every property, so the criterion of
+Kotlin counts the members that are not accessors: 225 of its 660 types match the shape, and
+the rule reports the 12 of them that hand out five properties or more (1.82%). Kotlin is the
+language that needed a shape of its own. The JavaScript
+of npm reports one type of 82 - the criterion is not the false-positive machine it was with
+the single threshold of 3 (30 of 82).
+
+**What the rule costs.** The criterion reads three measures that the model holds already
+(`NPA`, `NOA` and `NOM` - `NOM_NONACC` in Kotlin, where the accessor of a property is a
+member as well) and two facts that the frontends record already (whether the type is an
+interface and whether it is an enum), so it costs nothing at run time. Its severity band
+doubles the threshold of the language, so a type that hands out twice as much state is
+reported as a severe one.
+
+**The defect is planted.** The seeded corpus of the accuracy audit (F3) holds a type that
+hands out three public attributes and does nothing else, and the truth says that the rule
+has to report it; the type of the shotgun surgery hands out its attributes as well, so the
+truth names that one too. The calibration of the rules over the corpus is 44 planted
+defects, 44 found, 0 false positives and 0 misses.
+
+**The C++ corpus needed a repair of its own.** The analysis of the fmt library ended in a
+stack overflow: the frontend of C and C++ walked the tree of the expressions of a call
+without a guard against the cycles that the identity of a cursor can create (two cursors of
+the same kind, with the same name and on the same lines, share one identity, and a cursor
+may then be found among its own children). The walk now remembers the cursors it has been
+through and stops at a depth of 200, and the library is analysed to the end.
+
+
+
 ## 13. The accuracy audit: can these numbers be taken
 
 There are two kinds of numbers in an analysis report: the ones the frontend measured from the
@@ -3033,6 +3156,8 @@ The gain is that such a case **cannot hide**: a frontend that counts one kind of
 reference less is found by the audit at once, instead of letting the report quietly hand
 out a beautiful looking 100%.
 
+
+
 ## 14. The absolute ground truth: the measures checked on small samples
 
 The section above asks whether the model is complete. This one asks the question that comes
@@ -3125,6 +3250,8 @@ shows it. The command line is therefore run over the small sample, and the **51 
 report - of the type, of the member, of the package and of the system - are compared with the
 truth that was counted by hand. That is a test as well, and it turns red like the others
 (`JavaReportGroundTruthTest`).
+
+
 
 ## 15. The absolute ground truth of the report: nine languages, eight places
 
@@ -3222,6 +3349,8 @@ This layer brings the table the reader sees into the range of what can be proved
 **right measures do not make a right report, and a wrong report cannot be seen in the
 report** - this layer has an anchor now as well, and it turns red like the others.
 
+
+
 ## 16. The absolute ground truth of the rules: every rule fires on a sample of its own
 
 The section above pins the truth on the **measures**, the one before it on the
@@ -3256,19 +3385,19 @@ hand:
 
 | Sample root | Rules | Rules in this group | Findings |
 |---|---|---|---|
-| `simple/` | the simple criteria of the type scope | 13 | 20 |
-| `hierarchy/` | the family of the inheritance | 3 | 4 |
-| `method/` | the method scope | 8 | 9 |
-| `coupling/` | the family of the coupling | 7 | 25 |
+| `simple/` | the simple criteria of the type scope | 14 | 22 |
+| `hierarchy/` | the family of the inheritance | 3 | 5 |
+| `method/` | the method scope | 9 | 9 |
+| `coupling/` | the family of the coupling | 8 | 26 |
 | `packages/` | the package scope | 3 | 6 |
 | `architecture/` | the architecture layer + the package criteria on the same two packages | 3 | 5 |
 | blob (written by the test) | a class of more than a thousand lines | 3 | 3 |
 
-**72 findings** and **32 rules** in all (20 of the type scope, 8 of the method
+**76 findings** and **33 rules** in all (21 of the type scope, 8 of the method
 scope, 3 of the package scope and 1 of the architecture layer), and every rule
-fired on a sample of its own. The samples are **42 files** (plus two broken files
+fired on a sample of its own. The samples are **47 files** (plus two broken files
 for the parse problems). The column counts the rules of the group, so a rule that
-appears in three groups is counted three times; **32 is the deduplicated number**.
+appears in three groups is counted three times; **33 is the deduplicated number**.
 
 ### 16.3 The set is compared, not "contains at least"
 
@@ -3321,7 +3450,7 @@ describes a **smaller program** than the one that was analysed. The problems are
 reported in every case now (`JavaParseProblemTest`, one case: taking the fix
 back turns the test red, putting it back turns it green).
 
-The **72 findings of this layer matched at the first try**, no disagreement showed
+The **76 findings of this layer matched at the first try**, no disagreement showed
 up.
 
 What this layer covers has to be said plainly: it covers the **direction of the
@@ -3329,6 +3458,8 @@ precision** - a criterion that holds does fire, and the numbers of its evidence
 are right. The **recall** (the findings a real project should have and does not
 have) is still unknown, and that is still F3: what is missing is a corpus with
 the known right answers.
+
+
 
 ## 17. The ground truth of the rules: TypeScript
 
@@ -3348,9 +3479,9 @@ this layer has to be done **once per language**.
 
 ### 17.2 The size
 
-Seven groups of samples, **60 sample files**, **33 rules** (21 of the type
+Seven groups of samples, **65 sample files**, **34 rules** (22 of the type
 scope, 8 of the method scope, 3 of the package scope and 1 of the architecture
-layer) and **74 findings** (71 plus the three of the big class that the test
+layer) and **76 findings** (73 plus the three of the big class that the test
 writes itself) - one for one the same as in Java.
 
 ### 17.3 The three places where it differs from Java
@@ -3399,6 +3530,8 @@ This layer still covers the **direction of the precision**: a criterion that
 holds does fire, and the numbers of its evidence are right. The **recall** is
 still unknown, and that is still F3.
 
+
+
 ## 18. The ground truth of the rules: JavaScript
 
 The section above pins the truth on the rules of **TypeScript**. This one pins it on the
@@ -3415,9 +3548,9 @@ differ in **two** places only, and both of them are written down below.
 
 ### 18.2 The size
 
-Seven groups of samples, **60 sample files**, **33 rules** (21 of the type scope, 8 of the
-method scope, 3 of the package scope and 1 of the architecture layer) and **76 findings**
-(73 of the seven groups and the three of the big class that the test writes itself) - two
+Seven groups of samples, **63 sample files**, **34 rules** (22 of the type scope, 8 of the
+method scope, 3 of the package scope and 1 of the architecture layer) and **79 findings**
+(76 of the seven groups and the three of the big class that the test writes itself) - two
 more than in TypeScript, and the two are written down below.
 
 ### 18.3 The four places where it differs from TypeScript
@@ -3472,6 +3605,8 @@ This layer still covers the **direction of the precision**: a criterion that hol
 fire, and the numbers of its evidence are right. The **recall** is still unknown, and
 that is still F3.
 
+
+
 ## 19. The ground truth of the rules: Python
 
 The section above pins the truth on the rules of **JavaScript**. This one pins it on the
@@ -3487,25 +3622,25 @@ or one too few, and nothing else shows it. The five places are written down belo
 
 ### 19.2 The size
 
-Seven groups of samples, **59 sample files**, **33 rules** (21 of the type scope, 8 of
-the method scope, 3 of the package scope and 1 of the architecture layer) and **98
-findings** (95 of the seven groups and the three of the big class that the test writes
+Seven groups of samples, **64 sample files**, **34 rules** (22 of the type scope, 8 of
+the method scope, 3 of the package scope and 1 of the architecture layer) and **99
+findings** (96 of the seven groups and the three of the big class that the test writes
 itself).
 
 | Sample root | Rules | Rules in this group | Findings |
 |---|---|---|---|
-| `simple/` | the simple criteria of the type scope | 13 | 21 |
-| `hierarchy/` | the family of the inheritance | 3 | 4 |
-| `method/` | the method scope | 9 | 13 |
-| `coupling/` | the family of the coupling | 9 | 44 |
+| `simple/` | the simple criteria of the type scope | 14 | 23 |
+| `hierarchy/` | the family of the inheritance | 3 | 5 |
+| `method/` | the method scope | 10 | 10 |
+| `coupling/` | the family of the coupling | 10 | 45 |
 | `packages/` | the package scope | 3 | 6 |
 | `globals/` | the global data of another package | 2 | 2 |
 | `architecture/` | the architecture layer + the package criteria on the same two packages | 3 | 5 |
 | blob (written by the test) | a class of more than a thousand lines | 3 | 3 |
 
-**98 findings** and **33 rules** in all, and every rule fired on a sample of its own. The
+**99 findings** and **34 rules** in all, and every rule fired on a sample of its own. The
 column counts the rules of the group, so a rule that appears in three groups is counted
-three times; **33 is the deduplicated number**.
+three times; **34 is the deduplicated number**.
 
 ### 19.3 The five places where it differs from the core
 
@@ -3863,6 +3998,8 @@ This layer still covers the **direction of the precision**: a criterion that hol
 fire, and the numbers of its evidence are right. The **recall** is still unknown, and
 that is still F3.
 
+
+
 ## 20. The ground truth of the rules: C and C++
 
 The section above pins the truth on the rules of **Python**. This one pins it on the
@@ -3880,25 +4017,25 @@ are written down below.
 
 ### 20.2 The size
 
-Seven groups of samples, **37 sample files**, **32 rules** (20 of the type scope, 8 of
-the method scope, 3 of the package scope and 1 of the architecture layer) and **80
-findings** (77 of the seven groups and the three of the big class that the test writes
+Seven groups of samples, **39 sample files**, **33 rules** (21 of the type scope, 8 of
+the method scope, 3 of the package scope and 1 of the architecture layer) and **83
+findings** (80 of the seven groups and the three of the big class that the test writes
 itself).
 
 | Sample root | Rules | Rules in this group | Findings |
 |---|---|---|---|
-| `simple/` | the simple criteria of the type scope | 11 | 22 |
-| `hierarchy/` | the family of the inheritance | 3 | 4 |
-| `method/` | the method scope | 9 | 13 |
-| `coupling/` | the family of the coupling | 8 | 26 |
+| `simple/` | the simple criteria of the type scope | 13 | 26 |
+| `hierarchy/` | the family of the inheritance | 3 | 5 |
+| `method/` | the method scope | 10 | 10 |
+| `coupling/` | the family of the coupling | 9 | 27 |
 | `packages/` | the package scope | 3 | 5 |
 | `globals/` | the global data of another package | 2 | 2 |
 | `architecture/` | the architecture layer + the package criteria on the same two packages | 3 | 5 |
 | blob (written by the test) | a class of more than a thousand lines | 3 | 3 |
 
-**80 findings** and **32 rules** in all, and every rule fired on a sample of its own.
+**83 findings** and **33 rules** in all, and every rule fired on a sample of its own.
 The column counts the rules of the group, so a rule that appears in three groups is
-counted three times; **32 is the deduplicated number**.
+counted three times; **33 is the deduplicated number**.
 
 **The two samples of the duplication of C and C++ write the same lines.** The sample
 `simple/dup` and the sample `simple/sibling` were made to use the same names and the same
@@ -3993,6 +4130,8 @@ This layer still covers the **direction of the precision**: a criterion that hol
 fire, and the numbers of its evidence are right. The **recall** is still unknown, and
 that is still F3.
 
+
+
 ## 21. The ground truth of the rules: ArkTS
 
 The section above pins the truth on the rules of **C and C++**. This one pins it on
@@ -4011,25 +4150,25 @@ few, and nothing else shows it. The three places are written down below.
 
 ### 21.2 The size
 
-Seven groups of samples, **60 sample files**, **33 rules** (21 of the type scope,
+Seven groups of samples, **65 sample files**, **34 rules** (22 of the type scope,
 8 of the method scope, 3 of the package scope and 1 of the architecture layer) and
-**74 findings** (71 plus the three of the big class that the test writes itself) -
+**76 findings** (73 of the seven groups and the three of the big class that the test writes itself) -
 one for one the same as in TypeScript.
 
 | Sample root | Rules | Rules in this group | Findings |
 |---|---|---|---|
-| `simple/` | the simple criteria of the type scope | 13 | 20 |
-| `hierarchy/` | the family of the inheritance | 3 | 4 |
-| `method/` | the method scope | 8 | 9 |
-| `coupling/` | the family of the coupling | 7 | 25 |
+| `simple/` | the simple criteria of the type scope | 14 | 21 |
+| `hierarchy/` | the family of the inheritance | 3 | 5 |
+| `method/` | the method scope | 8 | 8 |
+| `coupling/` | the family of the coupling | 8 | 26 |
 | `packages/` | the package scope | 3 | 6 |
 | `globals/` | the global data of another package | 2 | 2 |
 | `architecture/` | the architecture layer + the package criteria on the same two packages | 3 | 5 |
 | blob (written by the test) | a class of more than a thousand lines | 3 | 3 |
 
-**74 findings** and **33 rules** in all, and every rule fired on a sample of its own.
+**76 findings** and **34 rules** in all, and every rule fired on a sample of its own.
 The column counts the rules of the group, so a rule that appears in three groups is
-counted three times; **33 is the deduplicated number**.
+counted three times; **34 is the deduplicated number**.
 
 ### 21.3 The three places where it differs from TypeScript
 
@@ -4080,6 +4219,8 @@ This layer still covers the **direction of the precision**: a criterion that hol
 fire, and the numbers of its evidence are right. The **recall** is still unknown, and
 that is still F3.
 
+
+
 ## 22. The ground truth of the rules: Kotlin
 
 The section above pins the truth on the rules of **ArkTS**. This one pins it on
@@ -4098,25 +4239,25 @@ places are written down below.
 
 ### 22.2 The size
 
-Seven groups of samples, **60 sample files**, **33 rules** (21 of the type scope,
+Seven groups of samples, **65 sample files**, **34 rules** (22 of the type scope,
 8 of the method scope, 3 of the package scope and 1 of the architecture layer)
 and **104 findings** (101 plus the three of the big class that the test writes
 itself).
 
 | Sample root | Rules | Rules in this group | Findings |
 |---|---|---|---|
-| `simple/` | the simple criteria of the type scope | 13 | 26 |
-| `hierarchy/` | the family of the inheritance | 3 | 4 |
-| `method/` | the method scope | 9 | 13 |
-| `coupling/` | the family of the coupling | 8 | 43 |
+| `simple/` | the simple criteria of the type scope | 14 | 28 |
+| `hierarchy/` | the family of the inheritance | 3 | 5 |
+| `method/` | the method scope | 10 | 10 |
+| `coupling/` | the family of the coupling | 9 | 43 |
 | `packages/` | the package scope | 3 | 8 |
 | `globals/` | the global data of another package | 2 | 2 |
 | `architecture/` | the architecture layer + the package criteria on the same two packages | 3 | 5 |
 | blob (written by the test) | a class of more than a thousand lines | 3 | 3 |
 
-**104 findings** and **33 rules** in all, and every rule fired on a sample of its own.
+**104 findings** and **34 rules** in all, and every rule fired on a sample of its own.
 The column counts the rules of the group, so a rule that appears in three groups is
-counted three times; **33 is the deduplicated number**.
+counted three times; **34 is the deduplicated number**.
 
 ### 22.3 The four places where it differs from the core
 
@@ -4181,6 +4322,8 @@ This layer still covers the **direction of the precision**: a criterion that hol
 fire, and the numbers of its evidence are right. The **recall** is still unknown, and
 that is still F3.
 
+
+
 ## 23. The ground truth of the rules: Go
 
 The section above pins the truth on the rules of **Kotlin**. This one pins it on the
@@ -4198,24 +4341,24 @@ seven places are written down below.
 
 ### 23.2 The size
 
-Seven groups of samples, **53 sample files**, **31 rules** (30 of the rule set of the
-frontend and 1 of the architecture layer) and **100 findings** (96 of the seven groups
+Seven groups of samples, **56 sample files**, **32 rules** (31 of the rule set of the
+frontend and 1 of the architecture layer) and **103 findings** (99 
 plus the four of the big type that the test writes itself).
 
 | Sample root | Rules | Rules in this group | Findings |
 |---|---|---|---|
-| `simple/` | the simple criteria of the type scope | 11 | 21 |
+| `simple/` | the simple criteria of the type scope | 12 | 23 |
 | `hierarchy/` | the family of the inheritance | 2 | 3 |
-| `method/` | the method scope | 9 | 13 |
-| `coupling/` | the family of the coupling | 11 | 47 |
+| `method/` | the method scope | 11 | 14 |
+| `coupling/` | the family of the coupling | 12 | 47 |
 | `packages/` | the package scope | 2 | 5 |
 | `globals/` | the global data of another package | 2 | 2 |
 | `architecture/` | the architecture layer + the package criteria on the same two packages | 3 | 5 |
 | blob (written by the test) | a type of more than a thousand lines | 4 | 4 |
 
-**100 findings** and **31 rules** in all, and every rule fired on a sample of its own.
+**103 findings** and **32 rules** in all, and every rule fired on a sample of its own.
 The third column counts the rules of the group, so a rule that appears in three groups
-is counted three times; **31 is the deduplicated number**.
+is counted three times; **32 is the deduplicated number**.
 
 ### 23.3 The seven places where it differs from the core
 
@@ -4304,6 +4447,8 @@ twenty-four carry the severity of the rule itself.
 This layer still covers the **direction of the precision**: a criterion that holds does
 fire, and the numbers of its evidence are right. The **recall** is still unknown, and
 that is still F3.
+
+
 
 
 ## 24. Rust: the facts of the language
@@ -4502,9 +4647,9 @@ every number of the evidence of every finding.
 
 | | |
 |---|---|
-| The sample files | **43** Rust files under `arch-analyzer-rust/src/test/resources/rrules/` |
-| The rules of the rule set | **31** |
-| The findings | **99** |
+| The sample files | **44** Rust files under `arch-analyzer-rust/src/test/resources/rrules/` |
+| The rules of the rule set | **32** |
+| The findings | **106** |
 | The test cases | **8** (one per group) |
 
 **Every rule of the rule set of Rust fires on a sample of its own.** Two of them read
@@ -4558,3 +4703,5 @@ keeps it, so the depth of every type of Rust is one and the number of its subcla
 free functions of the modules are the members of the packages, and the seventeen of them are the free
 functions of the system; and a unit struct is a type and not a value, so `let one = ReaderOne;`
 binds the type of the unit struct to the variable and the calls made on it are resolved.
+
+
