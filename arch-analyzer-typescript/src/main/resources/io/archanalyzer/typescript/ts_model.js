@@ -86,6 +86,16 @@ const AMBIENT_TYPES = new Set([
 ]);
 
 /**
+ * The properties that every object of the language has.
+ *
+ * They belong to the language and not to the model of a project, so a read
+ * of one of them is not a gap in the model.
+ */
+const AMBIENT_ATTRIBUTES = new Set([
+  'constructor',
+]);
+
+/**
  * The types of the language that are written as a keyword.
  *
  * A keyword type is a name of a type and not a reference to one, but a
@@ -2861,6 +2871,39 @@ function constructorOf(ctx, typeFqn) {
 }
 
 /**
+ * The member of a type, or of one of the types it inherits from, that
+ * carries a name.
+ *
+ * <p>The constructor is not one of them: the property that every object
+ * has and that carries the name of the constructor is a property of the
+ * language and not the constructor of the type.
+ */
+function findMemberNamed(ctx, typeFqn, name) {
+  const seen = new Set();
+  const stack = [typeFqn];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (!current || seen.has(current)) {
+      continue;
+    }
+    seen.add(current);
+    const type = ctx.types.get(current);
+    if (!type) {
+      continue;
+    }
+    for (const candidate of type.members) {
+      if (candidate.simpleName === name && !candidate.isConstructor) {
+        return candidate;
+      }
+    }
+    for (const supertype of type.supertypes) {
+      stack.push(supertype);
+    }
+  }
+  return null;
+}
+
+/**
  * The member a name reaches in a type, or in one of the types it inherits from.
  *
  * A member may be inherited: the name of a member of a base class reaches it
@@ -2973,6 +3016,22 @@ function handleAccess(ctx, checker, member, access) {
           addReferenced(member, accessor.ownerFqn);
         }
       }
+      return;
+    }
+    // The name may be a member of the type and not an attribute of it: a
+    // property that holds a function is a member of the class, and reading
+    // it reads a member and not a field that the model does not hold. The
+    // reference is counted and resolved, and no edge is drawn: a member is
+    // not data.
+    if (findMemberNamed(ctx, provider.fqn, name)) {
+      referenceType(ctx, REFERENCE_FIELD, member.file, name, true, line, true);
+      return;
+    }
+    // The property that every object of the language has belongs to the
+    // language and not to the model of a project, so the read of it is not
+    // a gap in the model.
+    if (AMBIENT_ATTRIBUTES.has(name)) {
+      referenceType(ctx, REFERENCE_FIELD, member.file, name, true, line, true);
       return;
     }
     // The name was looked for in the model and was not found. When the
@@ -3090,7 +3149,12 @@ function isProjectName(ctx, checker, node) {
   }
   let inProject = false;
   for (const declaration of declarations) {
-    if (ts.isParameter(declaration) || ts.isVariableDeclaration(declaration)) {
+    // A name that a parameter or a variable carries is a name of the body
+    // and not a declaration of the project. A name that a binding pattern
+    // binds is such a name: it stands for a property of a value, and the
+    // value may well be one that belongs to a library.
+    if (ts.isParameter(declaration) || ts.isVariableDeclaration(declaration)
+        || ts.isBindingElement(declaration)) {
       return false;
     }
     const source = declaration.getSourceFile ? declaration.getSourceFile() : null;
