@@ -93,8 +93,14 @@ public final class ArkTSFrontend implements SourceFrontend {
     /** The reader of the excludes and of the model. */
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    /** The files that are sources of the language. */
-    private static final Set<String> SOURCE_EXTENSIONS = Set.of(".ets");
+    /**
+     * The files that are sources of the language.
+     *
+     * <p>A project of ArkTS may hold TypeScript files as well: the language
+     * of OpenHarmony is a branch of TypeScript, and a mixed project writes
+     * part of its code in ".ts".
+     */
+    private static final Set<String> SOURCE_EXTENSIONS = Set.of(".ets", ".ts");
 
     /** The file that holds the rules of the language. */
     private static final String RULE_RESOURCE = "/rules/arkts-flaws.yml";
@@ -294,9 +300,18 @@ public final class ArkTSFrontend implements SourceFrontend {
         return files;
     }
 
-    /** A source of ArkTS is a file whose name ends with ".ets". */
+    /**
+     * Whether the file is a source of ArkTS.
+     *
+     * <p>A source of ArkTS is a file whose name ends with ".ets" or with
+     * ".ts". A declaration file (".d.ts") states the shape of a type without
+     * writing it, so it holds no code of the project and is not read.
+     */
     private boolean isSourceFile(Path path) {
         String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
+        if (name.endsWith(".d.ts")) {
+            return false;
+        }
         return SOURCE_EXTENSIONS.stream().anyMatch(name::endsWith);
     }
 

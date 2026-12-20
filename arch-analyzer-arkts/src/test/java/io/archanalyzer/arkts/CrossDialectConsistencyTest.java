@@ -62,10 +62,19 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
  * dialects have to count that coupling the same way: the same number of call
  * relations, the same fan-out and fan-in, and the same values of AFD, ATFD,
  * FDP, LAA and CBO.
+ *
+ * <p>The two sides live in two directories of their own, because the ArkTS
+ * frontend reads the TypeScript files of a mixed project as well: had the
+ * two samples shared a directory, the model would have held the two types
+ * "Sample" and "Helper" twice.
  */
 class CrossDialectConsistencyTest {
 
-    private static final Path CROSS = Path.of("src", "test", "resources", "cross");
+    /** The TypeScript side of the pair of samples. */
+    private static final Path TYPESCRIPT = Path.of("src", "test", "resources", "cross", "typescript");
+
+    /** The ArkTS side of the pair of samples. */
+    private static final Path ARKTS = Path.of("src", "test", "resources", "cross", "arkts");
 
     /** The measures of the model. */
     private static final MetricRegistry REGISTRY = Analyzer.defaultMetrics();
@@ -77,7 +86,7 @@ class CrossDialectConsistencyTest {
 
     private static synchronized SystemModel typescriptModel() {
         if (typescriptModel == null) {
-            typescriptModel = new TypeScriptFrontend().parse(ParseRequest.ofSources(List.of(CROSS)));
+            typescriptModel = new TypeScriptFrontend().parse(ParseRequest.ofSources(List.of(TYPESCRIPT)));
             typescriptContext = new MetricContext(typescriptModel);
         }
         return typescriptModel;
@@ -85,7 +94,7 @@ class CrossDialectConsistencyTest {
 
     private static synchronized SystemModel arktsModel() {
         if (arktsModel == null) {
-            arktsModel = new ArkTSFrontend().parse(ParseRequest.ofSources(List.of(CROSS)));
+            arktsModel = new ArkTSFrontend().parse(ParseRequest.ofSources(List.of(ARKTS)));
             arktsContext = new MetricContext(arktsModel);
         }
         return arktsModel;

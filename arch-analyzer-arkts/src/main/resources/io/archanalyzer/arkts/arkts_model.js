@@ -66,8 +66,15 @@ const ROOT_PACKAGE = '_root';
 /** The language the model is written in. */
 const LANGUAGE = 'arkts';
 
-/** The extension that holds the sources of the language. */
-const SOURCE_SUFFIX = '.ets';
+/**
+ * The extensions that hold the sources of the language.
+ *
+ * A project of ArkTS may hold TypeScript files as well: the language of
+ * OpenHarmony is a branch of TypeScript, and a mixed project writes part of
+ * its code in ".ts". The compiler of ArkTS reads both, with the script kind
+ * that belongs to the extension of the file.
+ */
+const SOURCE_SUFFIXES = ['.ets', '.ts'];
 
 /** The directories that hold no project code. */
 const SKIPPED_DIRECTORIES = new Set([
@@ -361,11 +368,17 @@ function collectFiles(root, excludes) {
 /**
  * Whether the file is a source of ArkTS.
  *
- * A source of ArkTS is a file whose name ends with ".ets". The declarations
- * of the language live in files with another extension and are not read.
+ * A source of ArkTS is a file whose name ends with ".ets" or with ".ts".
+ * A declaration file (".d.ts") states the shape of a type without writing
+ * it, so it holds no code of the project and is not read. The declarations of
+ * the language live in files with another extension and are not read either.
  */
 function isSourceFile(name) {
-  return name.toLowerCase().endsWith(SOURCE_SUFFIX);
+  const lower = name.toLowerCase();
+  if (lower.endsWith('.d.ts')) {
+    return false;
+  }
+  return SOURCE_SUFFIXES.some(function (suffix) { return lower.endsWith(suffix); });
 }
 
 /**
@@ -589,12 +602,27 @@ function declaresType(file, moduleName, name) {
  * The file a relative import points at, when it is one of the project files.
  *
  * The compiler of ArkTS resolves a relative name to a file of the project on
- * its own, because the extension of the language is one it knows.
+ * its own, because the extensions of the language are ones it knows. The
+ * order is the one of the compiler: the file of the language comes first,
+ * and the file of the directory comes after the files.
  */
 function resolveModule(file, moduleName) {
   const directory = path.dirname(file.path);
   const base = path.resolve(directory, moduleName);
-  const candidates = [base + SOURCE_SUFFIX, path.join(base, 'index' + SOURCE_SUFFIX)];
+  const candidates = [];
+  // A name that already carries the extension of the language points at the
+  // file it names and is not extended a second time.
+  const lower = moduleName.toLowerCase();
+  const named = SOURCE_SUFFIXES.some(function (suffix) { return lower.endsWith(suffix); });
+  if (named) {
+    candidates.push(base);
+  }
+  for (const suffix of SOURCE_SUFFIXES) {
+    candidates.push(base + suffix);
+  }
+  for (const suffix of SOURCE_SUFFIXES) {
+    candidates.push(path.join(base, 'index' + suffix));
+  }
   for (const candidate of candidates) {
     const found = file.projectFiles.get(normalizePath(candidate));
     if (found) {
