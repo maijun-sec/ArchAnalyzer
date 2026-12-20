@@ -2458,6 +2458,9 @@ function walkBody(ctx, checker, member) {
         member.callChains.push(chain);
       }
     }
+    if (ts.isJsxSelfClosingElement(node) || ts.isJsxElement(node)) {
+      handleJsx(ctx, checker, member, node);
+    }
     if (ts.isPropertyAccessExpression(node) && !callees.has(node)) {
       handleAccess(ctx, checker, member, node);
     }
@@ -2520,12 +2523,73 @@ function handleCall(ctx, checker, member, call) {
 }
 
 /**
- * The member a call points at.
+ * A JSX element is a call to the component it names.
  *
- * The name and the number of arguments have to match a member that the model
- * holds. When several members share a name, the one with the same number of
- * parameters is the one that is meant.
+ * <p>The markup of React is not a call expression, but it is a call: the
+ * element <Card order={order} /> builds the component Card. Without this the
+ * edges of the model of a project that is written in that markup are empty:
+ * no call, no coupling and no chain, and the measures that are computed
+ * over them say nothing.
+ *
+ * <p>The tag names either a type of the project - a component that is a
+ * class, which is built by its constructor - or a member of the project - a
+ * component that is a function. The first is a type the member depends on,
+ * the second is a member the member calls.
  */
+function handleJsx(ctx, checker, member, element) {
+  const tag = element.tagName;
+  if (!tag || !ts.isIdentifier(tag)) {
+    return;
+  }
+  const name = tag.text;
+  const line = lineOfNode(member.file, element);
+  const typeFqn = fqnOfSymbol(ctx, checker, symbolOf(checker, tag));
+  if (typeFqn) {
+    // The tag names a type of the project: the element builds the
+    // component, so the constructor of the component is called and the
+    // component is a type the member depends on.
+    referenceType(ctx, REFERENCE_TYPE, member.file, name, true, line, true);
+    addReferenced(member, typeFqn);
+    const target = constructorOf(ctx, typeFqn);
+    if (target) {
+      member.calledMethods.push(target.fqn);
+      member.calledTypes.push(target.ownerFqn);
+    }
+    return;
+  }
+  // The tag names a member of the project: a component that is a function.
+  const arity = element.attributes ? element.attributes.length : 0;
+  const target = findCallTarget(ctx, member, null, name, arity);
+  if (target) {
+    referenceType(ctx, REFERENCE_CALL, member.file, name, true, line, true);
+    member.calledMethods.push(target.fqn);
+    if (target.ownerFqn && target.ownerFqn !== member.ownerFqn) {
+      member.calledTypes.push(target.ownerFqn);
+      addReferenced(member, target.ownerFqn);
+    }
+    return;
+  }
+  // The name was looked for in the model and was not found. It counts
+  // only when the frontend can tell that the name belongs to the project.
+  if (isProjectName(ctx, checker, tag)) {
+    referenceType(ctx, REFERENCE_CALL, member.file, name, false, line, true);
+  }
+}
+
+/** The constructor of a type, when the type declares one. */
+function constructorOf(ctx, typeFqn) {
+  const type = ctx.types.get(typeFqn);
+  if (!type) {
+    return null;
+  }
+  for (const candidate of type.members) {
+    if (candidate.isConstructor) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
 /**
  * The member a name reaches in a type, or in one of the types it inherits from.
  *
@@ -2560,6 +2624,13 @@ function findMemberInHierarchy(ctx, typeFqn, name, arity) {
   }
   return null;
 }
+/**
+ * The member a call points at.
+ *
+ * The name and the number of arguments have to match a member that the model
+ * holds. When several members share a name, the one with the same number of
+ * parameters is the one that is meant.
+ */
 function findCallTarget(ctx, member, owner, name, arity) {
   if (owner) {
     const found = findMemberInHierarchy(ctx, owner, name, arity);
