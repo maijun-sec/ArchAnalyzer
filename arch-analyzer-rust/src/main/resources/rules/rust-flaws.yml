@@ -432,6 +432,64 @@ rules:
         severity: HIGH
         score: 3.0
 
+  - id: GOD_MODULE
+    name: God Module
+    scope: PACKAGE
+    condition: "package_cyclo >= 470 and noc >= 10"
+    source: "The God Class criterion of Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), read at the granularity of the module: a module that carries the behaviour of ten god classes; God Module of the inFusion help documentation v1.8.0"
+    thresholdSource: "The anchor of the criterion is the threshold of the god class of the academic baseline (baselines/academic-baseline.yml): VERY_HIGH=47, and the module carries ten of them. The reading of the module is the package of the model, and it is defined by this tool: the model holds no module of its own"
+    severity: MEDIUM
+    weight: 1.0
+    designProperties: [SIZE_COMPLEXITY]
+    advice: Split the module into modules of one responsibility each
+    severityBands:
+      - when: "package_cyclo >= 940"
+        severity: HIGH
+        score: 3.0
+      - when: "package_cyclo >= 1880"
+        severity: CRITICAL
+        score: 4.0
+
+  - id: BLOB_MODULE
+    name: Blob Module
+    scope: PACKAGE
+    condition: "package_loc > 1000 and package_cyclo > 100 and noc >= 10"
+    source: "Blob Class of the inFusion help documentation v1.8.0 (a large body + a high cyclomatic complexity), read at the granularity of the module"
+    thresholdSource: "Academic baseline (baselines/academic-baseline.yml): LOC_BLOB_CLASS=1000; the threshold of the complexity is the one of the criterion of the class"
+    severity: MEDIUM
+    weight: 0.7
+    designProperties: [SIZE_COMPLEXITY]
+    advice: Split the module into modules of one responsibility each, and move the big part of it into a module of its own
+    severityBands:
+      - when: "package_loc > 2000 and package_cyclo > 200"
+        severity: HIGH
+        score: 3.0
+
+  - id: DATA_MODULE
+    name: Data Module
+    scope: PACKAGE
+    condition: "package_attributes >= 3 and package_methods == 0 and noc >= 10"
+    source: "Data Module of the inFusion help documentation v1.8.0 (exposes too much data + implements too little itself + too low complexity), read at the granularity of the module"
+    thresholdSource: "The threshold of the data class of PMD (three attributes) at the granularity of the module; the reading of the module is the package of the model - a package that holds constants and no behaviour - and it is defined by this tool"
+    severity: LOW
+    weight: 0.4
+    designProperties: [ENCAPSULATION]
+    advice: Move the data into the type that owns it, or let the module carry the behaviour with it
+    severityBands:
+      - when: "package_attributes >= 10 and package_methods == 0"
+        severity: MEDIUM
+        score: 2.0
+
+  - id: SCHIZOPHRENIC_MODULE
+    name: Schizophrenic Module
+    scope: PACKAGE
+    condition: "ca >= 5 and ce >= 5"
+    source: "Schizophrenic Module of the inFusion help documentation v1.8.0 (a module that many other modules use and that depends on many other modules as well), read at the granularity of the package"
+    thresholdSource: "Calibrated by this tool: the criterion of inFusion (many modules on both sides) reads the module, and the model holds no module, so the number of the modules that use the package is the number of the packages that depend on it and the number of the modules it uses is the number of the packages it depends on. Five packages on both sides is the smallest number that does not fire on every leaf of a directory shaped project"
+    severity: MEDIUM
+    weight: 0.8
+    designProperties: [COUPLING, COHESION]
+    advice: Split the module into modules of one responsibility each, so that the callers and the callees are not held by one module
   - id: UNNECESSARY_COUPLING
     name: Unnecessary Coupling
     scope: TYPE

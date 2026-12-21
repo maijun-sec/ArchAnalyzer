@@ -476,15 +476,37 @@ function parseFile(file) {
   }
   const diagnostics = sourceFile.parseDiagnostics || [];
   if (diagnostics.length > 0) {
-    // The file holds a syntax error, so the tree of the compiler is not the
-    // tree of the source. Every error is reported with the line it stands
-    // on, and the file is left out of the model.
+    // The compiler of ArkTS knows the syntax of the language of OpenHarmony
+    // of the time it was built, and the declarative syntax of the interface
+    // of ArkUI is newer than that compiler: the compiler reports the parts
+    // of it that it cannot read.
+    //
+    // A file whose diagnostics are all of that kind is kept: the tree the
+    // compiler recovered holds the declarations of the file, and the
+    // statements it could not read are the attributes of the nodes of the
+    // interface, which the model holds neither way. A file that holds a
+    // syntax error of another kind is left out of the model: the tree of
+    // the compiler is not the tree of the source, and a wrong tree is worse
+    // than no tree.
+    const lines = text.split(/\r\n|\r|\n/);
+    let unread = 0;
+    let unknown = 0;
     for (const diagnostic of diagnostics) {
       const line = sourceFile.getLineAndCharacterOfPosition(diagnostic.start).line + 1;
       const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, ' ');
+      if (isArkUiSyntax(lines, line - 1)) {
+        unread++;
+        continue;
+      }
+      unknown++;
       process.stderr.write('[arkts error] ' + file + ':' + line + ': ' + message + '\n');
     }
-    return null;
+    if (unknown > 0) {
+      return null;
+    }
+    process.stderr.write('[arkts note] ' + file + ': the compiler of ArkTS cannot read '
+      + unread + ' parts of the syntax of ArkUI; the file is in the model as far'
+      + ' as the compiler recovered it' + '\n');
   }
   const parsed = {
     path: file,
@@ -500,6 +522,36 @@ function parseFile(file) {
   };
   parsed.commentByLine = commentIndex(parsed);
   return parsed;
+}
+
+/**
+ * Whether a line carries the syntax of ArkUI that the compiler of ArkTS
+ * cannot read.
+ *
+ * The declarative syntax of the interface of ArkUI is newer than the
+ * compiler that travels with this repository, and the compiler reports the
+ * parts of it that it does not know: the chain of the attributes of a node
+ * - a line that begins with a dot, or with the brace that closes the block
+ * of a node - the decorator of a memo and the lazy import.
+ *
+ * The line is read as it is written in the source, so the criterion does
+ * not depend on the wording of the diagnostic.
+ */
+function isArkUiSyntax(lines, line) {
+  const text = (lines[line] || '').trim();
+  if (text.startsWith('.')) {
+    return true;
+  }
+  if (text.startsWith('}') && text.indexOf('(') >= 0) {
+    return true;
+  }
+  if (text.indexOf('@memo') >= 0) {
+    return true;
+  }
+  if (text.startsWith('import lazy')) {
+    return true;
+  }
+  return false;
 }
 
 /** The offset of the first character of every line. */
@@ -2094,7 +2146,17 @@ function handleCall(ctx, checker, member, call) {
     if (owner && !ownerIsSequence) {
       referenceType(ctx, REFERENCE_CALL, member.file, name, false, line, true);
     } else if (!owner && ts.isIdentifier(callee) && isProjectName(ctx, checker, callee)) {
-      referenceType(ctx, REFERENCE_CALL, member.file, name, false, line, true);
+      // The name is one the project declares. It may be a type of the
+      // project: a component of the interface is used by writing its name,
+      // and such a use is a reference to that type and not a call of a
+      // member that the model does not hold.
+      const built = constructedType(ctx, checker, callee);
+      if (built) {
+        referenceType(ctx, REFERENCE_TYPE, member.file, name, built, line, true);
+        addReferenced(member, built);
+      } else {
+        referenceType(ctx, REFERENCE_CALL, member.file, name, false, line, true);
+      }
     } else if (!owner && ts.isIdentifier(callee) && isArkUiBuilder(ctx, checker, callee, name)) {
       // The call is a call of a builder of the framework of the user
       // interface. The builder enters the model as a free function of the
@@ -2119,6 +2181,22 @@ function handleCall(ctx, checker, member, call) {
   if (attribute) {
     addDataAccess(member, attribute.ownerFqn, attribute.simpleName, true);
   }
+}
+
+/**
+ * The type of the project that a call without a receiver builds.
+ *
+ * A component of the interface of ArkUI is used by writing its name, and a
+ * class of ArkTS may be built without the keyword new. The name stands for
+ * a type of the project, and the use of it is a reference to that type and
+ * not a call of a member that the model does not hold.
+ */
+function constructedType(ctx, checker, node) {
+  const resolved = resolveCandidate(ctx, checker, { node: node, keyword: false });
+  if (resolved && ctx.types.has(resolved)) {
+    return resolved;
+  }
+  return null;
 }
 
 /**

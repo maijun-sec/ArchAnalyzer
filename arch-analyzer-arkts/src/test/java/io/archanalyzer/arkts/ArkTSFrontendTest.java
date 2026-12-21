@@ -73,7 +73,7 @@ class ArkTSFrontendTest {
         assertEquals("arkts", frontend.languageId());
         assertEquals("ArkTS (ArkTS compiler)", frontend.displayName());
         assertEquals(CommentStyle.C_LIKE, frontend.commentStyle());
-        assertEquals(33, frontend.defaultRules().size());
+        assertEquals(37, frontend.defaultRules().size());
     }
 
     @Test

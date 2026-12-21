@@ -67,7 +67,7 @@ class PythonFrontendTest {
         PythonFrontend frontend = new PythonFrontend();
         assertEquals("python", frontend.languageId());
         assertEquals("Python (CPython ast)", frontend.displayName());
-        assertEquals(33, frontend.defaultRules().size());
+        assertEquals(37, frontend.defaultRules().size());
     }
 
     @Test

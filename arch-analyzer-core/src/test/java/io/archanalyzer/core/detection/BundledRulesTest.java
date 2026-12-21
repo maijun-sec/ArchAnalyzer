@@ -59,7 +59,7 @@ class BundledRulesTest {
             "FEATURE_ENVY", "INTENSIVE_COUPLING", "LONG_METHOD", "BLOB_OPERATION", "SHOTGUN_SURGERY",
             "SAP_BREAKER", "UNSTABLE_DEPENDENCIES",
             "SIGNIFICANT_EXTERNAL_DUPLICATION",
-            "GOD_MODULE", "BLOB_MODULE", "DATA_MODULE");
+            "GOD_MODULE", "BLOB_MODULE", "DATA_MODULE", "SCHIZOPHRENIC_MODULE");
 
     private final MetricRegistry registry = Analyzer.defaultMetrics();
 

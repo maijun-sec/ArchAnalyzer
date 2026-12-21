@@ -65,7 +65,8 @@ class GoRulesTest {
             "LONG_METHOD", "BLOB_OPERATION", "COMPLEX_METHOD", "LONG_PARAMETER_LIST",
             "MESSAGE_CHAINS", "DEEP_NESTING", "DIVERGENT_CHANGE", "SPECULATIVE_GENERALITY",
             "SHOTGUN_SURGERY", "SAP_BREAKER", "UNSTABLE_DEPENDENCIES",
-            "SIGNIFICANT_EXTERNAL_DUPLICATION", "GLOBAL_DATA_ACCESS", "EXPOSED_STATE");
+            "SIGNIFICANT_EXTERNAL_DUPLICATION", "GOD_MODULE", "BLOB_MODULE",
+            "DATA_MODULE", "SCHIZOPHRENIC_MODULE", "GLOBAL_DATA_ACCESS", "EXPOSED_STATE");
 
     private final MetricRegistry registry = Analyzer.defaultMetrics();
 
@@ -183,5 +184,21 @@ class GoRulesTest {
         // a real project of the language.
         assertTrue(conditionOf("EXPOSED_STATE").contains("npa >= 5.0"),
                 conditionOf("EXPOSED_STATE"));
+    }
+
+    @Test
+    @DisplayName("the criteria of the module follow the language")
+    void theModuleCriteriaFollowTheLanguage() throws IOException {
+        // The module of the criteria is read as the package of the
+        // model, and the thresholds of the module are the ones of
+        // the academic baseline, calibrated for the language.
+        assertTrue(conditionOf("GOD_MODULE").contains("package_cyclo >= 470.0"),
+                conditionOf("GOD_MODULE"));
+        assertTrue(conditionOf("BLOB_MODULE").contains("package_loc > 1000.0"),
+                conditionOf("BLOB_MODULE"));
+        assertTrue(conditionOf("DATA_MODULE").contains("package_attributes >= 3.0"),
+                conditionOf("DATA_MODULE"));
+        assertTrue(conditionOf("SCHIZOPHRENIC_MODULE").contains("ca >= 5.0"),
+                conditionOf("SCHIZOPHRENIC_MODULE"));
     }
 }
