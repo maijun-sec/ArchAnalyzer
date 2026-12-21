@@ -50,7 +50,7 @@ arch-analyzer-cxx/
     │   │   ├── CxxModelBuilder.java   # 游标 → 中间模型投影
     │   │   └── CompileDatabase.java   # compile_commands.json 读取与参数清洗
     │   └── resources/
-    │       ├── rules/cxx-flaws.yml    # 32 条 C++ 判据
+    │       ├── rules/cxx-flaws.yml    # 36 条 C++ 判据
     │       └── META-INF/services/io.archanalyzer.core.frontend.SourceFrontend
     └── test/
         ├── java/io/archanalyzer/cxx/
@@ -315,7 +315,7 @@ C/C++ 有大量代码不属于任何类：自由函数、命名空间里的函�
 
 ## 7. C++ 规则集与 Java 的差异
 
-`rules/cxx-flaws.yml` 共 **32 条**（类型级 21 + 方法级 8 + 包级 3），核心则是 **35** 条（多出的三条是模块族判据：`GOD_MODULE`、`BLOB_MODULE`、`DATA_MODULE`）。
+`rules/cxx-flaws.yml` 共 **36 条**（类型级 21 + 方法级 8 + 包级 7），核心同样是 **36** 条。
 两者**不是一一对应**：
 
 | 规则 | 核心的判据 | C++ 的判据 | 原因 |
@@ -325,12 +325,12 @@ C/C++ 有大量代码不属于任何类：自由函数、命名空间里的函�
 | `UNNECESSARY_COUPLING` | 有这条规则 | **没有**这条规则 | C 与 C++ 没有可以被判定为没用的 import；没人用的头文件是构建的味道，不是设计的味道 |
 | `GLOBAL_DATA_ACCESS` | **没有**这条规则 | 有这条规则 | 读了别的包的全局变量的类型是设计上的一处耦合，正是 inFusion 那一族里「全局数据的全局访问」那种味道 |
 
-其余 24 条同名同判据，因为 Lanza 的判据与语言无关。**级别**也与核心一致，但那些**升档的档位没有带过来**：
+其余 32 条同名同判据，因为 Lanza 的判据与语言无关。**级别**也与核心一致，但那些**升档的档位没有带过来**：
 核心会抬高大类、复杂函数、数据团、畸变层次、羡慕、长函数与长参数表，还给上帝类加了一个 `CRITICAL` 档；
 C++ 的规则集这些档都没有，数据类的档也不看访问器。那些档是按 Java 的数标定的，而 C 与 C++ 的数不是 Java 的数。
 
 架构层另外产出 `CYCLIC_DEPENDENCIES`（结构判定，不走规则），
-因此工具可检出的**缺陷种类共 29 种**，超过 inFusion 的 24 种。
+因此工具可检出的**缺陷种类共 37 种**，超过 inFusion 的 24 种。
 
 ---
 
@@ -437,7 +437,7 @@ libclang 的查找顺序（四级）：
 | 缺陷可检出且数值可手算复核 | ✅ | 检出 5 条：过深嵌套、数据类、过长参数列表、通用性、传统破坏者，每条带 trace |
 | 与 Java 前端同一算法数值一致 | ✅ | `CrossLanguageConsistencyTest`：复杂度/LOC/NLOC/嵌套/参数/属性/类型权重逐项相等 |
 | 每个度量至少一个手算样例 | ✅ | `ExtendedMetricsTest`（10 个用例，覆盖 30 个新度量） |
-| 规则集可求值 | ✅ | `CxxRulesTest`：32 条规则的条件与严重度带全部可求值 |
+| 规则集可求值 | ✅ | `CxxRulesTest`：36 条规则的条件与严重度带全部可求值 |
 | 端到端 | ✅ | `CxxAnalysisTest`：模型 → 112 个度量 → 缺陷 → QDI |
 | 跨 TU 归并 | ✅ | `CxxMultiFileTest`：头文件声明与源文件定义收敛成一个成员（LOC 取定义，不取并集） |
 | 自由函数与全局变量入模 | ✅ | `CxxMultiFileTest`：`total(2)`、`main(0)` 进入模型与度量，金字塔 freeFunctions=2 |

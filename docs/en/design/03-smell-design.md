@@ -20,12 +20,12 @@ threshold and why" is therefore a question that can be argued about in a pull re
 
 | | Count | Note |
 |---|---|---|
-| Code smells | **37** | 36 rules + 1 structural flaw of the architecture layer (cyclic dependencies) |
+| Code smells | **38** | 37 rules + 1 structural flaw of the architecture layer (cyclic dependencies) |
 | Rule sets | 9 | three in the core (class / method / package) + one per frontend |
-| Rules per set | Java 35 / C/C++ 32 / Python 33 / TypeScript 33 / JavaScript 33 / ArkTS 33 / Kotlin 33 / Go 31 / Rust 32 | Go is two rules shorter, Rust one and C/C++ one (see §4.3); Java holds the three module criteria of the core on top of the common set |
+| Rules per set | Java 36 / C/C++ 36 / Python 37 / TypeScript 37 / JavaScript 37 / ArkTS 37 / Kotlin 36 / Go 35 / Rust 36 | Go is two rules shorter (see §4.3); the four criteria that read a module are in every rule set, so the sets differ only by the rules the language does not have |
 
 > inFusion knows 24 smells; this tool has one more. A cyclic dependency is a structural flaw in
-> inFusion too, but here it is listed next to the 36 rules and enters the same QDI.
+> inFusion too, but here it is listed next to the 37 rules and enters the same QDI.
 
 ### 1.3 The layers
 
@@ -41,7 +41,7 @@ The **decision trace** is the most important part of this design: every flaw car
 criterion, the actual value and the threshold, and the report drills down to each sub-condition.
 That is the technical condition for "this can be argued about".
 
-## 2. The 36 rules
+## 2. The 37 rules
 
 The criterion column shows the **Java rule set** (the baseline of the core); the differences of the
 other eight languages are in §4.
@@ -68,6 +68,7 @@ other eight languages are in §4.
 | `GOD_MODULE` | God Module | PACKAGE | `package_cyclo >= 470` | MEDIUM | 1.0 | Split the module into modules of one responsibility each | [SIZE_COMPLEXITY] | The God Class criterion of Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), read at the granularity of the module: a module that carries the behaviour of ten god classes; God Module of the inFusion help documentation v1.8.0 | Academic baseline (baselines/academic-baseline.yml): VERY_HIGH=47, and the module carries ten of them; the reading of the module is the package of the model, and it is defined by this tool |
 | `BLOB_MODULE` | Blob Module | PACKAGE | `package_loc > ${LOC_BLOB_CLASS} and package_cyclo > 100` | MEDIUM | 0.7 | Split the module into modules of one responsibility each, and move the big part of it into a module of its own | [SIZE_COMPLEXITY] | Blob Class of the inFusion help documentation v1.8.0 (a large body + a high cyclomatic complexity), read at the granularity of the module | Academic baseline (baselines/academic-baseline.yml): LOC_BLOB_CLASS=1000; the threshold of the complexity is the one of the criterion of the class |
 | `DATA_MODULE` | Data Module | PACKAGE | `package_attributes >= 3 and package_methods == 0` | LOW | 0.4 | Move the data into the type that owns it, or let the module carry the behaviour with it | [ENCAPSULATION] | Data Module of the inFusion help documentation v1.8.0 (exposes too much data + implements too little itself + too low complexity), read at the granularity of the module | The threshold of the data class of PMD (three attributes) at the granularity of the module; the reading of the module is the package of the model - a package that holds constants and no behaviour - and it is defined by this tool |
+| `SCHIZOPHRENIC_MODULE` | Schizophrenic Module | PACKAGE | `ca >= 5 and ce >= 5` | MEDIUM | 0.8 | Split the module into modules of one responsibility each, so that the callers and the callees are not held by one module | [COUPLING, COHESION] | Schizophrenic Module of the inFusion help documentation v1.8.0 (a module that many other modules use and that depends on many other modules as well), read at the granularity of the package | Calibrated by this tool: the criterion of inFusion (many modules on both sides) reads the module, and the model holds no module, so the number of the modules that use the package is the number of the packages that depend on it and the number of the modules it uses is the number of the packages it depends on. Five packages on both sides is the smallest number that does not fire on every leaf of a directory shaped project |
 | `DIVERGENT_CHANGE` | Divergent Change | TYPE | `nom >= 8 and client_classes >= 5` | MEDIUM | 0.8 | Split the class by responsibility, or give the needs of the different clients to different collaborators | [COHESION, SIZE_COMPLEXITY] | Fowler, Refactoring: Divergent Change (one class changes for different reasons and in different ways) | Calibrated by this tool (Fowler gives no number) |
 | `SPECULATIVE_GENERALITY` | Speculative Generality | TYPE | `nom >= 8 and unused_members >= 5` | LOW | 0.4 | Delete the members that nobody calls and keep the ones that are really called | [SIZE_COMPLEXITY] | Fowler, Refactoring: Speculative Generality (an abstraction kept for a requirement that will never come) | Calibrated by this tool (Fowler gives no number) |
 | `SHOTGUN_SURGERY` | Shotgun Surgery | TYPE | `shared_attributes >= 2 and noa >= 3` | MEDIUM | 0.9 | Gather the data that has to change together in one place, or use a callback or an event to gather the points of change | [COUPLING, COHESION] | Fowler, Refactoring: Shotgun Surgery; Shotgun Surgery of the inFusion help documentation v1.8.0 | Calibrated by this tool (inFusion gives no number) |
@@ -129,8 +130,10 @@ formula of its impact inside the product.
 
 ### 4.1 At a glance
 
-Of the 36 rules, **17 have exactly the same criterion in all nine languages**, 13 differ because
-the semantics of the language differ, and 6 are not held by all nine of them (the three module criteria are in the rule set of the core and the other eight frontends do not have them yet, one of them is "not applicable to Go and to Rust, therefore deleted", one is "not applicable to Go and to C/C++", one is "not applicable to Java").
+Of the 37 rules, **21 have exactly the same criterion in all nine languages**, 12 differ because
+the semantics of the language differ, and 4 are not held by all nine of them (one of them is "not applicable to Go and to Rust, therefore deleted", one is "not applicable to Go and to C/C++", one is "not applicable to Java", and one is "not applicable to Kotlin, because the compiler of Kotlin writes an accessor for every property").
+
+The four criteria that read a module - `GOD_MODULE`, `BLOB_MODULE`, `DATA_MODULE` and `SCHIZOPHRENIC_MODULE` - are the same in all nine languages: the module of the criteria of inFusion is read as the package of the model, and that reading does not depend on the language. A test of the audit module holds it (`ModuleCriteriaConsistencyTest`): it reads the rule set of every frontend of the product and compares the four criteria, their weights and their severity bands.
 
 | Rule | Language | Criterion |
 |---|---|---|
@@ -175,9 +178,6 @@ the semantics of the language differ, and 6 are not held by all nine of them (th
 | `EXPOSED_STATE` \| JavaScript \| `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 7` | The exposed state of the Data Class family of the inFusion help documentation v1.8.0: a type that hands out every attribute it has instead of keeping it and offering accessors for it | Calibrated by this tool for each of these languages on a real project of the language (the lib directory of npm): the smallest number of public attributes at which the criterion reports at most two percent of the types of that project is 7 (JavaScript 1 of 82) |
 | `EXPOSED_STATE` \| TypeScript \| `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 9` | The exposed state of the Data Class family of the inFusion help documentation v1.8.0: a type that hands out every attribute it has instead of keeping it and offering accessors for it | Calibrated by this tool for each of these languages on a real project of the language (the zod library 3.23.8): the smallest number of public attributes at which the criterion reports at most two percent of the types of that project is 9 (TypeScript 8 of 471) |
 | `EXPOSED_STATE` \| ArkTS \| `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 10` | The exposed state of the Data Class family of the inFusion help documentation v1.8.0: a type that hands out every attribute it has instead of keeping it and offering accessors for it | Calibrated by this tool for each of these languages on a real project of the language (the samples of the applications of OpenHarmony): the smallest number of public attributes at which the criterion reports at most two percent of the types of that project is 10 (ArkTS 13 of 918) |
-| `GOD_MODULE` \| Java only \| `package_cyclo >= 470` | The God Class criterion of Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), read at the granularity of the module; God Module of the inFusion help documentation v1.8.0 | Academic baseline (baselines/academic-baseline.yml): VERY_HIGH=47, and the module carries ten of them; the reading of the module is the package of the model, and it is defined by this tool |
-| `BLOB_MODULE` \| Java only \| `package_loc > ${LOC_BLOB_CLASS} and package_cyclo > 100` | Blob Class of the inFusion help documentation v1.8.0 (a large body + a high cyclomatic complexity), read at the granularity of the module | Academic baseline (baselines/academic-baseline.yml): LOC_BLOB_CLASS=1000; the threshold of the complexity is the one of the criterion of the class |
-| `DATA_MODULE` \| Java only \| `package_attributes >= 3 and package_methods == 0` | Data Module of the inFusion help documentation v1.8.0 (exposes too much data + implements too little itself + too low complexity), read at the granularity of the module | The threshold of the data class of PMD (three attributes) at the granularity of the module; the reading of the module is the package of the model - a package that holds constants and no behaviour - and it is defined by this tool |
 
 ### 4.2 Why each one differs
 
@@ -211,7 +211,7 @@ the semantics of the language differ, and 6 are not held by all nine of them (th
    interface is not inheriting behaviour.
 8. **`UNDERUTILIZED_INTERFACE`** — C/C++ and Python have no Java-style interface, so they use
    `is_abstract == 1`; JavaScript has no interface either, so it uses the **exported types**
-   (`is_exported == 1`, see §4.4); the other five use `is_interface == 1`.
+   (`is_exported == 1`, see §4.4); the other six use `is_interface == 1`.
 9. **`UTILITY_CLASS`** — package level functions of Go belong to no type, so "all methods are
    static" cannot hold; Go keeps `nom >= 3 and noa == 0`. Rust has no static methods either and its free
    functions belong to no type, so it keeps the same criterion.
@@ -219,9 +219,9 @@ the semantics of the language differ, and 6 are not held by all nine of them (th
 11. **`GLOBAL_DATA_ACCESS`** — Java has **no global variables**: a field at file scope is not legal Java, and a static field of a class is an attribute of that class (which the model holds already). The rule is therefore not in the rule set of Java.
 12. **`GOD_CLASS`** — the `afd` threshold of Kotlin drops from 5 to 2: the compiler writes an accessor
     for every property, an accessor is a member of the class, and the AFD divides by the number of the
-    members, so the accessors dilute the average; the other seven languages use `${FEW}` (=5).
+    members, so the accessors dilute the average; the other eight languages use `${FEW}` (=5).
     **This one was not written down in this section** — it was found while the rule files were checked
-    one by one in this round (the `afd` threshold of Kotlin differs from the one of the other seven
+    one by one in this round (the `afd` threshold of Kotlin differs from the one of the other eight
     languages), and it is added now.
 13. **`BLOB_OPERATION`** — the length of a blob operation is half of the limit at which a method of the
     language counts as long (40 lines for Java, 35 for Python and Go, 60 for ArkTS), so that the method
@@ -252,7 +252,7 @@ the semantics of the language differ, and 6 are not held by all nine of them (th
     the accessor of every property, so a type whose properties are all public holds as many accessors
     as it has attributes and the count of the methods would never be below the count of the attributes;
     the criterion of Kotlin therefore counts the members that are not accessors (`nom_nonacc`).
-### 4.3 Why Go has two rules less and Rust one: `REFUSED_BEQUEST` and `UNNECESSARY_COUPLING`
+### 4.3 Why Go has two rules less, and Rust and Kotlin one: `REFUSED_BEQUEST`, `UNNECESSARY_COUPLING` and `DATA_MODULE`
 
 Go has no implementation inheritance: a type cannot extend the implementation of another type.
 An `INHERIT` edge in Go only means an embedded interface, or the **implicit satisfaction of an interface**
@@ -265,12 +265,21 @@ type FileReader struct{ f *os.File }   // does not extend Reader, it contains it
 ```
 
 Such code cannot "refuse an inheritance": it inherits no state and has nothing to override. Keeping
-the rule would make it a rule that can never fire. The Go rule set therefore has **31 rules**, not 36.
+the rule would make it a rule that can never fire. The Go rule set therefore has **35 rules**, not 37.
 Deleting a rule that does not apply and writing down the reason is more honest than keeping a dead rule.
 
 Rust is the same in the first part: a trait is a promise and not an ancestor, so there is no parent
 state to refuse either, and the `REFUSED_BEQUEST` is not in the rule set of Rust for the same reason.
-That is why Rust has **32 rules** and not 36.
+That is why Rust has **36 rules** and not 37.
+
+Kotlin has no data module. The criterion of the data module wants a package that exposes three
+attributes and that carries no behaviour of its own (`package_attributes >= 3 and package_methods == 0`),
+but the compiler of Kotlin writes the accessor of every property: a package that holds three
+properties holds three accessor methods as well, and the constructor it writes is a member too. The
+criterion therefore cannot hold in Kotlin - **measured**: a package of three properties holds three
+methods, and the standard library of Kotlin (75 packages) is reported by the criterion **0** times.
+A rule that can never fire is not kept: `DATA_MODULE` is not in the rule set of Kotlin, and that is
+why Kotlin has **36 rules** and not 37.
 
 The second rule is a different story. An unused import in Go is a compile error, so there is nothing
 to find there, and C/C++ uses `#include` rather than an import: the rule does not apply to those two
@@ -534,7 +543,7 @@ the truth does not name is a false positive and fails the test, and a defect the
 no rule reports is a false negative and fails the test as well. A rule that no defect of the corpus
 reaches is named apart, so that a rule that was never measured cannot be reported as exact.
 
-The 33rd rule of the tool, `GLOBAL_DATA_ACCESS`, needs a global variable and Java has none (a static
+The rule `GLOBAL_DATA_ACCESS` of this tool needs a global variable and Java has none (a static
 field belongs to its type, not to the program), so it is measured on a corpus of Python: two modules,
 one of them reading the global of the other.
 

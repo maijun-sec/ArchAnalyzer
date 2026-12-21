@@ -20,11 +20,11 @@
 
 | | 数量 | 说明 |
 |---|---|---|
-| 坏味道 | **37 种** | 36 条规则 + 1 条架构层缺陷（包循环依赖） |
+| 坏味道 | **38 种** | 37 条规则 + 1 条架构层缺陷（包循环依赖） |
 | 规则集 | 9 份 | core 三份（class / method / package）+ 每个前端一份 |
-| 每份规则集的条数 | Java 35 / C/C++ 32 / Python 33 / TypeScript 33 / JavaScript 33 / ArkTS 33 / Kotlin 33 / Go 31 / Rust 32 | Go 少两条、Rust 少一条、C/C++ 少一条（见 §4.3）；Java 在共用集合之外还多了 core 的三条模块族判据 |
+| 每份规则集的条数 | Java 36 / C/C++ 36 / Python 37 / TypeScript 37 / JavaScript 37 / ArkTS 37 / Kotlin 36 / Go 35 / Rust 36 | Go 少两条（见 §4.3）；读模块的四条判据在每一份规则集里，因此各份规则集的差别只来自这门语言没有的那些规则 |
 
-> inFusion 有 24 种坏味道，本工具多一条：包循环依赖在 inFusion 里是一类结构性缺陷，在这里与其它 36 条并列，计入同一个 QDI。
+> inFusion 有 24 种坏味道，本工具多一条：包循环依赖在 inFusion 里是一类结构性缺陷，在这里与其它 37 条并列，计入同一个 QDI。
 
 ### 1.3 层级
 
@@ -40,7 +40,7 @@
 每一条缺陷都带着它自己的判定式、实际值与阈值，报告里可以下钻到每一个子条件。
 这是“可以被讨论”的技术条件。
 
-## 2. 36 条规则清单
+## 2. 37 条规则清单
 
 判定式一栏给的是 **Java 规则集**（core 的基准）；其余八种语言的差异见 §4。
 
@@ -66,6 +66,7 @@
 | `GOD_MODULE` | 上帝模块 (God Module) | PACKAGE | `package_cyclo >= 470` | MEDIUM | 1.0 | 把模块拆成各负一责的模块 | [SIZE_COMPLEXITY] | Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) 的上帝类判据，在模块的粒度上读：一个模块背着十个上帝类的行为；inFusion 帮助文档 v1.8.0 God Module | 学术基线（baselines/academic-baseline.yml）：VERY_HIGH=47，模块背着十个；「模块」的读法是模型里的包，由本工具定义 |
 | `BLOB_MODULE` | 臃肿模块 (Blob Module) | PACKAGE | `package_loc > ${LOC_BLOB_CLASS} and package_cyclo > 100` | MEDIUM | 0.7 | 把模块拆成各负一责的模块，并把大块的部分搬进独立模块 | [SIZE_COMPLEXITY] | inFusion 帮助文档 v1.8.0 Blob Class（体量大 + 圈复杂度高），在模块的粒度上读 | 学术基线（baselines/academic-baseline.yml）：LOC_BLOB_CLASS=1000；复杂度阈值取自类级判据 |
 | `DATA_MODULE` | 数据模块 (Data Module) | PACKAGE | `package_attributes >= 3 and package_methods == 0` | LOW | 0.4 | 把数据搬进拥有它的类型，或者让模块把行为带上 | [ENCAPSULATION] | inFusion 帮助文档 v1.8.0 Data Module（暴露太多数据 + 自己实现太少），在模块的粒度上读 | 属性的阈值取自 PMD 的数据类（三个），在模块的粒度上；「模块」的读法是模型里的包 —— 一个只有常量、没有行为的包 —— 由本工具定义 |
+| `SCHIZOPHRENIC_MODULE` | 分裂模块 (Schizophrenic Module) | PACKAGE | `ca >= 5 and ce >= 5` | MEDIUM | 0.8 | 把模块拆成各负一责的模块，让调用方与被调用方不由同一个模块扛着 | [COUPLING, COHESION] | inFusion 帮助文档 v1.8.0 的分裂模块（被很多模块使用、又依赖着很多模块的模块），在包的粒度上读 | 由本工具标定：inFusion 的判据（两边都是很多模块）读的是模块，而模型里没有模块，所以「使用这个包的模块数」就是依赖它的包数，「它用的模块数」就是它依赖的包数。两边都取五个包，是不会在目录形工程的每个叶子上都打出来的最小数字 |
 | `DIVERGENT_CHANGE` | 发散式修改 (Divergent Change) | TYPE | `nom >= 8 and client_classes >= 5` | MEDIUM | 0.8 | 按职责拆分类，或把不同客户端的需求交给不同的协作者 | [COHESION, SIZE_COMPLEXITY] | Fowler《Refactoring》 Divergent Change（一个类因不同的原因而以不同的方式变化） | 本工具标定（Fowler 未给出数值） |
 | `SPECULATIVE_GENERALITY` | 夸夸其谈的通用性 (Speculative Generality) | TYPE | `nom >= 8 and unused_members >= 5` | LOW | 0.4 | 删除没有人使用的成员，只保留真正被调用到的那些 | [SIZE_COMPLEXITY] | Fowler《Refactoring》 Speculative Generality（为永远不会出现的需求预留的抽象） | 本工具标定（Fowler 未给出数值） |
 | `SHOTGUN_SURGERY` | 霰弹式修改 (Shotgun Surgery) | TYPE | `shared_attributes >= 2 and noa >= 3` | MEDIUM | 0.9 | 把需要一起修改的数据收拢到一个地方，或改用回调/事件把改动点集中起来 | [COUPLING, COHESION] | Fowler《Refactoring》 Shotgun Surgery；inFusion 帮助文档 v1.8.0 Shotgun Surgery | 本工具标定（inFusion 未给出数值） |
@@ -122,7 +123,9 @@ inFusion 把影响度的内部公式留在了产品里。
 
 ### 4.1 差异总览
 
-36 条规则里，**17 条在九种语言中判据完全一致**，13 条因语言语义不同而改了判据，另有 6 条不在全部九种语言里（模块族的三条判据只在 core 的规则集里、其余八种前端还没有；一条是“Go 与 Rust 不适用、直接删除”，一条是“Go 与 C/C++ 不适用”，一条是“Java 不适用”）。
+37 条规则里，**21 条在九种语言中判据完全一致**，12 条因语言语义不同而改了判据，另有 4 条不在全部九种语言里（一条是“Go 与 Rust 不适用、直接删除”，一条是“Go 与 C/C++ 不适用”，一条是“Java 不适用”，一条是“Kotlin 不适用，因为 Kotlin 的编译器为每个属性都写访问器”）。
+
+读模块的四条判据 —— `GOD_MODULE`、`BLOB_MODULE`、`DATA_MODULE` 与 `SCHIZOPHRENIC_MODULE` —— 在九种语言里是同一条：inFusion 判据里的模块在这里读作模型里的包，而这个读法不依赖语言。audit 模块的一个测试把它守住（`ModuleCriteriaConsistencyTest`）：它读出产品里每个前端的规则集，比对这四条判据、它们的权重与它们的严重度带。
 
 | 规则 | 语言 | 判定式 |
 |---|---|---|
@@ -167,9 +170,6 @@ inFusion 把影响度的内部公式留在了产品里。
 | `EXPOSED_STATE` \| JavaScript \| `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 7` | inFusion 帮助文档 v1.8.0 Data Class 一族的暴露状态：类型把它的每一个属性都交了出去，而不是把状态留住并提供访问器 | 本工具为这几种语言各自在该语言的一种真实工程上标定（npm 的 lib/ 目录）：该工程里让这条判据报出的类型不超过百分之二的最小公开属性个数是 7（JavaScript 报出 82 个里的 1 个） |
 | `EXPOSED_STATE` \| TypeScript \| `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 9` | inFusion 帮助文档 v1.8.0 Data Class 一族的暴露状态：类型把它的每一个属性都交了出去，而不是把状态留住并提供访问器 | 本工具为这几种语言各自在该语言的一种真实工程上标定（zod 库 3.23.8）：该工程里让这条判据报出的类型不超过百分之二的最小公开属性个数是 9（TypeScript 报出 471 个里的 8 个） |
 | `EXPOSED_STATE` \| ArkTS \| `is_interface == 0 and is_enum == 0 and noa == npa and nom <= 2 and npa >= 10` | inFusion 帮助文档 v1.8.0 Data Class 一族的暴露状态：类型把它的每一个属性都交了出去，而不是把状态留住并提供访问器 | 本工具为这几种语言各自在该语言的一种真实工程上标定（OpenHarmony 的应用样例）：该工程里让这条判据报出的类型不超过百分之二的最小公开属性个数是 10（ArkTS 报出 918 个里的 13 个） |
-| `GOD_MODULE` \| 仅 Java \| `package_cyclo >= 470` | Lanza & Marinescu《Object-Oriented Metrics in Practice》(Springer, 2006) 的上帝类判据，在模块的粒度上读；inFusion 帮助文档 v1.8.0 God Module | 学术基线（baselines/academic-baseline.yml）：VERY_HIGH=47，模块背着十个；「模块」的读法是模型里的包，由本工具定义 |
-| `BLOB_MODULE` \| 仅 Java \| `package_loc > ${LOC_BLOB_CLASS} and package_cyclo > 100` | inFusion 帮助文档 v1.8.0 Blob Class（体量大 + 圈复杂度高），在模块的粒度上读 | 学术基线（baselines/academic-baseline.yml）：LOC_BLOB_CLASS=1000；复杂度阈值取自类级判据 |
-| `DATA_MODULE` \| 仅 Java \| `package_attributes >= 3 and package_methods == 0` | inFusion 帮助文档 v1.8.0 Data Module（暴露太多数据 + 自己实现太少），在模块的粒度上读 | 属性的阈值取自 PMD 的数据类（三个），在模块的粒度上；「模块」的读法是模型里的包 —— 一个只有常量、没有行为的包 —— 由本工具定义 |
 
 ### 4.2 每条差异的理由
 
@@ -187,13 +187,13 @@ inFusion 把影响度的内部公式留在了产品里。
 5. **`LONG_PARAMETER_LIST`** —— Python / Kotlin / Go 常用关键字参数传货，阈值从 5 降到 4。Rust 也是 4 个参数。
 6. **`REFUSED_BEQUEST`** —— Go 与 Rust 都无实现继承，**删除**（详见 §4.3）。
 7. **`TRADITION_BREAKER`** —— Go 没有“覆盖了父类的方法”这个事（接口嵌入不算覆盖），故用 `is_interface == 1 and noi >= 1`（一个只转发了别的接口的接口）代替 `noo_superclass >= 1`；Rust 同样这样读，因为 trait 是承诺而不是祖先；其余七种语言用 `noo_superclass` 而不是 `noo`，因为实现接口不等于继承行为。
-8. **`UNDERUTILIZED_INTERFACE`** —— C/C++ 与 Python 没有 Java 式的 interface，改用 `is_abstract == 1`；JavaScript 也没有 interface，改用**导出的类型**（`is_exported == 1`，见 §4.4）；其余五种用 `is_interface == 1`。
+8. **`UNDERUTILIZED_INTERFACE`** —— C/C++ 与 Python 没有 Java 式的 interface，改用 `is_abstract == 1`；JavaScript 也没有 interface，改用**导出的类型**（`is_exported == 1`，见 §4.4）；其余六种用 `is_interface == 1`。
 9. **`UTILITY_CLASS`** —— Go 的包级函数不属于任何类，“全是静态方法”的判据无法成立，故 Go 只保留 `nom >= 3 and noa == 0`。Rust 也没有静态方法，自由函数不属于任何类型，它用同样的判据。
 10. **`UNNECESSARY_COUPLING`** —— Go 的未使用 import 是编译错误，C/C++ 用的是 `#include` 不是 import，这两种语言里没有「多余耦合」这件事，规则不适用。Rust 里未使用的 `use` 声明只是一个**警告**，代码照样能编译，而且前端读 use 声明、把文件里没有再提到的名字标出来 —— 所以这条规则**在 Rust 上适用**，它在 Rust 的规则集里。
 11. **`GLOBAL_DATA_ACCESS`** —— Java **没有全局变量**：文件作用域的字段不是合法的 Java，类的静态字段是那个类的属性（模型里本来就有）。所以这条规则不在 Java 的规则集里。
 12. **`GOD_CLASS`** —— Kotlin 的 `afd` 阈值从 5 降到 2：编译器为每个属性写一个访问器，
-    访问器是类的成员，而 AFD 以成员数为分母，访问器会把平均值摊薄；其余七种语言用 `${FEW}`（=5）。
-    **这一条此前没有写进本节** —— 本轮逐条核对规则文件时发现（Kotlin 的 `afd` 阈值与其余七种语言不同），本轮补上。
+    访问器是类的成员，而 AFD 以成员数为分母，访问器会把平均值摊薄；其余八种语言用 `${FEW}`（=5）。
+    **这一条此前没有写进本节** —— 本轮逐条核对规则文件时发现（Kotlin 的 `afd` 阈值与其余八种语言不同），本轮补上。
 13. **`BLOB_OPERATION`** —— 臃肿操作的长度取该语言「长方法」上限的一半（Java / C/C++ / TypeScript / JavaScript / Kotlin 40 行，Python / Go / Rust 35 行，ArkTS 60 行），这样又长**又**复杂的方法会先于长方法与复杂方法两个单值规则被找到。
 14. **`SCHIZOPHRENIC_CLASS`** —— inFusion 的判据有三段：低内聚 **且** 定义大量接口 **且** 被不同的
     client 使用。规则现在把三段都读进来：`tcc < 0.2 and nif > 1 and client_classes > 2`。
@@ -212,7 +212,7 @@ inFusion 把影响度的内部公式留在了产品里。
     Kotlin 是唯一一种判据形状也不同的语言：编译器会给每个属性写访问器，
     所以属性全部公开的类型持有的访问器数与它的属性数一样多，方法数永远不会少于属性数；
     所以 Kotlin 的判据计的是非访问器的成员（`nom_nonacc`）。
-### 4.3 Go 为什么少两条、Rust 少一条：`REFUSED_BEQUEST` 与 `UNNECESSARY_COUPLING`
+### 4.3 Go 为什么少两条、Rust 与 Kotlin 为什么各少一条：`REFUSED_BEQUEST`、`UNNECESSARY_COUPLING` 与 `DATA_MODULE`
 
 Go 的类型系统没有“实现继承”：一个类不能继承另一个类的实现。
 Go 里的 `INHERIT` 边只表示“接口嵌入”，以及**隐式满足接口**（方法集对上就算满足 ——
@@ -225,11 +225,18 @@ type FileReader struct{ f *os.File }   // 不继承 Reader，而是包含它的�
 
 这样的代码不可能“拒绝继承”——它没有继承任何状态，也没有需要重写什么。
 若硬把这条规则留下来，它就会是一条**永远不会命中的死规则**。
-因此 Go 的规则集是 **31 条**，而不是 36 条。
+因此 Go 的规则集是 **35 条**，而不是 37 条。
 删除一条不适用的规则、并把理由写进文档，比“保留一条不可能命中的规则”更实在。
 
 Rust 在这一点上与 Go 相同：trait 是承诺而不是父类，同样没有可以“拒绝”的父状态，
-所以 `REFUSED_BEQUEST` 也不在 Rust 的规则集里 —— Rust 的规则集是 **32 条**，而不是 36 条。
+所以 `REFUSED_BEQUEST` 也不在 Rust 的规则集里 —— Rust 的规则集是 **36 条**，而不是 37 条。
+
+Kotlin 没有数据模块。数据模块的判据要一个交出三个属性、而自己不带任何行为的包
+（`package_attributes >= 3 and package_methods == 0`），但 Kotlin 的编译器为每个属性写访问器：
+一个持有三个属性的包也持有三个访问器方法，它写出的构造函数还算一个成员。
+于是这条判据在 Kotlin 上不可能成立 —— **实测**：一个持有三个属性的包持有三个方法，
+Kotlin 标准库（75 个包）被这条判据报出 **0** 次。
+永不命中的规则不留着：`DATA_MODULE` 不在 Kotlin 的规则集里 —— 这就是 Kotlin **36 条**而不是 37 条的原因。
 
 另一条规则的情况不同。Go 里未使用的 import 是编译错误，根本不存在；C/C++ 用的是 `#include`
 而不是 import —— 这两种语言里没有「多余耦合」这件事，规则不适用。
@@ -453,7 +460,7 @@ JSON 报告把它们放在 `byFlawImpact` 一节里。单个的值取该类各�
 规则报出真值没有命名的实体就是误报，测试失败；真值命名的缺陷没有规则报出就是漏报，测试同样失败。
 语料够不到的规则被单独点名，因此没被测过的规则不会被当成「精确」报出来。
 
-本工具的第 33 条规则 `GLOBAL_DATA_ACCESS` 需要全局变量，而 Java 没有全局变量（静态字段属于它的类型，不属于整个程序），
+本工具的 `GLOBAL_DATA_ACCESS` 规则需要全局变量，而 Java 没有全局变量（静态字段属于它的类型，不属于整个程序），
 所以它在一份 Python 语料上标定：两个模块，其中一个读另一个的全局变量。
 
 这次标定被验证过确实是一次测量：拿走一条真值，测试失败（多报），把一个植入缺陷改弱，测试同样失败（漏报），还后 文件按字节恢复。

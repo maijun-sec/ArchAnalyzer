@@ -297,7 +297,7 @@ P10；样本不足时回退到学术基线。方案只规定了「样本不足�
 | **补源** | `D` | 来源列原本是空的，补为 Martin《Agile Software Development》(2002) 的主序列距离 |
 | **补源** | 28 个空来源的度量 | `LOC`、`NLOC`、`MAX_*`、`AVG_*`、`SYS_*` 归为派生自金字塔度量；`NPARAM` 归 Lanza & Marinescu 2006；`IS_*` 归为结构性谓词；`NSTATIC` 明确标为本工具自定义 |
 | **补源** | `LCOM` | 原标本工具自定义，它是 `1 − LCC` 的口径，来源应为 Lanza & Marinescu 2006 |
-| **带出处** | 33 条规则 × 8 份规则文件 | 规则文件新增 `source` 与 `thresholdSource` 两个字段，报告的 JSON 与 HTML 都会显示，于是每一条告警都自带出处 |
+| **带出处** | 37 条规则 × 9 份规则文件（327 个规则实例） | 规则文件新增 `source` 与 `thresholdSource` 两个字段，报告的 JSON 与 HTML 都会显示，于是每一条告警都自带出处 |
 | **新增** | `CPFD` 度量与 `GOD_CLASS_INFUSION` 规则（八份规则文件） | 机制分析指出 inFusion 口径的 God Class 判据（CPFD 多 ∧ WOC > 65 ∧ TCC < 1/3）与 Lanza 口径并存、且各自标定。补上 `CPFD` 度量与第二套阈值之后，两套判据各自成一条规则，团队可以在自己的规则文件里只留一条。「不相关」的读法与 CPFD 的阈值 3 是本工具自定的，两处都写明 |
 
 ## 5. 参考文献

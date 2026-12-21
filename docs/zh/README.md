@@ -15,7 +15,7 @@
 | 坏味道 | **38 种**（37 条规则 + 架构层的循环依赖） | 超过 inFusion 的 24 种 |
 | 语言前端 | Java（java-parser）、C/C++（libclang）、Python（CPython ast）、TypeScript / JavaScript（TS 编译器）、ArkTS（ArkTS 官方编译器）、Kotlin（Kotlin 编译器）、Go（内置 ANTLR 文法，含 Go 1.18 泛型）、Rust（内置 ANTLR 文法，含 trait、宏与泛型） | 平级、主代码互不引用，只共享 core（仅测试域互相依赖） |
 | 报告 | JSON（机器契约）+ HTML（自包含评审页）+ 依赖地图、城市图与继承关系图（各独立一页） | 同一份数据的五种看法 |
-| 测试 | 1533 个 | core 389 / java 59 / cxx 84 / python 398 / typescript 201 / arkts 95 / kotlin 94 / go 98 / rust 70 / audit 45（含跨语言一致性核对、模型往返无损核对、113 个指标 id 的绝对真值核对、第一个程序的 113 个度量 id 在九种语言下的逐格取值表（208 格、1872 个数）、第二个程序在九种语言下的同一张表（807 格、7193 个数）、第三个程序——reach 程序，放着另两个程序从未触及的那十三个度量——在九种语言下的同一张表、第四个程序——facets 程序，放着另三个程序从未触及的那些方面——在九种语言下的同一张表、第二个程序的手算真值、九种语言报告层的 1767 个数、Java / TypeScript / JavaScript / Python / C/C++ / ArkTS / Kotlin / Go 八门语言的规则样例在 699 条发现上的逐条核对、Rust 的 33 条规则在 106 条发现上的逐条核对、八种语言里钉住复杂度判定点的 27 例，以及 113 个度量在九种语言里的能力矩阵——1017 格，每一格一个判定与它的依据，以及规则对照一份植入缺陷语料的标定——39 个包里的 47 个缺陷，Java 规则集的 35 条规则查准率与查全率各为 100%） |
+| 测试 | 1548 个 | core 389 / java 59 / cxx 84 / python 399 / typescript 202 / arkts 103 / kotlin 95 / go 99 / rust 70 / audit 48（含跨语言一致性核对、模型往返无损核对、113 个指标 id 的绝对真值核对、第一个程序的 113 个度量 id 在九种语言下的逐格取值表（208 格、1872 个数）、第二个程序在九种语言下的同一张表（807 格、7193 个数）、第三个程序——reach 程序，放着另两个程序从未触及的那十三个度量——在九种语言下的同一张表、第四个程序——facets 程序，放着另三个程序从未触及的那些方面——在九种语言下的同一张表、第二个程序的手算真值、九种语言报告层的 1767 个数、Java / TypeScript / JavaScript / Python / C/C++ / ArkTS / Kotlin / Go 八门语言的规则样例在 726 条发现上的逐条核对、Rust 的 36 条规则在 110 条发现上的逐条核对、八种语言里钉住复杂度判定点的 27 例，以及 113 个度量在九种语言里的能力矩阵——1017 格，每一格一个判定与它的依据，以及规则对照一份植入缺陷语料的标定——40 个包里的 50 个缺陷，Java 规则集的 36 条规则查准率与查全率各为 100%） |
 
 > **度量口径**：每个度量的定义、文献出处与有意为之的偏差，写在
 > [`metric-definitions.md`](metric-definitions.md)。阈值标定过程也记在同一份文档里。
@@ -44,19 +44,19 @@ ArchAnalyzer/
 │   ├── src/test/resources/sample/ #   样例工程（真阳性一组）
 │   └── src/test/resources/clean/  #   真阴性样例（干净的代码必须不被报）
 ├── arch-analyzer-cxx/             # C/C++ 前端（libclang，FFM 绑定）
-│   └── src/main/resources/rules/  #   ★ C++ 专属规则集（32 条）
+│   └── src/main/resources/rules/  #   ★ C++ 专属规则集（36 条）
 ├── arch-analyzer-python/          # Python 前端（CPython 自带 ast）
-│   └── src/main/resources/rules/  #   ★ Python 专属规则集（33 条）
+│   └── src/main/resources/rules/  #   ★ Python 专属规则集（37 条）
 ├── arch-analyzer-typescript/      # TypeScript / JavaScript 前端（TS 编译器，第一个进程外前端）
-│   └── src/main/resources/rules/  #   ★ 两份专属规则集（各 33 条）
+│   └── src/main/resources/rules/  #   ★ 两份专属规则集（各 37 条）
 ├── arch-analyzer-arkts/           # ArkTS 前端（ArkTS 官方编译器，独立模块）
-│   └── src/main/resources/rules/  #   ★ ArkTS 专属规则集（33 条）
+│   └── src/main/resources/rules/  #   ★ ArkTS 专属规则集（37 条）
 ├── arch-analyzer-kotlin/          # Kotlin 前端（嵌入 Kotlin 编译器，形态 A）
-│   └── src/main/resources/rules/  #   ★ Kotlin 专属规则集（33 条）
+│   └── src/main/resources/rules/  #   ★ Kotlin 专属规则集（36 条）
 ├── arch-analyzer-go/              # Go 前端（内置 ANTLR 文法，形态 A，含 Go 1.18 泛型）
-│   └── src/main/resources/rules/  #   ★ Go 专属规则集（31 条）
+│   └── src/main/resources/rules/  #   ★ Go 专属规则集（35 条）
 ├── arch-analyzer-rust/            # Rust 前端（内置 ANTLR 文法，形态 B：含 trait、宏、泛型与生命周期）
-│   └── src/main/resources/rules/  #   ★ Rust 专属规则集（32 条）
+│   └── src/main/resources/rules/  #   ★ Rust 专属规则集（36 条）
 ├── arch-analyzer-audit/           # 度量审计模块（没有产品：九种语言写的四个程序，和它们在九种语言下的每个度量的取值表）
 ├── tools/libclang/                #   libclang 18.1.1（win_amd64），不入库；目录为空时回落到系统 libclang
 ├── tools/arkts-compiler/          #   内置的 ArkTS 编译器（@ohos/typescript 4.2.3-r2）
@@ -73,7 +73,7 @@ ArchAnalyzer/
 │   │   └── design/                 #   ★ 四份设计报告
 │   │       ├── 01-language-frontend-design.md  #   按语言：九种语言各一节 + 横向对照
 │   │       ├── 02-metric-design.md  #   按指标：117 个计算器、113 个 id、四种作用域
-│   │       ├── 03-smell-design.md  #   按坏味道：36 条规则 + 架构层 1 条 + 跨语言差异
+│   │       ├── 03-smell-design.md  #   按坏味道：37 条规则 + 架构层 1 条 + 跨语言差异
 │   │       └── 04-usage-design.md  #   按使用方式：CLI / 库 / CI / 契约 / 环境要求
 │   └── zh/                          #   中文文档（同名文件，中文正文）
 │       ├── README.md               #   中文 README（英文版是仓库根目录的 README.md）

@@ -15,7 +15,7 @@ Current state: **all nine frontends — Java, C/C++, Python, TypeScript, JavaScr
 | Bad smells | **38 kinds** (37 rules + the architectural cycle dependency) | more than inFusion's 24 kinds |
 | Language frontends | Java (java-parser), C/C++ (libclang), Python (CPython ast), TypeScript / JavaScript (TS compiler), ArkTS (the official ArkTS compiler), Kotlin (Kotlin compiler), Go (a vendored ANTLR grammar, Go 1.18 generics included), Rust (a vendored ANTLR grammar, the traits, the macros and the generics included) | peers, the main code of one never references another, they only share the core (only the test domain depends on each other) |
 | Reports | JSON (machine contract) + HTML (self-contained review page) + the dependency map, the city and the inheritance (a page each of its own) | five views of the same data |
-| Tests | 1533 | core 389 / java 59 / cxx 84 / python 398 / typescript 201 / arkts 95 / kotlin 94 / go 98 / rust 70 / audit 45 (including the cross-language consistency checks, the model round-trip losslessness checks, the absolute ground truth of all 113 metric ids, the table of all 113 metric ids in all nine languages over the first program - 208 cells and 1872 numbers - over the second one - 807 cells and 7193 numbers - and over the third one, the reach program, which holds the thirteen measures that the two other programs never reach, and over the fourth one, the facets program, which holds the facets that the three other programs never reach - the hand-counted truth of the second program, the 1767 numbers of the report of all nine languages, the 699 findings of the rule samples of Java, TypeScript, JavaScript, Python, C/C++, ArkTS, Kotlin and Go, the 106 findings of the 33 rules of Rust, the 27 cases that pin the decision points of the complexity in all eight languages, and the capability matrix of the 113 measures in the nine languages - 1017 cells, every cell with a verdict and with the facts that justify it, and the calibration of the rules against a corpus of planted defects - 47 defects in 39 packages, the 35 rules of the Java rule set at a precision and a recall of 100% each) |
+| Tests | 1548 | core 389 / java 59 / cxx 84 / python 399 / typescript 202 / arkts 103 / kotlin 95 / go 99 / rust 70 / audit 48 (including the cross-language consistency checks, the model round-trip losslessness checks, the absolute ground truth of all 113 metric ids, the table of all 113 metric ids in all nine languages over the first program - 208 cells and 1872 numbers - over the second one - 807 cells and 7193 numbers - and over the third one, the reach program, which holds the thirteen measures that the two other programs never reach, and over the fourth one, the facets program, which holds the facets that the three other programs never reach - the hand-counted truth of the second program, the 1767 numbers of the report of all nine languages, the 726 findings of the rule samples of Java, TypeScript, JavaScript, Python, C/C++, ArkTS, Kotlin and Go, the 110 findings of the 36 rules of Rust, the 27 cases that pin the decision points of the complexity in all eight languages, and the capability matrix of the 113 measures in the nine languages - 1017 cells, every cell with a verdict and with the facts that justify it, and the calibration of the rules against a corpus of planted defects - 50 defects in 40 packages, the 36 rules of the Java rule set at a precision and a recall of 100% each) |
 
 > **Metric definitions**: the definition of every metric, its literature source and the deviations made on purpose are written in
 > [`docs/en/metric-definitions.md`](docs/en/metric-definitions.md). The threshold calibration process is recorded in the same document.
@@ -43,19 +43,19 @@ ArchAnalyzer/
 │   ├── src/test/resources/sample/ #   the sample project (one set of true positives)
 │   └── src/test/resources/clean/  #   the true-negative samples (clean code must not be reported)
 ├── arch-analyzer-cxx/             # the C/C++ frontend (libclang, FFM binding)
-│   └── src/main/resources/rules/  #   ★ the C++ rule set (32 rules)
+│   └── src/main/resources/rules/  #   ★ the C++ rule set (36 rules)
 ├── arch-analyzer-python/          # the Python frontend (the ast of the CPython that is installed)
-│   └── src/main/resources/rules/  #   ★ the Python rule set (33 rules)
+│   └── src/main/resources/rules/  #   ★ the Python rule set (37 rules)
 ├── arch-analyzer-typescript/      # the TypeScript / JavaScript frontend (the TS compiler, the first out-of-process frontend)
-│   └── src/main/resources/rules/  #   ★ two rule sets of their own (33 rules each)
+│   └── src/main/resources/rules/  #   ★ two rule sets of their own (37 rules each)
 ├── arch-analyzer-arkts/           # the ArkTS frontend (the official ArkTS compiler, a module of its own)
-│   └── src/main/resources/rules/  #   ★ the ArkTS rule set (33 rules)
+│   └── src/main/resources/rules/  #   ★ the ArkTS rule set (37 rules)
 ├── arch-analyzer-kotlin/          # the Kotlin frontend (the Kotlin compiler embedded, shape A)
-│   └── src/main/resources/rules/  #   ★ the Kotlin rule set (33 rules)
+│   └── src/main/resources/rules/  #   ★ the Kotlin rule set (36 rules)
 ├── arch-analyzer-go/              # the Go frontend (a vendored ANTLR grammar, shape A, Go 1.18 generics included)
-│   └── src/main/resources/rules/  #   ★ the Go rule set (31 rules)
+│   └── src/main/resources/rules/  #   ★ the Go rule set (35 rules)
 ├── arch-analyzer-rust/            # the Rust frontend (a vendored ANTLR grammar, shape B: the traits, the macros, the generics and the lifetimes included)
-│   └── src/main/resources/rules/  #   ★ the Rust rule set (32 rules)
+│   └── src/main/resources/rules/  #   ★ the Rust rule set (36 rules)
 ├── arch-analyzer-audit/           # the audit of the measures (no product: four programs in all nine languages and the table of every measure of every entity of them in all nine of them)
 ├── tools/libclang/                #   libclang 18.1.1 (win_amd64), not in the repository; the system libclang is used when the directory is empty
 ├── tools/arkts-compiler/          #   the bundled ArkTS compiler (@ohos/typescript 4.2.3-r2)
@@ -518,7 +518,7 @@ The condition expression language (**no script engine**, it only does numeric co
   therefore a project-internal type that is used **without an import** is no longer linked by name —— that is the price of "never guessing", not a defect;
 - The TypeScript frontend requires node on this machine (on the PATH, or pointed at by `ARCHANALYZER_NODE`);
 - Go has no implementation inheritance: an INHERIT edge only means an interface embedding, so the inheritance family of metrics measures the depth and the width of the interface embedding;
-  `REFUSED_BEQUEST` does not apply to Go and has been deleted from the rule set of Go (31 rules instead of 36);
+  `REFUSED_BEQUEST` does not apply to Go and has been deleted from the rule set of Go (35 rules instead of 37);
 - Go does no cross-expression inference (the type of `x := f()` is not inferred), the type of a call result is not propagated,
   and the ATFD / FDP of these places are too small;
 - The UI tree of ArkTS is in the model now: the builder calls of the declarative ArkUI DSL enter it as calls of a free function of

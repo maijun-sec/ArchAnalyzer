@@ -265,13 +265,13 @@ repository.
 
 ## 3. The bad smells: the source of every rule and of its numbers
 
-> The criteria of the table below were **checked one by one against the rule files**: the 36 rules of
-> section 2 of the code smell design report, the 35 rules of section 9 of the Metric Definitions and
-> the cross-language criteria of section 4.1 of the code smell design report (37 rows, **129 "rule x
-> language" pairs**) are **the same** as the eight rule files - the criteria of 124 of the pairs are
-> word for word the ones of the rule files, and the other five are the "does not apply to this
-> language" rows that the document writes down (Go and Rust have no implementation inheritance; Go
-> and C/C++ have no unused import; Java has no global variable).
+> The criteria of the table below were **checked one by one against the rule files**: the 37 rules of
+> section 2 of the code smell design report, the 36 rules of section 9 of the Metric Definitions and
+> the cross-language criteria of section 4.1 of the code smell design report (41 rows, **135 "rule x
+> language" pairs**) are **the same** as the rule files of the nine rule sets - the criteria of 130 of
+> the pairs are word for word the ones of the rule files, and the other five are the "does not apply to
+> this language" rows that the document writes down (Go and Rust have no implementation inheritance;
+> Go and C/C++ have no unused import; Java has no global variable).
 
 | Rule | Name | Source | Source of the numbers |
 |---|---|---|---|
@@ -320,7 +320,7 @@ repository.
 | **Source filled** | `D` | the source cell was empty; it is now the distance from the main sequence of Martin, Agile Software Development (2002) |
 | **Sources filled** | 28 measures with an empty source | `LOC`, `NLOC`, `MAX_*`, `AVG_*` and `SYS_*` are derived from the measures of the pyramid; `NPARAM` belongs to Lanza & Marinescu 2006; `IS_*` are structural predicates; `NSTATIC` is declared as defined by this tool |
 | **Source filled** | `LCOM` | it was marked as defined by this tool; it is the flavour of `1 - LCC`, so its source is Lanza & Marinescu 2006 |
-| **Carried along** | 33 rules in 8 rule files | the rule files gained the two fields `source` and `thresholdSource`, and the JSON and the HTML report show them, so that every finding says where it stands |
+| **Carried along** | 37 rules in 9 rule sets (327 rule instances) | the rule files gained the two fields `source` and `thresholdSource`, and the JSON and the HTML report show them, so that every finding says where it stands |
 | **Added** | the measure `CPFD` and the rule `GOD_CLASS_INFUSION` (8 rule files) | the mechanism analysis states that the God Class criterion of the inFusion form (CPFD many and WOC > 65 and TCC < 1/3) and the one of Lanza exist side by side and are calibrated separately. With the measure `CPFD` and the second set of thresholds, the two forms become two rules, and a team can keep only one of them in its own rule file. The reading of "unrelated" and the threshold 3 of the CPFD are defined by this tool, and both say so |
 
 ## 5. References

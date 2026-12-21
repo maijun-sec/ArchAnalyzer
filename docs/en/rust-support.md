@@ -17,8 +17,8 @@
 > frontend exists. The module `arch-analyzer-rust` is the ninth frontend of the tool, the audit
 > table holds the column of Rust next to the eight others, and the measures of Rust are the
 > subject of a chapter of their own in the metric definitions (section 24). The rules of Rust
-> have a truth of their own as well, and every one of the thirty-one rules of the rule set
-> fires on a sample of its own. The limits of the
+> have a truth of their own as well, and every one of the thirty-six rules of the rule set
+> fires on a sample of its own, the schizophrenic module excepted. The limits of the
 > grammar are written down in section 6 of this document, and they are the limits of the
 > parser, not of the model: the model of a Rust project that the grammar reads is the same
 > model as the model of a Java project.
@@ -236,7 +236,7 @@ definitions are the contract that the frontends are written against.
 | `const` and `static` at the module level are the globals of the module | `GAGD`, `GLOBAL_ACCESSES`, the global data access criterion | they are globals of the module, exactly like the variables of a Go package |
 | The fields of a struct are public or private one by one | the attributes | the visibility is per field, as it is in Java |
 
-### 4.4 The rule set: which of the 32 rules survive
+### 4.4 The rule set: which of the 36 rules survive
 
 | Rule | Rust |
 |---|---|
@@ -259,7 +259,7 @@ The plan of the section above was six steps, and the five of them are done:
 | 0 | **The grammar probe** | **done**: 28 crates, 586 files, 185,272 lines, and the six patches of section 3 |
 | 1 | **The frontend** | **done**: the module `arch-analyzer-rust`, the model builder, the type reader, the resolver, the complexity counter and the rule set |
 | 2 | **The metric definitions of Rust** | **done**: the chapter 24 of the metric definitions |
-| 3 | **The rule set** | **done**: `rust-flaws.yml`, the 32 rules of the core with the thresholds and the conditions that Rust changes |
+| 3 | **The rule set** | **done**: `rust-flaws.yml`, the 36 rules of the core with the thresholds and the conditions that Rust changes |
 | 4 | **The cross-language test** | **done**: Rust is the ninth column of the table of the audit, 807 cells, and 74 of them differ from the column of Java, each one explained |
 | 5 | **The sample project** | **done**: the samples of the rules and the truth of every rule that fires on them |
 
@@ -283,8 +283,8 @@ that borrows for a time, the macro of a module and the call of it, the variable 
 and the arms of a match.
 
 The rules of Rust have a truth of their own as well (`RustRuleGroundTruthTest`, 8 cases): the
-same seven groups of samples written in Rust - **44 sample files**, **33 rules** and **106 findings** - and every expectation of it is counted by hand from the sample and the criterion.
-**Every rule of the rule set of Rust fires on a sample of its own.** Two of them read the
+same seven groups of samples written in Rust - **44 sample files**, **36 rules** and **110 findings** - and every expectation of it is counted by hand from the sample and the criterion.
+**Every rule of the rule set of Rust fires on a sample of its own**, the schizophrenic module excepted. Two of them read the
 tree of the promises, and the samples of the hierarchies show it: the chain of four promises
 gives the depths 1,  2, 3 and 4, so the distorted hierarchy reports the third promise and the
 fourth one, and the child promise that takes the promise of its parent over and writes

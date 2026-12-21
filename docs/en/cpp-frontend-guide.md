@@ -313,8 +313,8 @@ and the system-level metrics gain `SYS_FREE_FUNCTIONS` and `SYS_GLOBALS`.
 
 ## 7. How the C++ rule set differs from Java's
 
-`rules/cxx-flaws.yml` has **32 rules** in total (21 of the type scope, 8 of the method scope and
-3 of the package scope), and the core has **32** as well. They do **not** correspond one to
+`rules/cxx-flaws.yml` has **36 rules** in total (21 of the type scope, 8 of the method scope and
+7 of the package scope), and the core has **36** as well. They do **not** correspond one to
 one:
 
 | Rule | The criterion of the core | The criterion of C/C++ | Reason |
@@ -324,7 +324,7 @@ one:
 | `UNNECESSARY_COUPLING` | the rule is there | the rule is **not** there | a C or C++ program has no import that could be unused; a header that nothing uses is a smell of the build and not of the design |
 | `GLOBAL_DATA_ACCESS` | the rule is **not** there | the rule is there | a type that reads a global variable of another package is a coupling of the design, and it is the kind of smell the inFusion family calls *global access of global data* |
 
-The remaining 24 rules have the same name and the same criterion, for Lanza's criteria are
+The remaining 32 rules have the same name and the same criterion, for Lanza's criteria are
 language independent. The **levels** are the levels of the core as well, but the **bands** that
 raise them are not carried over: the core raises the blob class, the complex function, the data
 clump, the distorted hierarchy, the feature envy, the long function and the long parameter list,
@@ -333,7 +333,7 @@ the band of the data class asks for no accessors. Those bands are calibrated on 
 Java, and the numbers of C and C++ are not the numbers of Java.
 
 The architecture layer additionally produces `CYCLIC_DEPENDENCIES` (a structural decision, it does not go through the rule set),
-so the tool can detect **29 kinds of defect in total**, more than the 24 of inFusion.
+so the tool can detect **37 kinds of defect in total**, more than the 24 of inFusion.
 
 ---
 
@@ -461,7 +461,7 @@ searching upward from the current directory for `tools/libclang/` → handing th
 | the defects are detectable and their values can be checked by hand | ✅ | 5 detected: too deep nesting, data class, too long parameter list, lack of generality, traditional breaker, each with a trace |
 | the values agree with the Java frontend for the same algorithm | ✅ | `CrossLanguageConsistencyTest`: complexity/LOC/NLOC/nesting/parameters/attributes/type weight are equal item by item |
 | every metric has at least one hand-computed sample | ✅ | `ExtendedMetricsTest` (10 cases, covering 30 new metrics) |
-| the rule set is evaluable | ✅ | `CxxRulesTest`: the conditions and the severity bands of all 32 rules are evaluable |
+| the rule set is evaluable | ✅ | `CxxRulesTest`: the conditions and the severity bands of all 36 rules are evaluable |
 | end to end | ✅ | `CxxAnalysisTest`: model → 112 metrics → defects → QDI |
 | merging across translation units | ✅ | `CxxMultiFileTest`: the declaration in the header and the definition in the source file converge into one member (LOC takes the definition, not the union) |
 | free functions and global variables enter the model | ✅ | `CxxMultiFileTest`: `total(2)` and `main(0)` enter the model and the metrics, pyramid freeFunctions=2 |
