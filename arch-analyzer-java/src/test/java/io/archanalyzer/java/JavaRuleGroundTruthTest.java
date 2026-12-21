@@ -287,8 +287,9 @@ class JavaRuleGroundTruthTest {
     void theBlobClassRuleFiresOnABigClass(@TempDir Path dir) throws Exception {
         Path source = dir.resolve("blob");
         Files.createDirectories(source);
-        // A hundred members of thirteen lines each: the class holds more
-        // than a thousand lines and its complexity is four hundred.
+        // A hundred members of fifteen lines each: the class holds more
+        // than a thousand lines and its complexity is five hundred - and five
+        // hundred is the complexity of the criterion of the god module.
         StringBuilder text = new StringBuilder();
         text.append("package blob;\n\n");
         text.append("/**\n * A class of more than a thousand lines.\n */\n");
@@ -296,7 +297,7 @@ class JavaRuleGroundTruthTest {
         for (int index = 0; index < 100; index++) {
             text.append("\n    public int member").append(index).append("(int value) {\n");
             text.append("        int result = value;\n");
-            for (int step = 0; step < 3; step++) {
+            for (int step = 0; step < 4; step++) {
                 text.append("        if (result > ").append(step).append(") {\n");
                 text.append("            result = result + 1;\n");
                 text.append("        }\n");
@@ -309,12 +310,16 @@ class JavaRuleGroundTruthTest {
 
         assertFindings(dir.resolve("blob.json"), source, List.of(
                 finding("SIGNIFICANT_INTERNAL_DUPLICATION", "blob.Blob",
-                        "HIGH", 4.8, "dup_lines_local", 1200.0),
-                finding("BLOB_CLASS", "blob.Blob", "MEDIUM", 2.8, "loc", 1300.0, "cyclo", 400.0),
+                        "HIGH", 4.8, "dup_lines_local", 1500.0),
+                finding("BLOB_CLASS", "blob.Blob", "MEDIUM", 2.8, "loc", 1600.0, "cyclo", 500.0),
                 // The package of the blob class holds more than a thousand
-                // lines and a complexity of four hundred: a blob module.
+                // lines and a complexity of five hundred: a blob module and a
+                // god module as well - the module carries the behaviour of ten
+                // god classes.
                 finding("BLOB_MODULE", "blob", "MEDIUM", 2.8,
-                        "package_loc", 1300.0, "package_cyclo", 400.0),
+                        "package_loc", 1600.0, "package_cyclo", 500.0),
+                finding("GOD_MODULE", "blob", "MEDIUM", 2.13,
+                        "package_cyclo", 500.0),
                 finding("SPECULATIVE_GENERALITY", "blob.Blob", "LOW", 0.8,
                         "nom", 100.0, "unused_members", 100.0)));
     }

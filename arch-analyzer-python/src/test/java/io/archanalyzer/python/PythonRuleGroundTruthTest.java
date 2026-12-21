@@ -80,6 +80,7 @@ class PythonRuleGroundTruthTest {
     @DisplayName("the rules of the simple kinds fire on their own samples")
     void theRulesOfTheSimpleKindsFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("simple.json"), RULES.resolve("simple"), List.of(
+                finding("DATA_MODULE", "exposed", "MEDIUM", 1.6, "package_attributes", 12.0, "package_methods", 0.0),
                 finding("EXPOSED_STATE", "exposed.Exposed", "HIGH", 3.6,
                         "is_enum", 0.0, "nom", 0.0, "is_interface", 0.0, "noa", 12.0,
                         "npa", 12.0),
@@ -357,6 +358,8 @@ class PythonRuleGroundTruthTest {
         Files.writeString(source.resolve("Blob.py"), text.toString());
 
         assertFindings(dir.resolve("blob.json"), source, List.of(
+                finding("BLOB_MODULE", "_root", "MEDIUM", 2.8, "package_loc", 1200.0, "package_cyclo", 500.0),
+                finding("GOD_MODULE", "_root", "MEDIUM", 2.13, "package_cyclo", 500.0),
                 finding("SIGNIFICANT_INTERNAL_DUPLICATION", "_root.Blob",
                         "HIGH", 4.8, "dup_lines_local", 1200.0),
                 finding("BLOB_CLASS", "_root.Blob", "MEDIUM", 2.8, "loc", 1200.0, "cyclo", 500.0),

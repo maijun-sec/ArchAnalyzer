@@ -104,6 +104,7 @@ class GoRuleGroundTruthTest {
     @DisplayName("the rules of the simple kinds fire on their own samples")
     void theRulesOfTheSimpleKindsFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("simple.json"), RULES.resolve("simple"), List.of(
+                finding("DATA_MODULE", "exposed", "MEDIUM", 1.6, "package_attributes", 12.0, "package_methods", 0.0),
                 finding("EXPOSED_STATE", "exposed.Exposed", "HIGH", 3.6,
                         "is_interface", 0.0, "is_enum", 0.0, "nom", 0.0, "npa", 12.0,
                         "noa", 12.0),
@@ -183,6 +184,7 @@ class GoRuleGroundTruthTest {
         // and not an edge, so the chain of the embed sample stays one level
         // deep and the rule is quiet there.
         assertFindings(dir.resolve("hierarchy.json"), RULES.resolve("hierarchy"), List.of(
+                finding("DATA_MODULE", "embed", "LOW", 0.67, "package_attributes", 5.0, "package_methods", 0.0),
                 finding("DISTORTED_HIERARCHY", "deep.Level2", "MEDIUM", 1.8, "dit", 3.0, "ndd", 1.0),
                 finding("DISTORTED_HIERARCHY", "deep.Level3", "MEDIUM", 2.4, "dit", 4.0, "ndd", 0.0),
                 finding("TRADITION_BREAKER", "tradition.Child", "LOW", 0.4,
@@ -278,6 +280,7 @@ class GoRuleGroundTruthTest {
         // intensive coupling. The god class of Go has no client.
         expected.add(finding("INTENSIVE_COUPLING", "excessive.ExcessiveClient.Use(0)",
                 "MEDIUM", 2.72, "external_calls", 17.0, "external_types", 1.0));
+        expected.add(finding("DATA_MODULE", "capsules", "MEDIUM", 1.6, "package_attributes", 10.0, "package_methods", 0.0));
         assertFindings(dir.resolve("coupling.json"), RULES.resolve("coupling"), expected);
     }
 
@@ -409,6 +412,8 @@ class GoRuleGroundTruthTest {
         Files.writeString(source.resolve("blob.go"), text.toString());
 
         assertFindings(dir.resolve("blob.json"), source, List.of(
+                finding("BLOB_MODULE", "blob", "MEDIUM", 2.8, "package_loc", 1500.0, "package_cyclo", 500.0),
+                finding("GOD_MODULE", "blob", "MEDIUM", 2.13, "package_cyclo", 500.0),
                 finding("SIGNIFICANT_INTERNAL_DUPLICATION", "blob.Blob",
                         "HIGH", 4.8, "dup_lines_local", 1400.0),
                 finding("BLOB_CLASS", "blob.Blob", "MEDIUM", 2.8,

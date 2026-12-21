@@ -91,6 +91,7 @@ class CxxRuleGroundTruthTest {
     @DisplayName("the rules of the simple kinds fire on their own samples")
     void theRulesOfTheSimpleKindsFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("simple.json"), RULES.resolve("simple"), List.of(
+                finding("DATA_MODULE", "exposed", "MEDIUM", 1.6, "package_attributes", 12.0, "package_methods", 0.0),
                 finding("EXPOSED_STATE", "Exposed", "HIGH", 3.6,
                         "noa", 12.0, "npa", 12.0, "is_enum", 0.0, "nom", 0.0,
                         "is_interface", 0.0),
@@ -232,6 +233,7 @@ class CxxRuleGroundTruthTest {
                 "external_calls", 17.0, "external_types", 1.0));
         expected.add(finding("INTENSIVE_COUPLING", "GodClient::use(5)", "MEDIUM", 2.08,
                 "external_calls", 13.0, "external_types", 1.0));
+        expected.add(finding("DATA_MODULE", "capsules", "MEDIUM", 1.6, "package_attributes", 10.0, "package_methods", 0.0));
         assertFindings(dir.resolve("coupling.json"), RULES.resolve("coupling"), expected);
     }
 
@@ -379,6 +381,8 @@ class CxxRuleGroundTruthTest {
                 StandardCharsets.UTF_8);
 
         assertFindings(dir.resolve("blob.json"), source, List.of(
+                finding("BLOB_MODULE", "", "MEDIUM", 2.8, "package_loc", 1600.0, "package_cyclo", 500.0),
+                finding("GOD_MODULE", "", "MEDIUM", 2.13, "package_cyclo", 500.0),
                 finding("SIGNIFICANT_INTERNAL_DUPLICATION", "Blob",
                         "HIGH", 4.8, "dup_lines_local", 1500.0),
                 finding("BLOB_CLASS", "Blob", "MEDIUM", 2.8,

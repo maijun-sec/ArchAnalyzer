@@ -65,7 +65,7 @@ class KotlinRulesTest {
             "COMPLEX_METHOD", "LONG_PARAMETER_LIST", "MESSAGE_CHAINS", "DEEP_NESTING",
             "SHOTGUN_SURGERY", "SAP_BREAKER", "UNSTABLE_DEPENDENCIES",
             "SIGNIFICANT_EXTERNAL_DUPLICATION", "GOD_MODULE", "BLOB_MODULE",
-            "DATA_MODULE", "SCHIZOPHRENIC_MODULE", "UNNECESSARY_COUPLING",
+            "SCHIZOPHRENIC_MODULE", "UNNECESSARY_COUPLING",
             "GLOBAL_DATA_ACCESS", "EXPOSED_STATE");
 
     private final MetricRegistry registry = Analyzer.defaultMetrics();
@@ -209,8 +209,6 @@ class KotlinRulesTest {
                 conditionOf("GOD_MODULE"));
         assertTrue(conditionOf("BLOB_MODULE").contains("package_loc > 1000.0"),
                 conditionOf("BLOB_MODULE"));
-        assertTrue(conditionOf("DATA_MODULE").contains("package_attributes >= 3.0"),
-                conditionOf("DATA_MODULE"));
         assertTrue(conditionOf("SCHIZOPHRENIC_MODULE").contains("ca >= 5.0"),
                 conditionOf("SCHIZOPHRENIC_MODULE"));
     }

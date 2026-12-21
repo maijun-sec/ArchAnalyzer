@@ -104,7 +104,6 @@ class KotlinAnalysisTest {
         expected.put("GOD_CLASS", 1);
         expected.put("GOD_MODULE", 0);
         expected.put("BLOB_MODULE", 0);
-        expected.put("DATA_MODULE", 0);
         expected.put("SCHIZOPHRENIC_MODULE", 0);
         // The second form of the god class criterion, the one of the inFusion
         // help documentation, needs a class that takes its data from several

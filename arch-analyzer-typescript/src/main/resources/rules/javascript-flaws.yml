@@ -437,7 +437,7 @@ rules:
   - id: GOD_MODULE
     name: God Module
     scope: PACKAGE
-    condition: "package_cyclo >= 470 and noc >= 10"
+    condition: "package_cyclo >= 470"
     source: "The God Class criterion of Lanza & Marinescu, Object-Oriented Metrics in Practice (Springer, 2006), read at the granularity of the module: a module that carries the behaviour of ten god classes; God Module of the inFusion help documentation v1.8.0"
     thresholdSource: "The anchor of the criterion is the threshold of the god class of the academic baseline (baselines/academic-baseline.yml): VERY_HIGH=47, and the module carries ten of them. The reading of the module is the package of the model, and it is defined by this tool: the model holds no module of its own"
     severity: MEDIUM
@@ -455,7 +455,7 @@ rules:
   - id: BLOB_MODULE
     name: Blob Module
     scope: PACKAGE
-    condition: "package_loc > 1000 and package_cyclo > 100 and noc >= 10"
+    condition: "package_loc > 1000 and package_cyclo > 100"
     source: "Blob Class of the inFusion help documentation v1.8.0 (a large body + a high cyclomatic complexity), read at the granularity of the module"
     thresholdSource: "Academic baseline (baselines/academic-baseline.yml): LOC_BLOB_CLASS=1000; the threshold of the complexity is the one of the criterion of the class"
     severity: MEDIUM
@@ -470,7 +470,7 @@ rules:
   - id: DATA_MODULE
     name: Data Module
     scope: PACKAGE
-    condition: "package_attributes >= 3 and package_methods == 0 and noc >= 10"
+    condition: "package_attributes >= 3 and package_methods == 0"
     source: "Data Module of the inFusion help documentation v1.8.0 (exposes too much data + implements too little itself + too low complexity), read at the granularity of the module"
     thresholdSource: "The threshold of the data class of PMD (three attributes) at the granularity of the module; the reading of the module is the package of the model - a package that holds constants and no behaviour - and it is defined by this tool"
     severity: LOW

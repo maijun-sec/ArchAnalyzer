@@ -370,16 +370,17 @@ class KotlinRuleGroundTruthTest {
     void theBlobClassRuleFiresOnABigClass(@TempDir Path dir) throws Exception {
         Path source = dir.resolve("blob");
         Files.createDirectories(source);
-        // A hundred members of thirteen lines each: the class holds more
-        // than a thousand lines. Every member decides three times and the
+        // A hundred members of fifteen lines each: the class holds more
+        // than a thousand lines. Every member decides four times and the
         // constructor the compiler writes decides once, so the complexity of
-        // the class is four hundred and one.
+        // the class is five hundred and one - and five hundred is the
+        // complexity of the criterion of the god module.
         StringBuilder text = new StringBuilder();
         text.append("class Blob {\n");
         for (int index = 0; index < 100; index++) {
             text.append("\n    fun member").append(index).append("(value: Int): Int {\n");
             text.append("        var result = value\n");
-            for (int step = 0; step < 3; step++) {
+            for (int step = 0; step < 4; step++) {
                 text.append("        if (result > ").append(step).append(") {\n");
                 text.append("            result = result + 1\n");
                 text.append("        }\n");
@@ -391,9 +392,11 @@ class KotlinRuleGroundTruthTest {
         Files.writeString(source.resolve("Blob.kt"), text.toString());
 
         assertFindings(dir.resolve("blob.json"), source, List.of(
+                finding("BLOB_MODULE", "_root", "MEDIUM", 2.8, "package_loc", 1600.0, "package_cyclo", 501.0),
+                finding("GOD_MODULE", "_root", "MEDIUM", 2.13, "package_cyclo", 501.0),
                 finding("SIGNIFICANT_INTERNAL_DUPLICATION", "_root.Blob",
-                        "HIGH", 4.8, "dup_lines_local", 1200.0),
-                finding("BLOB_CLASS", "_root.Blob", "MEDIUM", 2.8, "loc", 1300.0, "cyclo", 401.0),
+                        "HIGH", 4.8, "dup_lines_local", 1500.0),
+                finding("BLOB_CLASS", "_root.Blob", "MEDIUM", 2.8, "loc", 1600.0, "cyclo", 501.0),
                 finding("SPECULATIVE_GENERALITY", "_root.Blob", "LOW", 0.8,
                         "nom", 101.0, "unused_members", 100.0)));
     }
