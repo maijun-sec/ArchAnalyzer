@@ -12,7 +12,7 @@ Current state: **all nine frontends — Java, C/C++, Python, TypeScript, JavaScr
 | | Count | Description |
 |---|---|---|
 | Metrics | **117 metric calculators** (113 distinct metric ids) | SIZE / COHESION / COUPLING / INHERITANCE / shape / relations / cross-procedural / package shape / system level / visibility |
-| Bad smells | **37 kinds** (36 rules + the architectural cycle dependency) | more than inFusion's 24 kinds |
+| Bad smells | **38 kinds** (37 rules + the architectural cycle dependency) | more than inFusion's 24 kinds |
 | Language frontends | Java (java-parser), C/C++ (libclang), Python (CPython ast), TypeScript / JavaScript (TS compiler), ArkTS (the official ArkTS compiler), Kotlin (Kotlin compiler), Go (a vendored ANTLR grammar, Go 1.18 generics included), Rust (a vendored ANTLR grammar, the traits, the macros and the generics included) | peers, the main code of one never references another, they only share the core (only the test domain depends on each other) |
 | Reports | JSON (machine contract) + HTML (self-contained review page) + the dependency map, the city and the inheritance (a page each of its own) | five views of the same data |
 | Tests | 1533 | core 389 / java 59 / cxx 84 / python 398 / typescript 201 / arkts 95 / kotlin 94 / go 98 / rust 70 / audit 45 (including the cross-language consistency checks, the model round-trip losslessness checks, the absolute ground truth of all 113 metric ids, the table of all 113 metric ids in all nine languages over the first program - 208 cells and 1872 numbers - over the second one - 807 cells and 7193 numbers - and over the third one, the reach program, which holds the thirteen measures that the two other programs never reach, and over the fourth one, the facets program, which holds the facets that the three other programs never reach - the hand-counted truth of the second program, the 1767 numbers of the report of all nine languages, the 699 findings of the rule samples of Java, TypeScript, JavaScript, Python, C/C++, ArkTS, Kotlin and Go, the 106 findings of the 33 rules of Rust, the 27 cases that pin the decision points of the complexity in all eight languages, and the capability matrix of the 113 measures in the nine languages - 1017 cells, every cell with a verdict and with the facts that justify it, and the calibration of the rules against a corpus of planted defects - 47 defects in 39 packages, the 35 rules of the Java rule set at a precision and a recall of 100% each) |
@@ -72,7 +72,7 @@ ArchAnalyzer/
 │   │   └── design/                 #   ★ the four design reports
 │   │       ├── 01-language-frontend-design.md  #   by language: one section per language + the comparison
 │   │       ├── 02-metric-design.md  #   by metric: 117 calculators, 113 ids, four scopes
-│   │       ├── 03-smell-design.md  #   by smell: 36 rules + 1 at the architecture layer + the differences between the languages
+│   │       ├── 03-smell-design.md  #   by smell: 37 rules + 1 at the architecture layer + the differences between the languages
 │   │       └── 04-usage-design.md  #   by use: CLI / library / CI / contract / environment
 │   └── zh/                          #   the Chinese documents (the same file names, the Chinese text)
 │       ├── README.md               #   the Chinese readme (the English one is the root README.md)

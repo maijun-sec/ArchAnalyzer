@@ -3461,8 +3461,8 @@ hand:
 | `architecture/` | the architecture layer + the package criteria on the same two packages | 3 | 5 |
 | blob (written by the test) | a class of more than a thousand lines | 4 | 4 |
 
-**79 findings** and **36 rules** in all (21 of the type scope, 8 of the method
-scope, 6 of the package scope and 1 of the architecture layer), and every rule
+**79 findings** and **37 rules** in all (21 of the type scope, 8 of the method
+scope, 7 of the package scope and 1 of the architecture layer), and every rule
 fired on a sample of its own. The samples are **47 files** (plus two broken files
 for the parse problems). The column counts the rules of the group, so a rule that
 appears in three groups is counted three times; **36 is the deduplicated number**.
