@@ -36,7 +36,9 @@ public enum TypeKind {
     RECORD,
     ANNOTATION,
     STRUCT,
-    UNION;
+    UNION,
+    /** Another name of a type that already exists (the alias of Kotlin). */
+    ALIAS;
 
     /** True for kinds that cannot be instantiated directly. */
     public boolean isAbstractCapable() {

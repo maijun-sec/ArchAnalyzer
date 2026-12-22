@@ -70,6 +70,7 @@ import org.jetbrains.kotlin.psi.KtProperty;
 import org.jetbrains.kotlin.psi.KtPropertyAccessor;
 import org.jetbrains.kotlin.psi.KtSecondaryConstructor;
 import org.jetbrains.kotlin.psi.KtSuperTypeListEntry;
+import org.jetbrains.kotlin.psi.KtTypeAlias;
 import org.jetbrains.kotlin.psi.KtTypeReference;
 
 import java.io.IOException;
@@ -322,6 +323,8 @@ public final class KotlinFrontend implements SourceFrontend {
                 for (KtDeclaration declaration : file.getDeclarations()) {
                     if (declaration instanceof KtClassOrObject classOrObject) {
                         registerType(classOrObject, pkg, file, kotlinPackage, fileTypes);
+                    } else if (declaration instanceof KtTypeAlias alias) {
+                        registerTypeAlias(alias, pkg, file, kotlinPackage, fileTypes);
                     }
                 }
                 scopes.put(file, scopeOf(file, kotlinPackage, pkg, fileTypes));
@@ -545,6 +548,40 @@ public final class KotlinFrontend implements SourceFrontend {
                     registerNestedType(nestedClass, type, pkg, file, compilerName, fileTypes);
                 }
             }
+        }
+
+        /**
+         * Registers a type alias.
+         *
+         * <p>An alias is not a class of its own: the language gives a second
+         * name to a type that already exists. It is registered as a type of
+         * the model, so that the name the code wrote is not lost, and the
+         * edge from the alias to the type it names is recorded, so that the
+         * dependency of the code on that type is still there.
+         *
+         * @param alias          the alias, as it was written
+         * @param pkg            the package the alias stands in
+         * @param file           the file the alias stands in
+         * @param kotlinPackage  the package of the compiler
+         * @param fileTypes      the types of the file, by name
+         */
+        private void registerTypeAlias(KtTypeAlias alias,
+                                       PackageNode pkg,
+                                       KtFile file,
+                                       String kotlinPackage,
+                                       Map<String, TypeNode> fileTypes) {
+            String name = alias.getName();
+            if (name == null) {
+                return;
+            }
+            String modelFqn = pkg.fqn() + "." + name;
+            String compilerName = kotlinPackage.isEmpty() ? name : kotlinPackage + "." + name;
+            TypeNode type = builder.addType(modelFqn, name, TypeKind.ALIAS,
+                    false, pkg, session.pathOf(file).toString(),
+                    lineOf(file, alias), lineOf(file, alias, true));
+            typeByDeclaration.put(alias, type);
+            resolver.register(type, compilerName, kotlinPackage, name);
+            fileTypes.put(name, type);
         }
 
         /** The kind of a type in the model. */
@@ -1097,6 +1134,8 @@ public final class KotlinFrontend implements SourceFrontend {
                 for (KtDeclaration declaration : file.getDeclarations()) {
                     if (declaration instanceof KtClassOrObject classOrObject) {
                         resolveTypeReferences(classOrObject, pkg, file, scope);
+                    } else if (declaration instanceof KtTypeAlias alias) {
+                        resolveAliasTarget(alias, file, scope);
                     } else if (declaration instanceof KtNamedFunction function) {
                         resolveSignature(function, null, pkg, file, scope);
                     } else if (declaration instanceof KtProperty property) {
@@ -1136,6 +1175,33 @@ public final class KotlinFrontend implements SourceFrontend {
                 }
             }
             resolveConstructionTime(declaration, type, file, scope);
+        }
+
+        /**
+         * Records the type that an alias names.
+         *
+         * <p>The target of the alias is a type of the project or a type of
+         * the library; only the first one is an edge of the model, and the
+         * second one is not a gap: the code depends on the library and not on
+         * the project.
+         *
+         * @param alias  the alias, as it was written
+         * @param file   the file the alias stands in
+         * @param scope  the scope of the file
+         */
+        private void resolveAliasTarget(KtTypeAlias alias,
+                                        KtFile file,
+                                        KotlinResolver.FileScope scope) {
+            TypeNode type = typeByDeclaration.get(alias);
+            if (type == null) {
+                return;
+            }
+            KtTypeReference reference = alias.getTypeReference();
+            KotlinResolver.Resolution resolution = resolver.resolve(reference, scope);
+            if (resolution.type() != null) {
+                builder.countReference(ReferenceKind.TYPE, true);
+                builder.recordReference(type, resolution.type());
+            }
         }
 
         /**
