@@ -528,9 +528,17 @@ public final class PythonFrontend implements SourceFrontend {
         for (PythonFacts.Decision decision : callable.decisions()) {
             if ("short_circuit".equals(decision.kind())) {
                 complexity += decision.count() == null ? 0 : decision.count();
-            } else {
-                complexity++;
+                continue;
             }
+            if ("await".equals(decision.kind()) && !callable.asyncFunction()) {
+                // An "await" is a decision point of a coroutine, and the
+                // facts say which members are coroutines. A member that is
+                // not one may not await anything, and the decision of a
+                // body that does is not counted: the facts are taken as
+                // they are, and a contradiction is not settled by a guess.
+                continue;
+            }
+            complexity++;
         }
         return complexity;
     }

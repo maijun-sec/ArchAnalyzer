@@ -215,6 +215,10 @@ class FileDumper(ast.NodeVisitor):
         # The objects whose members the module hands on to its own
         # namespace.
         self.reexports = []
+        # The names that the module binds with an assignment. The names
+        # that it binds in another shape are recorded apart, and a name
+        # is a global of the module all the same.
+        self.recorded_global_names = set()
 
     # ---- module level -------------------------------------------------
 
@@ -338,7 +342,7 @@ class FileDumper(ast.NodeVisitor):
         self.functions.append(self.dump_callable(node, static=False))
 
     def visit_AsyncFunctionDef(self, node):
-        self.functions.append(self.dump_callable(node, static=True))
+        self.functions.append(self.dump_callable(node, static=False))
 
     def collect_constructors(self, tree):
         """Records the functions that the classes take as their constructor.
@@ -543,6 +547,7 @@ class FileDumper(ast.NodeVisitor):
     def visit_Assign(self, node):
         for target in node.targets:
             if isinstance(target, ast.Name):
+                self.recorded_global_names.add(target.id)
                 self.globals.append({
                     "name": target.id,
                     "type": self.annotation_of(node),
@@ -562,6 +567,7 @@ class FileDumper(ast.NodeVisitor):
                 for index, element in enumerate(target.elts):
                     if not isinstance(element, ast.Name):
                         continue
+                    self.recorded_global_names.add(element.id)
                     value = None
                     if index < len(values):
                         # The value of the name is the element of the
@@ -609,6 +615,7 @@ class FileDumper(ast.NodeVisitor):
 
     def visit_AnnAssign(self, node):
         if isinstance(node.target, ast.Name):
+            self.recorded_global_names.add(node.target.id)
             self.globals.append({
                 "name": node.target.id,
                 "type": self.annotation_of(node),
@@ -621,6 +628,44 @@ class FileDumper(ast.NodeVisitor):
         elif isinstance(node.target, ast.Attribute):
             self.class_fields.append(self.class_field(node.target, node))
         self.generic_visit(node)
+
+    def visit_AugAssign(self, node):
+        """Records the attribute that a module adds to a class of its own.
+
+        A module may add to an attribute of a class of its own:
+        "Reader.read_count += 1" gives the attribute "read_count" to the
+        class "Reader". The attribute is a class attribute, and the class
+        holds it all the same.
+        """
+        if isinstance(node.target, ast.Attribute):
+            self.class_fields.append(self.class_field(node.target, node))
+        self.generic_visit(node)
+
+    def collect_module_bindings(self, tree):
+        """Records the names that the module binds outside of an assignment.
+
+        A module binds a name in more shapes than an assignment: a loop
+        binds the name it goes over ("for line in lines:"), a "with"
+        binds the name of the file it opens ("with open(path) as
+        handle:"), an "except" clause binds the name of the exception it
+        caught ("except ValueError as error:") and an augmented
+        assignment binds the name it adds to ("total += 1"). Every one of
+        them makes a global of the module, and the code that reads the
+        name reads a global.
+        """
+        for name, binding in module_bindings(tree).items():
+            if name in self.recorded_global_names:
+                # The assignment that binds the name was already
+                # recorded, and it carries more than the name does.
+                continue
+            self.recorded_global_names.add(name)
+            self.globals.append({
+                "name": name,
+                "type": binding["type"],
+                "value": None,
+                "line": binding["line"],
+                "end": binding["line"],
+            })
 
     def apply_class_fields(self):
         """Gives the attributes that the module gives to its classes.
@@ -828,6 +873,20 @@ class FileDumper(ast.NodeVisitor):
                         "declared": True,
                         "type": self.text_of(statement.annotation),
                         "builtin": infer_builtin(statement.value),
+                        "line": statement.lineno,
+                        "end": getattr(statement, "end_lineno", statement.lineno),
+                    })
+            elif isinstance(statement, ast.AugAssign):
+                if isinstance(statement.target, ast.Name):
+                    # An augmented assignment adds to the value of a
+                    # class attribute: "counter += 1" is an attribute of
+                    # the class all the same.
+                    fields.append({
+                        "name": statement.target.id,
+                        "static": True,
+                        "declared": False,
+                        "type": None,
+                        "builtin": None,
                         "line": statement.lineno,
                         "end": getattr(statement, "end_lineno", statement.lineno),
                     })
@@ -1293,6 +1352,23 @@ class BodyCollector:
                 self.walk(statement)
             return
 
+        if isinstance(node, (ast.With, ast.AsyncWith)):
+            # A "with" opens a block of its own: the body of it runs under
+            # the guard of the context manager, and it is a level of
+            # nesting all the same.
+            self.blocks.append({
+                "kind": "with",
+                "line": node.lineno,
+                "end": getattr(node, "end_lineno", node.lineno),
+            })
+            for item in node.items:
+                self.walk(item.context_expr)
+                if item.optional_vars is not None:
+                    self.walk(item.optional_vars)
+            for statement in node.body:
+                self.walk(statement)
+            return
+
         if isinstance(node, (ast.Try, ast.TryStar)):
             self.blocks.append({
                 "kind": "try",
@@ -1341,6 +1417,13 @@ class BodyCollector:
                     self.walk(statement)
             return
 
+        if isinstance(node, ast.Await):
+            # An "await" is a decision point: the flow of the body waits
+            # there, and the way out of it depends on what it waits for.
+            self.decisions.append({"kind": "await", "line": node.lineno})
+            self.walk(node.value)
+            return
+
         if isinstance(node, ast.IfExp):
             self.decisions.append({"kind": "ternary", "line": node.lineno})
             self.walk(node.test)
@@ -1377,6 +1460,24 @@ class BodyCollector:
                 self.walk(node.value)
             else:
                 self.walk(node.elt)
+            return
+
+        if isinstance(node, ast.Lambda):
+            # A lambda is a callable of its own: the body of it does not
+            # belong to the flow of the enclosing member. The decisions
+            # and the blocks of the body do not add to the complexity and
+            # to the nesting of the member that holds it, and the calls
+            # and the accesses of the body are still recorded.
+            decisions = len(self.decisions)
+            blocks = len(self.blocks)
+            for default in node.args.defaults:
+                self.walk(default)
+            for default in node.args.kw_defaults:
+                if default is not None:
+                    self.walk(default)
+            self.walk(node.body)
+            del self.decisions[decisions:]
+            del self.blocks[blocks:]
             return
 
         if isinstance(node, ast.Subscript):
@@ -2692,6 +2793,66 @@ class ScopeCollector:
         out += [value for value in arguments.kw_defaults if value is not None]
         return out
 
+def module_bindings(tree):
+    """The names that the module binds outside of an assignment.
+
+    The names are collected with the scope rules of the language: the
+    body of a function is a scope of its own, the body of a class is a
+    scope of its own, the body of a lambda is a scope of its own and the
+    name of a comprehension belongs to the comprehension. Every name
+    that the module binds is a global of the module.
+
+    :param tree: the syntax tree of the module
+    :return: the names that the module binds, and what each of them holds
+    """
+    names = {}
+
+    def text_of(node):
+        if node is None:
+            return None
+        try:
+            text = ast.unparse(node)
+        except Exception:
+            return None
+        return text if text else None
+
+    def walk(node):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                  ast.ClassDef, ast.Lambda)):
+                # A definition is a scope of its own, and the names that
+                # its body binds are not names of the module.
+                continue
+            if isinstance(child, ast.comprehension):
+                # The name of a comprehension belongs to the
+                # comprehension: "[item for item in items]" binds the
+                # name "item" inside the comprehension and not in the
+                # module.
+                walk(child.iter)
+                for condition in child.ifs:
+                    walk(condition)
+                continue
+            if isinstance(child, ast.ExceptHandler):
+                # The clause binds the name of the exception it caught:
+                # "except ValueError as error:" binds the name "error".
+                if isinstance(child.name, str) and child.name:
+                    names.setdefault(child.name, {
+                        "line": child.lineno,
+                        "type": text_of(child.type),
+                    })
+                walk(child)
+                continue
+            if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Store):
+                names.setdefault(child.id, {
+                    "line": child.lineno,
+                    "type": None,
+                })
+            walk(child)
+
+    walk(tree)
+    return names
+
+
 def python_files(root):
     """Every Python file under the root, in a stable order."""
     found = []
@@ -2819,6 +2980,10 @@ def dump_file(path):
     dumper.collect_typing_names(tree)
     for statement in tree.body:
         dumper.visit(statement)
+    # The names that the module binds in another shape than an assignment
+    # are read apart: a loop, a "with", an "except" clause and a walrus
+    # bind names that the visitor does not record.
+    dumper.collect_module_bindings(tree)
     # The imports of the module are read apart: an import inside a function
     # is a local one, and the visitor would not tell the two apart.
     for statement, fallback in module_imports(tree):
