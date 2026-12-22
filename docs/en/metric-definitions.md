@@ -59,7 +59,7 @@ Each frontend counts the decision points with the syntax of its own language: `i
 **A `switch` statement is not a decision point of its own** either: its cases are the decision points, and the statement itself only opens a level of nesting.
 All eight frontends agree on this, and every one of them holds a test of its own that says so: `JavaDecisionTest`, `CxxDecisionTest`, `TypeScriptDecisionTest`, `JavaScriptDecisionTest`, `ArkTSDecisionTest`, `PythonDecisionTest`, `KotlinDecisionTest` and `GoDecisionTest`, 27 cases in all, written over the same code in the eight languages.
 The agreement was not always there: the TypeScript family counted the try block and the switch statement of its own, and Kotlin counted the try block, so the same code came out with a different complexity in three of the eight languages. It is written down in the gap list, D70.
-In Python `elif` counts as one decision and does not deepen the nesting; `with` does not deepen it either; an `and/or` chain counts `len(values)-1` short-circuit operands.
+In Python `elif` counts as one decision and does not deepen the nesting; **a `with` opens a block of its own and deepens the nesting** (the body of it runs under the guard of the context manager); an `and/or` chain counts `len(values)-1` short-circuit operands.
 Three constructs count on their own: the safe call operator of Kotlin is a branch on the receiver, the elvis operator is the conditional expression of the language, and the nullish coalescing operator of TypeScript is a short circuit.
 ArkTS allows only one catch clause beside a try, so its sample of the catch clauses holds one catch and a complexity of three.
 
@@ -2455,6 +2455,60 @@ These are **deliberate** deviations; they are written here so that they can be a
     1 973, the references go from 330 416 to 328 295,
     and the edges of the model go from 225 381 to 224 614.
     The regression test is `PythonReachedClassTest` (9 cases).
+155. **A `with` opened no block, so the nesting of a body was too small** - a `with` is a
+    level of nesting in Python: the body of it runs under the guard of the context
+    manager, and its block is a block like the block of an `if` or of a `for`. The
+    extractor walked no `ast.With` and no `ast.AsyncWith`, so the nesting of a body
+    that holds one was one level too small, and the measures that read the nesting
+    (`MAX_NESTING`, `DEEP_NESTING`, `BLOB_CLASS`, `GOD_CLASS`) were too small with it.
+    A `with` opens a block now, and its body is a level of nesting. The convention of
+    this document follows it: section 0.3 says that a `with` deepens the nesting in
+    Python.
+    The regression test is `PythonControlFlowTest` (4 cases): with the fix reverted
+    4 of the 4 cases fail.
+156. **An `await` was no decision point, so the complexity of a coroutine was too small** -
+    the flow of the body waits at an `await`, and the way out of it depends on what
+    it waits for: it is a decision point like the branch of an `if`. The facts carried
+    the `async` flag of a member, but the frontend never read it, and an `await` was
+    no decision point at all.
+    An `await` is a decision point now, and the `async` flag of the facts decides
+    that the awaits of a body count: the frontend counts the await of a member that
+    the facts call async, and a member that is not one may not await anything.
+    The regression test is `PythonControlFlowTest` (4 cases).
+157. **The body of a lambda was the complexity of the member that holds it** - a lambda
+    is a callable of its own: the body of it belongs to the lambda and not to the
+    flow of the member that holds it. The extractor walked the body of a lambda
+    inline into the enclosing member, so every branch of the lambda counted as a
+    branch of the member, and the complexity of the member was too big with it.
+    The decisions and the blocks of the body of a lambda do not add to the complexity
+    and to the nesting of the member that holds it now, and the calls and the
+    accesses of the body are still recorded: no edge is lost.
+    The lambda is still not a member of its own: the contract has no place for an
+    anonymous member yet (see the gap list).
+    The regression test is `PythonControlFlowTest` (4 cases).
+158. **A name that the module binds outside of an assignment was no global of the
+    module** - a module binds a name in more shapes than an assignment: a loop binds
+    the name it goes over (`for line in lines:`), a `with` binds the name of the
+    file it opens (`with open(path) as handle:`), an `except` clause binds the name
+    of the exception it caught (`except ValueError as error:`), a walrus binds the
+    name it gives (`if (found := search(text)):`) and an augmented assignment binds
+    the name it adds to (`total += 1`). Only an `ast.Assign` or an `ast.AnnAssign`
+    with a single `ast.Name` target became a global, so the model held no global
+    for the other names, and the code that read such a name read a global that the
+    model did not hold.
+    Every name that the module binds at module scope is a global of the module now.
+    The scope rules of the language are followed: the name of a comprehension
+    belongs to the comprehension, and the body of a lambda is a scope of its own.
+    The regression test is `PythonModuleStateTest` (6 cases): with the fix reverted
+    5 of the 6 cases fail.
+159. **An augmented assignment added to no class attribute** - an augmented
+    assignment writes the attribute it names: `counter += 1` in a class body is an
+    attribute of the class, and `Reader.read_count += 1` in a module gives the
+    attribute to the class of the module. The extractor read neither: the scan of
+    the class body knew the assignments and not the augmented ones, and a module
+    that added to an attribute of a class of its own was not seen either.
+    An augmented assignment is read now, in the class body and in the module.
+    The regression test is `PythonControlFlowTest` (4 cases).
 
 
 ## 12. Threshold calibration record
