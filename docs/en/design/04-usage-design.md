@@ -377,19 +377,20 @@ the `architecture.yml` in the same directory (if there is one) is read as well, 
 
 ## 10. Capacity and performance
 
-Measured (the Java sources of this repository, 83 packages / 964 classes / 6 229 members / 73 014 lines):
+Measured (the Java sources of this repository, 94 packages / 995 classes / 6 374 members / 73 846 lines):
 
 | Measure | Value |
 |---|---|
 | the time of the analysis | see `build/full-build.log` and `build/cli-self-repo.log` |
-| the completeness of the model | 100% (64 181 references, 0 unresolved) |
-| the defects found | 1 688, covering 36 kinds of code smell |
-| the QDI | 4 064.56, 55.47 per thousand lines (61.06 per thousand effective lines) |
+| the completeness of the model | 100% (64 846 references, 0 unresolved) |
+| the defects found | 1 704, covering 37 kinds of code smell |
+| the QDI | 4 101.75, 55.54 per thousand lines (61.19 per thousand effective lines) |
 
-A completeness of 100% means that every one of the 64 181 references landed on an entity of the model.
+A completeness of 100% means that every one of the 64 846 references landed on an entity of the model.
 The one that did not land on it before — the `Helper` of the sample of the default package, which declares
-no package, so the symbol solver had no package to look in — is resolved now (the source roots of the symbol
-solver were filled in, see D16).
+no package, so the symbol solver had no root to look in — lands on the model now: the root of the solver of
+a file that declares no package is the directory that holds it (D16 filled the roots in, but the file of the
+default package had none; see G32).
 
 **The capacity on a real project** (the standard library of Python 3.15 on this machine, `Lib/`,
 2678 `.py` files, about 1 076 000 lines of source):

@@ -3088,7 +3088,7 @@ the project:
 
 | Project | Packages | God Module | Blob Module | Data Module | Schizophrenic Module |
 |---|---|---|---|---|---|
-| this repository (Java) | 83 | 12 (14.46%) | 16 (19.28%) | 2 (2.41%) | 5 (6.02%) |
+| this repository (Java) | 94 | 12 (12.77%) | 16 (17.02%) | 2 (2.13%) | 6 (6.38%) |
 | the standard library of Python 3.15 | 173 | 38 (21.97%) | 66 (38.15%) | 6 (3.47%) | 27 (15.61%) |
 | fmt (C/C++) | 52 | 4 (7.69%) | 5 (9.62%) | 3 (5.77%) | 2 (3.85%) |
 | zod (TypeScript) | 13 | 2 (15.38%) | 2 (15.38%) | 0 (0.00%) | 0 (0.00%) |
@@ -3462,7 +3462,7 @@ entity, leaves a report that looks perfectly well formed. And a rule is
 **silent**: a rule that never fires shortens the list of the findings and leaves
 no trace that it was supposed to fire.
 
-### 16.2 The seven groups of samples
+### 16.2 The eight groups of samples
 
 Every sample holds one kind of code, and the comment of every file writes down
 the numbers the criterion is read from. The command line runs over each of the
@@ -3477,13 +3477,14 @@ hand:
 | `coupling/` | the family of the coupling | 9 | 27 |
 | `packages/` | the package scope | 3 | 6 |
 | `architecture/` | the architecture layer + the package criteria on the same two packages | 3 | 5 |
+| `split/` | the schizophrenic module | 1 | 1 |
 | blob (written by the test) | a class of more than a thousand lines | 5 | 5 |
 
-**80 findings** and **37 rules** in all (21 of the type scope, 8 of the method
-scope, 7 of the package scope and 1 of the architecture layer), and every rule
-fired on a sample of its own, the schizophrenic module excepted (section 12.8). The samples are **47 files** (plus two broken files
+**81 findings** and **38 rules** in all (21 of the type scope, 8 of the method
+scope, 8 of the package scope and 1 of the architecture layer), and every rule
+fired on a sample of its own. The samples are **59 files** (plus two broken files
 for the parse problems). The column counts the rules of the group, so a rule that
-appears in three groups is counted three times; **36 is the deduplicated number**.
+appears in three groups is counted three times; **37 is the deduplicated number**.
 
 ### 16.3 The set is compared, not "contains at least"
 
@@ -3550,7 +3551,7 @@ the known right answers.
 ## 17. The ground truth of the rules: TypeScript
 
 The section above pins the truth on the rules of **Java**. This one pins it on
-the rules of **TypeScript**: the same design, the same seven groups of
+the rules of **TypeScript**: the same design, the same eight groups of
 samples, another language.
 
 ### 17.1 Why it has to be done again
@@ -3565,9 +3566,9 @@ this layer has to be done **once per language**.
 
 ### 17.2 The size
 
-Seven groups of samples, **65 sample files**, **38 rules** (22 of the type
-scope, 8 of the method scope, 7 of the package scope and 1 of the architecture
-layer) and **80 findings** (75 plus the five of the big class that the test
+Eight groups of samples, **77 sample files**, **39 rules** (22 of the type
+scope, 8 of the method scope, 8 of the package scope and 1 of the architecture
+layer) and **81 findings** (76 plus the five of the big class that the test
 writes itself) - one for one the same as in Java.
 
 ### 17.3 The three places where it differs from Java
@@ -3677,7 +3678,7 @@ still unknown, and that is still F3.
 ## 18. The ground truth of the rules: JavaScript
 
 The section above pins the truth on the rules of **TypeScript**. This one pins it on the
-rules of **JavaScript**: the same design, the same seven groups of samples, the third
+rules of **JavaScript**: the same design, the same eight groups of samples, the third
 language of the family that the compiler of TypeScript reads.
 
 ### 18.1 Why it has to be done again
@@ -3692,14 +3693,17 @@ of the exposed state is a calibration, section 12.7).
 
 ### 18.2 The size
 
-Seven groups of samples, **63 sample files**, **38 rules** (22 of the type scope, 8 of the
-method scope, 7 of the package scope and 1 of the architecture layer) and **83 findings**
-(78 of the seven groups and the five of the big class that the test writes itself) - three
-more than in TypeScript, and the three are written down below.
+Eight groups of samples, **75 sample files**, **39 rules** (22 of the type scope, 8 of the
+method scope, 8 of the package scope and 1 of the architecture layer) and **90 findings**
+(78 of the seven groups, the seven of the split group and the five of the big class that the
+test writes itself) - nine more than in TypeScript: the three of the dialect are written
+down below, and the six that the split group adds are a fact of the language - it has no
+abstract type, so the five packages of the sample and the centre break the stable
+abstraction principle as well.
 
-### 18.3 The five places where it differs from TypeScript
+### 18.3 The six places where it differs from TypeScript
 
-These four are not defects, they are **facts of the language**, and they are written down
+These six are not defects, they are **facts of the language**, and they are written down
 so that a reader of a report knows them:
 
 1. **The criterion of the underutilized type is the export and not the interface**:
@@ -3731,6 +3735,11 @@ so that a reader of a report knows them:
    never hold. The target of the divergence is therefore reported in JavaScript and is not
    reported in TypeScript, for it does not fulfil more than one contract.
 
+6. **The split group is six findings heavier than in TypeScript**: the criterion of the
+   stable abstraction principle reads the abstract classes, and the language has none at
+   all, so the five packages of the sample and the centre break the principle as well.
+   The criterion of the schizophrenic module itself fires once, as it does in TypeScript.
+
 ### 18.4 The facts that were pinned down on the way
 
 - **The packages of JavaScript are the directories**, like in TypeScript: the root of
@@ -3761,7 +3770,7 @@ that is still F3.
 ## 19. The ground truth of the rules: Python
 
 The section above pins the truth on the rules of **JavaScript**. This one pins it on the
-rules of **Python**: the same design, the same seven groups of samples, and the first
+rules of **Python**: the same design, the same eight groups of samples, and the first
 language of the family whose parser is the parser of the language itself.
 
 ### 19.1 Why it has to be done again
@@ -3773,9 +3782,9 @@ or one too few, and nothing else shows it. The five places are written down belo
 
 ### 19.2 The size
 
-Seven groups of samples, **64 sample files**, **38 rules** (22 of the type scope, 8 of
-the method scope, 7 of the package scope and 1 of the architecture layer) and **102
-findings** (97 of the seven groups and the five of the big class that the test writes
+Eight groups of samples, **76 sample files**, **39 rules** (22 of the type scope, 8 of
+the method scope, 8 of the package scope and 1 of the architecture layer) and **103
+findings** (98 of the eight groups and the five of the big class that the test writes
 itself).
 
 | Sample root | Rules | Rules in this group | Findings |
@@ -3787,11 +3796,12 @@ itself).
 | `packages/` | the package scope | 3 | 6 |
 | `globals/` | the global data of another package | 2 | 2 |
 | `architecture/` | the architecture layer + the package criteria on the same two packages | 3 | 5 |
+| `split/` | the schizophrenic module | 1 | 1 |
 | blob (written by the test) | a class of more than a thousand lines | 5 | 5 |
 
-**102 findings** and **38 rules** in all, and every rule fired on a sample of its own, the schizophrenic module excepted (section 12.8). The
+**102 findings** and **38 rules** in all, and every rule fired on a sample of its own. The
 column counts the rules of the group, so a rule that appears in three groups is counted
-three times; **37 is the deduplicated number**.
+three times; **38 is the deduplicated number**.
 
 ### 19.3 The five places where it differs from the core
 
@@ -4154,7 +4164,7 @@ that is still F3.
 ## 20. The ground truth of the rules: C and C++
 
 The section above pins the truth on the rules of **Python**. This one pins it on the
-rules of **C and C++**: the same design and the same seven groups of samples, written
+rules of **C and C++**: the same design and the same eight groups of samples, written
 in a language whose frontend reads the files with a parser of its own, whose packages
 are the directories of the project and whose types carry no namespace of their own.
 
@@ -4168,9 +4178,9 @@ are written down below.
 
 ### 20.2 The size
 
-Seven groups of samples, **39 sample files**, **37 rules** (21 of the type scope, 8 of
-the method scope, 7 of the package scope and 1 of the architecture layer) and **87
-findings** (82 of the seven groups and the five of the big class that the test writes
+Eight groups of samples, **51 sample files**, **38 rules** (21 of the type scope, 8 of
+the method scope, 8 of the package scope and 1 of the architecture layer) and **88
+findings** (83 of the eight groups and the five of the big class that the test writes
 itself).
 
 | Sample root | Rules | Rules in this group | Findings |
@@ -4182,11 +4192,12 @@ itself).
 | `packages/` | the package scope | 3 | 5 |
 | `globals/` | the global data of another package | 2 | 2 |
 | `architecture/` | the architecture layer + the package criteria on the same two packages | 3 | 5 |
+| `split/` | the schizophrenic module | 1 | 1 |
 | blob (written by the test) | a class of more than a thousand lines | 5 | 5 |
 
-**87 findings** and **37 rules** in all, and every rule fired on a sample of its own, the schizophrenic module excepted (section 12.8).
+**87 findings** and **37 rules** in all, and every rule fired on a sample of its own.
 The column counts the rules of the group, so a rule that appears in three groups is
-counted three times; **36 is the deduplicated number**.
+counted three times; **37 is the deduplicated number**.
 
 **The two samples of the duplication of C and C++ write the same lines.** The sample
 `simple/dup` and the sample `simple/sibling` were made to use the same names and the same
@@ -4286,7 +4297,7 @@ that is still F3.
 ## 21. The ground truth of the rules: ArkTS
 
 The section above pins the truth on the rules of **C and C++**. This one pins it on
-the rules of **ArkTS**: the same design and the same seven groups of samples,
+the rules of **ArkTS**: the same design and the same eight groups of samples,
 written in a language whose frontend reads the files with the official compiler of
 ArkTS, whose packages are the directories of the project and whose types may be
 written as components.
@@ -4301,9 +4312,9 @@ few, and nothing else shows it. The three places are written down below.
 
 ### 21.2 The size
 
-Seven groups of samples, **65 sample files**, **38 rules** (22 of the type scope,
-8 of the method scope, 7 of the package scope and 1 of the architecture layer) and
-**80 findings** (75 of the seven groups and the five of the big class that the test writes itself) -
+Eight groups of samples, **77 sample files**, **39 rules** (22 of the type scope,
+8 of the method scope, 8 of the package scope and 1 of the architecture layer) and
+**81 findings** (76 of the eight groups and the five of the big class that the test writes itself) -
 one for one the same as in TypeScript.
 
 | Sample root | Rules | Rules in this group | Findings |
@@ -4315,11 +4326,12 @@ one for one the same as in TypeScript.
 | `packages/` | the package scope | 3 | 6 |
 | `globals/` | the global data of another package | 2 | 2 |
 | `architecture/` | the architecture layer + the package criteria on the same two packages | 3 | 5 |
+| `split/` | the schizophrenic module | 1 | 1 |
 | blob (written by the test) | a class of more than a thousand lines | 5 | 5 |
 
-**80 findings** and **38 rules** in all, and every rule fired on a sample of its own, the schizophrenic module excepted (section 12.8).
+**80 findings** and **38 rules** in all, and every rule fired on a sample of its own.
 The column counts the rules of the group, so a rule that appears in three groups is
-counted three times; **37 is the deduplicated number**.
+counted three times; **38 is the deduplicated number**.
 
 ### 21.3 The three places where it differs from TypeScript
 
@@ -4381,7 +4393,7 @@ that is still F3.
 ## 22. The ground truth of the rules: Kotlin
 
 The section above pins the truth on the rules of **ArkTS**. This one pins it on
-the rules of **Kotlin**: the same design and the same seven groups of samples,
+the rules of **Kotlin**: the same design and the same eight groups of samples,
 written in a language whose frontend reads the files with the compiler of
 Kotlin, whose packages are the directories of the project and whose types carry
 the constructor that the compiler writes for them.
@@ -4396,9 +4408,9 @@ places are written down below.
 
 ### 22.2 The size
 
-Seven groups of samples, **65 sample files**, **37 rules** (22 of the type scope,
-8 of the method scope, 6 of the package scope and 1 of the architecture layer)
-and **106 findings** (101 plus the five of the big class that the test writes
+Eight groups of samples, **77 sample files**, **38 rules** (22 of the type scope,
+8 of the method scope, 7 of the package scope and 1 of the architecture layer)
+and **107 findings** (102 plus the five of the big class that the test writes
 itself).
 
 | Sample root | Rules | Rules in this group | Findings |
@@ -4410,11 +4422,12 @@ itself).
 | `packages/` | the package scope | 3 | 8 |
 | `globals/` | the global data of another package | 2 | 2 |
 | `architecture/` | the architecture layer + the package criteria on the same two packages | 3 | 5 |
+| `split/` | the schizophrenic module | 1 | 1 |
 | blob (written by the test) | a class of more than a thousand lines | 5 | 5 |
 
-**106 findings** and **37 rules** in all, and every rule fired on a sample of its own, the schizophrenic module excepted (section 12.8).
+**106 findings** and **37 rules** in all, and every rule fired on a sample of its own.
 The column counts the rules of the group, so a rule that appears in three groups is
-counted three times; **36 is the deduplicated number**.
+counted three times; **37 is the deduplicated number**.
 
 ### 22.3 The four places where it differs from the core
 
@@ -4484,7 +4497,7 @@ that is still F3.
 ## 23. The ground truth of the rules: Go
 
 The section above pins the truth on the rules of **Kotlin**. This one pins it on the
-rules of **Go**: the same design and the same seven groups of samples, written in a
+rules of **Go**: the same design and the same eight groups of samples, written in a
 language whose packages are the directories of the project, whose types inherit
 nothing at all and whose hierarchy is the embedding of an interface.
 
@@ -4498,8 +4511,8 @@ seven places are written down below.
 
 ### 23.2 The size
 
-Seven groups of samples, **56 sample files**, **36 rules** (35 of the rule set of the
-frontend and 1 of the architecture layer) and **108 findings** (102 
+Eight groups of samples, **68 sample files**, **37 rules** (36 of the rule set of the
+frontend and 1 of the architecture layer) and **109 findings** (103 
 plus the six of the big type that the test writes itself).
 
 | Sample root | Rules | Rules in this group | Findings |
@@ -4511,11 +4524,12 @@ plus the six of the big type that the test writes itself).
 | `packages/` | the package scope | 2 | 5 |
 | `globals/` | the global data of another package | 2 | 2 |
 | `architecture/` | the architecture layer + the package criteria on the same two packages | 3 | 5 |
+| `split/` | the schizophrenic module | 1 | 1 |
 | blob (written by the test) | a type of more than a thousand lines | 6 | 6 |
 
-**108 findings** and **36 rules** in all, and every rule fired on a sample of its own, the schizophrenic module excepted (section 12.8).
+**108 findings** and **36 rules** in all, and every rule fired on a sample of its own.
 The third column counts the rules of the group, so a rule that appears in three groups
-is counted three times; **35 is the deduplicated number**.
+is counted three times; **36 is the deduplicated number**.
 
 ### 23.3 The seven places where it differs from the core
 
@@ -4795,21 +4809,22 @@ a criterion that fires when it should and stays quiet when it should. A rule tha
 fires shortens the list of the findings, and the report looks perfectly well formed
 either way.
 
-`RustRuleGroundTruthTest` writes that truth for Rust: the same **seven groups of
+`RustRuleGroundTruthTest` writes that truth for Rust: the same **eight groups of
 samples** the other frontends use - the simple kinds, the hierarchies, the methods, the
-coupling, the packages, the global data and the architecture - written in Rust as well.
+coupling, the packages, the global data, the architecture and the split module - written in
+Rust as well.
 The test compares the **set** of the findings and not only the list of the rules, so a
 finding too many or too few turns the test red, and it compares the level, the score and
 every number of the evidence of every finding.
 
 | | |
 |---|---|
-| The sample files | **44** Rust files under `arch-analyzer-rust/src/test/resources/rrules/` |
+| The sample files | **56** Rust files under `arch-analyzer-rust/src/test/resources/rrules/` |
 | The rules of the rule set | **36** |
-| The findings | **110** |
-| The test cases | **8** (one per group) |
+| The findings | **111** |
+| The test cases | **9** (one per group) |
 
-**Every rule of the rule set of Rust fires on a sample of its own**, the schizophrenic module excepted (section 12.8). Two of them read
+**Every rule of the rule set of Rust fires on a sample of its own**. Two of them read
 the tree of the promises, and the samples of the hierarchies show it: the chain of four
 promises gives the depths 1, 2, 3 and 4, so the distorted hierarchy reports the third
 promise and the fourth one, and the child promise that takes the promise of its parent

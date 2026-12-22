@@ -18,7 +18,7 @@
 > table holds the column of Rust next to the eight others, and the measures of Rust are the
 > subject of a chapter of their own in the metric definitions (section 24). The rules of Rust
 > have a truth of their own as well, and every one of the thirty-six rules of the rule set
-> fires on a sample of its own, the schizophrenic module excepted. The limits of the
+> fires on a sample of its own. The limits of the
 > grammar are written down in section 6 of this document, and they are the limits of the
 > parser, not of the model: the model of a Rust project that the grammar reads is the same
 > model as the model of a Java project.
@@ -282,9 +282,9 @@ promise (`&dyn Trait`), the generic type and its type parameter, the lifetime an
 that borrows for a time, the macro of a module and the call of it, the variable of a module
 and the arms of a match.
 
-The rules of Rust have a truth of their own as well (`RustRuleGroundTruthTest`, 8 cases): the
-same seven groups of samples written in Rust - **44 sample files**, **36 rules** and **110 findings** - and every expectation of it is counted by hand from the sample and the criterion.
-**Every rule of the rule set of Rust fires on a sample of its own**, the schizophrenic module excepted. Two of them read the
+The rules of Rust have a truth of their own as well (`RustRuleGroundTruthTest`, 9 cases): the
+same eight groups of samples written in Rust - **56 sample files**, **36 rules** and **111 findings** - and every expectation of it is counted by hand from the sample and the criterion.
+**Every rule of the rule set of Rust fires on a sample of its own**. Two of them read the
 tree of the promises, and the samples of the hierarchies show it: the chain of four promises
 gives the depths 1,  2, 3 and 4, so the distorted hierarchy reports the third promise and the
 fourth one, and the child promise that takes the promise of its parent over and writes
