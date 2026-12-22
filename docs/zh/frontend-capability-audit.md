@@ -250,7 +250,7 @@ ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/
 | `inner` 类 | `KtClass.isInner()` | 隐式的外层接收者没建模：`Outer.Inner(0)` 元数是 0，也没有 Outer→Inner 的耦合 | NPARAM、CBO、FANOUT | 中 | 把外层实例当隐式参数，并加依赖边 |
 | 匿名对象表达式 | `KtObjectLiteralExpression` | 从不注册：`object : Runnable { … }` 没有类型、没有成员、没有 INHERIT 边 | NOC、INHERIT、DIT、NOO | 中 | 把对象字面量注册成匿名嵌套类型 |
 | value / inline 类 | `KtClass.isValue()` / `isInline()` | 当普通类（`:522-545`）→ 单个底层值变成带访问器的组件 | NOM、NOM_ACC → DATA_CLASS、MIDDLE_MAN | 中 | 给 value class 单独一种 kind |
-| `typealias` | `KtTypeAlias` | 不是 `KtClassOrObject` → 从不注册；引用别名会解析到被别名的类型，别名本身的名字丢失 | 类型计数、NOC、UNNECESSARY_COUPLING、refer 计数 | 中 | 注册别名，或记录别名→目标的边 |
+| `typealias` | `KtTypeAlias` | 不是 `KtClassOrObject` → `registerTypes` 从不注册它（`KotlinFrontend.java:322-329`）；现在注册了，种类是 `ALIAS`，别名指向的那个类型的边也记下来了 | 类型计数、NOC、UNNECESSARY_COUPLING、refer 计数 | 中 | ✅ 已修（`KotlinTypeAliasTest`，3 例） |
 | 泛型与型变 | `KtTypeParameter`、`KtVariance` | 类型参数没建模；泛型只跟随**第一个**类型实参（`KotlinResolver.java:227-235`） | 类型引用、CBO、refer 完备度 | 中 | 建模类型参数并跟随全部实参 |
 | 可调用引用 | `KtCallableReferenceExpression` | 不是 `KtCallExpression` → `::register` **零 CALL** | CALL 边、unused_members | 中 | 解析可调用引用指向的成员 |
 | setter 访问器的元数 | `KtPropertyAccessor` | 元数由 `accessor.getName()` 推导（`:865-892`），PSI 对标准 `set(value)` 返回 null → 成员叫 `setWithSetter(0)` 而不是 `(1)` | NPARAM、成员 FQN、按元数匹配的调用解析 | 中 | 用 `accessor.getValueParameters().size()` / `isSetter()` |
@@ -376,6 +376,7 @@ ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/
 | 枚举条目被注册三次 | Kotlin | ✅ 已修 |
 | sealed 类不是抽象 | Kotlin | ✅ 已修 |
 | 类体属性没有隐式访问器 | Kotlin | ✅ 已修 |
+| 类型别名不是模型里的类型 | Kotlin | ✅ 已修 |
 | 泛型连语法都解析不了 | Go | ✅ 已修（换用仓库内置的带类型参数的 ANTLR 文法，`GoGenericTest` 7 例） |
 | 结构体嵌入的提升方法不可见 | Go | ✅ 已修（`GoEmbeddingTest` 5 例） |
 | 隐式接口满足不可见 | Go | ✅ 已修（`GoInterfaceSatisfactionTest` 4 例） |
@@ -394,7 +395,7 @@ ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/
 
 1. **成员角色**：`BUILD` / `LIFECYCLE` / `INIT` / `DECLARATION` / `NORMAL`（ArkTS、Kotlin、Go、TypeScript 都要）。
 2. **注解与装饰器**：`TypeDto` / `MemberDto` 加注解列表（Java、ArkTS、TypeScript）。
-3. **类型别名**：别名是一种类型，还是「指向某个类型的边」？—— TypeScript / ArkTS **已定，且契约不需要扩展**：自己写出形状的别名**就是那个类型的名字**（`STRUCT`），按名字指向别处的别名**展开**（同 C 的 `typedef`）；Kotlin 的 `typealias` 仍待定
+3. **类型别名**：别名是一种类型，还是「指向某个类型的边」？—— TypeScript / ArkTS **已定，且契约不需要扩展**：自己写出形状的别名**就是那个类型的名字**（`STRUCT`），按名字指向别处的别名**展开**（同 C 的 `typedef`）；Kotlin **现在也定了，契约多出一个种类**：Kotlin 的 `typealias` 是模型里的一个类型，种类是 `ALIAS`，别名指向的那个类型的边也记下来了
 4. **重载**：成员身份要不要带参数类型指纹？（Java、TypeScript、ArkTS、Kotlin）
 5. **闭包**：匿名成员如何命名、如何归属到类型？
 6. **泛型实参**：`Box<Order>` 里的 `Order` 放在哪里？
@@ -470,6 +471,7 @@ ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/
 | Kotlin | sealed 类是抽象，且没有隐式构造器 | `KotlinSealedClassTest`（3 例） | 无修复时 3 例中 2 例失败；修复后全绿 |
 | Kotlin | 带 `init` 块的类，构造器的 LOC 不再是整个类 | `KotlinConstructorLocTest`（2 例） | 无修复时 2 failures；修复后全绿 |
 | Kotlin | 类体属性的隐式访问器被合成（与主构造器组件一致） | `KotlinPropertyAccessorTest`（2 例） | 无修复时 2 failures；修复后全绿 |
+| Kotlin | 类型别名以 `ALIAS` 这个种类注册成模型里的类型，别名指向的那个类型的边也记下来了 | `KotlinTypeAliasTest`（3 例） | 无修复时 2 failures + 1 error；修复后全绿 |
 | core（影响全部九种语言） | 新增 `NOO_SUPERCLASS` 指标；`TRADITION_BREAKER` 只算**父类**的覆盖，接口实现不再算「继承行为」 | `JavaTraditionBreakerTest`（3 例） | 回退判据后 1 failure（`Polite` 被误报）；恢复后 28 例全绿 |
 | core（影响全部九种语言） | 缺口的**说法**统一到 core 的一处：理由由引用的**种类**决定（`GapReason`：类型 / 属性 / 成员 / 父类型各一句），前端只报「种类、位置、名字」，同一处缺口在九种语言里读起来是同一句话 | `GapReasonTest`（3 例） | 回退后 3 例中 2 例失败；恢复后全绿 |
 | TypeScript / JavaScript | CommonJS 这门语言的写法被读了：`require` 的调用就是对它所指模块的一次 import，`module.exports` 与 `exports.Name` 是文件交出名字的方式（所以它交出的类型是**已暴露**的），`import x = require(...)` 是一次 import，`require` 绑定而没人用的名字是未使用的 import，再导出是对 barrel 背后模块的一次 import | `TypeScriptCommonJsTest`（7 例） | 无修复时 7 例中 3 例失败；修复后全绿。真实工程实测（一个 npm 库，109 个文件）：已暴露的类型从 **0** 个变成工程所持 82 个里的 **78** 个，「未被充分利用的接口」从 0 条涨到 **59** 条，工程的发现从 **202** 条变成 **261** 条；工程其余判据一条没动 |

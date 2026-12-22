@@ -292,7 +292,7 @@ reads both.
 | `inner` classes | `KtClass.isInner()` | The implicit outer receiver is not modelled: `Outer.Inner(0)` has an arity of 0 and there is no coupling from Outer to Inner | NPARAM, CBO, FANOUT | Medium | add the outer instance as an implicit parameter and a dependency edge |
 | Anonymous object expressions | `KtObjectLiteralExpression` | Never registered: `object : Runnable { … }` yields no type, no member and no INHERIT edge | NOC, INHERIT, DIT, NOO | Medium | register the object literals as anonymous nested types |
 | Value and inline classes | `KtClass.isValue()` and `isInline()` | Treated as ordinary classes (`:522-545`), so the single underlying value becomes a component **with** an accessor | NOM, NOM_ACC, and through them DATA_CLASS and MIDDLE_MAN | Medium | give value classes their own kind and drop the component and accessor treatment |
-| `typealias` | `KtTypeAlias` | It is not a `KtClassOrObject`, so it is never registered; a reference to the alias resolves to the aliased type, so the name of the alias is lost | the type count, NOC, UNNECESSARY_COUPLING, the refer counts | Medium | register the alias, or record the edge from the alias to its target |
+| `typealias` | `KtTypeAlias` | It is not a `KtClassOrObject`, so `registerTypes` did not register it (`KotlinFrontend.java:322-329`); it is registered now, with the kind `ALIAS`, and the edge from the alias to the type it names is recorded | the type count, NOC, UNNECESSARY_COUPLING, the refer counts | Medium | ✅ done (`KotlinTypeAliasTest`, 3 cases) |
 | Generics and variance | `KtTypeParameter` and `KtVariance` | The type parameters are not modelled and only the **first** type argument of a generic is followed (`KotlinResolver.java:227-235`) | the type references, CBO, the completeness of refer | Medium | model the type parameters and follow every type argument |
 | Callable references | `KtCallableReferenceExpression` | It is not a `KtCallExpression`, so `::register` produces **no CALL** | the CALL edges, unused_members | Medium | resolve a callable reference to the member it names |
 | The arity of a setter accessor | `KtPropertyAccessor` | The number of parameters comes from `accessor.getName()` (`:865-892`), and the PSI returns null for a standard `set(value)`, so the member is `setWithSetter(0)` and not `(1)` | NPARAM, the FQN of the member, the resolution of calls by arity | Medium | use `accessor.getValueParameters().size()` and `isSetter()` |
@@ -428,6 +428,7 @@ stages. A stage is finished and verified before the next one starts.
 | An enum entry is registered three times | Kotlin | done |
 | A sealed class is not abstract | Kotlin | done |
 | A property in a class body has no implicit accessor | Kotlin | done |
+| A type alias is not a type of the model | Kotlin | done |
 | Generics cannot even be parsed | Go | **done** (the frontend parses with a vendored ANTLR grammar that carries the type parameters, `GoGenericTest`, 7 cases) |
 | The promoted methods of an embedded struct are invisible | Go | **done** (`GoEmbeddingTest`, 5 cases) |
 | The implicit satisfaction of an interface is invisible | Go | **done** (`GoInterfaceSatisfactionTest`, 4 cases) |
@@ -446,7 +447,9 @@ stages. A stage is finished and verified before the next one starts.
    points at? - TypeScript and ArkTS are **decided, and the contract does not have to be
    extended**: an alias that writes the type out **is the name of that type** (`STRUCT`),
    and an alias that names a type that is named elsewhere is **expanded** (the way a
-   typedef of C is expanded); the `typealias` of Kotlin is still open.
+   typedef of C is expanded). Kotlin is **decided now, and the contract grows one kind**:
+   the `typealias` of Kotlin is a type of the model with the kind `ALIAS`, and the edge
+   from the alias to the type it names is recorded.
 4. **Overloads**: does the identity of a member carry a fingerprint of the
    parameter types? - needed by Java, TypeScript, ArkTS and Kotlin.
 5. **Closures**: how is an anonymous member named, and who owns it?
@@ -526,6 +529,7 @@ of them only leave a trace in one rule and do not change the overall conclusion.
 | Kotlin | a sealed class is abstract and has no implicit constructor | `KotlinSealedClassTest` (3 cases) | without the fix: 2 of the 3 cases fail; with the fix: green |
 | Kotlin | the LOC of the constructor of a class with `init` blocks is no longer the LOC of the class | `KotlinConstructorLocTest` (2 cases) | without the fix: 2 failures; with the fix: green |
 | Kotlin | the implicit accessors of the properties in a class body are synthesised (as the ones of the components of a primary constructor) | `KotlinPropertyAccessorTest` (2 cases) | without the fix: 2 failures; with the fix: green |
+| Kotlin | a type alias is a type of the model with the kind `ALIAS`, and the edge from the alias to the type it names is recorded | `KotlinTypeAliasTest` (3 cases) | without the fix: 2 failures and 1 error; with the fix: green |
 | Python | the global reads come from the parse tree: the scope of the member is collected with the `ast` module of CPython, a `global` declaration says that the name **is** the global, and an attribute of the own type is never a global - the text scan is gone | `PythonGlobalScopeTest` (4 cases) | with the fix reverted the sample holds a false GLOBAL_ACCESS edge and no edge at all for the `global` declaration; with the fix the measures of the global data of Python are right |
 | Python | the read of a field of an ancestor through `super()` is a read: the extractor marks it and the frontend looks the name up in the ancestors of the type | `ReachMetricAuditTest` (4 cases) | with the fix reverted `INHERITED_USED` is 0 in the reach program; with the fix it is 1 in all nine languages |
 | Python | the chain of the calls is found in the syntax tree: a call whose result is the receiver of another call is a chain of two, and the text scan that guessed it is gone | `ReachMetricAuditTest` (4 cases) | with the fix reverted the chain of the reach program is one or none; with the fix it is two in all nine languages |
