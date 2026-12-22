@@ -1,0 +1,14 @@
+package center
+
+// CenterContract is the abstract half of the schizophrenic module.
+//
+// The module holds two types and one of them is abstract, so its abstraction is
+// one half; with an instability of one half the sum of the two is one and the
+// criterion of the stable abstraction principle does not hold.
+//
+// The five callers use the contract, so it is not an abstraction nobody reaches.
+
+type CenterContract interface {
+	// Contract is the member every implementation of the contract has to offer.
+	Contract() int
+}

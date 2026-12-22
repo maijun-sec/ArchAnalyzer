@@ -204,6 +204,19 @@ class JavaRuleGroundTruthTest {
     }
 
     @Test
+    @DisplayName("the schizophrenic module fires on its own sample")
+    void theSchizophrenicModuleFiresOnItsOwnSample(@TempDir Path dir) throws Exception {
+        // The sample holds eleven packages: five of them use the module and
+        // the module uses five of them, so ca = 5 and ce = 5 and the
+        // criterion of the schizophrenic module holds. The value is exactly
+        // the threshold, so the degree of the finding is zero and the score is
+        // the score of the band (2.0) times the weight of the rule (0.8).
+        assertFindings(dir.resolve("split.json"), RULES.resolve("split"), List.of(
+                finding("SCHIZOPHRENIC_MODULE", "rules.split.center", "MEDIUM", 1.6,
+                        "ca", 5.0, "ce", 5.0)));
+    }
+
+    @Test
     @DisplayName("the architecture rule fires on a cycle of two packages")
     void theArchitectureRuleFiresOnACycleOfTwoPackages(@TempDir Path dir) throws Exception {
         JsonNode root = report(dir.resolve("architecture.json"),

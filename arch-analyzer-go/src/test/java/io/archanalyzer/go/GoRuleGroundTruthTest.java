@@ -301,6 +301,19 @@ class GoRuleGroundTruthTest {
     }
 
     @Test
+    @DisplayName("the schizophrenic module fires on its own sample")
+    void theSchizophrenicModuleFiresOnItsOwnSample(@TempDir Path dir) throws Exception {
+        // The sample holds eleven packages: five of them use the module and
+        // the module uses five of them, so ca = 5 and ce = 5 and the
+        // criterion of the schizophrenic module holds. The value is exactly
+        // the threshold, so the degree of the finding is zero and the score is
+        // the score of the band (2.0) times the weight of the rule (0.8).
+        assertFindings(dir.resolve("split.json"), RULES.resolve("split"), List.of(
+                finding("SCHIZOPHRENIC_MODULE", "center", "MEDIUM", 1.6,
+                        "ca", 5.0, "ce", 5.0)));
+    }
+
+    @Test
     @DisplayName("the rule of the global data fires on its own sample")
     void theRuleOfTheGlobalDataFiresOnItsOwnSample(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("globals.json"), RULES.resolve("globals"), List.of(

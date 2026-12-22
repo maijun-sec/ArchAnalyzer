@@ -264,15 +264,27 @@ public final class JavaParserFrontend implements SourceFrontend {
      * The directory under which the package of a file lives.
      *
      * @param unit the parsed file
-     * @return the directory, or null when the file declares no package
+     * @return the directory, or null when the file has none
      */
     private Path packageRootOf(CompilationUnit unit) {
         Optional<PackageDeclaration> declaration = unit.getPackageDeclaration();
         String file = unit.getStorage().map(s -> s.getPath().toString()).orElse(null);
-        if (declaration.isEmpty() || file == null) {
+        if (file == null) {
             return null;
         }
         Path directory = Path.of(file).toAbsolutePath().normalize().getParent();
+        if (directory == null || !Files.isDirectory(directory)) {
+            return null;
+        }
+        if (declaration.isEmpty()) {
+            // A file of the default package declares no package, so it has
+            // no package path to strip: the directory that holds it is the
+            // root under which the solver has to look for it. Without this
+            // the solver is given no root for the default package at all,
+            // and every reference to a type of the default package is
+            // counted as a gap of the model.
+            return directory;
+        }
         int parts = declaration.get().getNameAsString().split("\\.").length;
         for (int i = 0; i < parts && directory != null; i++) {
             directory = directory.getParent();

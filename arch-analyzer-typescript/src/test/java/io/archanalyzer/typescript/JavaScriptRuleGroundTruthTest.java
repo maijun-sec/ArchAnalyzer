@@ -79,9 +79,9 @@ class JavaScriptRuleGroundTruthTest {
                 finding("EXPOSED_STATE", "exposed.Exposed", "MEDIUM", 2.06,
                         "is_enum", 0.0, "nom", 0.0, "is_interface", 0.0, "noa", 12.0,
                         "npa", 12.0),
-                // The two packages of the sample write the same block, so
-                // the copy that crosses the packages is the external
-                // duplication of the inFusion documentation.
+        // The two packages of the sample write the same block, so
+        // the copy that crosses the packages is the external
+        // duplication of the inFusion documentation.
                 finding("SIGNIFICANT_EXTERNAL_DUPLICATION", "dup",
                         "MEDIUM", 1.6, "dup_lines_package", 10.0),
                 finding("SIGNIFICANT_EXTERNAL_DUPLICATION", "sibling",
@@ -106,12 +106,12 @@ class JavaScriptRuleGroundTruthTest {
                         "clump_params", 2.0),
                 finding("DIVERGENT_CHANGE", "diverge.DivergeTarget", "MEDIUM", 1.6,
                         "client_classes", 5.0, "nom", 8.0),
-                // JavaScript has neither an interface nor an abstract class, so
-                // the number of the contracts of the criterion is zero there
-                // and the criterion is read without it: the type that five
-                // clients ask for different things is reported here as well,
-                // and it is not reported in the eight languages that have
-                // interfaces.
+        // JavaScript has neither an interface nor an abstract class, so
+        // the number of the contracts of the criterion is zero there
+        // and the criterion is read without it: the type that five
+        // clients ask for different things is reported here as well,
+        // and it is not reported in the eight languages that have
+        // interfaces.
                 finding("SCHIZOPHRENIC_CLASS", "diverge.DivergeTarget", "MEDIUM", 3.2,
                         "tcc", 0.0, "client_classes", 5.0),
                 finding("SIGNIFICANT_SIBLING_DUPLICATION", "sibling.SiblingOne",
@@ -234,6 +234,39 @@ class JavaScriptRuleGroundTruthTest {
                         "ca", 3.0, "ce", 1.0, "if", 0.25, "max_dep_if", 2.0 / 3.0),
                 finding("MIDDLE_MAN", "unstable.Unstable", "LOW", 0.8,
                         "delegations", 2.0, "nom", 2.0)));
+    }
+
+    @Test
+    @DisplayName("the schizophrenic module fires on its own sample")
+    void theSchizophrenicModuleFiresOnItsOwnSample(@TempDir Path dir) throws Exception {
+        // The sample holds eleven packages: five of them use the module and
+        // the module uses five of them, so ca = 5 and ce = 5 and the
+        // criterion of the schizophrenic module holds. The value is exactly
+        // the threshold, so the degree of the finding is zero and the score is
+        // the score of the band (2.0) times the weight of the rule (0.8).
+        // JavaScript has no abstraction at all, so the abstraction of every
+        // package of the sample is zero. The five packages the module uses
+        // depend on no package and one package depends on them, so the sum
+        // of the abstraction and the instability is one: the criterion of
+        // the stable abstraction principle holds on them.
+        assertFindings(dir.resolve("split.json"), RULES.resolve("split"), List.of(
+                finding("SAP_BREAKER", "callee1", "HIGH", 6.0,
+                        "a", 0.0, "ca", 1.0, "ce", 0.0, "if", 0.0),
+                finding("SAP_BREAKER", "callee2", "HIGH", 6.0,
+                        "a", 0.0, "ca", 1.0, "ce", 0.0, "if", 0.0),
+                finding("SAP_BREAKER", "callee3", "HIGH", 6.0,
+                        "a", 0.0, "ca", 1.0, "ce", 0.0, "if", 0.0),
+                finding("SAP_BREAKER", "callee4", "HIGH", 6.0,
+                        "a", 0.0, "ca", 1.0, "ce", 0.0, "if", 0.0),
+                finding("SAP_BREAKER", "callee5", "HIGH", 6.0,
+                        "a", 0.0, "ca", 1.0, "ce", 0.0, "if", 0.0),
+        // The module itself has an instability of one half and no
+        // abstraction, so the distance from the main sequence is one half:
+        // the criterion holds on the module as well.
+                finding("SAP_BREAKER", "center", "MEDIUM", 3.33,
+                        "a", 0.0, "ca", 5.0, "ce", 5.0, "if", 0.5),
+                finding("SCHIZOPHRENIC_MODULE", "center", "MEDIUM", 1.6,
+                        "ca", 5.0, "ce", 5.0)));
     }
 
     @Test
