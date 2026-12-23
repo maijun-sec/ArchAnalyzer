@@ -3403,6 +3403,41 @@ that belong to the class drops by that much, while the number of the attributes 
 The lines of the code do not move: a typed dictionary has no constructor of its own, and the factory of the
 standard library builds the class.
 
+**The fifteenth round: the name that a body binds.** A body binds the names it uses: a loop binds the name of
+its target, a comprehension binds the name of its generator, and a lambda binds the names of its parameters. The
+extractor read the body of the loop and the body of the comprehension and the body of the lambda, but it read
+neither the target of the loop nor the target of the generator, and it recorded neither the parameters of the
+lambda: the names the body binds were not in the scope of the member that holds the body. The frontend looked such a
+name up among the classes of the project, and a class of the project that carries the same simple name is a
+different class: the call of a member that the class does not hold was reported as a gap of the model, and the
+member that the class does hold was linked to a body that does not reach it.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and it
+was measured twice on the same machine, with the only difference being the state of the code:
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 9 220 | **9 220** |
+| the members of the model | 65 960 | **65 960** |
+| the attributes of the types | 16 016 | **16 016** |
+| the attributes that belong to the class | 6 944 | **6 944** |
+| the complexity of all the members | 215 597 | **215 597** |
+| edges of the model | 225 592 | **225 521** |
+| the type references | 4 642 | **4 642** |
+| references in total | 328 967 | **328 765** |
+| unresolved | 1 609 | 1 574 |
+| findings | 20 566 | **20 564** |
+| the exposed state criterion | 171 | **171** |
+| QDI | 44585.39 | **44577.39** |
+
+The **35 gaps that are closed** are the calls and the reads that a body makes on a name of its own: the model
+holds no type for such a name, and a call that reaches nothing the model holds is a limit of the language and not a
+gap in the model. The **71 edges that are gone** are the wrong ones: the member of a class that the project
+holds was linked to a body that does not reach it, and the read of an attribute of the class was an access of that
+attribute.
+
+The lines of the code do not move: a body binds a name, and the name is a name of the body.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
