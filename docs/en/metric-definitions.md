@@ -3555,6 +3555,52 @@ as the lines of the function that held the class, and they were not the lines of
 of the standard library span **27 225** lines, their methods hold **13 885** of them, and **13 340** lines are the
 bodies themselves.
 
+**The nineteenth round: the base class of a class that a body declares is a name of that body.** A class that a body
+declares may derive from another class, and the base class it names is a name of that body: the body may declare the
+class itself, and the name may be a local variable of the body. The frontend looked the base class up among the classes
+of the project, so a base class that the body binds - a parameter of the body, or a variable that the body holds - was
+reported as a gap of the model, although the model holds no class for a local variable of a body.
+
+The standard library of Python 3.15 holds **6 486** classes that a body declares, and their **4 359** bases are:
+**3 172** of them are a plain name - **1 737** are a builtin of the language, **832** are a class that the same body
+declares, **94** are a class of the module, **130** are a name that the body binds, and **379** name something else -
+**658** are written with a module in front of them, **170** with the receiver, and **359** as an expression.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and it
+was measured twice on the same machine, with the only difference being the state of the code:
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 15 410 | **15 410** |
+| the members of the model | 78 851 | **78 851** |
+| the attributes of the types | 20 325 | **20 319** |
+| the attributes that belong to the class | 9 517 | **9 517** |
+| the complexity of all the members | 250 562 | **250 562** |
+| the lines of code | 790 439 | **790 439** |
+| edges of the model | 247 864 | **247 869** |
+| the type references | 12 203 | **12 203** |
+| references in total | 362 879 | **362 737** |
+| unresolved | 1 762 | 1 613 |
+| findings | 23 814 | **23 791** |
+| the exposed state criterion | 200 | **200** |
+| QDI | 53480.62 | **53268.55** |
+
+The **gaps** fall by **149**: 103 of them are the bases that the body binds - a name that a body binds is a local
+variable of that body, and the model holds no class for it, so its absence from the model is not a gap in it - and 46 of
+them are the calls and the reads that the bodies of the nested functions make.
+
+The **path of a member** is a fact of the extractor now (`ast_dump.py:1344-1350`): the name of the class that owns the
+member comes first, so the definition "helper" of the body of "run" of the class "Order" is the member
+"Order.run.helper". The frontend had read the path from the name of the member and the name of its class, and a
+member that the body of another member declares carried the wrong path: the class that the body of a nested function
+declares was nowhere in the body that declares it, and the call of it was a gap of the model.
+
+The **inheritance edges** fall by **19**: 363 of them are gone and 344 are new. 343 of the edges that are gone pointed
+to the class of the project that carries the same name - in another module in 321 of them and in the same module in 22 -
+and the class that the same body declares is a different class: those edges are now the edges to the class that the body
+declares. 20 of them are gone without an edge in their place: the base is a name that the body binds, and the class of
+the project that carries such a name is a different class as well. One edge stands where there was none.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
