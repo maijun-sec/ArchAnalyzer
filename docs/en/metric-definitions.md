@@ -2833,7 +2833,7 @@ scope of the rule):
 | DEEP_NESTING | METHOD | 3 316 | 60 055 | 5.52% |
 | SPECULATIVE_GENERALITY | TYPE | 1 598 | 9 220 | 17.33% |
 | GLOBAL_DATA_ACCESS | TYPE | 1 345 | 9 220 | 14.59% |
-| EXPOSED_STATE | TYPE | 173 | 9 220 | 1.88% |
+| EXPOSED_STATE | TYPE | 171 | 9 220 | 1.85% |
 | SIGNIFICANT_INTERNAL_DUPLICATION | TYPE | 1 035 | 9 220 | 11.23% |
 | TRADITION_BREAKER | TYPE | 883 | 9 220 | 9.58% |
 | LONG_PARAMETER_LIST | METHOD | 879 | 60 055 | 1.46% |
@@ -2946,7 +2946,7 @@ changes the language: the **`lib/` directory of npm** on this machine (111 files
 
 Before the analysis one thing was checked first: **whether the measure is alive at all**. The
 candidate of the exposed-state criterion (A2, `npa >= 3 and noa == npa and nom <= 2`) fires on
-**none** of the types of this corpus, while it fires on 6.79% of the types of the standard
+**none** of the types of this corpus, while it fires on 6.74% of the types of the standard
 library of Python. Two readings are possible: the code of npm is better encapsulated, or **the
 measure is dead on JavaScript**.
 
@@ -3030,11 +3030,11 @@ The **same ruler** (the candidate criterion `npa >= 3 and noa == npa and nom <= 
 
 | Corpus | Language | Types | `NOA == NPA` | The criterion fires | `npa >= 5` | `npa >= 8` |
 |---|---|---|---|---|---|---|
-| the standard library of Python 3.15 | Python | 9 220 | 88.6% | **6.79%** (626) | 2.51% (231) | 0.66% (61) |
+| the standard library of Python 3.15 | Python | 9 220 | 88.6% | **6.74%** (621) | 2.47% (228) | 0.64% (59) |
 | the `java.util` of the JDK 25 | Java | 1 195 | 35.2% | **0.75%** (9) | 0.17% (2) | 0.00% |
 | the `lib/` of npm | JavaScript | 82 | 85.4% | **35.37%** (29) | 10.98% (9) | 0.00% |
 
-This is the **hard evidence** for the conclusion of A2: the same criterion gives 0.75%, 6.79%
+This is the **hard evidence** for the conclusion of A2: the same criterion gives 0.75%, 6.74%
 and 35.37% on three languages - two orders of magnitude apart. **A cross-language threshold is
 not "inaccurate", it is "meaningless"**: the code of Python keeps its state in attributes (the
 naming convention of PEP 8 does not tell them apart), the code of the JDK hides its state behind
@@ -3047,11 +3047,11 @@ The sensitivity of the threshold was measured as well (`nom <= 2` fixed, only th
 
 | The lower bound of `npa` | the standard library of Python | the `java.util` of the JDK | the `lib/` of npm |
 |---|---|---|---|
-| 3 | 6.79% | 0.75% | 35.37% |
-| 4 | 3.89% | 0.42% | 18.29% |
-| 5 | 2.51% | 0.17% | 10.98% |
-| 6 | 1.88% | 0.00% | 1.22% |
-| 8 | 0.66% | 0.00% | 0.00% |
+| 3 | 6.74% | 0.75% | 35.37% |
+| 4 | 3.84% | 0.42% | 18.29% |
+| 5 | 2.47% | 0.17% | 10.98% |
+| 6 | 1.85% | 0.00% | 1.22% |
+| 8 | 0.64% | 0.00% | 0.00% |
 | 10 | 0.46% | 0.00% | 0.00% |
 
 **No lower bound puts the three languages in the same band** - that is not a problem that a
@@ -3208,6 +3208,40 @@ go from 2 807 to **2 811**, the edges from 2 427 to **2 431**, the findings from
 the QDI from 273.99 to **282.53** (37.95 to 39.14 per thousand lines) and the complexity of all
 the members from 1 799 to **1 886** (45 members move).
 
+**The tenth round: the data class of Python.** A data class is a class that the decorator of
+the standard library builds: the annotated names of the class body are the attributes of
+its instances, and the decorator builds the constructor that takes them. The frontend read
+the names of the class body as the attributes of the class itself and modelled no
+constructor at all, so the number of the attributes, the number of the attributes that
+belong to the class, the number of the members and the types of the parameters of the
+constructor were all wrong.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier
+rounds measured - and it was measured twice on the same machine, with the only difference
+being the state of the code:
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 9 220 | 9 220 |
+| the members of the model | 65 867 | **65 960** |
+| the attributes of the types | 15 936 | 15 936 |
+| the attributes that belong to the class | 7 508 | **6 967** |
+| the complexity of all the members | 215 411 | **215 597** |
+| edges of the model | 224 674 | **224 946** |
+| the type references | 4 103 | **4 159** |
+| references in total | 328 356 | **328 412** |
+| unresolved | 1 972 | 1 972 |
+| findings | 20 509 | **20 566** |
+| the exposed state criterion | 173 | **171** |
+| QDI | 44 517.20 | **44 581.17** |
+
+The members that are new are the constructors that the decorator builds (93 of them), and
+the attributes that move are the 541 fields that the decorator makes the attributes of the
+instances. The exposed state criterion reports two types less, for a data class holds one
+method more than it did (the constructor that the decorator builds) and the criterion wants
+a type with at most two methods. The threshold of the language is still 6, and the
+calibration of the section 12.7 is the one of today.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
@@ -3247,7 +3281,7 @@ the applications of OpenHarmony, the serde crate 1.0.210 and the fmt library 10.
 | C/C++ | the fmt library 10.2.1 | 1 618 | 107 | 3 | 17 | 1.05% |
 | Rust | the serde crate 1.0.210 | 123 | 5 | 3 | 2 | 1.63% |
 | Go | the gin framework 1.10.0 | 143 | 59 | 5 | 2 | 1.40% |
-| Python | the standard library of Python 3.15 | 9 220 | 2 168 | 6 | 173 | 1.88% |
+| Python | the standard library of Python 3.15 | 9 220 | 2 162 | 6 | 171 | 1.85% |
 | JavaScript | the `lib/` directory of npm | 82 | 37 | 7 | 1 | 1.22% |
 | TypeScript | the zod library 3.23.8 | 471 | 241 | 9 | 8 | 1.70% |
 | ArkTS | the samples of the applications of OpenHarmony | 918 | 264 | 10 | 13 | 1.42% |
@@ -3261,12 +3295,12 @@ the applications of OpenHarmony, the serde crate 1.0.210 and the fmt library 10.
 | C/C++ | 1.05% | 1.05% |
 | Rust | 1.63% | 1.63% |
 | Go | 6.99% | 1.40% |
-| Python | 6.79% | 1.88% |
+| Python | 6.74% | 1.85% |
 | JavaScript | 36.59% | 1.22% |
 | TypeScript | 21.66% | 1.70% |
 | ArkTS | 15.14% | 1.42% |
 
-**The band is one band now**: the criterion reports between 0.18% and 1.88% of the types of
+**The band is one band now**: the criterion reports between 0.18% and 1.85% of the types of
 the nine projects, where the single threshold of 3 reported between 0.18% and 36.59% - two
 orders of magnitude apart. The threshold of a language says how many public attributes a
 class of that language may hand out before its state counts as exposed, and the number
