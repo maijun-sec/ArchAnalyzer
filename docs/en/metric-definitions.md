@@ -3242,6 +3242,54 @@ method more than it did (the constructor that the decorator builds) and the crit
 a type with at most two methods. The threshold of the language is still 6, and the
 calibration of the section 12.7 is the one of today.
 
+**The eleventh round: the type annotations of Python.** An annotation may be written as a string
+(order: "Order"), may name several types at once (Union[Order, Customer]) and may name a
+type variable (T = TypeVar("T", bound=Order)). The frontend read the annotation as one name
+and took the first argument of a subscript: the annotation that was written as a string named
+no type at all, the union named the order and not the customer, and the type variable named the
+variable and not the type it is bound to. The types that an annotation names are the
+dependencies of the code that carries it, so the coupling of a type and the completeness of the
+model were both short.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier
+rounds measured - and it was measured twice on the same machine, with the only difference
+being the state of the code:
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 9 220 | **9 220** |
+| the members of the model | 65 960 | **65 960** |
+| the attributes of the types | 15 936 | **15 936** |
+| the attributes that belong to the class | 6 967 | **6 967** |
+| the complexity of all the members | 215 597 | **215 597** |
+| edges of the model | 224 946 | **225 296** |
+| the type references | 4 159 | **4 617** |
+| references in total | 328 412 | **328 887** |
+| unresolved | 1 972 | 1 972 |
+| findings | 20 566 | **20 567** |
+| the exposed state criterion | 171 | **171** |
+| QDI | 44581.17 | **44586.03** |
+
+The **458 new type references** are the types that the annotations name besides the first one:
+the second type of a union, the type arguments of a subscript, and the type that a type variable
+is bound to. The **350 new edges** are the same dependencies seen from the model, and the lines
+of the code do not move: an annotation names a type, it does not write one.
+
+The **gaps of the model do not move either**: the type that an annotation names is a type of the
+project, and the member that the annotation names is a member of the model already, so the
+completeness of the model stays at **99.40**.
+
+The corpus found a defect in the first version of the fix, and the defect was fixed in the same
+round. The quotes of an annotation were stripped in `cleanAnnotation`, and the resolver uses that
+helper to look up every name it meets - the name of an expression as well. The receiver of the
+call `'a'.format()` is a string, and the first version of the fix took it for the class `a` of the
+project whenever the project holds a class of that name: the standard library holds one (`class a`
+of `pyclbr_input.py`, `class K` of `picklecommon.py`), and the member that the string itself holds
+was then reported as missing from the model. The quotes are now stripped where an annotation is
+read (`resolveProjectType`, `PythonResolver.java:4880-4963`) and not where a name of an expression
+is looked up; the regression test `aLiteralThatIsAReceiverIsNotAType` (1 case) fails with the
+defect and is green without it.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
