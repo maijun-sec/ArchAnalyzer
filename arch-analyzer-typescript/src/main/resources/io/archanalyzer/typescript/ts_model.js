@@ -562,6 +562,7 @@ function parseFile(file) {
     packageFqn: ROOT_PACKAGE,
     expectedTypes: new Set(),
     importedNames: new Set(),
+    importedTypeNames: new Map(),
     importedModules: new Set(),
     moduleBindings: new Map(),
   };
@@ -689,6 +690,7 @@ function collectImports(file) {
         const pairs = requiredPairs(declaration.name);
         for (const pair of pairs) {
           file.importedNames.add(pair[1]);
+          file.importedTypeNames.set(pair[1], pair[0]);
         }
         collectExpectedTypes(file, required, pairs);
         // `const other = require('./other')` binds the module itself, and
@@ -727,7 +729,13 @@ function collectEsImport(file, statement) {
     return;
   }
   recordImport(file, specifier.text);
-  collectExpectedTypes(file, specifier.text, importPairs(statement));
+  const pairs = importPairs(statement);
+  for (const pair of pairs) {
+    // The name the file binds is the name it reads the type under, and the
+    // name of the type is the name the module writes.
+    file.importedTypeNames.set(pair[1], pair[0]);
+  }
+  collectExpectedTypes(file, specifier.text, pairs);
 }
 
 /**
@@ -2412,11 +2420,164 @@ function parameterTypeNames(ctx, checker, member, parameter, index) {
           lineOfNode(member.file, parameter.type || parameter));
       return [inferred];
     }
+    if (callSitesDisagree(ctx, member, index)) {
+      // The call sites fill the parameter with more than one type, so it
+      // holds one of them or the other: the shape of the body does not say
+      // which one it is.
+      referenceType(ctx, REFERENCE_TYPE, member.file, declared.name, declared.fqn,
+          lineOfNode(member.file, parameter.type || parameter));
+      return [];
+    }
+    // A method that nobody calls has no call site that fills its
+    // parameters, and the members that are called on a parameter say what
+    // it holds.
+    const used = usedTypeOfParameter(ctx, member, parameter);
+    if (used) {
+      referenceType(ctx, REFERENCE_TYPE, member.file, used, used,
+          lineOfNode(member.file, parameter.type || parameter));
+      return [used];
+    }
     referenceType(ctx, REFERENCE_TYPE, member.file, declared.name, declared.fqn,
         lineOfNode(member.file, parameter.type || parameter));
     return [];
   }
-  return resolvedTypeNames(ctx, checker, member.file, parameter.type);
+  const resolved = resolvedTypeNames(ctx, checker, member.file, parameter.type);
+  if (resolved.length > 0) {
+    return resolved;
+  }
+  if (callSitesDisagree(ctx, member, index)) {
+    return resolved;
+  }
+  // A parameter that carries no annotation says nothing, and the members
+  // that are called on it say what it holds.
+  const used = usedTypeOfParameter(ctx, member, parameter);
+  if (used) {
+    referenceType(ctx, REFERENCE_TYPE, member.file, used, used,
+        lineOfNode(member.file, parameter.type || parameter));
+    return [used];
+  }
+  return resolved;
+}
+
+/**
+ * Whether the call sites fill a parameter with more than one type.
+ *
+ * <p>A parameter that the call sites fill with two types holds one of them
+ * or the other, and nothing in the body of the member says which one it is.
+ * The shape of the body may not settle what the call sites leave open.
+ *
+ * @param ctx    the context of the project
+ * @param member the member that holds the parameter
+ * @param index  the number of the parameter
+ * @return whether the call sites disagree
+ */
+function callSitesDisagree(ctx, member, index) {
+  if (index === undefined || index === null || index < 0) {
+    return false;
+  }
+  const found = ctx.callSiteTypes.get(member.fqn + '#' + index);
+  return found !== undefined && found.size > 1;
+}
+
+/**
+ * The type of a parameter, as the members that are called on it say it.
+ *
+ * <p>A JavaScript parameter carries no annotation, and a method that nobody
+ * calls has no call site that says what its parameters hold. The body of the
+ * method says something else: the members that are called on a parameter are
+ * members of its type.
+ *
+ * <p>Only the types that the file can name are candidates, and only one
+ * candidate may survive: a parameter whose members are held by two types of
+ * the file keeps no type, because nothing says which of the two it is.
+ *
+ * @param ctx       the context of the project
+ * @param member    the member that holds the parameter
+ * @param parameter the parameter
+ * @return the qualified name of the type, or null when there is none
+ */
+function usedTypeOfParameter(ctx, member, parameter) {
+  if (!parameter || !parameter.name || !parameter.name.text) {
+    return null;
+  }
+  const calls = callsMadeOnName(member, parameter.name.text);
+  if (calls.length === 0) {
+    return null;
+  }
+  let narrowed = scopedTypeFqns(ctx, member.file);
+  if (narrowed.length === 0) {
+    return null;
+  }
+  for (const call of calls) {
+    const matching = narrowed.filter(function (fqn) {
+      return findMemberInHierarchy(ctx, fqn, call.name, call.arity) !== null;
+    });
+    if (matching.length === 0) {
+      // No type of the file holds the member, so the parameter is not one
+      // of them.
+      return null;
+    }
+    narrowed = matching;
+  }
+  return narrowed.length === 1 ? narrowed[0] : null;
+}
+
+/**
+ * The members that are called on a name in the body of a member.
+ *
+ * @param member the member whose body is read
+ * @param name   the name the calls are made on
+ * @return the calls, with the name of the member and the number of the
+ *         arguments it is called with
+ */
+function callsMadeOnName(member, name) {
+  const calls = [];
+  if (!member.node || !member.node.body) {
+    return calls;
+  }
+  const visit = function (node) {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      const receiver = node.expression.expression;
+      if (ts.isIdentifier(receiver) && receiver.text === name) {
+        calls.push({
+          name: node.expression.name.text,
+          arity: node.arguments ? node.arguments.length : 0,
+        });
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  ts.forEachChild(member.node.body, visit);
+  return calls;
+}
+
+/**
+ * The types that a file can name: the ones it declares and the ones it
+ * imports.
+ *
+ * <p>A type that the file cannot name is not a candidate: the receiver of a
+ * call is a value that came from somewhere, and the file says where from.
+ *
+ * @param ctx  the context of the project
+ * @param file the file whose scope is read
+ * @return the qualified names of the types
+ */
+function scopedTypeFqns(ctx, file) {
+  const names = new Set();
+  for (const source of file.importedTypeNames.values()) {
+    names.add(source);
+  }
+  const found = [];
+  for (const type of ctx.types.values()) {
+    if (type.file && normalizePath(type.file.path) === normalizePath(file.path)) {
+      found.push(type.fqn);
+      continue;
+    }
+    if (names.has(type.simpleName)) {
+      found.push(type.fqn);
+    }
+  }
+  return found;
 }
 
 /**

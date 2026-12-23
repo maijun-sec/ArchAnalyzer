@@ -132,7 +132,7 @@ class ShapesMetricAuditTest {
      */
     private static final Map<String, Integer> DIFFERING = Map.of(
             "java", 0, "python", 85, "cxx", 73, "typescript", 20,
-            "javascript", 69, "arkts", 20, "kotlin", 97, "go", 71, "rust", 75);
+            "javascript", 49, "arkts", 20, "kotlin", 97, "go", 71, "rust", 75);
 
     /** The measures of the model. */
     private static final MetricRegistry REGISTRY = Analyzer.defaultMetrics();
@@ -159,10 +159,10 @@ class ShapesMetricAuditTest {
         table.put("system|SYS_COMPLEXITY", new double[] {11.0,12.0,13.0,11.0,11.0,11.0,20.0,11.0,11.0});
         table.put("system|SYS_AVG_COMPLEXITY", new double[] {1.1,1.0909090909090908,1.0833333333333333,1.1,1.1,1.1,1.0526315789473684,1.1,1.1});
         table.put("system|SYS_ABSTRACTNESS", new double[] {0.2,0.0,0.1,0.2,0.0,0.2,0.2,0.1,0.1});
-        table.put("system|SYS_AVG_FANOUT", new double[] {0.5,0.45454545454545453,0.4166666666666667,0.5,0.3,0.5,0.2631578947368421,0.5,0.5});
-        table.put("system|SYS_CALLS", new double[] {5.0,5.0,5.0,5.0,3.0,5.0,5.0,5.0,5.0});
+        table.put("system|SYS_AVG_FANOUT", new double[] {0.5, 0.45454545454545453, 0.4166666666666667, 0.5, 0.5, 0.5, 0.2631578947368421, 0.5, 0.5});
+        table.put("system|SYS_CALLS", new double[] {5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0});
         table.put("system|SYS_DUPLICATION", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("system|SYS_TYPE_DEPS", new double[] {5.0,5.0,5.0,5.0,3.0,5.0,5.0,5.0,5.0});
+        table.put("system|SYS_TYPE_DEPS", new double[] {5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0});
         table.put("system|SYS_PACKAGE_DEPS", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("pkg:core|NOC", new double[] {9.0,9.0,9.0,9.0,8.0,9.0,9.0,9.0,9.0});
         table.put("pkg:core|NOC_TREE", new double[] {9.0,9.0,9.0,9.0,8.0,9.0,9.0,9.0,9.0});
@@ -403,9 +403,9 @@ class ShapesMetricAuditTest {
         table.put("type:Contract|LOC", new double[] {1.0,2.0,2.0,1.0,3.0,1.0,1.0,0.0,1.0});
         table.put("type:Contract|TCC", new double[] {1.0,1.0,0.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("type:Contract|LCC", new double[] {1.0,1.0,0.0,1.0,1.0,1.0,1.0,1.0,1.0});
-        table.put("type:Contract|CBO", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
+        table.put("type:Contract|CBO", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
         table.put("type:Contract|FANOUT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:Contract|FANIN", new double[] {2.0,2.0,2.0,2.0,1.0,2.0,2.0,2.0,2.0});
+        table.put("type:Contract|FANIN", new double[] {2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0});
         table.put("type:Contract|AFD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Contract|ATFD_MAX", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Contract|FDP_MAX", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -445,10 +445,10 @@ class ShapesMetricAuditTest {
         table.put("type:Contract|DUP_LINES_LOCAL", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Contract|DUP_LINES_SIBLING", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Contract|DUP_RATIO", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:Contract|CLIENT_CLASSES", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
+        table.put("type:Contract|CLIENT_CLASSES", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
         table.put("type:Contract|INDIRECT_DEPS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:Contract|UNUSED_MEMBERS", new double[] {0.0,0.0,1.0,0.0,1.0,0.0,0.0,0.0,0.0});
-        table.put("type:Contract|AFFECTED_CALLERS", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
+        table.put("type:Contract|UNUSED_MEMBERS", new double[] {0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0});
+        table.put("type:Contract|AFFECTED_CALLERS", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
         table.put("type:Contract|SHARED_ATTRIBUTES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Contract|INHERITED_FIELDS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Contract|INHERITED_MEMBERS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -613,9 +613,9 @@ class ShapesMetricAuditTest {
         table.put("type:Counter|LOC", new double[] {4.0,4.0,4.0,4.0,4.0,4.0,4.0,4.0,6.0});
         table.put("type:Counter|TCC", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("type:Counter|LCC", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
-        table.put("type:Counter|CBO", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
+        table.put("type:Counter|CBO", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
         table.put("type:Counter|FANOUT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:Counter|FANIN", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
+        table.put("type:Counter|FANIN", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
         table.put("type:Counter|AFD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Counter|ATFD_MAX", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Counter|FDP_MAX", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -655,10 +655,10 @@ class ShapesMetricAuditTest {
         table.put("type:Counter|DUP_LINES_LOCAL", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Counter|DUP_LINES_SIBLING", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Counter|DUP_RATIO", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:Counter|CLIENT_CLASSES", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
+        table.put("type:Counter|CLIENT_CLASSES", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
         table.put("type:Counter|INDIRECT_DEPS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:Counter|UNUSED_MEMBERS", new double[] {0.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,0.0});
-        table.put("type:Counter|AFFECTED_CALLERS", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
+        table.put("type:Counter|UNUSED_MEMBERS", new double[] {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0});
+        table.put("type:Counter|AFFECTED_CALLERS", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
         table.put("type:Counter|SHARED_ATTRIBUTES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Counter|INHERITED_FIELDS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Counter|INHERITED_MEMBERS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -823,8 +823,8 @@ class ShapesMetricAuditTest {
         table.put("type:App|LOC", new double[] {3.0,2.0,3.0,3.0,3.0,3.0,3.0,3.0,3.0});
         table.put("type:App|TCC", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("type:App|LCC", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
-        table.put("type:App|CBO", new double[] {2.0,2.0,2.0,2.0,0.0,2.0,2.0,2.0,2.0});
-        table.put("type:App|FANOUT", new double[] {2.0,2.0,2.0,2.0,0.0,2.0,2.0,2.0,2.0});
+        table.put("type:App|CBO", new double[] {2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0});
+        table.put("type:App|FANOUT", new double[] {2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0});
         table.put("type:App|FANIN", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:App|AFD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:App|ATFD_MAX", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -850,7 +850,7 @@ class ShapesMetricAuditTest {
         table.put("type:App|MAX_NESTING", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:App|NSTATIC", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:App|NSTATIC_FIELDS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:App|RFC", new double[] {2.0,2.0,2.0,2.0,0.0,2.0,2.0,2.0,2.0});
+        table.put("type:App|RFC", new double[] {2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0});
         table.put("type:App|NOO", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:App|NOO_SUPERCLASS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:App|NOI", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -866,7 +866,7 @@ class ShapesMetricAuditTest {
         table.put("type:App|DUP_LINES_SIBLING", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:App|DUP_RATIO", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:App|CLIENT_CLASSES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:App|INDIRECT_DEPS", new double[] {2.0,2.0,2.0,2.0,0.0,2.0,2.0,2.0,2.0});
+        table.put("type:App|INDIRECT_DEPS", new double[] {2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0});
         table.put("type:App|UNUSED_MEMBERS", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("type:App|AFFECTED_CALLERS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:App|SHARED_ATTRIBUTES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -946,7 +946,7 @@ class ShapesMetricAuditTest {
         table.put("method:Counter.bump|ATFD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Counter.bump|FDP", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Counter.bump|LAA", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
-        table.put("method:Counter.bump|CALLERS", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
+        table.put("method:Counter.bump|CALLERS", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
         table.put("method:Counter.bump|GLOBAL_ACCESSES", new double[] {0.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("method:Counter.bump|NPARAM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Counter.bump|NLOC", new double[] {4.0,4.0,4.0,4.0,4.0,4.0,4.0,4.0,6.0});
@@ -969,8 +969,8 @@ class ShapesMetricAuditTest {
         table.put("method:App.use|CHAIN_LENGTH", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:App.use|ATFD_W", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:App.use|RECURSIVE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("method:App.use|EXTERNAL_CALLS", new double[] {2.0,2.0,2.0,2.0,0.0,2.0,2.0,2.0,2.0});
-        table.put("method:App.use|EXTERNAL_TYPES", new double[] {2.0,2.0,2.0,2.0,0.0,2.0,2.0,2.0,2.0});
+        table.put("method:App.use|EXTERNAL_CALLS", new double[] {2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0});
+        table.put("method:App.use|EXTERNAL_TYPES", new double[] {2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0});
         return table;
     }
 

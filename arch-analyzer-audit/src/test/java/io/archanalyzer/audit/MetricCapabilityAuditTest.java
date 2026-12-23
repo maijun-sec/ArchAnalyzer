@@ -88,8 +88,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li>the language that has no class inheritance holds no class hierarchy edge, and the
  *       seven measures of the depth of the hierarchy read one and zero;</li>
  *   <li>the language that writes no type down takes the types of its parameters from
- *       the call sites that fill them, so the coupling of its program is the coupling of
- *       the same program in a language that writes its types down;</li>
+ *       the call sites that fill them, and when no call site fills them from the
+ *       members that are called on them, so the coupling of its program is the coupling
+ *       of the same program in a language that writes its types down;</li>
  *   <li>the language whose types are not marked as exported holds no exported type, and
  *       the measure of the export is zero on every type;</li>
  *   <li>the language whose structs are registered as classes holds no structure, and the
@@ -198,16 +199,16 @@ class MetricCapabilityAuditTest {
      */
     private static Map<String, List<String>> degraded() {
         Map<String, List<String>> map = new LinkedHashMap<>();
-        // The two measures of the coupling that count the calls a method makes
-        // are degraded in JavaScript, the one language of the audit that writes
-        // no type for a parameter. The frontend asks the call sites what they
-        // fill the parameter with, so the receiver of a call is known as long as
-        // a call site hands the object over; a method that nobody calls has no
-        // known receiver and no external call at all. The shapes program of the
-        // audit is the evidence of it: JavaScript reads 0 there where the eight
-        // other languages read 2.
-        map.put("EXTERNAL_CALLS", List.of("javascript"));
-        map.put("EXTERNAL_TYPES", List.of("javascript"));
+        // No measure is degraded in any language of the audit. The two measures
+        // of the coupling that count the calls a method makes were degraded in
+        // JavaScript, the one language of the audit that writes no type for a
+        // parameter: the frontend asked the call sites what they fill the
+        // parameter with, so the receiver of a call was known as long as a call
+        // site handed the object over, and a method that nobody calls had no
+        // known receiver and no external call at all. The frontend asks the
+        // members that are called on the parameter as well, and the shapes
+        // program of the audit is the evidence of it: JavaScript reads 2 there
+        // where the eight other languages read 2.
         return map;
     }
 
@@ -406,7 +407,7 @@ class MetricCapabilityAuditTest {
         expected.put("python", new int[] {109, 0, 4, 0});
         expected.put("cxx", new int[] {110, 0, 3, 0});
         expected.put("typescript", new int[] {113, 0, 0, 0});
-        expected.put("javascript", new int[] {104, 2, 7, 0});
+        expected.put("javascript", new int[] {106, 0, 7, 0});
         expected.put("arkts", new int[] {113, 0, 0, 0});
         expected.put("kotlin", new int[] {111, 0, 2, 0});
         expected.put("go", new int[] {97, 0, 16, 0});
