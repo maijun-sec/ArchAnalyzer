@@ -3119,6 +3119,31 @@ The **194 new edges** are the calls that the ambiguity used to swallow: the symb
 
 The measurement was repeated three times: the references, the findings and the QDI are the same in every run, and three edges out of 49 310 still differ - the calls whose arguments fit more than one overload. Before the round the model held **538 members whose name collided** (286 names); it holds none now.
 
+**The seventh round: the receiver that nobody hands over.** A JavaScript source writes no type for a parameter, and the type of a parameter was taken from the call sites that fill it: a method that nobody calls has no call site, so its parameters had no type and the calls that its body makes on them were lost. The type of a parameter comes from the members that are called on it now, when no call site fills it - only the types that the file can name are candidates, and only one candidate may survive. The shapes program of the audit is the same program in nine languages, and the column of JavaScript was the column that differed from Java the most in the two measures that count the calls a method makes:
+
+| The shapes program | With the fix off | With the fix on |
+|---|---|---|
+| `EXTERNAL_CALLS` of `App.use` in JavaScript | 0 | **2** |
+| `EXTERNAL_TYPES` of `App.use` in JavaScript | 0 | **2** |
+| the calls of the model in JavaScript | 3 | **5** |
+| the measures that differ from Java in JavaScript | 69 | **49** |
+
+The eight other languages read 2 on the two measures, and JavaScript reads 2 as well now. The twenty measures that moved follow from the two calls that were lost: the coupling of `App` (`CBO` 0 to 2, `FANOUT` 0 to 2, `RFC` 0 to 2, `INDIRECT_DEPS` 0 to 2), the fan in and the callers of the two types that are called (`Contract` and `Counter`: `CBO` 0 to 1, `FANIN` 0 to 1 and 1 to 2, `CLIENT_CLASSES` 0 to 1, `AFFECTED_CALLERS` 0 to 1, and `UNUSED_MEMBERS` 1 to 0 - the members that are used now are not unused), the calls of the model (3 to 5) and the type dependencies of the system (3 to 5).
+
+The same real project was measured twice on the same machine with the fix turned off and with the fix on (an npm library, 109 files):
+
+| The whole project | With the fix off | With the fix on |
+|---|---|---|
+| members of the model | 500 | 500 |
+| edges of the model | 1 384 | 1 384 |
+| references in total | 1 958 | **1 960** |
+| unresolved | 1 | 1 |
+| completeness | 99.95% | 99.95% |
+| findings | 266 | 266 |
+| QDI | 560.03 (51.48 per thousand lines) | 560.03 (51.48 per thousand lines) |
+
+That project moves little: its methods are called, so the type of their parameters was known already. The two references that are new belong to the parameters that nobody fills - and the fact that **no edge and no finding moves** is the point of the round: a receiver is only taken when one type of the file can hold it, so a receiver that is guessed wrongly would have added edges and findings.
+
 threshold solves, it is a problem of the meaning: what `NPA` means depends on the language, so
 the criterion has to be **calibrated per language**, and it takes the **known right answers** (F3)
 to say which band is "too much exposed state".

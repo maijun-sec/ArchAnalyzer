@@ -12,15 +12,16 @@
 > hold one fact each, and the facts of their models were measured. Every one of the 113 ids
 > was then given a verdict in each of the nine languages.
 
-> **The result**: **1017 cells** - 113 measures x 9 languages. **962 are full**, **two are
-> degraded** (both of them in JavaScript), **53 do not apply** and **none is unreliable**.
+> **The result**: **1017 cells** - 113 measures x 9 languages. **964 are full**, **none is
+> degraded**, **53 do not apply** and **none is unreliable**.
 > The measures that do not apply are facts of the languages and nothing is wrong with them.
 > The thirty-four cells that were degraded once were the ones of JavaScript, and they rest
-> on the type of a receiver - a type that the call sites of a program now tell. The two cells
-> that are degraded now are the two new measures of the coupling: a JavaScript source writes no
-> type for a parameter, so the receiver of a call is known only when a call site hands the
-> object over, and the method that nobody calls has no external call at all - the shapes
-> program of the audit reads 0 there where the eight other languages read 2.
+> on the type of a receiver - a type that the call sites of a program now tell, and that the
+> members that are called on a parameter tell as well when no call site fills it. The two
+> cells that were degraded last are full too: a JavaScript source writes no type for a
+> parameter, so the receiver of a call is known from the members that are called on it, and
+> the method that nobody calls has its external calls as well - the shapes program of the
+> audit reads 2 there where the eight other languages read 2.
 
 ## 1. What was audited
 
@@ -29,8 +30,8 @@
 | Measures in the registry | **117 calculators, 113 distinct ids** |
 | Languages | Java, Python, C/C++, TypeScript, JavaScript, ArkTS, Kotlin, Go, Rust |
 | Cells | **1017** (113 measures x 9 languages) |
-| Full | **962** |
-| Degraded | **2** |
+| Full | **964** |
+| Degraded | **0** |
 | Not applicable | **53** |
 | Unreliable | **0** |
 | Programs | the cross program, the shapes program, the reach program and the facets program of the audit - the third one holds the thirteen measures that the two other programs never reach, and the fourth one holds the facets that the three other programs never reach - and five little programs that hold one fact each |
@@ -48,9 +49,11 @@ The three verdicts mean this:
 The difference between the last three is the important one. A measure that does not apply is
 a fact of the language and nothing is wrong: Java has no global variable, so the three
 measures of the global data have no object to count, and that is the end of it. A measure
-that is degraded is a gap of the tool: JavaScript does not state the type of a receiver, so
-the measure of the coupling is zero on every type of JavaScript - and a zero that is the
-sign of a broken measure looks like a clean bill of health.
+that is degraded is a gap of the tool: a language that does not state the type of a receiver
+leaves the measure of the coupling too small, and a number that is too small looks like a
+clean bill of health. **No measure is degraded now**: the last two cells were the ones of
+JavaScript, and the frontend reads the receiver of a call even when nobody hands the
+parameter over.
 
 ## 2. The summary, per language
 
@@ -60,7 +63,7 @@ sign of a broken measure looks like a clean bill of health.
 | Python | 109 | 0 | 4 | 0 | - |
 | C/C++ | 110 | 0 | 3 | 0 | - |
 | TypeScript | **113** | 0 | 0 | 0 | - |
-| JavaScript | 104 | 2 | 7 | 0 | `EXTERNAL_CALLS`, `EXTERNAL_TYPES` |
+| JavaScript | 106 | 0 | 7 | 0 | - |
 | ArkTS | **113** | 0 | 0 | 0 | - |
 | Kotlin | 111 | 0 | 2 | 0 | - |
 | Go | 97 | 0 | 16 | 0 | - |
@@ -80,13 +83,13 @@ have the measures that their language has no use for, and **JavaScript takes the
 parameter from the call sites that fill it**, so the thirty-four cells of the coupling that
 were degraded are full as well; what every language loses is written down below.
 
-**JavaScript is the one language in which two measures are degraded**: a JavaScript source
-writes no type for a parameter, so the receiver of a call is known only when a call site
-hands the object over. The shapes program of the audit calls `App.use` from nowhere, so
-the two external calls of that method are not counted: JavaScript reads 0 where the eight
-other languages read 2. The measures of the coupling keep their verdict of full, for the
-programs of the audit hand the receiver over - the facets program reads the same coupling in
-JavaScript as in Java.
+**JavaScript has no degraded measure any more**: a JavaScript source writes no type for a
+parameter, so the receiver of a call is known from the call sites that fill the parameter -
+and, when no call site fills it, from the members that are called on it. The shapes program
+of the audit calls `App.use` from nowhere, and the two external calls of that method are
+counted all the same: JavaScript reads 2 where the eight other languages read 2. The
+measures of the coupling keep their verdict of full, for the programs of the audit hand the
+receiver over - the facets program reads the same coupling in JavaScript as in Java.
 
 ## 3. The matrix
 
@@ -113,8 +116,8 @@ JavaScript as in Java.
 | `FANOUT` | full | full | full | full | full | full | full | full | full |
 | `FANIN` | full | full | full | full | full | full | full | full | full |
 | `CALLERS` | full | full | full | full | full | full | full | full | full |
-| `EXTERNAL_CALLS` | full | full | full | full | degraded | full | full | full | full |
-| `EXTERNAL_TYPES` | full | full | full | full | degraded | full | full | full | full |
+| `EXTERNAL_CALLS` | full | full | full | full | full | full | full | full | full |
+| `EXTERNAL_TYPES` | full | full | full | full | full | full | full | full | full |
 | `AFD` | full | full | full | full | full | full | full | full | full |
 | `ATFD_MAX` | full | full | full | full | full | full | full | full | full |
 | `FDP_MAX` | full | full | full | full | full | full | full | full | full |
@@ -239,7 +242,11 @@ a parameter, so the compiler knows nothing about it - and the tool used to know 
 either, so the whole family of the coupling read zero on every type of every JavaScript
 project. The frontend asks the **call sites** now what they fill the parameter with: the
 caller hands over a value, the compiler knows the type of that value, and the parameter
-takes it. The gap was written down as **D72**, and it is closed this round.
+takes it. The gap was written down as **D72**, and it is closed this round. The **two cells
+that were degraded last** - the external calls and the external types of a method that
+nobody calls - are closed as well: the type of such a parameter comes from the members that
+are called on it, and the receiver of the call is found. The gap was written down as
+**D224**, and it is closed this round.
 
 The evidence is the **facets program** of the audit, the fourth one: its JavaScript
 version writes no type down at all, and its coupling is the coupling of the same program in
@@ -247,10 +254,10 @@ Java. The three readers of the program read three attributes of a type of the ot
 package, so the measure of the foreign data is three and the measure of the providers is
 one in every language of the audit, JavaScript included.
 
-**What is left of the limit**: a parameter that nobody describes and that no call site
-fills is still a parameter without a type. That is the same limit that a TypeScript
-program has when it writes no annotation, and it is a fact of the language and not a gap
-of the tool.
+**What is left of the limit**: a parameter that nobody describes, that no call site fills
+and on which no member is called is still a parameter without a type. That is the same
+limit that a TypeScript program has when it writes no annotation, and it is a fact of the
+language and not a gap of the tool.
 
 **The three rows that the first run of this audit found are gone.** They were the structure
 and the export mark of Go, the export mark of Rust and the `use` declarations of Rust, and

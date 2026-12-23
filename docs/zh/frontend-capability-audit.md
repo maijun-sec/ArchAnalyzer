@@ -210,7 +210,7 @@ TypeScript 与 JavaScript 共用同一个提取器（`ts_model.js`），规则�
 | 对象字面量 | `ObjectLiteralExpression` | 全文件没有 `isObjectLiteralExpression` | DATA_CLASS（匿名数据类）、字面量状态上的 ATFD/LAA、DATA_CLUMPS、DUPLICATED_CODE | 中 | 把对象字面量当匿名类型（至少把成员计进去） |
 | `implements` 当成继承 | `HeritageClause.token`（`ImplementsKeyword` vs `ExtendsKeyword`） | 所有 heritage 子句都变成父类型（`:736-743`）→ INHERIT 边（`:2258-2260`） | DIT/HIT/NDD、DISTORTED_HIERARCHY、REFUSED_BEQUEST（`implements` 边把 DIT 灌大） | 中 | ✅ 已定案：**模型照记**（接口就是那个类的父类型，`INHERIT` 边在 —— 那是源码说的话），**度量层按「层次边」判**：两端同族才算继承（类↔类、契约↔契约），类↔接口是**守约**不是继承，接口因此不是实现者的祖先。**耦合没丢**：`CBO` / `FANIN` 仍然算接口，`NOO` / `NOI` / `NNEW` 仍然数着接口的操作。回归测试 `TypeScriptContractsTest`（5 例） |
 | 可选链 `?.` 不算分支 | `questionDotToken` | `isShortCircuit` 只含 `&&`、`\|\|`、`??`（`:2336-2340`） | CYCLO/WMC、COMPLEX_METHOD、BLOB_CLASS、GOD_CLASS —— 与已被计数的 `??` 不一致 | 中 | 把 `QuestionDotToken` 计入分支（或写进口径文档） |
-| 没有人递过来的接收者 | 调用的接收者的类型，当参数不带类型时 | JavaScript 源码里参数的类型取自填充它的调用点，于是没有人调用的方法没有已知的接收者：调用边根本没建起来 | `EXTERNAL_CALLS`、`EXTERNAL_TYPES` —— 数「方法发出了多少调用」的两个度量在 JavaScript 上偏小，Intensive Coupling 的判据读的就是它们 | 高 | 未决：接收者必须经调用点传入的对象的类型去解析，而没有人调用的方法根本没有接收者 —— 审计的 shapes 程序在 JavaScript 上读到 0 次外部调用，另外八种语言读到 2 |
+| 没有人递过来的接收者 | 调用的接收者的类型，当参数不带类型时 | 现在读了（`ts_model.js:2406-2460`、`:2499-2590`）：参数的类型取自填充它的调用点；没有调用点填充它时，**参数上被调用的那些成员**说明它装的是什么 —— 候选只有这个文件能叫得出的那些类型，而且只能活下一个 | `EXTERNAL_CALLS`、`EXTERNAL_TYPES` —— 数「方法发出了多少调用」的两个度量在 JavaScript 上偏小，Intensive Coupling 的判据读的就是它们 | 高 | **已修**（`JavaScriptReceiverInferenceTest`，4 例）：审计的 shapes 程序在 JavaScript 上读到 **2** 次外部调用（原先是 0），与另外八种语言一样；JavaScript 那一列在 **20** 个度量上与 Java 那一列一致 |
 | 低严重度（7 条） | 环境声明污染模型、装饰器被忽略、元素访问 `a[0]` 没有一等处理、泛型类型参数、接口成员被算作行为、映射/条件/字面量类型、枚举成员没有值、`satisfies` 与非空断言 | | | 低 | 逐条见 §3.4 附录 |
 
 ### 3.5 ArkTS（`arch-analyzer-arkts`，17 条）
@@ -395,6 +395,7 @@ ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/
 | 游标身份带上列而不只是行，于是一行里的嵌套表达式不再拿到包着它的表达式的身份，往下找调用的那一步会穿过 `UnexposedExpr` | C/C++ | ✅ 已修（D88；`ReachMetricAuditTest` 4 例） |
 | 类型的导出标记被读出：大写字母开头就是导出的，`struct` 注册成结构体而不是类 | Go | ✅ 已修（D81、D82；`GoExportTest` 2 例） |
 | 类型的导出标记被读出：不带括号的 `pub` 就是导出的，没人使用的 `use` 声明被记下来 | Rust | ✅ 已修（D81、D83；`RustExportTest` 3 例） |
+| 没人递过来的接收者没有类型，于是那个方法的调用没有被计数 | JavaScript | ✅ 已修（`JavaScriptReceiverInferenceTest` 4 例）：没有调用点填充参数时，参数的类型取自它上面被调用的那些成员；审计的 shapes 程序在 JavaScript 上读到 2 次外部调用，与另外八种语言一样 |
 
 ### 第 2 阶段：契约缺口（要先改 core 的契约）
 
@@ -486,6 +487,7 @@ ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/
 | core（影响全部九种语言） | 缺口的**说法**统一到 core 的一处：理由由引用的**种类**决定（`GapReason`：类型 / 属性 / 成员 / 父类型各一句），前端只报「种类、位置、名字」，同一处缺口在九种语言里读起来是同一句话 | `GapReasonTest`（3 例） | 回退后 3 例中 2 例失败；恢复后全绿 |
 | TypeScript / JavaScript | CommonJS 这门语言的写法被读了：`require` 的调用就是对它所指模块的一次 import，`module.exports` 与 `exports.Name` 是文件交出名字的方式（所以它交出的类型是**已暴露**的），`import x = require(...)` 是一次 import，`require` 绑定而没人用的名字是未使用的 import，再导出是对 barrel 背后模块的一次 import | `TypeScriptCommonJsTest`（7 例） | 无修复时 7 例中 3 例失败；修复后全绿。真实工程实测（一个 npm 库，109 个文件）：已暴露的类型从 **0** 个变成工程所持 82 个里的 **78** 个，「未被充分利用的接口」从 0 条涨到 **59** 条，工程的发现从 **202** 条变成 **261** 条；工程其余判据一条没动 |
 | TypeScript / JavaScript | 交出函数的模块把它记成所属那个包的成员，而一个类留给派生类的成员，在读它的那个类里也找得到 | `JavaScriptReachedMemberTest`（2 例） | 无修复时 2 例全失败；修复后全绿。真实工程实测（一个 npm 库，109 个文件）：未解析的引用从 **14** 条降到 **1** 条（剩下那一条是源码本身的缺口），模型的完整度从 **0.9927** 升到 **0.9995**；边从 1 350 条变成 **1 384** 条，发现从 261 条变成 **262** 条，QDI 从 537.54 变成 **539.49** |
+| TypeScript / JavaScript | 没人递过来的接收者也能解析：参数的类型取自它上面被调用的那些成员，而候选只有这个文件能叫得出的那些类型 | `JavaScriptReceiverInferenceTest`（4 例） | 无修复时 4 例中 2 例失败 —— 说「接收者找得到」的那两例失败，说「接收者不猜」的那两例仍然通过；修复后全绿。审计的 shapes 程序在 JavaScript 上读到 2 次外部调用（原先是 0），JavaScript 那一列在 20 个度量上与 Java 那一列一致 |
 | ArkTS | ArkUI DSL 的 builder 调用进模型：前端认得 builder 的名字，调用其中之一就是写树那个包的一个自由函数，工程的名字压过框架的名字 | `ArkTSBuilderTest`（4 例） | 回退修复后：样例里 47 个引用变回 41、44 条边变回 39，builder 的调用既不是边也不是缺口；恢复后：引用 47、边 44，全套测试全绿 |
 | Java | 方法引用是一次调用：`Type::method` 被解析，记成对它所指成员的调用，而声明该成员的类型是持有它的那个成员的依赖；构造器引用（`Type::new`）通过被构造的类型解析 | `JavaConstructsTest`（8 例） | 回退后 8 例中 7 例失败；恢复后全绿 |
 | Java | record 的紧凑构造器就是一个构造器：它以 record 的组件为参数注册，其方法体被解引用 | 同上 | 同上 |
