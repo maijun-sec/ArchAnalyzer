@@ -3178,6 +3178,36 @@ path says the member has one way to go when it has two. The two findings that ar
 points of the QDI come from the destructuring: the names that it binds are globals of the file scope
 now, and the member that reads them reaches them.
 
+**The ninth round: the same two constructs in ArkTS.** ArkTS is a branch of TypeScript, and its
+extractor is a script of its own, so the two constructs that the round before closed for
+TypeScript and JavaScript were still open in it: the optional chain was not a decision
+point, and a destructuring bound no name at all. The corpus of the round is a **TypeScript**
+one this time - the sources of rxjs (251 files), which the frontend of ArkTS reads because
+it reads `.ts` files as well as `.ets` files. The same corpus was measured with the fix
+turned off and with the fix on, on the same machine, with the only difference being the
+state of the code:
+
+| The whole project, read by the frontend of ArkTS | With the fix off | With the fix on |
+|---|---|---|
+| the complexity of all the members | 1 585 | **1 648** |
+| the members whose complexity moved | - | **35** |
+| edges of the model | 1 957 | **1 971** |
+| the global references | 72 | **86** |
+| references in total | 2 301 | **2 315** |
+| unresolved | 112 | 112 |
+| findings | 120 | 120 |
+| QDI | 252.68 | **253.66** |
+
+The findings do not move: the fourteen global references that are new are the names that a
+destructuring binds, and no criterion of the corpus counts them. The complexity of 35 members
+does move, and every one of those members has a path that the source opens and that the
+measure did not count.
+
+The same corpus read by the frontend of TypeScript moves as well, and by more: the references
+go from 2 807 to **2 811**, the edges from 2 427 to **2 431**, the findings from 134 to **137**,
+the QDI from 273.99 to **282.53** (37.95 to 39.14 per thousand lines) and the complexity of all
+the members from 1 799 to **1 886** (45 members move).
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in

@@ -228,7 +228,9 @@ ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/
 | 泛型类型实参 | 类型实参要进 REFER | 已处理：`resolveTypeNames` 收集每一个解析成功的候选，并把它们全部加进引用类型（`arkts_model.js:1810-1833`） | `Box<Order>` 只耦合到 `Box`，CBO 漏计 `Order` | 中 | 收集全部候选并全部 `addReferenced`；✅ 已修（`ArkTSGenericTest`，2 例） |
 | 装饰器 | 模型的注解位 | 装饰器被采集（`arkts_model.js:1298`），白名单里有 `ComponentV2`（`:132-138`），但模型的 DTO 仍没有字段放它们（`ModelJson.java:138-150`、`:198-221`）—— 注解位仍是**未闭合的契约缺口** | 规则无法区分组件与状态字段；白名单缺 `ComponentV2` → `@ComponentV2` 打出**伪告警**（`:2796`） | 中（**契约缺口**） | `TypeDto`/`MemberDto` 加 `decorators`；白名单补 `ComponentV2`；✅ 白名单已补 `ComponentV2`（`ArkTSComponentV2Test`，2 例），注解位仍是契约缺口 |
 | `.ts` 文件 | 前端应读混合工程 | 已处理：ArkTS 的源文件是名字以 `.ets` 或 `.ts` 结尾的文件（`arkts_model.js:69-77`），声明文件（`.d.ts`）不读（`:406-419`） | 整包/整类型缺失 → NOC/LOC 偏小 | 中 | ✅ 已修：前端现在读这门语言的两种扩展名 —— `ArkTSFrontend.java:103` 认 `.ets` 与 `.ts`，脚本走同样的两种扩展名（`arkts_model.js:376`），相对 import 按编译器自己的顺序解析到 `.ets` 文件或 `.ts` 文件（`arkts_model.js:609`）。声明文件（`.d.ts`）不读 —— 它只写出形状，不写实现。回归测试 `ArkTSMixedProjectTest`（4 例）；把修法关掉后 4 例中 2 例失败 |
-| 低严重度（9 条） | 类型级 `typeof`/`import()`、重载签名、索引签名与调用签名、计算属性名、`??=`/`&&=`/`\|\|=` 与 `?.`、标签模板、文件级解构变量、无类型声明文件的 import 归属、`namespace A.B.C` | | | 低 | 逐条见 §3.5 附录 |
+| 可选链 `?.` 不算分支 | `questionDotToken` | 已处理：带 `questionDotToken` 的节点就是一个决策点，与短路运算符一样（`arkts_model.js:3286-3312`） | CYCLO/WMC、COMPLEX_METHOD、BLOB_CLASS、GOD_CLASS —— 与已被计数的 `??` 不一致 | 低 | **已修**（`ArkTSOptionalChainTest`，2 例）：链到一个可能不在的接收者上，就是自己开了一条路径 —— 把修法关掉后 2 例中 1 例失败，说「一直在的接收者不开路径」的那一例仍然通过 |
+| 文件级解构变量 | `ObjectBindingPattern` 与 `ArrayBindingPattern` | 已处理：名字是绑定模式的声明被逐个名字地遍历，它绑定的每个名字都注册成文件作用域的变量，类型取自编译器（`arkts_model.js:1059-1067`、`:1091-1122`、`:1615-1656`、`:1891-1905`） | 全局变量/GLOBAL_DATA_ACCESS、NOA、包属性、参数类型（data clumps） | 低 | **已修**（`ArkTSDestructuringTest`，4 例）：解构绑定的名字是文件作用域的变量，编译器知道每个名字的类型，读它们的成员也就够得着它们 —— 把修法关掉后 4 例中 3 例失败，说「解构本身不是一条路径」的那一例仍然通过 |
+| 低严重度（7 条） | 类型级 `typeof`/`import()`、重载签名、索引签名与调用签名、计算属性名、`??=`/`&&=`/`\|\|=`、标签模板、无类型声明文件的 import 归属、`namespace A.B.C` | | | 低 | 逐条见 §3.5 附录 |
 
 ### 3.6 Kotlin（`arch-analyzer-kotlin`，31 条）
 
@@ -397,6 +399,8 @@ ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/
 | 类型的导出标记被读出：不带括号的 `pub` 就是导出的，没人使用的 `use` 声明被记下来 | Rust | ✅ 已修（D81、D83；`RustExportTest` 3 例） |
 | 没人递过来的接收者没有类型，于是那个方法的调用没有被计数 | JavaScript | ✅ 已修（`JavaScriptReceiverInferenceTest` 4 例）：没有调用点填充参数时，参数的类型取自它上面被调用的那些成员；审计的 shapes 程序在 JavaScript 上读到 2 次外部调用，与另外八种语言一样 |
 | 解构一个名字也不绑定，于是它拆开的那些名字在模型里一个也没有 | TypeScript / JavaScript | ✅ 已修（`TypeScriptDestructuringTest` 5 例）：绑定模式绑定的每个名字都是文件作用域的变量，类型取自编译器，读它们的成员也就够得着它们 |
+| 解构一个名字也不绑定，于是它拆开的那些名字在模型里一个也没有 | ArkTS | ✅ 已修（`ArkTSDestructuringTest` 4 例）：绑定模式绑定的每个名字都是文件作用域的变量，类型取自编译器，读它们的成员也就够得着它们 |
+| 可选链 `?.` 不开路径，于是用了它的成员的复杂度偏小 | ArkTS | ✅ 已修（`ArkTSOptionalChainTest` 2 例）：可选链就是一个决策点，与 `??` 运算符一样 |
 | 可选链 `?.` 不开路径，于是用了它的成员的复杂度偏小 | TypeScript / JavaScript | ✅ 已修（`TypeScriptOptionalChainTest` 4 例）：可选链就是一个决策点，与 `??` 运算符一样 |
 
 ### 第 2 阶段：契约缺口（要先改 core 的契约）
@@ -500,6 +504,8 @@ ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/
 | Java | 成员身份带着参数的类型：同名的同元数方法是两个自成一体的成员，指到其中一个的调用落在那个成员上 | `JavaOverloadIdentityTest`（5 例） | 回退后：5 例全部失败；恢复后全绿。在 JDK 25 的 `java.util` 语料上：名字撞车的成员从 **538** 个（286 个名字）变成 **0** 个 |
 | Java | 一次调用落到哪个重载，由实参的类型决定，而不是由符号求解器看候选的顺序决定：求解器报成歧义的调用由前端解出来，调用图不再随运行漂移 | 同上 | 同一语料连测三次：引用（77 927）、发现（2 871）与 QDI（6 734.94）每次都一样；49 310 条边里仍有 3 条不同，是那些实参同时适配多个重载的调用 |
 | TypeScript / JavaScript | 可选链是一个决策点：链到一个可能不在的接收者上，就是自己开了一条路径，与 `??` 运算符一样 | `TypeScriptOptionalChainTest`（4 例） | 无修复时 4 例中 2 例失败 —— 说「可选链开一条路径」的那两例失败，说「一直在的接收者不开路径」的那两例仍然通过；修复后全绿 |
+| ArkTS | 可选链是一个决策点：链到一个可能不在的接收者上，就是自己开了一条路径，与 `??` 运算符一样 | `ArkTSOptionalChainTest`（2 例） | 无修复时 2 例中 1 例失败 —— 说「可选链开一条路径」的那一例失败，说「一直在的接收者不开路径」的那一例仍然通过；修复后全绿 |
+| ArkTS | 解构绑定的是好几个名字，每一个都是文件作用域里的一个名字：前端遍历绑定模式，用编译器给出的类型注册每个被绑定的名字，于是读那些名字的成员够得着它们 | `ArkTSDestructuringTest`（4 例） | 无修复时 4 例中 3 例失败 —— 说「名字被绑定了」的那三例失败，说「解构本身不开路径」的那一例仍然通过；修复后全绿。真实工程实测（rxjs，251 个 TypeScript 文件，由 ArkTS 的前端读）：全局引用从 **72** 条变成 **86** 条，边从 1 957 条变成 **1 971** 条，发现仍是 **120** 条，QDI 从 252.68 变成 **253.66**；全体成员的复杂度从 1 585 变成 **1 648**（35 个成员动了） |
 | TypeScript / JavaScript | 解构绑定的是好几个名字，每一个都是文件作用域里的一个名字：前端遍历绑定模式，用编译器给出的类型注册每个被绑定的名字，于是读那些名字的成员够得着它们 | `TypeScriptDestructuringTest`（5 例） | 无修复时 5 例中 4 例失败 —— 说「名字被绑定了」的那四例失败，说「解构本身不开路径」的那一例仍然通过；修复后全绿。真实工程实测（一个 npm 库，109 个文件）：全局引用从 **117** 条变成 **118** 条，边从 1 384 条变成 **1 385** 条，发现从 266 条变成 **268** 条，QDI 从 560.03 变成 **564.17** |
 
 Java 样本的引用数因此从 TYPE 106 / FIELD 68 / CALL 79 变成 **TYPE 111 / FIELD 72 / CALL 83**，
