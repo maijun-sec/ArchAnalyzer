@@ -1263,6 +1263,15 @@ function collectStatements(ctx, file, statements, packageFqn, namespacePrefix) {
     } else if (ts.isVariableStatement(statement)) {
       for (const declaration of statement.declarationList.declarations) {
         if (!ts.isIdentifier(declaration.name)) {
+          // A destructuring binds several names, and every one of them is a
+          // name of its own: the declaration of a pair of names is not one
+          // name but two. The names that a require binds are imports and not
+          // variables, so the import machinery reads them.
+          if (!requireCall(declaration.initializer)) {
+            for (const binding of boundElements(declaration.name)) {
+              addPackageAttribute(ctx, file, declaration, packageFqn, binding);
+            }
+          }
           continue;
         }
         if (declaration.initializer
@@ -1274,6 +1283,39 @@ function collectStatements(ctx, file, statements, packageFqn, namespacePrefix) {
       }
     }
   }
+}
+
+/**
+ * The names that a binding pattern binds.
+ *
+ * <p>A destructuring binds several names, and a name that is nested in
+ * another pattern binds a name as well: the pattern of `const { a: { b } }`
+ * binds one name, and the pattern of `const { a, b }` binds two.
+ *
+ * @param pattern the pattern
+ * @return the binding elements whose name is a name of its own
+ */
+function boundElements(pattern) {
+  const elements = [];
+  if (!pattern) {
+    return elements;
+  }
+  if (!ts.isObjectBindingPattern(pattern) && !ts.isArrayBindingPattern(pattern)) {
+    return elements;
+  }
+  for (const element of pattern.elements) {
+    if (!ts.isBindingElement(element)) {
+      continue;
+    }
+    if (ts.isIdentifier(element.name)) {
+      elements.push(element);
+      continue;
+    }
+    for (const nested of boundElements(element.name)) {
+      elements.push(nested);
+    }
+  }
+  return elements;
 }
 
 /** The name of a namespace, which may be a string or a path. */
@@ -1901,13 +1943,20 @@ function addPackageMember(ctx, file, node, packageFqn, name, declaration) {
   return member;
 }
 
-/** A variable of a file that belongs to no class. */
-function addPackageAttribute(ctx, file, declaration, packageFqn) {
+/**
+ * A variable of a file that belongs to no class.
+ *
+ * <p>A destructuring binds several names, and the binding says which name
+ * it is: the declaration of a pair of names is not one name but two, and
+ * each of them is a variable of its own.
+ */
+function addPackageAttribute(ctx, file, declaration, packageFqn, binding) {
   const pkg = ctx.packages.get(packageFqn);
   if (!pkg) {
     return;
   }
-  const name = declaration.name.text;
+  const nameNode = binding ? binding.name : declaration.name;
+  const name = nameNode.text;
   const fqn = packageFqn + '.' + name;
   if (ctx.attributes.has(fqn)) {
     return;
@@ -1921,21 +1970,29 @@ function addPackageAttribute(ctx, file, declaration, packageFqn) {
     startLine: lineOf(file, declaration.getStart(file.sourceFile)),
     endLine: lineOf(file, declaration.getEnd()),
     isStatic: true,
-    typeName: annotationText(file, declaration.type),
-    typeNode: declaration.type || null,
+    typeName: binding ? '' : annotationText(file, declaration.type),
+    typeNode: binding ? null : (declaration.type || null),
     typeFqn: null,
     accessors: [],
     // The variable stands at the file scope, so it is bound to that file.
     visibility: visibilityOf(ctx.dialect, declaration, false),
     file: file,
-    node: declaration,
+    // The node of a name that a destructuring binds is the binding and not
+    // the declaration: the compiler asks about the binding and knows the
+    // type of the name.
+    node: binding ? binding : declaration,
   };
   ctx.attributes.set(fqn, attribute);
   pkg.attributes.push(attribute);
   // A variable that stands at the file scope is a global variable: it
   // belongs to no type. The declaration is kept, because it is what tells
-  // a global variable apart from the local one that hides it.
-  ctx.globals.set(declaration, attribute);
+  // a global variable apart from the local one that hides it. The name of a
+  // destructuring is bound by the pattern, and the compiler names the
+  // binding element and not the declaration.
+  ctx.globals.set(binding ? binding : declaration, attribute);
+  if (binding) {
+    ctx.globals.set(binding.name, attribute);
+  }
   ctx.globalNames.add(name);
 }
 
@@ -2361,7 +2418,10 @@ function attributeType(ctx, checker, attribute) {
   if (attribute.valueNodes && attribute.valueNodes.length > 0) {
     return assignedType(ctx, checker, attribute);
   }
-  if (ctx.dialect.asksTheCompiler) {
+  if (ctx.dialect.asksTheCompiler || (attribute.node && ts.isBindingElement(attribute.node))) {
+    // The compiler knows the type of every name that a destructuring binds,
+    // and it is the only one that knows it: the annotation of the
+    // declaration is the type of the object that is taken apart.
     const declared = declaredType(ctx, checker, typeAt(checker, attribute.node));
     referenceType(ctx, REFERENCE_TYPE, attribute.file, declared.name, declared.fqn,
         lineOfNode(attribute.file, attribute.typeNode || attribute.node));
@@ -3976,7 +4036,27 @@ function isDecision(node) {
     || ts.isForOfStatement(node) || ts.isWhileStatement(node) || ts.isDoStatement(node)
     || ts.isCatchClause(node) || ts.isCaseClause(node) || ts.isDefaultClause(node)
     || ts.isConditionalExpression(node)
-    || (ts.isBinaryExpression(node) && isShortCircuit(node.operatorToken.kind));
+    || (ts.isBinaryExpression(node) && isShortCircuit(node.operatorToken.kind))
+    || isOptionalChain(node);
+}
+
+/**
+ * Whether the node is an optional chain.
+ *
+ * <p>The optional chain stops the path when the receiver is null or
+ * undefined: the call of `a?.b()` runs only when `a` is there, so it is an
+ * alternative path of its own - the same kind of decision that the `??`
+ * operator is, and the same kind that the other frontends count.
+ *
+ * @param node the node
+ * @return whether the node carries the optional chain token
+ */
+function isOptionalChain(node) {
+  if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)
+      || ts.isCallExpression(node)) {
+    return !!node.questionDotToken;
+  }
+  return false;
 }
 
 /**

@@ -102,10 +102,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   </li>
  *   <li>JavaScript does not state the type of a parameter, so the compiler
  *       cannot tell which type the receiver of a call belongs to, and the
- *       measures of the coupling stay at zero. This is the one place where a
- *       language hides a whole family of measures, and it is a fact of the
- *       language: the frontend does not guess, because a guess would invent
- *       couplings that the code does not have.</li>
+ *       measures of the coupling would stay at zero. The type comes from the
+ *       call sites that fill the parameter, and a method that nobody calls has
+ *       no call site. The body says something else: the members that are
+ *       called on a parameter are members of its type, and the frontend uses
+ *       that when the call sites say nothing. Only one candidate may survive,
+ *       because a guess would invent couplings that the code does not have.</li>
  * </ul>
  *
  * <p>The test does not only compare the languages with one another. It also
@@ -129,7 +131,7 @@ class CrossLanguageMetricAuditTest {
      * Java, per language. A language that starts or stops differing has to be
      * written down in the documentation of the audit.
      */
-    private static final Map<String, Integer> DIFFERING = Map.of("java", 0, "python", 38, "cxx", 2, "typescript", 34, "javascript", 57, "arkts", 37, "kotlin", 47, "go", 6, "rust", 5);
+    private static final Map<String, Integer> DIFFERING = Map.of("java", 0, "python", 38, "cxx", 2, "typescript", 34, "javascript", 35, "arkts", 37, "kotlin", 47, "go", 6, "rust", 5);
 
     /** The measures of the model. */
     private static final MetricRegistry REGISTRY = Analyzer.defaultMetrics();
@@ -148,8 +150,8 @@ class CrossLanguageMetricAuditTest {
         Map<String, double[]> table = new LinkedHashMap<>();
         table.put("system|SYS_ABSTRACTNESS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("system|SYS_AVG_COMPLEXITY", new double[] {1.6666666666666667,1.4,1.6666666666666667,1.4,1.4,1.4,1.1818181818181819,1.6666666666666667,1.6666666666666667});
-        table.put("system|SYS_AVG_FANOUT", new double[] {0.3333333333333333,0.2,0.3333333333333333,0.2,0.0,0.2,0.09090909090909091,0.3333333333333333,0.3333333333333333});
-        table.put("system|SYS_CALLS", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
+        table.put("system|SYS_AVG_FANOUT", new double[] {0.3333333333333333, 0.2, 0.3333333333333333, 0.2, 0.2, 0.2, 0.09090909090909091, 0.3333333333333333, 0.3333333333333333});
+        table.put("system|SYS_CALLS", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
         table.put("system|SYS_COMPLEXITY", new double[] {5.0,7.0,5.0,7.0,7.0,7.0,13.0,5.0,5.0});
         table.put("system|SYS_DUPLICATION", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("system|SYS_FREE_FUNCTIONS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -160,7 +162,7 @@ class CrossLanguageMetricAuditTest {
         table.put("system|SYS_PACKAGES", new double[] {1.0,1.0,2.0,1.0,1.0,1.0,1.0,1.0,2.0});
         table.put("system|SYS_PACKAGE_DEPS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("system|SYS_TYPES", new double[] {2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0});
-        table.put("system|SYS_TYPE_DEPS", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
+        table.put("system|SYS_TYPE_DEPS", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
         table.put("pkg|A", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("pkg|AVG_HIT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("pkg|AVG_NDD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -178,15 +180,15 @@ class CrossLanguageMetricAuditTest {
         table.put("pkg|PACKAGE_CYCLO", new double[] {5.0,7.0,5.0,7.0,7.0,7.0,13.0,5.0,5.0});
         table.put("pkg|PACKAGE_METHODS", new double[] {3.0,5.0,3.0,5.0,5.0,5.0,11.0,3.0,3.0});
         table.put("pkg|PACKAGE_LOC", new double[] {23.0,23.0,23.0,30.0,30.0,30.0,36.0,23.0,23.0});
-        table.put("type:Sample|ACCESSED_TYPES", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
-        table.put("type:Sample|AFD", new double[] {0.5,0.5,0.5,0.5,0.0,0.5,0.16666666666666666,0.5,0.5});
+        table.put("type:Sample|ACCESSED_TYPES", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
+        table.put("type:Sample|AFD", new double[] {0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.16666666666666666, 0.5, 0.5});
         table.put("type:Sample|AFFECTED_CALLERS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Sample|ANCESTORS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:Sample|ATFD_MAX", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
-        table.put("type:Sample|ATTR", new double[] {2.0,3.0,2.0,3.0,2.0,3.0,3.0,2.0,2.0});
+        table.put("type:Sample|ATFD_MAX", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
+        table.put("type:Sample|ATTR", new double[] {2.0, 3.0, 2.0, 3.0, 3.0, 3.0, 3.0, 2.0, 2.0});
         table.put("type:Sample|AVG_CYCLO", new double[] {2.0,1.6666666666666667,2.0,1.6666666666666667,1.6666666666666667,1.6666666666666667,1.2857142857142858,2.0,2.0});
         table.put("type:Sample|AVG_LOC", new double[] {9.5,6.0,9.5,7.666666666666667,7.666666666666667,7.666666666666667,3.857142857142857,9.5,9.5});
-        table.put("type:Sample|CBO", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
+        table.put("type:Sample|CBO", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
         table.put("type:Sample|CLIENT_CLASSES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Sample|CLUMP_PARAMS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Sample|CM", new double[] {2.0,2.0,2.0,2.0,2.0,2.0,6.0,2.0,2.0});
@@ -201,11 +203,11 @@ class CrossLanguageMetricAuditTest {
         table.put("type:Sample|DUP_LINES_SIBLING", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Sample|DUP_RATIO", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Sample|FANIN", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:Sample|FANOUT", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
-        table.put("type:Sample|FDP_MAX", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
+        table.put("type:Sample|FANOUT", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
+        table.put("type:Sample|FDP_MAX", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
         table.put("type:Sample|GAGD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Sample|HIT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:Sample|INDIRECT_DEPS", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
+        table.put("type:Sample|INDIRECT_DEPS", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
         table.put("type:Sample|INHERITED_FIELDS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Sample|INHERITED_MEMBERS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Sample|INHERITED_REFUSED", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -216,7 +218,7 @@ class CrossLanguageMetricAuditTest {
         table.put("type:Sample|IS_EXPORTED", new double[] {0.0,0.0,0.0,1.0,1.0,1.0,0.0,1.0,1.0});
         table.put("type:Sample|IS_INTERFACE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Sample|IS_STRUCT", new double[] {0.0,0.0,0.0,0.0,0.0,1.0,0.0,1.0,1.0});
-        table.put("type:Sample|LAA_MIN", new double[] {0.5,0.5,0.5,0.5,1.0,0.5,0.5,0.5,0.5});
+        table.put("type:Sample|LAA_MIN", new double[] {0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5});
         table.put("type:Sample|LCC", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,0.4666666666666667,1.0,1.0});
         table.put("type:Sample|LCOM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.5333333333333333,0.0,0.0});
         table.put("type:Sample|LCOM_H", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -239,7 +241,7 @@ class CrossLanguageMetricAuditTest {
         table.put("type:Sample|NPA", new double[] {0.0,2.0,0.0,0.0,2.0,2.0,0.0,0.0,0.0});
         table.put("type:Sample|NSTATIC", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Sample|NSTATIC_FIELDS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:Sample|RFC", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
+        table.put("type:Sample|RFC", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
         table.put("type:Sample|SHARED_ATTRIBUTES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Sample|TCC", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,0.4666666666666667,1.0,1.0});
         table.put("type:Sample|UNUSED_IMPORTS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -250,14 +252,14 @@ class CrossLanguageMetricAuditTest {
         table.put("type:Sample|NIF", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Helper|ACCESSED_TYPES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Helper|AFD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:Helper|AFFECTED_CALLERS", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
+        table.put("type:Helper|AFFECTED_CALLERS", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
         table.put("type:Helper|ANCESTORS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Helper|ATFD_MAX", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Helper|ATTR", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("type:Helper|AVG_CYCLO", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("type:Helper|AVG_LOC", new double[] {4.0,2.5,4.0,3.5,3.5,3.5,2.25,4.0,4.0});
-        table.put("type:Helper|CBO", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
-        table.put("type:Helper|CLIENT_CLASSES", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
+        table.put("type:Helper|CBO", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
+        table.put("type:Helper|CLIENT_CLASSES", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
         table.put("type:Helper|CLUMP_PARAMS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Helper|CM", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,3.0,0.0,0.0});
         table.put("type:Helper|CM_PAIRS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,3.0,0.0,0.0});
@@ -270,7 +272,7 @@ class CrossLanguageMetricAuditTest {
         table.put("type:Helper|DUP_LINES_LOCAL", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Helper|DUP_LINES_SIBLING", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Helper|DUP_RATIO", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:Helper|FANIN", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
+        table.put("type:Helper|FANIN", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
         table.put("type:Helper|FANOUT", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Helper|FDP_MAX", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Helper|GAGD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -313,26 +315,26 @@ class CrossLanguageMetricAuditTest {
         table.put("type:Helper|SHARED_ATTRIBUTES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("type:Helper|TCC", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("type:Helper|UNUSED_IMPORTS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("type:Helper|UNUSED_MEMBERS", new double[] {0.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,0.0});
+        table.put("type:Helper|UNUSED_MEMBERS", new double[] {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0});
         table.put("type:Helper|WMC", new double[] {1.0,2.0,1.0,2.0,2.0,2.0,4.0,1.0,1.0});
         table.put("type:Helper|WMC_SUB", new double[] {1.0,2.0,1.0,2.0,2.0,2.0,2.0,1.0,1.0});
         table.put("type:Helper|WOC", new double[] {1.0,2.0,1.0,2.0,2.0,2.0,4.0,1.0,1.0});
         table.put("type:Helper|NIF", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("method:Sample.run|ATFD", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
-        table.put("method:Sample.run|ATFD_W", new double[] {2.0,2.0,2.0,2.0,0.0,2.0,1.0,2.0,2.0});
+        table.put("method:Sample.run|ATFD", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
+        table.put("method:Sample.run|ATFD_W", new double[] {2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 1.0, 2.0, 2.0});
         table.put("method:Sample.run|CALLERS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Sample.run|CHAIN_LENGTH", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Sample.run|CYCLO", new double[] {3.0,3.0,3.0,3.0,3.0,3.0,3.0,3.0,3.0});
-        table.put("method:Sample.run|FDP", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
+        table.put("method:Sample.run|FDP", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
         table.put("method:Sample.run|GLOBAL_ACCESSES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("method:Sample.run|LAA", new double[] {0.5,0.5,0.5,0.5,1.0,0.5,0.5,0.5,0.5});
+        table.put("method:Sample.run|LAA", new double[] {0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5});
         table.put("method:Sample.run|LOC", new double[] {16.0,13.0,16.0,16.0,16.0,16.0,16.0,16.0,16.0});
         table.put("method:Sample.run|MAX_NESTING", new double[] {2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0});
         table.put("method:Sample.run|NLOC", new double[] {16.0,13.0,16.0,16.0,16.0,16.0,16.0,16.0,16.0});
         table.put("method:Sample.run|NPARAM", new double[] {4.0,4.0,4.0,4.0,4.0,4.0,4.0,4.0,4.0});
         table.put("method:Sample.run|RECURSIVE", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("method:Sample.run|EXTERNAL_CALLS", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
-        table.put("method:Sample.run|EXTERNAL_TYPES", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
+        table.put("method:Sample.run|EXTERNAL_CALLS", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
+        table.put("method:Sample.run|EXTERNAL_TYPES", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
         table.put("method:Sample.step|ATFD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Sample.step|ATFD_W", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Sample.step|CALLERS", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
@@ -350,7 +352,7 @@ class CrossLanguageMetricAuditTest {
         table.put("method:Sample.step|EXTERNAL_TYPES", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Helper.add|ATFD", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Helper.add|ATFD_W", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
-        table.put("method:Helper.add|CALLERS", new double[] {1.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0,1.0});
+        table.put("method:Helper.add|CALLERS", new double[] {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
         table.put("method:Helper.add|CHAIN_LENGTH", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
         table.put("method:Helper.add|CYCLO", new double[] {1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0});
         table.put("method:Helper.add|FDP", new double[] {0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0});
