@@ -398,20 +398,20 @@ default package had none; see G32).
 | Measure | Value |
 |---|---|
 | the size of the corpus | 2678 files / about 1 076 000 lines of source |
-| the size of the model | 173 packages / 9 220 types / 60 148 members / 5 812 free functions / 804 825 lines of code |
-| the time of the analysis | 307 seconds for the analysis alone (`-Xmx6g`, JDK 25.0.2), about 0.11 seconds per file |
-| the completeness of the model | 99.52% (328 765 references, 1 574 unresolved) |
-| the defects found | 20 564, covering 37 kinds of code smell |
-| the QDI | 44 577.39, 55.39 per thousand lines (64.51 per thousand effective lines) |
+| the size of the model | 173 packages / 9 220 types / 67 221 members / 6 395 free functions / 803 985 lines of code |
+| the time of the analysis | 331 seconds for the analysis alone (`-Xmx6g`, JDK 25.0.2), about 0.12 seconds per file |
+| the completeness of the model | 99.63% (341 503 references, 1 275 unresolved) |
+| the defects found | 21 157, covering 37 kinds of code smell |
+| the QDI | 46393.34, 57.70 per thousand lines (67.22 per thousand effective lines) |
 
-That 99.52% is what the resolver reaches on the whole library now: the type references and the
-global accesses are at 100%, the calls at 99.46% and the attributes at 99.51%. The 1 574 that are
+That 99.63% is what the resolver reaches on the whole library now: the type references and the
+global accesses are at 100%, the calls at 99.49% and the attributes at 99.88%. The 1 275 that are
 left point outside the scope of the analysis (the functions that C implements, the packages of
 third parties, the objects that are injected at run time).
 
 The first pass over this corpus **did not finish**: the resolver followed two variables that call
 each other in a circle until the stack ran out. After the repair one pass over the whole library
-takes 307 seconds with the report of the run (see the Metric Definitions, §12.1 and §11, items 32 to 40).
+takes 331 seconds with the report of the run (see the Metric Definitions, §12.1 and §11, items 32 to 40).
 
 **The call index of the system.** Five measures ask the same question of the whole system: how many
 members call a member of this type, how many types call this type, how many members of this type
@@ -422,4 +422,4 @@ corpus of 9 220 types and 65 960 members that is tens of millions of searches. T
 callers of each member is built once now (`MetricContext.callersByCallee`), and the five measures
 read it. The numbers do not move - the index answers the question the search answered, and the two
 runs of the same corpus wrote the same report field by field - and the analysis of the corpus takes
-307 seconds now, against the 707 seconds of the same measurement before the index.
+331 seconds now, against the 707 seconds of the same measurement before the index.
