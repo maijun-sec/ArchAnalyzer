@@ -15,7 +15,7 @@
 | 坏味道 | **38 种**（37 条规则 + 架构层的循环依赖） | 超过 inFusion 的 24 种 |
 | 语言前端 | Java（java-parser）、C/C++（libclang）、Python（CPython ast）、TypeScript / JavaScript（TS 编译器）、ArkTS（ArkTS 官方编译器）、Kotlin（Kotlin 编译器）、Go（内置 ANTLR 文法，含 Go 1.18 泛型）、Rust（内置 ANTLR 文法，含 trait、宏与泛型） | 平级、主代码互不引用，只共享 core（仅测试域互相依赖） |
 | 报告 | JSON（机器契约）+ HTML（自包含评审页）+ 依赖地图、城市图与继承关系图（各独立一页） | 同一份数据的五种看法 |
-| 测试 | 1590 个 | core 389 / java 76 / cxx 85 / python 410 / typescript 208 / arkts 104 / kotlin 99 / go 100 / rust 71 / audit 48（含跨语言一致性核对、模型往返无损核对、113 个指标 id 的绝对真值核对、第一个程序的 113 个度量 id 在九种语言下的逐格取值表（208 格、1872 个数）、第二个程序在九种语言下的同一张表（807 格、7193 个数）、第三个程序——reach 程序，放着另两个程序从未触及的那十三个度量——在九种语言下的同一张表、第四个程序——facets 程序，放着另三个程序从未触及的那些方面——在九种语言下的同一张表、第二个程序的手算真值、九种语言报告层的 1767 个数、Java / TypeScript / JavaScript / Python / C/C++ / ArkTS / Kotlin / Go 八门语言的规则样例在 740 条发现上的逐条核对、Rust 的 36 条规则在 111 条发现上的逐条核对、八种语言里钉住复杂度判定点的 27 例，以及 113 个度量在九种语言里的能力矩阵——1017 格，每一格一个判定与它的依据，以及规则对照一份植入缺陷语料的标定——40 个包里的 50 个缺陷，Java 规则集的 36 条规则查准率与查全率各为 100%） |
+| 测试 | 1599 个 | core 389 / java 76 / cxx 85 / python 410 / typescript 217 / arkts 104 / kotlin 99 / go 100 / rust 71 / audit 48（含跨语言一致性核对、模型往返无损核对、113 个指标 id 的绝对真值核对、第一个程序的 113 个度量 id 在九种语言下的逐格取值表（217 格、1953 个数）、第二个程序在九种语言下的同一张表（807 格、7193 个数）、第三个程序——reach 程序，放着另两个程序从未触及的那十四个度量——在九种语言下的同一张表、第四个程序——facets 程序，放着另三个程序从未触及的那些方面——在九种语言下的同一张表、第二个程序的手算真值、九种语言报告层的 1767 个数、Java / TypeScript / JavaScript / Python / C/C++ / ArkTS / Kotlin / Go 八门语言的规则样例在 740 条发现上的逐条核对、Rust 的 36 条规则在 111 条发现上的逐条核对、八种语言里钉住复杂度判定点的 27 例，以及 113 个度量在九种语言里的能力矩阵——1017 格，每一格一个判定与它的依据，以及规则对照一份植入缺陷语料的标定——40 个包里的 50 个缺陷，Java 规则集的 36 条规则查准率与查全率各为 100%） |
 
 > **度量口径**：每个度量的定义、文献出处与有意为之的偏差，写在
 > [`metric-definitions.md`](metric-definitions.md)。阈值标定过程也记在同一份文档里。
@@ -543,7 +543,7 @@ TCC 的 P10；样本不足时回退到学术基线）。报告头部会写明本
 | [`cpp-frontend-guide.md`](cpp-frontend-guide.md) | C++ 前端的实现记录与实测 ABI 结论 |
 | [`frontend-capability-audit.md`](frontend-capability-audit.md) | 九种语言前端能力审计：每种语言能测什么、测不了什么、为什么 |
 | [`metric-capability-audit.md`](metric-capability-audit.md) | 度量能力审计：113 个度量在九种语言里各自能表示什么意思——1017 格，每一格一个判定——以及它查出的欠缺 |
-| [`metric-audit.md`](metric-audit.md) | 度量审计：113 个度量 id 逐格取值（第一个程序 208 格、1872 个数，第二个程序 807 格、7193 个数，第三个程序的十三个度量与第四个程序的十一个度量，都写成九种语言），以及审计查出的事 |
+| [`metric-audit.md`](metric-audit.md) | 度量审计：113 个度量 id 逐格取值（第一个程序 217 格、1953 个数，第二个程序 807 格、7193 个数，第三个程序的十四个度量与第四个程序的十一个度量，都写成九种语言），以及审计查出的事 |
 | [`rust-support.md`](rust-support.md) | Rust 支持：三个文法选项的评估、文法在 28 个真实 crate 上的实测、Rust 逼出来的两个模型决定、做出来的东西、规则的真值与极限 |
 | [`language-frontend-roadmap.md`](language-frontend-roadmap.md) | 下一轮语言支持清单（JS / TS / ArkTS / Kotlin / Go）、前端形态与模型契约、顺序与风险 |
 | [`infusion-mechanics-and-plan.md`](infusion-mechanics-and-plan.md) | inFusion 三段式推理引擎的完整机制剖析、24 类缺陷的判据与阈值来源、Java 语境下的实现映射表 |

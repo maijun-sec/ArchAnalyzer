@@ -5,7 +5,7 @@
 > **问题**：核心里的 113 个度量 id，有没有哪一个在九个前端中的某一个里算不出来，或者没人核对？
 >
 > **方法**：把核心的注册表读出来，把九个前端各自拿同一个程序（用各自的语言写）跑一遍，把这个程序每个实体的每个度量在九种语言下的值都记下来。
-> 结果是一张 208 格、1872 个数的表，而且它住在代码里：模块 `arch-analyzer-audit` 放着这个程序和那张表，
+> 结果是一张 217 格、1953 个数的表，而且它住在代码里：模块 `arch-analyzer-audit` 放着这个程序和那张表，
 > 以及把它和九个前端的实际输出逐格比对的测试。
 
 ## 1. 审计了什么
@@ -17,15 +17,15 @@
 | 前端 | Java、C/C++、Python、TypeScript、JavaScript、ArkTS、Kotlin、Go、Rust |
 | 程序 | 仓库里的跨语言样例，用九种语言各写一遍 |
 | 参与比对的实体 | 系统、包、两个类型和它们三个方法（7 个实体） |
-| 格数 | **208**（每个实体上适用的每一个度量） |
-| 数字个数 | **1872**（208 格 x 9 种语言） |
+| 格数 | **217**（每个实体上适用的每一个度量） |
+| 数字个数 | **1953**（217 格 x 9 种语言） |
 | 第二个程序 | **形状**程序：三层继承、一个契约和实现它的类型、一个枚举、模块的计数器、一个递归、两个同体成员、一次跨包调用 —— 同样写成九种语言 |
 | 第二个程序的实体 | 系统、核心包、十个类型和它们六个方法（17 个实体） |
 | 第二个程序的格数 | **807** |
 | 第二个程序的数字个数 | **7193**（807 格 x 9 种语言，其中 70 个是空的，因为 JavaScript 的程序里没有枚举） |
 | 第三个程序 | **reach** 程序：在另一个调用的结果上再调用、总在一起走的一组参数类型、从另一个包的类型取数据的类型、读了另一个包全局变量的类型、写着同样行的两个类型、读了祖先字段的成员、静态成员、被三个类型读的属性、模块作用域上的函数 —— 同样写成九种语言 |
-| 第三个程序的格数 | **12**（另两个程序从未触及的那十二个度量） |
-| 第三个程序的数字个数 | **108**（12 格 x 9 种语言） |
+| 第三个程序的格数 | **14**（另两个程序从未触及的那十四个度量） |
+| 第三个程序的数字个数 | **126**（14 格 x 9 种语言） |
 | 第四个程序 | **facets** 程序：一个带访问器的类型、一个基类和覆盖它成员的类型、状态被另一个包读的类型、一起出行的那一对参数中的第二个类型、在有抽象类的语言里是抽象类的类型、在有类型别名的语言里是别名的类型、读同样那一对参数的三个读者，以及给它们填参数的调用者 —— 同样写成九种语言 |
 | 第四个程序的格数 | **11**（另三个程序从未触及的那些度量） |
 | 第四个程序的数字个数 | **99**（11 格 x 9 种语言） |
@@ -74,8 +74,8 @@ class Helper {
 | 问题 | 答案 |
 |---|---|
 | 有没有哪个度量是某个前端算不出来的？ | **没有。** 113 个 id 在九种语言里、对每个适用作用域的实体都算得出来。 |
-| 有没有哪个度量抛异常，或者返回值不是一个数？ | **没有。** 1872 个数里没有一个是 `NaN`、无穷或缺失。 |
-| 九种语言一致吗？ | **208 格里有 129 格在九种语言下完全相同。** 其余 79 格有差别，每一处都是语言的事实。 |
+| 有没有哪个度量抛异常，或者返回值不是一个数？ | **没有。** 1953 个数里没有一个是 `NaN`、无穷或缺失。 |
+| 九种语言一致吗？ | **217 格里有 156 格在九种语言下完全相同。** 其余 61 格有差别，每一处都是语言的事实。 |
 | 有没有哪个度量从来没有跟别的语言比对过，因此会悄悄漂移？ | **没有。** 那张表住在 `arch-analyzer-audit` 模块的测试里；以后往核心里加一个度量而没进表，构建就会失败。 |
 | 每个度量在每一种语言里是不是同一个意思？ | **不是，而且写下来了。** 能力审计给 1017 格各下一个判定——964 格完整、没有一格退化、53 格不适用、没有一格不可靠——判定由测试跟文档逐格比对（`metric-capability-audit.md`）。 |
 | 会不会有一个度量算出的数不是它说的那个数？ | **一格也不会。** 第一次审计找到过三格：Python 的全局数据三个度量是照着成员正文的文本扫出来的，而这次扫描把自己类型的属性当成了同名全局变量的读（D86）。Python 的全局数据现在是从语法树读的，第二次审计没有再找到别的。 |
@@ -86,11 +86,11 @@ class Helper {
 |---|---|---|
 | Go | **6** | Go 里不导出的成员用小写字母开头，所以公开成员数是 0；Go 的类型是导出的结构体，而 Java 的类型不是导出的类 |
 | C/C++ | **2** | C++ 在文件之上还有一层命名空间，所以系统里有两个包；结构体的状态是公开的，所以公开属性数是 1 |
-| TypeScript | **33** | 构造函数是写出来的，因此是成员；类型是导出的；实例的属性是公开的 |
-| ArkTS | **36** | 同 TypeScript，另外 ArkTS 的类型是结构体 |
-| Python | **37** | 构造函数是写出来的，因此是成员；实例的属性是公开的；函数体没有大括号 |
-| Kotlin | **46** | 编译器为每个属性写出访问器，访问器是成员 |
-| JavaScript | **54** | 程序里没有填参数的调用，接收者的类型因此推不出来，整族耦合度量都是 0 |
+| TypeScript | **34** | 构造函数是写出来的，因此是成员；类型是导出的；实例的属性是公开的 |
+| ArkTS | **37** | 同 TypeScript，另外 ArkTS 的类型是结构体 |
+| Python | **38** | 构造函数是写出来的，因此是成员；实例的属性是公开的；函数体没有大括号 |
+| Kotlin | **47** | 编译器为每个属性写出访问器，访问器是成员 |
+| JavaScript | **35** | 程序里没有填参数的调用，接收者的类型因此取自它上面被调用的那些成员；这个程序的耦合与别的语言一样 |
 | Rust | **5** | 文件是包之上的模块，所以系统里有两个包；Rust 的类型是导出的结构体，而 Java 的类型不是导出的类 |
 
 ## 3. 审计查出的事
@@ -264,7 +264,7 @@ TypeScript 家族也得了同一条规矩：编译器认识、而声明在项目
 | Kotlin | **96** | 编译器为每个属性写出访问器、为每个类型写出构造器，访问器是成员；它们也是子类的可继承成员 |
 | Rust | **74** | Rust 没有类继承，类型是导出的结构体，模块的状态是 `static`，访问器看函数体决定，trait 实现里的成员是私有的；可继承的成员读出零 |
 
-第三个程序 —— reach 程序 —— 有它自己的一张表：**12 格、108 个数**，覆盖另两个程序从未触及的那十二个度量。
+第三个程序 —— reach 程序 —— 有它自己的一张表：**14 格、126 个数**，覆盖另两个程序从未触及的那十四个度量。
 它在 `ReachMetricAuditTest` 里，每一格在九种语言下都相同。
 
 第四个程序 —— facets 程序 —— 也有一张自己的表：**11 格、99 个数**，覆盖另三个程序从未触及的那些方面。
@@ -286,8 +286,8 @@ TypeScript 家族也得了同一条规矩：编译器认识、而声明在项目
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | system | SYS_ABSTRACTNESS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | system | SYS_AVG_COMPLEXITY | 1.6667 | 1.4 | 1.6667 | 1.4 | 1.4 | 1.4 | 1.1818 | 1.6667 | 1.6667 |
-| system | SYS_AVG_FANOUT | 0.3333 | 0.2 | 0.3333 | 0.2 | 0 | 0.2 | 0.0909 | 0.3333 | 0.3333 |
-| system | SYS_CALLS | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
+| system | SYS_AVG_FANOUT | 0.3333 | 0.2 | 0.3333 | 0.2 | 0.2 | 0.2 | 0.0909 | 0.3333 | 0.3333 |
+| system | SYS_CALLS | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | system | SYS_COMPLEXITY | 5 | 7 | 5 | 7 | 7 | 7 | 13 | 5 | 5 |
 | system | SYS_DUPLICATION | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | system | SYS_FREE_FUNCTIONS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -298,7 +298,7 @@ TypeScript 家族也得了同一条规矩：编译器认识、而声明在项目
 | system | SYS_PACKAGES | 1 | 1 | 2 | 1 | 1 | 1 | 1 | 1 | 2 |
 | system | SYS_PACKAGE_DEPS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | system | SYS_TYPES | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
-| system | SYS_TYPE_DEPS | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
+| system | SYS_TYPE_DEPS | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | pkg | A | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pkg | AVG_HIT | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pkg | AVG_NDD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -306,22 +306,25 @@ TypeScript 家族也得了同一条规矩：编译器认识、而声明在项目
 | pkg | CE | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pkg | D | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | pkg | DESCENDANT_RATIO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pkg | DUP_LINES_PACKAGE | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pkg | IF | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pkg | MAX_DEP_IF | -1 | -1 | -1 | -1 | -1 | -1 | -1 | -1 | -1 |
 | pkg | MIF | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pkg | NOC | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
 | pkg | NOC_TREE | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
+| pkg | PACKAGE_ATTRIBUTES | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 |
 | pkg | PACKAGE_CYCLO | 5 | 7 | 5 | 7 | 7 | 7 | 13 | 5 | 5 |
+| pkg | PACKAGE_METHODS | 3 | 5 | 3 | 5 | 5 | 5 | 11 | 3 | 3 |
 | pkg | PACKAGE_LOC | 23 | 23 | 23 | 30 | 30 | 30 | 36 | 23 | 23 |
-| type:Sample | ACCESSED_TYPES | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
-| type:Sample | AFD | 0.5 | 0.5 | 0.5 | 0.5 | 0 | 0.5 | 0.1667 | 0.5 | 0.5 |
+| type:Sample | ACCESSED_TYPES | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| type:Sample | AFD | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 | 0.1667 | 0.5 | 0.5 |
 | type:Sample | AFFECTED_CALLERS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | ANCESTORS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| type:Sample | ATFD_MAX | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
-| type:Sample | ATTR | 2 | 3 | 2 | 3 | 2 | 3 | 3 | 2 | 2 |
+| type:Sample | ATFD_MAX | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| type:Sample | ATTR | 2 | 3 | 2 | 3 | 3 | 3 | 3 | 2 | 2 |
 | type:Sample | AVG_CYCLO | 2 | 1.6667 | 2 | 1.6667 | 1.6667 | 1.6667 | 1.2857 | 2 | 2 |
 | type:Sample | AVG_LOC | 9.5 | 6 | 9.5 | 7.6667 | 7.6667 | 7.6667 | 3.8571 | 9.5 | 9.5 |
-| type:Sample | CBO | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
+| type:Sample | CBO | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | type:Sample | CLIENT_CLASSES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | CLUMP_PARAMS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | CM | 2 | 2 | 2 | 2 | 2 | 2 | 6 | 2 | 2 |
@@ -336,12 +339,14 @@ TypeScript 家族也得了同一条规矩：编译器认识、而声明在项目
 | type:Sample | DUP_LINES_SIBLING | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | DUP_RATIO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | FANIN | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| type:Sample | FANOUT | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
-| type:Sample | FDP_MAX | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
+| type:Sample | FANOUT | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| type:Sample | FDP_MAX | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | type:Sample | GAGD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | HIT | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| type:Sample | INDIRECT_DEPS | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
+| type:Sample | INDIRECT_DEPS | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | type:Sample | INHERITED_FIELDS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | INHERITED_MEMBERS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | INHERITED_REFUSED | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | INHERITED_OPS_USED | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | INHERITED_USED | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | IS_ABSTRACT | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -349,7 +354,7 @@ TypeScript 家族也得了同一条规矩：编译器认识、而声明在项目
 | type:Sample | IS_EXPORTED | 0 | 0 | 0 | 1 | 1 | 1 | 0 | 1 | 1 |
 | type:Sample | IS_INTERFACE | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | IS_STRUCT | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 | 1 |
-| type:Sample | LAA_MIN | 0.5 | 0.5 | 0.5 | 0.5 | 1 | 0.5 | 0.5 | 0.5 | 0.5 |
+| type:Sample | LAA_MIN | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 |
 | type:Sample | LCC | 1 | 1 | 1 | 1 | 1 | 1 | 0.4667 | 1 | 1 |
 | type:Sample | LCOM | 0 | 0 | 0 | 0 | 0 | 0 | 0.5333 | 0 | 0 |
 | type:Sample | LCOM_H | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -359,7 +364,6 @@ TypeScript 家族也得了同一条规矩：编译器认识、而声明在项目
 | type:Sample | MAX_NESTING | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
 | type:Sample | NCM | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | NDD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| type:Sample | NIF | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | NLOC | 19 | 18 | 19 | 23 | 23 | 23 | 27 | 19 | 19 |
 | type:Sample | NNEW | 2 | 2 | 2 | 2 | 2 | 2 | 6 | 2 | 2 |
 | type:Sample | NOA | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
@@ -373,7 +377,7 @@ TypeScript 家族也得了同一条规矩：编译器认识、而声明在项目
 | type:Sample | NPA | 0 | 2 | 0 | 0 | 2 | 2 | 0 | 0 | 0 |
 | type:Sample | NSTATIC | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | NSTATIC_FIELDS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| type:Sample | RFC | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
+| type:Sample | RFC | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | type:Sample | SHARED_ATTRIBUTES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | TCC | 1 | 1 | 1 | 1 | 1 | 1 | 0.4667 | 1 | 1 |
 | type:Sample | UNUSED_IMPORTS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -381,16 +385,17 @@ TypeScript 家族也得了同一条规矩：编译器认识、而声明在项目
 | type:Sample | WMC | 4 | 5 | 4 | 5 | 5 | 5 | 9 | 4 | 4 |
 | type:Sample | WMC_SUB | 4 | 5 | 4 | 5 | 5 | 5 | 5 | 4 | 4 |
 | type:Sample | WOC | 4 | 5 | 4 | 5 | 5 | 5 | 9 | 4 | 4 |
+| type:Sample | NIF | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | ACCESSED_TYPES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | AFD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| type:Helper | AFFECTED_CALLERS | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
+| type:Helper | AFFECTED_CALLERS | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | type:Helper | ANCESTORS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | ATFD_MAX | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | ATTR | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | type:Helper | AVG_CYCLO | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | type:Helper | AVG_LOC | 4 | 2.5 | 4 | 3.5 | 3.5 | 3.5 | 2.25 | 4 | 4 |
-| type:Helper | CBO | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
-| type:Helper | CLIENT_CLASSES | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
+| type:Helper | CBO | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| type:Helper | CLIENT_CLASSES | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | type:Helper | CLUMP_PARAMS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | CM | 0 | 0 | 0 | 0 | 0 | 0 | 3 | 0 | 0 |
 | type:Helper | CM_PAIRS | 0 | 0 | 0 | 0 | 0 | 0 | 3 | 0 | 0 |
@@ -403,13 +408,15 @@ TypeScript 家族也得了同一条规矩：编译器认识、而声明在项目
 | type:Helper | DUP_LINES_LOCAL | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | DUP_LINES_SIBLING | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | DUP_RATIO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| type:Helper | FANIN | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
+| type:Helper | FANIN | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | type:Helper | FANOUT | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | FDP_MAX | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | GAGD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | HIT | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | INDIRECT_DEPS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | INHERITED_FIELDS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | INHERITED_MEMBERS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | INHERITED_REFUSED | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | INHERITED_OPS_USED | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | INHERITED_USED | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | IS_ABSTRACT | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -427,7 +434,6 @@ TypeScript 家族也得了同一条规矩：编译器认识、而声明在项目
 | type:Helper | MAX_NESTING | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | NCM | 1 | 1 | 1 | 1 | 1 | 1 | 0 | 1 | 1 |
 | type:Helper | NDD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| type:Helper | NIF | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | NLOC | 4 | 5 | 4 | 7 | 7 | 7 | 9 | 4 | 4 |
 | type:Helper | NNEW | 1 | 1 | 1 | 1 | 1 | 1 | 3 | 1 | 1 |
 | type:Helper | NOA | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
@@ -445,23 +451,26 @@ TypeScript 家族也得了同一条规矩：编译器认识、而声明在项目
 | type:Helper | SHARED_ATTRIBUTES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | TCC | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | type:Helper | UNUSED_IMPORTS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| type:Helper | UNUSED_MEMBERS | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 |
+| type:Helper | UNUSED_MEMBERS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | WMC | 1 | 2 | 1 | 2 | 2 | 2 | 4 | 1 | 1 |
 | type:Helper | WMC_SUB | 1 | 2 | 1 | 2 | 2 | 2 | 2 | 1 | 1 |
 | type:Helper | WOC | 1 | 2 | 1 | 2 | 2 | 2 | 4 | 1 | 1 |
-| method:Sample.run | ATFD | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
-| method:Sample.run | ATFD_W | 2 | 2 | 2 | 2 | 0 | 2 | 1 | 2 | 2 |
+| type:Helper | NIF | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Sample.run | ATFD | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| method:Sample.run | ATFD_W | 2 | 2 | 2 | 2 | 2 | 2 | 1 | 2 | 2 |
 | method:Sample.run | CALLERS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | method:Sample.run | CHAIN_LENGTH | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | method:Sample.run | CYCLO | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 |
-| method:Sample.run | FDP | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
+| method:Sample.run | FDP | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | method:Sample.run | GLOBAL_ACCESSES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| method:Sample.run | LAA | 0.5 | 0.5 | 0.5 | 0.5 | 1 | 0.5 | 0.5 | 0.5 | 0.5 |
+| method:Sample.run | LAA | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 |
 | method:Sample.run | LOC | 16 | 13 | 16 | 16 | 16 | 16 | 16 | 16 | 16 |
 | method:Sample.run | MAX_NESTING | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
 | method:Sample.run | NLOC | 16 | 13 | 16 | 16 | 16 | 16 | 16 | 16 | 16 |
 | method:Sample.run | NPARAM | 4 | 4 | 4 | 4 | 4 | 4 | 4 | 4 | 4 |
 | method:Sample.run | RECURSIVE | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Sample.run | EXTERNAL_CALLS | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| method:Sample.run | EXTERNAL_TYPES | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | method:Sample.step | ATFD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | method:Sample.step | ATFD_W | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | method:Sample.step | CALLERS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -475,9 +484,11 @@ TypeScript 家族也得了同一条规矩：编译器认识、而声明在项目
 | method:Sample.step | NLOC | 3 | 2 | 3 | 3 | 3 | 3 | 3 | 3 | 3 |
 | method:Sample.step | NPARAM | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | method:Sample.step | RECURSIVE | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Sample.step | EXTERNAL_CALLS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Sample.step | EXTERNAL_TYPES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | method:Helper.add | ATFD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | method:Helper.add | ATFD_W | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| method:Helper.add | CALLERS | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
+| method:Helper.add | CALLERS | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | method:Helper.add | CHAIN_LENGTH | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | method:Helper.add | CYCLO | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | method:Helper.add | FDP | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -488,13 +499,15 @@ TypeScript 家族也得了同一条规矩：编译器认识、而声明在项目
 | method:Helper.add | NLOC | 4 | 3 | 4 | 4 | 4 | 4 | 4 | 4 | 4 |
 | method:Helper.add | NPARAM | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | method:Helper.add | RECURSIVE | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Helper.add | EXTERNAL_CALLS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Helper.add | EXTERNAL_TYPES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 ## 6. 这张表怎么保持可信
 
-模块 `arch-analyzer-audit` 放着九种语言写的程序，以及把那张表和九个前端的输出逐格比对的测试。测试有四个用例，第二个程序在 `ShapesMetricAuditTest` 里有同样的四个，第三个程序——reach 程序，放着另两个程序从未触及的那十二个度量——在 `ReachMetricAuditTest` 里有它自己的四个，
+模块 `arch-analyzer-audit` 放着九种语言写的程序，以及把那张表和九个前端的输出逐格比对的测试。测试有四个用例，第二个程序在 `ShapesMetricAuditTest` 里有同样的四个，第三个程序——reach 程序，放着另两个程序从未触及的那十四个度量——在 `ReachMetricAuditTest` 里有它自己的四个，
 第四个程序——facets 程序，放着另三个程序从未触及的那些方面——在 `FacetsMetricAuditTest` 里有它自己的四个：
 
-1. **程序里的每个度量在每种语言下的值都等于表里的值** —— 1872 个数逐个比；
+1. **程序里的每个度量在每种语言下的值都等于表里的值** —— 1953 个数逐个比；
 2. **注册表里的每个度量都在表里** —— 以后往核心里加的度量没进表，构建就失败；
 3. **跟 Java 不同的度量就是审计写下来的那些** —— 每种语言不同的格数被钉住，前端的行为一变，文档就得跟着改；
 4. **任何一种语言里都没有度量缺失** —— 注册表里的每个度量都在每种语言的每个实体上算一遍，每个值都得是数。
@@ -520,6 +533,6 @@ TypeScript 家族也得了同一条规矩：编译器认识、而声明在项目
 | 跟手算数字比对过的度量 | 113 个全部在核心的手工模型上比过，其中 52 到 54 个在八个前端各自的真实样例上又比了一遍 |
 | 类型没写下来的 JavaScript 项目的耦合 | **已补上。** 参数的类型从填它的调用点取，facets 程序的 JavaScript 耦合与同一程序的 Java 耦合相同（D72） |
 | 能说出规则集漏了多少发现的语料 | 仍然缺（F3） |
-| 这个样例没有碰到的度量 —— 继承族、枚举、全局量、重复代码 | **已补上。** 审计的第二个程序 —— 形状 —— 有三层继承、一个契约、一个枚举、模块的计数器、一个递归和七行的复制，写成八种语言：**807 格、7193 个数**跨语言比对，Java 程序里的真值在 `ShapesGroundTruthTest` 里手算。第三个程序放着另两个程序从未触及的那十二个度量，第四个程序放着另三个程序从未触及的那些方面 |
+| 这个样例没有碰到的度量 —— 继承族、枚举、全局量、重复代码 | **已补上。** 审计的第二个程序 —— 形状 —— 有三层继承、一个契约、一个枚举、模块的计数器、一个递归和七行的复制，写成八种语言：**807 格、7193 个数**跨语言比对，Java 程序里的真值在 `ShapesGroundTruthTest` 里手算。第三个程序放着另两个程序从未触及的那十四个度量，第四个程序放着另三个程序从未触及的那些方面 |
 | Rust 前端 | **已补上。** 路线量过了（Rust 的 ANTLR 文法读得懂 28 个真实 crate 里 92.7 % 的文件，六处补丁写在文档里），Rust 逼出来的两个决定写进了度量口径（§24），前端存在，Rust 是第二个程序那张表的第九列 |
 | 九种语言里度量的能力 | **已补上。** 第三次审计问每一个度量在九种语言里能表示什么意思，给 1017 格各下一个判定：964 格完整、没有一格退化、53 格不适用、没有一格不可靠。矩阵住在模块的测试里并与文档逐格比对，两者不会走岔。它找到的欠缺是 **D81 到 D86**，第二遍又找到 **D87 到 D89**，第三遍找到 **D90 到 D92**，十二个都已修完（`metric-capability-audit.md`） |

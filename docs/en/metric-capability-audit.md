@@ -34,7 +34,7 @@
 | Degraded | **0** |
 | Not applicable | **53** |
 | Unreliable | **0** |
-| Programs | the cross program, the shapes program, the reach program and the facets program of the audit - the third one holds the thirteen measures that the two other programs never reach, and the fourth one holds the facets that the three other programs never reach - and five little programs that hold one fact each |
+| Programs | the cross program, the shapes program, the reach program and the facets program of the audit - the third one holds the fourteen measures that the two other programs never reach, and the fourth one holds the facets that the three other programs never reach - and five little programs that hold one fact each |
 | The matrix lives in | `MetricCapabilityAuditTest` of the module `arch-analyzer-audit` |
 
 The three verdicts mean this:
@@ -306,7 +306,7 @@ type of another package, a type that reads a global variable of another package,
 that write the same lines, two types that share a supertype and write the same lines, a
 member that reads a field of an ancestor, a static member, an attribute that three types read, a function at the scope of the
 module and a block of lines that two packages write the same way - and it is written in all
-nine languages. Its table has thirteen rows and nine languages, and the test that holds it is
+nine languages. Its table has fourteen rows and nine languages, and the test that holds it is
 `ReachMetricAuditTest`.
 
 **The fourth program of the audit - the facets program - was written for the facets that

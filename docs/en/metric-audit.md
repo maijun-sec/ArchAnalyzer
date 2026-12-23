@@ -7,7 +7,7 @@
 >
 > **Method**: the registry of the core was read, the nine frontends were run over the same
 > program in their own language, and the value of every measure of every entity of that program
-> was written down for each of the nine languages. The result is a table of 208 cells and 1872
+> was written down for each of the nine languages. The result is a table of 217 cells and 1953
 > numbers, and it lives in the code: the module `arch-analyzer-audit` holds the program and the
 > test that compares the table with what the nine frontends produce.
 
@@ -20,15 +20,15 @@
 | Frontends | Java, C/C++, Python, TypeScript, JavaScript, ArkTS, Kotlin, Go, Rust |
 | Program | the cross-language sample of the repository, written in all nine languages |
 | Entities compared | the system, the package, the two types and three of their methods (7 entities) |
-| Cells | **208** (every measure that applies to one of the seven entities) |
-| Numbers | **1872** (208 cells x 9 languages) |
+| Cells | **217** (every measure that applies to one of the seven entities) |
+| Numbers | **1953** (217 cells x 9 languages) |
 | Second program | the **shapes** program: a hierarchy of three types, a contract and the type that keeps it, an enumeration, the counter of the module, a recursion, two members with the same body and a call across the packages - written in all nine languages as well |
 | Entities of the second program | the system, the package of the core, ten types and six of their members (17 entities) |
 | Cells of the second program | **807** |
 | Numbers of the second program | **7193** (807 cells x 9 languages, of which 70 are empty because JavaScript has no enumeration in the program) |
 | Third program | the **reach** program: a call made on the result of another call, a group of parameter types that travel together, a type that takes its data from a type of another package, a type that reads a global variable of another package, two types that write the same lines, a member that reads a field of an ancestor, a static member and a function at the scope of the module - written in all nine languages as well |
-| Cells of the third program | **12** (the twelve measures that the two other programs never reach) |
-| Numbers of the third program | **108** (12 cells x 9 languages) |
+| Cells of the third program | **14** (the fourteen measures that the two other programs never reach) |
+| Numbers of the third program | **126** (14 cells x 9 languages) |
 | Fourth program | the **facets** program: a type with an accessor, a base type and the type that overrides its member, a type whose data the other package reads, the second type of a pair of parameters that travel together, a type that is abstract in the language that has abstract classes, a type that is an alias in the language that has type aliases, three readers that take the same pair and the caller that fills their parameters - written in all nine languages as well |
 | Cells of the fourth program | **11** (the measures of the facets that the three other programs never reach) |
 | Numbers of the fourth program | **99** (11 cells x 9 languages) |
@@ -78,8 +78,8 @@ class Helper {
 | Question | Answer |
 |---|---|
 | Is there a measure that one of the nine frontends does not compute? | **No.** Every one of the 113 ids computes in every one of the nine languages, on every entity of the right scope. |
-| Is there a measure that throws, or that returns a value that is not a number? | **No.** Not one of the 1872 numbers is `NaN`, infinite or missing. |
-| Do the nine languages agree? | **129 of the 208 cells are the same in all nine languages.** The other 79 differ, and every one of them is a fact of the language. |
+| Is there a measure that throws, or that returns a value that is not a number? | **No.** Not one of the 1953 numbers is `NaN`, infinite or missing. |
+| Do the nine languages agree? | **156 of the 217 cells are the same in all nine languages.** The other 61 differ, and every one of them is a fact of the language. |
 | Is a measure that is never compared with another language able to drift? | **No.** The table lives in the test of the module `arch-analyzer-audit`, and a measure that is added to the core later fails the build until it is in the table. |
 | Does every measure mean the same thing in every language? | **No, and it is written down.** The capability audit gives a verdict for each of the 972 cells - 919 full, no degraded cell at all, 53 not applicable and none unreliable - and the verdict is compared with the documentation by the test (`metric-capability-audit.md`). |
 | Can a measure compute a number that does not mean what it says? | **No cell can.** The first run of the audit found three that could - the three measures of the global data of Python, which were computed from a text scan of the body of the member and took an attribute of the own type for a read of the global variable of the same name (D86). The global data of Python is read from the parse tree now, and the second run of the audit found no other. |
@@ -90,11 +90,11 @@ The counts of the cells that differ from the column of Java:
 |---|---|---|
 | Go | **6** | Go writes a member that is not exported with a small letter, so the number of the public members is zero; and a type of Go is a structure that is exported, where Java has a class that is not |
 | C/C++ | **2** | C++ has a namespace above the file, so the system holds two packages; the state of a structure is public, so the number of the public attributes is one |
-| TypeScript | **33** | the constructor is written down and is a member; the types are exported; the attributes of an instance are public |
-| ArkTS | **36** | as TypeScript, and the type of ArkTS is a structure |
-| Python | **37** | the constructor is written down and is a member; the attributes of an instance are public; a body has no braces |
-| Kotlin | **46** | the compiler writes an accessor for every property, and the accessor is a member |
-| JavaScript | **54** | the program holds no call that fills the parameter, so the type of the receiver is unknown and the whole family of the coupling stays at zero |
+| TypeScript | **34** | the constructor is written down and is a member; the types are exported; the attributes of an instance are public |
+| ArkTS | **37** | as TypeScript, and the type of ArkTS is a structure |
+| Python | **38** | the constructor is written down and is a member; the attributes of an instance are public; a body has no braces |
+| Kotlin | **47** | the compiler writes an accessor for every property, and the accessor is a member |
+| JavaScript | **35** | the program holds no call that fills the parameter, so the type of the receiver comes from the members that are called on it; the coupling of the program is the coupling of the other languages |
 | Rust | **5** | the file is a module above the package, so the system holds two packages; and a type of Rust is a structure that is exported, where Java has a class that is not |
 
 ## 3. The findings of the audit
@@ -300,8 +300,8 @@ program that differ from the column of Java:
 | Kotlin | **96** | the compiler writes an accessor for every property and a constructor for every type, and the accessors are members; they are inherited members of the child class as well |
 | Rust | **74** | Rust has no class inheritance, its types are structures that are exported, the state of the module is a `static`, the accessor is decided on the body and the member of a trait implementation is private; the inherited members read zero |
 
-The third program - the reach program - has a table of its own: **12 cells and 108 numbers**,
-over the twelve measures that the two other programs never reach. It lives in
+The third program - the reach program - has a table of its own: **14 cells and 126 numbers**,
+over the fourteen measures that the two other programs never reach. It lives in
 `ReachMetricAuditTest`, and every one of its cells is the same in all nine languages.
 
 The fourth program - the facets program - has a table of its own as well: **11 cells and 99
@@ -325,8 +325,8 @@ The table of the first program, cell by cell:
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | system | SYS_ABSTRACTNESS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | system | SYS_AVG_COMPLEXITY | 1.6667 | 1.4 | 1.6667 | 1.4 | 1.4 | 1.4 | 1.1818 | 1.6667 | 1.6667 |
-| system | SYS_AVG_FANOUT | 0.3333 | 0.2 | 0.3333 | 0.2 | 0 | 0.2 | 0.0909 | 0.3333 | 0.3333 |
-| system | SYS_CALLS | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
+| system | SYS_AVG_FANOUT | 0.3333 | 0.2 | 0.3333 | 0.2 | 0.2 | 0.2 | 0.0909 | 0.3333 | 0.3333 |
+| system | SYS_CALLS | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | system | SYS_COMPLEXITY | 5 | 7 | 5 | 7 | 7 | 7 | 13 | 5 | 5 |
 | system | SYS_DUPLICATION | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | system | SYS_FREE_FUNCTIONS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -337,7 +337,7 @@ The table of the first program, cell by cell:
 | system | SYS_PACKAGES | 1 | 1 | 2 | 1 | 1 | 1 | 1 | 1 | 2 |
 | system | SYS_PACKAGE_DEPS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | system | SYS_TYPES | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
-| system | SYS_TYPE_DEPS | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
+| system | SYS_TYPE_DEPS | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | pkg | A | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pkg | AVG_HIT | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pkg | AVG_NDD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -345,22 +345,25 @@ The table of the first program, cell by cell:
 | pkg | CE | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pkg | D | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | pkg | DESCENDANT_RATIO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pkg | DUP_LINES_PACKAGE | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pkg | IF | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pkg | MAX_DEP_IF | -1 | -1 | -1 | -1 | -1 | -1 | -1 | -1 | -1 |
 | pkg | MIF | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pkg | NOC | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
 | pkg | NOC_TREE | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
+| pkg | PACKAGE_ATTRIBUTES | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 |
 | pkg | PACKAGE_CYCLO | 5 | 7 | 5 | 7 | 7 | 7 | 13 | 5 | 5 |
+| pkg | PACKAGE_METHODS | 3 | 5 | 3 | 5 | 5 | 5 | 11 | 3 | 3 |
 | pkg | PACKAGE_LOC | 23 | 23 | 23 | 30 | 30 | 30 | 36 | 23 | 23 |
-| type:Sample | ACCESSED_TYPES | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
-| type:Sample | AFD | 0.5 | 0.5 | 0.5 | 0.5 | 0 | 0.5 | 0.1667 | 0.5 | 0.5 |
+| type:Sample | ACCESSED_TYPES | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| type:Sample | AFD | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 | 0.1667 | 0.5 | 0.5 |
 | type:Sample | AFFECTED_CALLERS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | ANCESTORS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| type:Sample | ATFD_MAX | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
-| type:Sample | ATTR | 2 | 3 | 2 | 3 | 2 | 3 | 3 | 2 | 2 |
+| type:Sample | ATFD_MAX | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| type:Sample | ATTR | 2 | 3 | 2 | 3 | 3 | 3 | 3 | 2 | 2 |
 | type:Sample | AVG_CYCLO | 2 | 1.6667 | 2 | 1.6667 | 1.6667 | 1.6667 | 1.2857 | 2 | 2 |
 | type:Sample | AVG_LOC | 9.5 | 6 | 9.5 | 7.6667 | 7.6667 | 7.6667 | 3.8571 | 9.5 | 9.5 |
-| type:Sample | CBO | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
+| type:Sample | CBO | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | type:Sample | CLIENT_CLASSES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | CLUMP_PARAMS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | CM | 2 | 2 | 2 | 2 | 2 | 2 | 6 | 2 | 2 |
@@ -375,12 +378,14 @@ The table of the first program, cell by cell:
 | type:Sample | DUP_LINES_SIBLING | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | DUP_RATIO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | FANIN | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| type:Sample | FANOUT | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
-| type:Sample | FDP_MAX | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
+| type:Sample | FANOUT | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| type:Sample | FDP_MAX | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | type:Sample | GAGD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | HIT | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| type:Sample | INDIRECT_DEPS | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
+| type:Sample | INDIRECT_DEPS | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | type:Sample | INHERITED_FIELDS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | INHERITED_MEMBERS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Sample | INHERITED_REFUSED | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | INHERITED_OPS_USED | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | INHERITED_USED | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | IS_ABSTRACT | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -388,7 +393,7 @@ The table of the first program, cell by cell:
 | type:Sample | IS_EXPORTED | 0 | 0 | 0 | 1 | 1 | 1 | 0 | 1 | 1 |
 | type:Sample | IS_INTERFACE | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | IS_STRUCT | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 | 1 |
-| type:Sample | LAA_MIN | 0.5 | 0.5 | 0.5 | 0.5 | 1 | 0.5 | 0.5 | 0.5 | 0.5 |
+| type:Sample | LAA_MIN | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 |
 | type:Sample | LCC | 1 | 1 | 1 | 1 | 1 | 1 | 0.4667 | 1 | 1 |
 | type:Sample | LCOM | 0 | 0 | 0 | 0 | 0 | 0 | 0.5333 | 0 | 0 |
 | type:Sample | LCOM_H | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -398,7 +403,6 @@ The table of the first program, cell by cell:
 | type:Sample | MAX_NESTING | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
 | type:Sample | NCM | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | NDD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| type:Sample | NIF | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | NLOC | 19 | 18 | 19 | 23 | 23 | 23 | 27 | 19 | 19 |
 | type:Sample | NNEW | 2 | 2 | 2 | 2 | 2 | 2 | 6 | 2 | 2 |
 | type:Sample | NOA | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
@@ -412,7 +416,7 @@ The table of the first program, cell by cell:
 | type:Sample | NPA | 0 | 2 | 0 | 0 | 2 | 2 | 0 | 0 | 0 |
 | type:Sample | NSTATIC | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | NSTATIC_FIELDS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| type:Sample | RFC | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
+| type:Sample | RFC | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | type:Sample | SHARED_ATTRIBUTES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Sample | TCC | 1 | 1 | 1 | 1 | 1 | 1 | 0.4667 | 1 | 1 |
 | type:Sample | UNUSED_IMPORTS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -420,16 +424,17 @@ The table of the first program, cell by cell:
 | type:Sample | WMC | 4 | 5 | 4 | 5 | 5 | 5 | 9 | 4 | 4 |
 | type:Sample | WMC_SUB | 4 | 5 | 4 | 5 | 5 | 5 | 5 | 4 | 4 |
 | type:Sample | WOC | 4 | 5 | 4 | 5 | 5 | 5 | 9 | 4 | 4 |
+| type:Sample | NIF | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | ACCESSED_TYPES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | AFD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| type:Helper | AFFECTED_CALLERS | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
+| type:Helper | AFFECTED_CALLERS | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | type:Helper | ANCESTORS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | ATFD_MAX | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | ATTR | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | type:Helper | AVG_CYCLO | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | type:Helper | AVG_LOC | 4 | 2.5 | 4 | 3.5 | 3.5 | 3.5 | 2.25 | 4 | 4 |
-| type:Helper | CBO | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
-| type:Helper | CLIENT_CLASSES | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
+| type:Helper | CBO | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| type:Helper | CLIENT_CLASSES | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | type:Helper | CLUMP_PARAMS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | CM | 0 | 0 | 0 | 0 | 0 | 0 | 3 | 0 | 0 |
 | type:Helper | CM_PAIRS | 0 | 0 | 0 | 0 | 0 | 0 | 3 | 0 | 0 |
@@ -442,13 +447,15 @@ The table of the first program, cell by cell:
 | type:Helper | DUP_LINES_LOCAL | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | DUP_LINES_SIBLING | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | DUP_RATIO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| type:Helper | FANIN | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
+| type:Helper | FANIN | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | type:Helper | FANOUT | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | FDP_MAX | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | GAGD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | HIT | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | INDIRECT_DEPS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | INHERITED_FIELDS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | INHERITED_MEMBERS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| type:Helper | INHERITED_REFUSED | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | INHERITED_OPS_USED | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | INHERITED_USED | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | IS_ABSTRACT | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -466,7 +473,6 @@ The table of the first program, cell by cell:
 | type:Helper | MAX_NESTING | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | NCM | 1 | 1 | 1 | 1 | 1 | 1 | 0 | 1 | 1 |
 | type:Helper | NDD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| type:Helper | NIF | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | NLOC | 4 | 5 | 4 | 7 | 7 | 7 | 9 | 4 | 4 |
 | type:Helper | NNEW | 1 | 1 | 1 | 1 | 1 | 1 | 3 | 1 | 1 |
 | type:Helper | NOA | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
@@ -484,23 +490,26 @@ The table of the first program, cell by cell:
 | type:Helper | SHARED_ATTRIBUTES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | TCC | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | type:Helper | UNUSED_IMPORTS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| type:Helper | UNUSED_MEMBERS | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 |
+| type:Helper | UNUSED_MEMBERS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | type:Helper | WMC | 1 | 2 | 1 | 2 | 2 | 2 | 4 | 1 | 1 |
 | type:Helper | WMC_SUB | 1 | 2 | 1 | 2 | 2 | 2 | 2 | 1 | 1 |
 | type:Helper | WOC | 1 | 2 | 1 | 2 | 2 | 2 | 4 | 1 | 1 |
-| method:Sample.run | ATFD | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
-| method:Sample.run | ATFD_W | 2 | 2 | 2 | 2 | 0 | 2 | 1 | 2 | 2 |
+| type:Helper | NIF | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Sample.run | ATFD | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| method:Sample.run | ATFD_W | 2 | 2 | 2 | 2 | 2 | 2 | 1 | 2 | 2 |
 | method:Sample.run | CALLERS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | method:Sample.run | CHAIN_LENGTH | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | method:Sample.run | CYCLO | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 |
-| method:Sample.run | FDP | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
+| method:Sample.run | FDP | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | method:Sample.run | GLOBAL_ACCESSES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| method:Sample.run | LAA | 0.5 | 0.5 | 0.5 | 0.5 | 1 | 0.5 | 0.5 | 0.5 | 0.5 |
+| method:Sample.run | LAA | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 |
 | method:Sample.run | LOC | 16 | 13 | 16 | 16 | 16 | 16 | 16 | 16 | 16 |
 | method:Sample.run | MAX_NESTING | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
 | method:Sample.run | NLOC | 16 | 13 | 16 | 16 | 16 | 16 | 16 | 16 | 16 |
 | method:Sample.run | NPARAM | 4 | 4 | 4 | 4 | 4 | 4 | 4 | 4 | 4 |
 | method:Sample.run | RECURSIVE | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Sample.run | EXTERNAL_CALLS | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| method:Sample.run | EXTERNAL_TYPES | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | method:Sample.step | ATFD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | method:Sample.step | ATFD_W | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | method:Sample.step | CALLERS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -514,9 +523,11 @@ The table of the first program, cell by cell:
 | method:Sample.step | NLOC | 3 | 2 | 3 | 3 | 3 | 3 | 3 | 3 | 3 |
 | method:Sample.step | NPARAM | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | method:Sample.step | RECURSIVE | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Sample.step | EXTERNAL_CALLS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Sample.step | EXTERNAL_TYPES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | method:Helper.add | ATFD | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | method:Helper.add | ATFD_W | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| method:Helper.add | CALLERS | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 |
+| method:Helper.add | CALLERS | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | method:Helper.add | CHAIN_LENGTH | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | method:Helper.add | CYCLO | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | method:Helper.add | FDP | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -527,17 +538,19 @@ The table of the first program, cell by cell:
 | method:Helper.add | NLOC | 4 | 3 | 4 | 4 | 4 | 4 | 4 | 4 | 4 |
 | method:Helper.add | NPARAM | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | method:Helper.add | RECURSIVE | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Helper.add | EXTERNAL_CALLS | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| method:Helper.add | EXTERNAL_TYPES | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 ## 6. How the table is kept honest
 
 The module `arch-analyzer-audit` holds the program in all nine languages and the test that
 compares the table with what the nine frontends produce. The test has four cases, the second
 program has the same four in `ShapesMetricAuditTest`, and the third program - the reach
-program, which holds the twelve measures that the two other programs never reach - has its own
+program, which holds the fourteen measures that the two other programs never reach - has its own
 four in `ReachMetricAuditTest`, and the fourth program - the facets program, which holds the
 facets that the three other programs never reach - has its own four in `FacetsMetricAuditTest`:
 
-1. **every measure of the program has the value of the table in every language** - the 1872
+1. **every measure of the program has the value of the table in every language** - the 1953
    numbers are compared one by one;
 2. **every measure of the registry is in the table** - a measure that is added to the core
    later and is not in the table fails the build;
@@ -568,6 +581,6 @@ The chain of the verification is therefore:
 | A measure whose value is checked against a hand-counted number | all 113, on the model of the core, and 52 to 54 of them again on a real sample of each of the eight frontends |
 | The coupling of a JavaScript project whose types are not written down | **closed.** The type of the parameter is taken from the call sites that fill it, and the coupling of the facets program of JavaScript is the coupling of the same program in Java (D72) |
 | The corpus that says how many findings a rule set misses | still missing (F3) |
-| The measures that the sample does not exercise - the inheritance family, the enumerations, the globals, the duplicated code | **closed.** The second program of the audit - the shapes - holds a hierarchy of three levels, a contract, an enumeration, the counter of the module, a recursion and a copy of seven lines, and it is written in all nine languages: **807 cells and 7193 numbers** are compared across the languages, and the truth of the Java program is counted by hand in `ShapesGroundTruthTest`. The third program holds the twelve measures that the two other programs never reach, and the fourth one the facets that the three other programs never reach |
+| The measures that the sample does not exercise - the inheritance family, the enumerations, the globals, the duplicated code | **closed.** The second program of the audit - the shapes - holds a hierarchy of three levels, a contract, an enumeration, the counter of the module, a recursion and a copy of seven lines, and it is written in all nine languages: **807 cells and 7193 numbers** are compared across the languages, and the truth of the Java program is counted by hand in `ShapesGroundTruthTest`. The third program holds the fourteen measures that the two other programs never reach, and the fourth one the facets that the three other programs never reach |
 | The Rust frontend | **closed.** The route was measured (the ANTLR grammar of Rust reads 92.7 % of the files of 28 real crates, with the six patches that are written down), the two decisions that Rust forces on the model are written down in the metric definitions (chapter 24), the frontend exists, and Rust is the ninth column of the table of the second program |
 | The capability of the measures in the nine languages | **closed.** A third audit asks what every one of the 113 measures can mean in each of the nine languages and gives a verdict for each of the **1017 cells**: 964 are full, none is degraded, 53 do not apply and none is unreliable. The matrix lives in the test of the module and is compared with the documentation, so the two cannot drift apart. The gaps it found are **D81 to D86**, the second run of it found **D87 to D89** and the third run found **D90 to D92**; all twelve of them are fixed (`metric-capability-audit.md`) |

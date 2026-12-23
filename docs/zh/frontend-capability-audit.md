@@ -206,10 +206,10 @@ TypeScript 与 JavaScript 共用同一个提取器（`ts_model.js`），规则�
 | 持有函数的属性被当成值读 | 带着这个名字的成员，沿着继承链去找 | 已处理：初始化式是箭头函数或函数表达式的属性注册成类的成员（`ts_model.js:1496-1510`），读这样一个名字被判定为它本来的成员（`:3234-3242`） | 模型的完整度下降，准确性报告在类明明持有这个名字的地方报出一处模型缺口 | 高 | **已修**：类（或它继承的类）以**成员**的身份持有的名字就是类的成员，所以它不在属性里并不是缺口；引用被计数并判定为已解析，而且**不画边**（成员不是数据），这与 Python 前端读「以名字持有的方法」的做法一致 |
 | 每个对象都有的属性 | JavaScript 每个对象都带的 `constructor` | 已处理：语言给每个对象的属性是已知的（`ts_model.js:88-92`），读它被判定为语言的属性，而不是模型的缺口（`:3250-3256`） | 模型的完整度下降，准确性报告在语言自己写下的名字上报出一处模型缺口 | 中 | **已修**：语言给每个对象的属性属于语言，而不属于工程的模型，所以读它被计数、判定为已解析，也不报缺口 |
 | 绑定模式绑定的名字 | `ObjectBindingPattern` 与 `ArrayBindingPattern`——代替某个值的属性的名字 | 已处理：绑定元素是函数体里的名字，而不是工程的声明，与参数和变量一样（`ts_model.js:3370-3379`） | 调用一个由库交出来的名字，被记成对工程的调用，准确性报告在没有缺口的地方报出一处模型缺口 | 高 | **已修**：绑定模式绑定的名字是函数体里的名字，而不是工程的声明，与参数和变量一样；这样的调用**根本不计数**，因为前端说不清它调用的是谁 |
-| 解构 | `ObjectBindingPattern`、`ArrayBindingPattern` | 只接受 `ts.isIdentifier(declaration.name)`（`:677-679`）→ 整个声明被跳过 | 全局变量/GLOBAL_DATA_ACCESS、NOA、包属性、参数类型（data clumps） | 中 | 遍历绑定模式，注册每个被绑定的名字与类型 |
+| 解构 | `ObjectBindingPattern`、`ArrayBindingPattern` | 已处理：名字是绑定模式的声明被逐个名字地遍历，它绑定的每个名字都注册成文件作用域的变量，类型取自编译器（`ts_model.js:1263-1319`、`:1953-1995`、`:2417-2430`） | 全局变量/GLOBAL_DATA_ACCESS、NOA、包属性、参数类型（data clumps） | 中 | **已修**（`TypeScriptDestructuringTest`，5 例）：解构绑定的名字是文件作用域的变量，编译器知道每个名字的类型，读它们的成员也就够得着它们 —— 把修法关掉后 5 例中 4 例失败，说「解构本身不是一条路径」的那一例仍然通过 |
 | 对象字面量 | `ObjectLiteralExpression` | 全文件没有 `isObjectLiteralExpression` | DATA_CLASS（匿名数据类）、字面量状态上的 ATFD/LAA、DATA_CLUMPS、DUPLICATED_CODE | 中 | 把对象字面量当匿名类型（至少把成员计进去） |
 | `implements` 当成继承 | `HeritageClause.token`（`ImplementsKeyword` vs `ExtendsKeyword`） | 所有 heritage 子句都变成父类型（`:736-743`）→ INHERIT 边（`:2258-2260`） | DIT/HIT/NDD、DISTORTED_HIERARCHY、REFUSED_BEQUEST（`implements` 边把 DIT 灌大） | 中 | ✅ 已定案：**模型照记**（接口就是那个类的父类型，`INHERIT` 边在 —— 那是源码说的话），**度量层按「层次边」判**：两端同族才算继承（类↔类、契约↔契约），类↔接口是**守约**不是继承，接口因此不是实现者的祖先。**耦合没丢**：`CBO` / `FANIN` 仍然算接口，`NOO` / `NOI` / `NNEW` 仍然数着接口的操作。回归测试 `TypeScriptContractsTest`（5 例） |
-| 可选链 `?.` 不算分支 | `questionDotToken` | `isShortCircuit` 只含 `&&`、`\|\|`、`??`（`:2336-2340`） | CYCLO/WMC、COMPLEX_METHOD、BLOB_CLASS、GOD_CLASS —— 与已被计数的 `??` 不一致 | 中 | 把 `QuestionDotToken` 计入分支（或写进口径文档） |
+| 可选链 `?.` 不算分支 | `questionDotToken` | 已处理：带 `questionDotToken` 的节点就是一个决策点，与短路运算符一样（`ts_model.js:4034-4073`） | CYCLO/WMC、COMPLEX_METHOD、BLOB_CLASS、GOD_CLASS —— 与已被计数的 `??` 不一致 | 中 | **已修**（`TypeScriptOptionalChainTest`，4 例）：链到一个可能不在的接收者上，就是自己开了一条路径 —— 把修法关掉后 4 例中 2 例失败，说「一直在的接收者不开路径」的那两例仍然通过 |
 | 没有人递过来的接收者 | 调用的接收者的类型，当参数不带类型时 | 现在读了（`ts_model.js:2406-2460`、`:2499-2590`）：参数的类型取自填充它的调用点；没有调用点填充它时，**参数上被调用的那些成员**说明它装的是什么 —— 候选只有这个文件能叫得出的那些类型，而且只能活下一个 | `EXTERNAL_CALLS`、`EXTERNAL_TYPES` —— 数「方法发出了多少调用」的两个度量在 JavaScript 上偏小，Intensive Coupling 的判据读的就是它们 | 高 | **已修**（`JavaScriptReceiverInferenceTest`，4 例）：审计的 shapes 程序在 JavaScript 上读到 **2** 次外部调用（原先是 0），与另外八种语言一样；JavaScript 那一列在 **20** 个度量上与 Java 那一列一致 |
 | 低严重度（7 条） | 环境声明污染模型、装饰器被忽略、元素访问 `a[0]` 没有一等处理、泛型类型参数、接口成员被算作行为、映射/条件/字面量类型、枚举成员没有值、`satisfies` 与非空断言 | | | 低 | 逐条见 §3.4 附录 |
 
@@ -396,6 +396,8 @@ ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/
 | 类型的导出标记被读出：大写字母开头就是导出的，`struct` 注册成结构体而不是类 | Go | ✅ 已修（D81、D82；`GoExportTest` 2 例） |
 | 类型的导出标记被读出：不带括号的 `pub` 就是导出的，没人使用的 `use` 声明被记下来 | Rust | ✅ 已修（D81、D83；`RustExportTest` 3 例） |
 | 没人递过来的接收者没有类型，于是那个方法的调用没有被计数 | JavaScript | ✅ 已修（`JavaScriptReceiverInferenceTest` 4 例）：没有调用点填充参数时，参数的类型取自它上面被调用的那些成员；审计的 shapes 程序在 JavaScript 上读到 2 次外部调用，与另外八种语言一样 |
+| 解构一个名字也不绑定，于是它拆开的那些名字在模型里一个也没有 | TypeScript / JavaScript | ✅ 已修（`TypeScriptDestructuringTest` 5 例）：绑定模式绑定的每个名字都是文件作用域的变量，类型取自编译器，读它们的成员也就够得着它们 |
+| 可选链 `?.` 不开路径，于是用了它的成员的复杂度偏小 | TypeScript / JavaScript | ✅ 已修（`TypeScriptOptionalChainTest` 4 例）：可选链就是一个决策点，与 `??` 运算符一样 |
 
 ### 第 2 阶段：契约缺口（要先改 core 的契约）
 
@@ -497,6 +499,8 @@ ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/
 | Java | 模式 switch 的守卫自成一个决策 —— 审计表的那一行过期了，代码从复杂度访问器写出来那天起就在数它 | 同上 | 这一例在两种状态下都通过：守卫在本轮之前就已被计数，过期的是审计表的那一行 |
 | Java | 成员身份带着参数的类型：同名的同元数方法是两个自成一体的成员，指到其中一个的调用落在那个成员上 | `JavaOverloadIdentityTest`（5 例） | 回退后：5 例全部失败；恢复后全绿。在 JDK 25 的 `java.util` 语料上：名字撞车的成员从 **538** 个（286 个名字）变成 **0** 个 |
 | Java | 一次调用落到哪个重载，由实参的类型决定，而不是由符号求解器看候选的顺序决定：求解器报成歧义的调用由前端解出来，调用图不再随运行漂移 | 同上 | 同一语料连测三次：引用（77 927）、发现（2 871）与 QDI（6 734.94）每次都一样；49 310 条边里仍有 3 条不同，是那些实参同时适配多个重载的调用 |
+| TypeScript / JavaScript | 可选链是一个决策点：链到一个可能不在的接收者上，就是自己开了一条路径，与 `??` 运算符一样 | `TypeScriptOptionalChainTest`（4 例） | 无修复时 4 例中 2 例失败 —— 说「可选链开一条路径」的那两例失败，说「一直在的接收者不开路径」的那两例仍然通过；修复后全绿 |
+| TypeScript / JavaScript | 解构绑定的是好几个名字，每一个都是文件作用域里的一个名字：前端遍历绑定模式，用编译器给出的类型注册每个被绑定的名字，于是读那些名字的成员够得着它们 | `TypeScriptDestructuringTest`（5 例） | 无修复时 5 例中 4 例失败 —— 说「名字被绑定了」的那四例失败，说「解构本身不开路径」的那一例仍然通过；修复后全绿。真实工程实测（一个 npm 库，109 个文件）：全局引用从 **117** 条变成 **118** 条，边从 1 384 条变成 **1 385** 条，发现从 266 条变成 **268** 条，QDI 从 560.03 变成 **564.17** |
 
 Java 样本的引用数因此从 TYPE 106 / FIELD 68 / CALL 79 变成 **TYPE 111 / FIELD 72 / CALL 83**，
 逐条可解释：构造器体多出 4 条属性访问（`GodClass` 3 条、`Money` 1 条），

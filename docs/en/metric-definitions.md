@@ -3148,6 +3148,36 @@ threshold solves, it is a problem of the meaning: what `NPA` means depends on th
 the criterion has to be **calibrated per language**, and it takes the **known right answers** (F3)
 to say which band is "too much exposed state".
 
+**The eighth round: the optional chain and the names that a destructuring binds.** Two constructs of
+TypeScript and JavaScript were not read at all. The **optional chain** `?.` stops the path when the
+receiver is null or undefined, so `a?.b()` runs only when `a` is there - it opens a path of its own,
+the same way the `??` operator does - but it was not a decision point, so the complexity of a member
+that uses it was too small. A **destructuring** (`const { first, second } = source`) binds several
+names at once, and the frontend accepted only a declaration whose name was an identifier, so the whole
+declaration was skipped: the names it binds were nowhere in the model - neither the globals of the
+file scope nor their type, and the accesses that the members reading them make were lost as well.
+
+The same real project was measured twice on the same machine with the fix turned off and with the fix
+on (an npm library, 109 files):
+
+| The whole project | With the fix off | With the fix on |
+|---|---|---|
+| the complexity of all the members | 4 223 | **4 304** |
+| the members whose complexity moved | - | **35** |
+| edges of the model | 1 384 | **1 385** |
+| the global references | 117 | **118** |
+| references in total | 1 960 | **1 961** |
+| unresolved | 1 | 1 |
+| completeness | 99.95% | 99.95% |
+| findings | 266 | **268** |
+| QDI | 560.03 (51.48 per thousand lines) | **564.17** (51.86 per thousand lines) |
+
+The 81 decision points that the optional chain adds are the paths that the source really opens: a
+member that reads `a?.b` reads it only when `a` is there, and a complexity that does not count that
+path says the member has one way to go when it has two. The two findings that are new and the four
+points of the QDI come from the destructuring: the names that it binds are globals of the file scope
+now, and the member that reads them reaches them.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
