@@ -1449,6 +1449,25 @@ class BodyCollector:
         for statement in statements:
             self.walk(statement, in_elif)
 
+    def parameters_of_lambda(self, node):
+        """The names of the parameters of a lambda.
+
+        <p>A lambda takes its parameters the way a function does, and it
+        binds their names in its body. The body of the lambda is walked as
+        the body of the member that holds it, and the frontend looks the
+        names of the body up in the scope of that member.
+        """
+        arguments = node.args
+        names = []
+        for argument in list(getattr(arguments, "posonlyargs", [])) \
+                + list(arguments.args) + list(arguments.kwonlyargs):
+            names.append(argument.arg)
+        if arguments.vararg is not None:
+            names.append(arguments.vararg.arg)
+        if arguments.kwarg is not None:
+            names.append(arguments.kwarg.arg)
+        return names
+
     def walk(self, node, in_elif=False):
         if node is None:
             return
@@ -1487,6 +1506,13 @@ class BodyCollector:
                 "end": getattr(node, "end_lineno", node.lineno),
             })
             self.walk(node.iter)
+            # The loop binds the name of its target: "for item in items:"
+            # binds the name "item" in the body of the member. The name is
+            # a local variable, and the frontend has to know that: a name
+            # that is not a local variable is looked up among the classes
+            # of the project, and a class of the project that carries the
+            # same simple name is a different class.
+            self.walk(node.target)
             for statement in node.body:
                 self.walk(statement)
             for statement in node.orelse:
@@ -1605,6 +1631,12 @@ class BodyCollector:
             # fields "elt" and "generators" only.
             for generator in node.generators:
                 self.walk(generator.iter)
+                # The generator binds the name of its target: "[item for
+                # item in items]" binds the name "item" in the
+                # comprehension. The name is a local variable of the member
+                # that holds the comprehension, and the frontend has to
+                # know that.
+                self.walk(generator.target)
                 for condition in generator.ifs:
                     self.decisions.append({
                         "kind": "comprehension_if",
@@ -1631,6 +1663,17 @@ class BodyCollector:
             for default in node.args.kw_defaults:
                 if default is not None:
                     self.walk(default)
+            # The parameters of the lambda are the names its body binds:
+            # "lambda item: item.name" binds the name "item". The body is
+            # walked as the body of the member that holds the lambda, and
+            # the name has to be in the scope of that member.
+            for name in self.parameters_of_lambda(node):
+                self.variables.append({
+                    "name": name,
+                    "type": None,
+                    "value": None,
+                    "line": node.lineno,
+                })
             self.walk(node.body)
             del self.decisions[decisions:]
             del self.blocks[blocks:]
