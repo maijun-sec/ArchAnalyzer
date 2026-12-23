@@ -107,11 +107,9 @@ public final class CouplingMetrics {
         @Override
         public Integer compute(TypeNode type, MetricContext ctx) {
             Set<String> coupled = new HashSet<>();
-            Set<String> memberFqns = new HashSet<>();
             for (BehaviouralNode member : type.members()) {
                 coupled.addAll(member.calledTypes());
                 coupled.addAll(member.referencedTypes());
-                memberFqns.add(member.fqn());
                 // The types that the signatures of the members name. A member
                 // that takes a type as a parameter depends on it, even when
                 // it never calls a method of it.
@@ -130,17 +128,17 @@ public final class CouplingMetrics {
             }
             coupled.remove(type.fqn());
 
-            for (TypeNode candidate : ctx.model().types()) {
-                if (candidate == type) {
+            for (BehaviouralNode member : type.members()) {
+                Set<String> found = ctx.callersByCallee().get(member.fqn());
+                if (found == null) {
                     continue;
                 }
-                for (BehaviouralNode member : candidate.members()) {
-                    for (String called : member.calledMethods()) {
-                        if (memberFqns.contains(called)) {
-                            coupled.add(candidate.fqn());
-                            break;
-                        }
+                for (String caller : found) {
+                    TypeNode owner = ctx.ownerOfMember(caller);
+                    if (owner == null || owner == type) {
+                        continue;
                     }
+                    coupled.add(owner.fqn());
                 }
             }
             coupled.remove(type.fqn());
@@ -161,15 +159,10 @@ public final class CouplingMetrics {
 
         @Override
         public Integer compute(BehaviouralNode method, MetricContext ctx) {
-            Set<String> callers = new HashSet<>();
             // The free functions are behavioural entities as well, and a
             // free function that calls a member is one of its callers.
-            for (BehaviouralNode member : ctx.allMembers()) {
-                if (member.calledMethods().contains(method.fqn())) {
-                    callers.add(member.fqn());
-                }
-            }
-            return callers.size();
+            Set<String> callers = ctx.callersByCallee().get(method.fqn());
+            return callers == null ? 0 : callers.size();
         }
     }
 

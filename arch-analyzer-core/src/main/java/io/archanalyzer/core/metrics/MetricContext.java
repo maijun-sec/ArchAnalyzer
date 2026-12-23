@@ -74,6 +74,8 @@ public final class MetricContext {
 
     /** How often each line signature occurs in the system. */
     private Map<String, Integer> lineSignatureCounts;
+    /** The members that call each member, keyed by the qualified name of the member that is called. */
+    private Map<String, Set<String>> callersByCallee;
     /** The parameter types that travel together. */
     private Set<String> parameterClumps;
 
@@ -799,6 +801,31 @@ public final class MetricContext {
             lineSignatureCounts = counts;
         }
         return lineSignatureCounts;
+    }
+
+    /**
+     * The members that call each member of the system.
+     *
+     * <p>The index is built once, because the criteria that ask who calls a
+     * member ask it for every member and for every type of the system: a
+     * search of the whole system for every one of them would make the
+     * analysis of a large project slow for no gain.
+     *
+     * @return the callers of each member, keyed by the qualified name of
+     *         the member that is called
+     */
+    public Map<String, Set<String>> callersByCallee() {
+        if (callersByCallee == null) {
+            Map<String, Set<String>> index = new LinkedHashMap<>();
+            for (BehaviouralNode member : allMembers()) {
+                for (String called : member.calledMethods()) {
+                    index.computeIfAbsent(called, k -> new LinkedHashSet<>())
+                            .add(member.fqn());
+                }
+            }
+            callersByCallee = index;
+        }
+        return callersByCallee;
     }
 
     /**

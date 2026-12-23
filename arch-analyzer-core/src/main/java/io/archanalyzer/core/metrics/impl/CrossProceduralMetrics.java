@@ -101,17 +101,17 @@ public final class CrossProceduralMetrics {
         @Override
         public Integer compute(TypeNode type, MetricContext ctx) {
             Set<String> clients = new LinkedHashSet<>();
-            for (BehaviouralNode member : ctx.allMembers()) {
-                TypeNode owner = member.owner();
-                if (owner == null || owner == type) {
+            for (BehaviouralNode member : type.members()) {
+                Set<String> found = ctx.callersByCallee().get(member.fqn());
+                if (found == null) {
                     continue;
                 }
-                for (String called : member.calledMethods()) {
-                    TypeNode target = ctx.ownerOfMember(called);
-                    if (target == type) {
-                        clients.add(owner.fqn());
-                        break;
+                for (String caller : found) {
+                    TypeNode owner = ctx.ownerOfMember(caller);
+                    if (owner == null || owner == type) {
+                        continue;
                     }
+                    clients.add(owner.fqn());
                 }
             }
             return clients.size();
@@ -184,10 +184,6 @@ public final class CrossProceduralMetrics {
 
         @Override
         public Integer compute(TypeNode type, MetricContext ctx) {
-            Set<String> called = new HashSet<>();
-            for (BehaviouralNode member : ctx.allMembers()) {
-                called.addAll(member.calledMethods());
-            }
             // A member that replaces a member of a supertype, or that
             // implements the method of an interface, is called through the
             // supertype. It looks unused when nobody calls it by name, and
@@ -211,7 +207,7 @@ public final class CrossProceduralMetrics {
                 if (member.isAccessor()) {
                     continue;
                 }
-                if (!called.contains(member.fqn())) {
+                if (!ctx.callersByCallee().containsKey(member.fqn())) {
                     count++;
                 }
             }
@@ -283,20 +279,11 @@ public final class CrossProceduralMetrics {
 
         @Override
         public Integer compute(TypeNode type, MetricContext ctx) {
-            Set<String> ownMembers = new HashSet<>();
-            for (BehaviouralNode member : type.members()) {
-                ownMembers.add(member.fqn());
-            }
-            if (ownMembers.isEmpty()) {
-                return 0;
-            }
             Set<String> callers = new HashSet<>();
-            for (BehaviouralNode member : ctx.allMembers()) {
-                for (String called : member.calledMethods()) {
-                    if (ownMembers.contains(called)) {
-                        callers.add(member.fqn());
-                        break;
-                    }
+            for (BehaviouralNode member : type.members()) {
+                Set<String> found = ctx.callersByCallee().get(member.fqn());
+                if (found != null) {
+                    callers.addAll(found);
                 }
             }
             return callers.size();
