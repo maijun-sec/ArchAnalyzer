@@ -3332,6 +3332,43 @@ before it decides that the annotation names a type of another module (`selfType`
 `resolveProjectType`, `:4901-5019`), and the class body is the place where the name has a meaning: the attribute
 of a class and the parameter of its constructor are read with the class that holds them.
 
+**The thirteenth round: the attribute that the class never writes.** A class may read an attribute that it never
+writes: the machinery of a framework, a helper that builds the class, or a base class that the model does not hold
+writes it at run time. The frontend made a field only of the attributes that the source writes, so the read of
+such an attribute was reported as a gap of the model, although the class holds the attribute all the same: the
+number of the attributes of the types was too small, and the completeness of the model was too low.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and
+it was measured twice on the same machine, with the only difference being the state of the code:
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 9 220 | **9 220** |
+| the members of the model | 65 960 | **65 960** |
+| the attributes of the types | 15 936 | **16 016** |
+| the attributes that belong to the class | 6 967 | **6 967** |
+| the complexity of all the members | 215 597 | **215 597** |
+| edges of the model | 225 331 | **225 592** |
+| the type references | 4 642 | **4 642** |
+| references in total | 328 968 | **328 968** |
+| unresolved | 1 972 | 1 610 |
+| findings | 20 568 | **20 566** |
+| the exposed state criterion | 171 | **171** |
+| QDI | 44587.83 | **44585.39** |
+
+The **362 gaps that are closed** are the reads of the attributes that the class never writes: the model holds
+them now, and the read is the read of the attribute of the class. The **80 new attributes** are the same
+thing seen from the classes: the number of the attributes of the types grows by that much, and the lines of the
+code do not move - an attribute that is read and never written is written by something the source does not show.
+
+**The gaps that are left are not the gaps of the own class**: the read of an attribute of another object is still
+a gap of the model, and the completeness of the model stays at **99.51**.
+
+The read of an attribute of the own class is the one that the class holds all the same, so the frontend reads it
+there and there it creates the attribute (`readsOwnAttribute`, `PythonFrontend.java:2008-2029`, `:2054-2076`). The
+read of an attribute of another object is another thing: the model holds no such attribute, and the frontend says
+that the name is not one of the attributes of the project and not that anything is wrong.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
