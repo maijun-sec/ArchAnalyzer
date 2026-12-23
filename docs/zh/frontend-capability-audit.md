@@ -127,7 +127,7 @@
 | 泛型类型参数 | 类型/方法上的类型参数表 | `getTypeParameters()` 从不调用；类型变量作参数类型被跳过（`resolved.isTypeVariable()`，`:1029-1034`） | `class Box<T>` 看起来不依赖任何东西 | 中 | 记录类型参数及其边界 |
 | try-with-resources | try 节点内的资源声明 | 在 try 块里**声明**的资源的**类型**早就是一次引用了（`VariableDeclarationExpr` 的扫描够得到资源）；缺的是**关闭** —— 源码从不写出来的那次调用：现在读了（`JavaParserFrontend.java:1193-1198`、`:1388-1432`），记成对资源类型 `close()` 的调用 | CYCLO、CBO/REFER | 中 | ✅ 已修（`JavaConstructsTest`，8 例）：try 块的资源由这个块关闭，那次关闭是一次调用 |
 | `instanceof` 模式绑定 | 带可选模式的实例of 表达式 | 现在读了（`JavaParserFrontend.java:1174-1180`、`:1364-1386`）：模式把值收窄到的那个类型被记成引用。**switch arm 的模式**同样收窄值，也一并读了（`:1182-1191`） | REFER/CBO | 中 | ✅ 已修（`JavaConstructsTest`，8 例）：被收窄的类型是持有该模式的成员的依赖 |
-| 只差 varargs/泛型的重载 | 成员身份 = `name(paramCount)` | FQN 是 `name(paramCount)`（`:512-513`）→ `f(String)` 与 `f(String...)` 撞名；`findByQualifiedName` 遇歧义返回 null（`JavaModelBuilder.java:232-246`） | CALL 边丢失 → CALLERS、UNUSED_MEMBERS、耦合 | 中 | 给成员名加参数类型指纹，或保留完整描述符 |
+| 同名的重载 | 成员身份 = `name(paramCount)` | **这一行说窄了**：身份是「名字 + 参数个数」，所以**同一个名字、同一个元数**的每一个重载都撞名 —— 不只是差在 varargs 或泛型上的那些。FQN 现在是 `name(parameterTypes)`（`JavaParserFrontend.java:1683-1690`），类型取自符号求解器；可变参数用 `...` 标记（`:1681`）；指到某个重载的调用落在那个重载上（`:1707-1758`） | CALL 边丢失或落在错的重载上 → CALLERS、UNUSED_MEMBERS、耦合，以及没被到达的那个成员的度量 | **高** | ✅ 已修（`JavaOverloadIdentityTest`，5 例）：在 JDK 25 的 `java.util` 语料上，本轮之前模型里有 **538 个成员的名字撞了**（286 个名字），本轮之后**一个也没有** |
 | 低严重度（19 条） | 通配符与类型实参、varargs 标志、文本块的物理行计数、基本类型与包装类型、接口常量、注解默认值、装箱、`is/has` 访问器不要求字段存在 | | | 低 | 逐条见 §3.1 附录 |
 
 ### 3.2 Python（`arch-analyzer-python`，37 条）
@@ -319,7 +319,7 @@ ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/
 | **调用点的形态认不全** | Java（`new X()`、`::method`）、Python（下标）、Kotlin（运算符、`::`）、TypeScript/ArkTS（JSX、CommonJS）、Go（`&T{}`） | 每种语言的「调用」不只是一种表达式节点，各前端只认自己最熟悉的那几种 | 每种语言列一张「调用形态 → 调用节点」的表，前端逐条实现 |
 | **全局/包级状态靠文本扫描** | Go、TypeScript（Python 已修，它的全局读自 D86 起从语法树读出） | 早期为了跨语言一致性选了文本扫描，代价是注释与字符串里的名字也算 | 改成从 AST 取标识符记号，保留同一套遮蔽规则以维持跨语言一致性 |
 | **import/包含不总是事实** | Python、Go、TypeScript/ArkTS（部分） | 包依赖有的语言从调用推导、有的从 import 推导 | 统一成「import 是事实、调用是事实」，两者都进包图 |
-| **重载被压平** | Java、TypeScript、ArkTS、Kotlin | 成员身份是「名字 + 元数」 | 要么给成员名加类型指纹，要么在契约里承认「一个成员多份声明」 |
+| **重载被压平** | TypeScript、ArkTS、Kotlin —— **Java 已修**：成员身份带着参数的类型 | 成员身份是「名字 + 元数」 | 要么给成员名加类型指纹，要么在契约里承认「一个成员多份声明」 |
 | **接口/抽象的成员算作行为** | Go（loc 0、nloc 0）、Kotlin（隐式访问器）、TypeScript（接口签名） | 编译器生成的成员与声明不是实现，前端分不清 | 成员加一个「声明/实现」标记，WMC 与实例方法集排除声明 |
 | **枚举成员的地位不一致** | Java（当属性，正确）、C++（丢弃）、Kotlin（被注册三次）、TypeScript/ArkTS（当属性但无值） | 各语言枚举的 AST 形态不同 | 统一：枚举常量 = 所属枚举的 public 属性；不再另立类型 |
 | **泛型与类型实参无处安放** | 九种语言都有 | 模型没有类型实参的位置 | 契约缺口：先扩契约，否则只能按名字归并 |
@@ -493,6 +493,8 @@ ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/
 | Java | `instanceof` 的模式与 switch arm 的模式都是依赖：模式把值收窄到的那个类型是一次引用 | 同上 | 同上 |
 | Java | try 块的资源由这个块关闭：源码从不写出来的那次关闭，是对资源类型 `close()` 的调用 | 同上 | 同上 |
 | Java | 模式 switch 的守卫自成一个决策 —— 审计表的那一行过期了，代码从复杂度访问器写出来那天起就在数它 | 同上 | 这一例在两种状态下都通过：守卫在本轮之前就已被计数，过期的是审计表的那一行 |
+| Java | 成员身份带着参数的类型：同名的同元数方法是两个自成一体的成员，指到其中一个的调用落在那个成员上 | `JavaOverloadIdentityTest`（5 例） | 回退后：5 例全部失败；恢复后全绿。在 JDK 25 的 `java.util` 语料上：名字撞车的成员从 **538** 个（286 个名字）变成 **0** 个 |
+| Java | 一次调用落到哪个重载，由实参的类型决定，而不是由符号求解器看候选的顺序决定：求解器报成歧义的调用由前端解出来，调用图不再随运行漂移 | 同上 | 同一语料连测三次：引用（77 927）、发现（2 871）与 QDI（6 734.94）每次都一样；49 310 条边里仍有 3 条不同，是那些实参同时适配多个重载的调用 |
 
 Java 样本的引用数因此从 TYPE 106 / FIELD 68 / CALL 79 变成 **TYPE 111 / FIELD 72 / CALL 83**，
 逐条可解释：构造器体多出 4 条属性访问（`GodClass` 3 条、`Money` 1 条），

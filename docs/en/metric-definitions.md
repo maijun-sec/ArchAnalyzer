@@ -3095,6 +3095,30 @@ the denominator grew faster than the numerator.
 The figures of the paragraph above are the ones of the round that measured them: the same corpus
 measures 74 811 references today with the fix turned off, and not the 74 821 of that round - the
 frontend changes of the rounds between moved the count by ten references.
+
+**The sixth round: the identity of a member.** The identity of a member was the name plus the number of its parameters, so every overload of one name and one arity was one member: the calls of such a set all landed on the member that was registered last, and the call that the solver reports as an ambiguity was lost altogether. The name of a member carries the types of its parameters now, and the overload a call reaches is decided by the types of the arguments. The same corpus was measured twice on the same machine, with the fix turned off and with the fix on:
+
+| The whole package | With the fix off | With the fix on |
+|---|---|---|
+| members of the model | 11 441 | **11 441** |
+| edges of the model | 49 116 | **49 310** |
+| references in total | 75 723 | **77 927** |
+| unresolved | 496 | 496 |
+| completeness | 99.34% | **99.36%** |
+| findings | 2 871 | **2 871** |
+| QDI | 6726.93 (65.93 per thousand lines) | **6734.94 (66.01 per thousand lines)** |
+
+| Kind | With the fix off | With the fix on |
+|---|---|---|
+| TYPE type reference | 29 346 / 29 836 = 98.36% | 30 448 / 30 938 = 98.42% |
+| FIELD attribute access | 25 421 / 25 421 = 100% | 25 421 / 25 421 = 100% |
+| CALL method call | 19 336 / 19 336 = 100% | 20 438 / 20 438 = 100% |
+| INHERIT inheritance | 1 124 / 1 130 = 99.47% | 1 124 / 1 130 = 99.47% |
+
+The **194 new edges** are the calls that the ambiguity used to swallow: the symbol solver reports a call that fits two overloads as an ambiguity, and the frontend drops it; the arguments of the call say which overload it is, so the call is an edge now. The **2 204 new references** are the same calls seen from the resolution side (1 102 of them) and the type references they carry with them (1 102 more). The findings did not move as a number - 2 871 before and 2 871 after - but their composition did: the duplication criteria find fewer copies (DUPLICATED_CODE 280 to 272) and more internal duplication (SIGNIFICANT_INTERNAL_DUPLICATION 117 to 121), the speculative generality rises with the members that are used now (95 to 99), and the divergent change rises with the classes that reach one more type (93 to 94).
+
+The measurement was repeated three times: the references, the findings and the QDI are the same in every run, and three edges out of 49 310 still differ - the calls whose arguments fit more than one overload. Before the round the model held **538 members whose name collided** (286 names); it holds none now.
+
 threshold solves, it is a problem of the meaning: what `NPA` means depends on the language, so
 the criterion has to be **calibrated per language**, and it takes the **known right answers** (F3)
 to say which band is "too much exposed state".
