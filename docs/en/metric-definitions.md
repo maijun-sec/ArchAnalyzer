@@ -3369,6 +3369,40 @@ there and there it creates the attribute (`readsOwnAttribute`, `PythonFrontend.j
 read of an attribute of another object is another thing: the model holds no such attribute, and the frontend says
 that the name is not one of the attributes of the project and not that anything is wrong.
 
+**The fourteenth round: the typed dictionary of the standard library.** Python has a dictionary
+that carries the types of its keys: `class Movie(TypedDict)` is a dictionary at run time, and the annotated
+names of its body are the keys it holds. The frontend did not read it: the fields of such a class were recorded
+as static class attributes, and the base of the class was looked up in the project, where the class
+`typing.TypedDict` is not a class at all - the standard library builds it with a factory - so the base was
+reported as a gap of the model, and the number of the attributes that belong to the class was too large.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and
+it was measured twice on the same machine, with the only difference being the state of the code:
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 9 220 | **9 220** |
+| the members of the model | 65 960 | **65 960** |
+| the attributes of the types | 16 016 | **16 016** |
+| the attributes that belong to the class | 6 967 | **6 944** |
+| the complexity of all the members | 215 597 | **215 597** |
+| edges of the model | 225 592 | **225 592** |
+| the type references | 4 642 | **4 642** |
+| references in total | 328 968 | **328 967** |
+| unresolved | 1 610 | 1 609 |
+| findings | 20 566 | **20 566** |
+| the exposed state criterion | 171 | **171** |
+| QDI | 44585.39 | **44585.39** |
+
+The **one gap that is closed** is the base of a typed dictionary: the class derives from the dictionary of
+the language, and a base class that the model does not hold is not a gap in it. The **-23
+attributes that belong to the class** are the same thing seen from the classes: the fields of a typed dictionary
+are the attributes of its instances and not the attributes of the class itself, so the number of the attributes
+that belong to the class drops by that much, while the number of the attributes of the types stays where it was.
+
+The lines of the code do not move: a typed dictionary has no constructor of its own, and the factory of the
+standard library builds the class.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
