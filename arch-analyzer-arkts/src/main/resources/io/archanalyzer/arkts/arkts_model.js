@@ -1059,6 +1059,12 @@ function collectStatements(ctx, file, statements, packageFqn, namespacePrefix) {
     } else if (ts.isVariableStatement(statement)) {
       for (const declaration of statement.declarationList.declarations) {
         if (!ts.isIdentifier(declaration.name)) {
+          // A destructuring binds several names, and every one of them is a
+          // name of its own: the declaration of a pair of names is not one
+          // name but two.
+          for (const binding of boundElements(declaration.name)) {
+            addPackageAttribute(ctx, file, declaration, packageFqn, binding);
+          }
           continue;
         }
         if (declaration.initializer
@@ -1070,6 +1076,39 @@ function collectStatements(ctx, file, statements, packageFqn, namespacePrefix) {
       }
     }
   }
+}
+
+/**
+ * The names that a binding pattern binds.
+ *
+ * <p>A destructuring binds several names, and a name that is nested in
+ * another pattern binds a name as well: the pattern of `const { a: { b } }`
+ * binds one name, and the pattern of `const { a, b }` binds two.
+ *
+ * @param pattern the pattern
+ * @return the binding elements whose name is a name of its own
+ */
+function boundElements(pattern) {
+  const elements = [];
+  if (!pattern) {
+    return elements;
+  }
+  if (!ts.isObjectBindingPattern(pattern) && !ts.isArrayBindingPattern(pattern)) {
+    return elements;
+  }
+  for (const element of pattern.elements) {
+    if (!ts.isBindingElement(element)) {
+      continue;
+    }
+    if (ts.isIdentifier(element.name)) {
+      elements.push(element);
+      continue;
+    }
+    for (const nested of boundElements(element.name)) {
+      elements.push(nested);
+    }
+  }
+  return elements;
 }
 
 /** The name of a namespace, which may be a string or a path. */
@@ -1573,13 +1612,20 @@ function addPackageMember(ctx, file, node, packageFqn, name, declaration) {
   member.sourceLineHashes = sourceLineHashes(file, startLine, endLine);
 }
 
-/** A variable of a file that belongs to no type. */
-function addPackageAttribute(ctx, file, declaration, packageFqn) {
+/**
+ * A variable of a file that belongs to no type.
+ *
+ * <p>A destructuring binds several names, and the binding says which name
+ * it is: the declaration of a pair of names is not one name but two, and
+ * each of them is a variable of its own.
+ */
+function addPackageAttribute(ctx, file, declaration, packageFqn, binding) {
   const pkg = ctx.packages.get(packageFqn);
   if (!pkg) {
     return;
   }
-  const name = declaration.name.text;
+  const nameNode = binding ? binding.name : declaration.name;
+  const name = nameNode.text;
   const fqn = packageFqn + '.' + name;
   if (ctx.attributes.has(fqn)) {
     return;
@@ -1593,14 +1639,17 @@ function addPackageAttribute(ctx, file, declaration, packageFqn) {
     startLine: lineOf(file, declaration.getStart(file.sourceFile)),
     endLine: lineOf(file, declaration.getEnd()),
     isStatic: true,
-    typeName: annotationText(file, declaration.type),
-    typeNode: declaration.type || null,
+    typeName: binding ? '' : annotationText(file, declaration.type),
+    typeNode: binding ? null : (declaration.type || null),
     typeFqn: null,
     accessors: [],
     visibility: visibilityOf(declaration),
     decorators: [],
     file: file,
-    node: declaration,
+    // The node of a name that a destructuring binds is the binding and not
+    // the declaration: the compiler asks about the binding and knows the
+    // type of the name.
+    node: binding ? binding : declaration,
   };
   ctx.attributes.set(fqn, attribute);
   pkg.attributes.push(attribute);
@@ -1840,6 +1889,17 @@ function resolveTypeNames(ctx) {
  * annotation is read the way it always was.
  */
 function attributeType(ctx, checker, attribute) {
+  if (attribute.node && ts.isBindingElement(attribute.node)) {
+    // The compiler knows the type of every name that a destructuring binds,
+    // and it is the only one that knows it: the annotation of the
+    // declaration is the type of the object that is taken apart.
+    const type = typeAt(checker, attribute.node);
+    const resolved = fqnOfType(ctx, checker, type);
+    referenceType(ctx, REFERENCE_TYPE, attribute.file,
+        resolved ? simpleNameOf(resolved) : typeNameOf(type), resolved,
+        lineOfNode(attribute.file, attribute.node));
+    return resolved;
+  }
   const resolved = resolvedTypeNames(ctx, checker, attribute.file, attribute.typeNode);
   return resolved.length > 0 ? resolved[0] : null;
 }
@@ -1862,6 +1922,20 @@ function resolvedTypeNames(ctx, checker, file, typeNode) {
     }
   }
   return resolved;
+}
+
+/**
+ * The name of a type, as the compiler reports it.
+ *
+ * @param type the type
+ * @return the name of the type
+ */
+function typeNameOf(type) {
+  if (!type) {
+    return '';
+  }
+  const symbol = (type.getSymbol && type.getSymbol()) || type.aliasSymbol;
+  return symbol ? symbol.getName() : '';
 }
 
 /**
@@ -3214,7 +3288,27 @@ function isDecision(node) {
     || ts.isForOfStatement(node) || ts.isWhileStatement(node) || ts.isDoStatement(node)
     || ts.isCatchClause(node) || ts.isCaseClause(node) || ts.isDefaultClause(node)
     || ts.isConditionalExpression(node)
-    || (ts.isBinaryExpression(node) && isShortCircuit(node.operatorToken.kind));
+    || (ts.isBinaryExpression(node) && isShortCircuit(node.operatorToken.kind))
+    || isOptionalChain(node);
+}
+
+/**
+ * Whether the node is an optional chain.
+ *
+ * <p>The optional chain stops the path when the receiver is null or
+ * undefined: the call of `a?.b()` runs only when `a` is there, so it is an
+ * alternative path of its own - the same kind of decision that the `??`
+ * operator is, and the same kind that the other frontends count.
+ *
+ * @param node the node
+ * @return whether the node carries the optional chain token
+ */
+function isOptionalChain(node) {
+  if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)
+      || ts.isCallExpression(node)) {
+    return !!node.questionDotToken;
+  }
+  return false;
 }
 
 /**
