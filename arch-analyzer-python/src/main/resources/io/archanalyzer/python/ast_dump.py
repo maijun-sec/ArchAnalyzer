@@ -793,6 +793,102 @@ class FileDumper(ast.NodeVisitor):
             return node.attr
         return None
 
+    def is_data_class(self, node):
+        """Whether the class is a data class of the standard library.
+
+        A data class is a class that the decorator of the standard library
+        builds: "@dataclass" decorates the class itself, and
+        "@dataclass(frozen=True)" decorates it with arguments.
+        """
+        for decorator in node.decorator_list:
+            if isinstance(decorator, ast.Call):
+                if self.simple_name(decorator.func) == "dataclass":
+                    return True
+            elif self.simple_name(decorator) == "dataclass":
+                return True
+        return False
+
+    def generates_constructor(self, node):
+        """Whether the decorator builds the constructor of the class.
+
+        The decorator builds the constructor unless it is told not to
+        ("@dataclass(init=False)"), and the constructor that the body of the
+        class writes itself is the one that stays.
+        """
+        for decorator in node.decorator_list:
+            if not isinstance(decorator, ast.Call):
+                continue
+            if self.simple_name(decorator.func) != "dataclass":
+                continue
+            for keyword in decorator.keywords:
+                if keyword.arg != "init":
+                    continue
+                if isinstance(keyword.value, ast.Constant):
+                    if keyword.value.value is False:
+                        return False
+        for statement in self.class_body(node.body):
+            if not isinstance(statement, (ast.FunctionDef,
+                                          ast.AsyncFunctionDef)):
+                continue
+            if statement.name == "__init__":
+                # The body of the class writes the constructor itself, and
+                # the decorator keeps it.
+                return False
+        return True
+
+    def is_class_variable(self, annotation):
+        """Whether the annotation says that the attribute belongs to the class.
+
+        "ClassVar" is the marker of the standard library for an attribute of
+        the class itself, and a data class keeps it one.
+        """
+        if not annotation:
+            return False
+        value = annotation.strip()
+        return value == "ClassVar" or value.startswith("ClassVar[")
+
+    def generated_constructor(self, node, instance_fields):
+        """The constructor that the decorator of a data class builds.
+
+        The constructor takes the fields of the class, one parameter for each
+        of them, and the type of the parameter is the type the field
+        carries.
+        """
+        parameters = []
+        for attribute in instance_fields:
+            parameters.append({
+                "name": attribute["name"],
+                "type": attribute["type"],
+            })
+        return {
+            "name": "__init__",
+            # The constructor is built by the decorator and it is written
+            # nowhere: it holds no line of the source, and the lines of the
+            # class belong to the class.
+            "line": node.lineno,
+            "end": node.lineno - 1,
+            "async": False,
+            "static": False,
+            "constructor": True,
+            "accessor": False,
+            "decorators": [],
+            "dynamicAttributes": False,
+            "receiver": "self",
+            "params": parameters,
+            "returns": None,
+            "decisions": [],
+            "blocks": [],
+            "calls": [],
+            "chains": [],
+            "reads": [],
+            "writes": [],
+            "vars": [],
+            "globalReads": [],
+            "selfFields": [],
+            "givesAttributes": [],
+            "imports": [],
+        }
+
     def is_enum_class(self, node):
         """Whether the class is an enum of the standard library.
 
@@ -828,6 +924,11 @@ class FileDumper(ast.NodeVisitor):
 
     def dump_class(self, node, outer=None):
         fields = []
+        # A data class holds the attributes of its instances, and the
+        # decorator of the standard library builds the constructor that
+        # takes them.
+        data_class = self.is_data_class(node)
+        instance_fields = []
         for statement in self.class_body(node.body):
             if isinstance(statement, ast.Assign):
                 for target in statement.targets:
@@ -867,15 +968,25 @@ class FileDumper(ast.NodeVisitor):
                                 })
             elif isinstance(statement, ast.AnnAssign):
                 if isinstance(statement.target, ast.Name):
-                    fields.append({
+                    annotation = self.text_of(statement.annotation)
+                    # The decorator of the standard library makes the
+                    # annotated names the attributes of the instances of the
+                    # class. A name that the annotation calls a class
+                    # variable stays an attribute of the class itself.
+                    class_variable = self.is_class_variable(annotation)
+                    instance = data_class and not class_variable
+                    attribute = {
                         "name": statement.target.id,
-                        "static": True,
+                        "static": not instance,
                         "declared": True,
-                        "type": self.text_of(statement.annotation),
+                        "type": annotation,
                         "builtin": infer_builtin(statement.value),
                         "line": statement.lineno,
                         "end": getattr(statement, "end_lineno", statement.lineno),
-                    })
+                    }
+                    fields.append(attribute)
+                    if instance:
+                        instance_fields.append(attribute)
             elif isinstance(statement, ast.AugAssign):
                 if isinstance(statement.target, ast.Name):
                     # An augmented assignment adds to the value of a
@@ -918,6 +1029,11 @@ class FileDumper(ast.NodeVisitor):
                 for attribute in method.pop("selfFields"):
                     fields.append(attribute)
                 methods.append(method)
+
+        if data_class and self.generates_constructor(node):
+            # The decorator builds the constructor that takes the fields of
+            # the class, and the model holds it as a member of its own.
+            methods.append(self.generated_constructor(node, instance_fields))
 
         bases = []
         tuple_fields = []
