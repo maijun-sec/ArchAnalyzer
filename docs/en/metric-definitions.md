@@ -3290,6 +3290,48 @@ read (`resolveProjectType`, `PythonResolver.java:4880-4963`) and not where a nam
 is looked up; the regression test `aLiteralThatIsAReceiverIsNotAType` (1 case) fails with the
 defect and is green without it.
 
+**The twelfth round: the name `Self` in Python.** A class may write that a member holds or returns the class
+itself: `def copy(self) -> Self` says that the copy is an object of the class that holds the method (PEP 673).
+The frontend read the annotation as the name of a type: the name comes from `typing`, and the name `Self` names
+no type there, so the annotation named nothing at all - the method returned nothing, and the member that holds
+the object had no type.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured -
+and it was measured twice on the same machine, with the only difference being the state of the code:
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 9 220 | **9 220** |
+| the members of the model | 65 960 | **65 960** |
+| the attributes of the types | 15 936 | **15 936** |
+| the attributes that belong to the class | 6 967 | **6 967** |
+| the complexity of all the members | 215 597 | **215 597** |
+| edges of the model | 225 296 | **225 331** |
+| the type references | 4 617 | **4 642** |
+| references in total | 328 887 | **328 968** |
+| unresolved | 1 972 | 1 972 |
+| findings | 20 567 | **20 568** |
+| the exposed state criterion | 171 | **171** |
+| QDI | 44586.03 | **44587.83** |
+
+The **25 new type references** are the classes that the name stands for: every member of the corpus that
+returns its own class says so now, and the type of what it returns is a fact of the model. The **81 new
+references** are the same truth seen from the members that read the object that comes back: a read of a field of
+that object is a read of the data of the class, and a call on it is a call on it. The **35 new edges** are
+the same dependencies seen from the model, and the lines of the code do not move: the name says what a member
+returns, it does not write one.
+
+**The gaps of the model do not move**: the class that the name stands for is a class of the project, and the
+member that holds the annotation is a member of the model already, so the completeness of the model stays at
+**99.40**.
+
+The name is read where the annotation stands, and that is why the order of the checks matters. A name that comes
+from a module outside the project names no type of the project - and the name `Self` comes from `typing` - but
+the name says the class that holds the annotation, and there the class is known. The frontend asks for that class
+before it decides that the annotation names a type of another module (`selfType`, `PythonResolver.java:4445-4464`;
+`resolveProjectType`, `:4901-5019`), and the class body is the place where the name has a meaning: the attribute
+of a class and the parameter of its constructor are read with the class that holds them.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
