@@ -53,9 +53,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  *
  * <p>An attribute that the model does not hold is a fourth matter. The owner
  * of the access is a type of the project, so the frontend looked for the
- * attribute in it and did not find it. The attribute may be one that a
- * library adds to the class at run time, so the frontend says that the name
- * is not one of the attributes of the project and not that anything is wrong.
+ * attribute in it and did not find it. An attribute that the class reads and
+ * never writes is created at run time - by a library, by a helper that
+ * builds the class, or by a base class that the model does not hold - and
+ * the class holds it all the same, so the model holds it too. An attribute
+ * of another object is another thing: the model holds no such attribute, and
+ * the frontend says that the name is not one of the attributes of the
+ * project and not that anything is wrong.
  */
 class PythonBuiltinOwnerTest {
 
@@ -108,13 +112,12 @@ class PythonBuiltinOwnerTest {
                 .filter(relation -> relation.kind() == RelationKind.CALL)
                 .count());
 
-        // The two reads of the attribute the class does not declare are
-        // attempts against the model that did not find it. The attribute may
-        // be one that a library adds to the class at run time, so the
-        // sample says where the name stands and nothing more.
+        // The two reads are the reads of an attribute that the class holds
+        // at run time: the class never writes it, and the model holds it
+        // all the same. The reads are resolved, and the sample holds no gap.
         assertEquals(2, model.referenceCounts(ReferenceKind.FIELD).total());
-        assertEquals(2, model.referenceCounts(ReferenceKind.FIELD).unresolved());
-        assertEquals(2, model.unresolvedReferences());
-        assertEquals(0.0, model.resolutionRatio(), 1e-9);
+        assertEquals(0, model.referenceCounts(ReferenceKind.FIELD).unresolved());
+        assertEquals(0, model.unresolvedReferences());
+        assertEquals(1.0, model.resolutionRatio(), 1e-9);
     }
 }

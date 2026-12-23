@@ -2005,6 +2005,28 @@ public final class PythonFrontend implements SourceFrontend {
                         context.method().owner());
                 return;
             }
+            if (readsOwnAttribute(context, owner, ownerType)) {
+                // The class reads an attribute that it never writes: the
+                // machinery of a framework, a helper that builds the class,
+                // or a base class that the model does not hold writes it at
+                // run time. The class holds the attribute all the same, and
+                // the model has to hold it too: its absence from the model
+                // is not a gap in the model.
+                StructuralNode created = builder.addField(
+                        ownerType.fqn() + "." + name,
+                        name,
+                        ownerType,
+                        ownerType.owningPackage(),
+                        context.method().sourceFile(),
+                        access.line(),
+                        access.line(),
+                        false);
+                created.setVisibility(visibilityOf(name));
+                builder.countReference(ReferenceKind.FIELD, true);
+                builder.recordAccess(context.method(), created,
+                        context.method().owner());
+                return;
+            }
             if (resolved.isBuilt()) {
                 // The owner is the object that the constructor builds, and the
                 // caller may hand another object to the constructor: the
@@ -2027,6 +2049,30 @@ public final class PythonFrontend implements SourceFrontend {
         }
         builder.countReference(ReferenceKind.FIELD, true);
         builder.recordAccess(context.method(), field, context.method().owner());
+    }
+
+    /**
+     * Whether the read is of an attribute of the class that holds it.
+     *
+     * <p>A class may read an attribute that it never writes: the machinery
+     * of a framework, a helper that builds the class, or a base class that
+     * the model does not hold writes it at run time. The class holds the
+     * attribute all the same, and the model has to hold it too.
+     *
+     * <p>The read of an attribute of another object is another thing: the
+     * model holds no such attribute, and its absence is a gap in the model.
+     *
+     * @param context   the member the read belongs to
+     * @param owner     the receiver of the read, as it was written
+     * @param ownerType the type of the receiver
+     * @return whether the read is of an attribute of the own type
+     */
+    private static boolean readsOwnAttribute(PythonResolver.MethodContext context,
+                                             String owner,
+                                             TypeNode ownerType) {
+        return "self".equals(owner)
+                && ownerType != null
+                && ownerType == context.enclosingType();
     }
 
     /**
