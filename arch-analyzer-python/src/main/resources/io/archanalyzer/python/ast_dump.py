@@ -1475,6 +1475,19 @@ class BodyCollector:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             # A nested definition is a callable of its own; its body does not
             # belong to the flow of the enclosing function.
+            # Its name is bound in the body that holds it all the same:
+            # "def helper(): ..." binds the name "helper" in the body, and
+            # "class Inner: ..." binds the name "Inner" there. The frontend
+            # has to know that: a name that is not a local variable is
+            # looked up among the classes of the project, and a class of the
+            # project that carries the same simple name is a different
+            # class.
+            self.variables.append({
+                "name": node.name,
+                "type": None,
+                "value": None,
+                "line": node.lineno,
+            })
             return
 
         if isinstance(node, (ast.Import, ast.ImportFrom)):
