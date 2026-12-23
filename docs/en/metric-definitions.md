@@ -3438,6 +3438,41 @@ attribute.
 
 The lines of the code do not move: a body binds a name, and the name is a name of the body.
 
+**The sixteenth round: the name that a definition binds.** A body may declare a class or a function of its own, and
+the declaration binds its name in the body that holds it: "class Inner: ..." binds the name "Inner" there, and so
+does "def helper(): ...". The extractor read the body of a member and walked past the definition that the body
+declares: the name that the definition binds was not in the scope of the body. The frontend looked such a name up
+among the classes of the project, and a class of the project that carries the same simple name is a different class:
+the member that the body holds was reported as a gap of the model, and the member that the class of the project holds
+was linked to a body that does not reach it.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and it
+was measured twice on the same machine, with the only difference being the state of the code:
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 9 220 | **9 220** |
+| the members of the model | 65 960 | **65 960** |
+| the attributes of the types | 16 016 | **15 996** |
+| the attributes that belong to the class | 6 944 | **6 944** |
+| the complexity of all the members | 215 597 | **215 597** |
+| edges of the model | 225 521 | **225 365** |
+| the type references | 4 642 | **4 642** |
+| references in total | 328 765 | **327 897** |
+| unresolved | 1 574 | 1 210 |
+| findings | 20 564 | **20 559** |
+| the exposed state criterion | 171 | **171** |
+| QDI | 44577.39 | **44555.19** |
+
+The **364 gaps that are closed** are the calls and the reads that a body makes on the name of a definition of
+its own: the model holds no type for that name, and a call that reaches nothing the model holds is a limit of the
+language and not a gap in the model. **The references that fall away with them** are of the same kind: a reference
+that reaches nothing the model holds is not a reference of the model. The **156 edges that are gone** are the
+wrong ones: the member of a class of the project was linked to a body that does not reach it, and the reference to
+the class was a reference to a class that the body does not reach.
+
+The lines of the code do not move: a definition binds a name, and the name is a name of the body.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
