@@ -35,28 +35,38 @@ import com.github.javaparser.ast.PackageDeclaration;
 import com.github.javaparser.ast.nodeTypes.NodeWithModifiers;
 import com.github.javaparser.ast.body.AnnotationDeclaration;
 import com.github.javaparser.ast.body.BodyDeclaration;
-import com.github.javaparser.ast.body.CallableDeclaration;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
+import com.github.javaparser.ast.body.CompactConstructorDeclaration;
 import com.github.javaparser.ast.body.ConstructorDeclaration;
 import com.github.javaparser.ast.body.EnumConstantDeclaration;
 import com.github.javaparser.ast.body.EnumDeclaration;
 import com.github.javaparser.ast.body.FieldDeclaration;
+import com.github.javaparser.ast.body.InitializerDeclaration;
 import com.github.javaparser.ast.body.MethodDeclaration;
 import com.github.javaparser.ast.body.RecordDeclaration;
 import com.github.javaparser.ast.body.TypeDeclaration;
 import com.github.javaparser.ast.body.VariableDeclarator;
+import com.github.javaparser.ast.expr.Expression;
 import com.github.javaparser.ast.expr.FieldAccessExpr;
+import com.github.javaparser.ast.expr.InstanceOfExpr;
 import com.github.javaparser.ast.expr.MethodCallExpr;
+import com.github.javaparser.ast.expr.MethodReferenceExpr;
 import com.github.javaparser.ast.expr.NameExpr;
 import com.github.javaparser.ast.expr.ObjectCreationExpr;
+import com.github.javaparser.ast.expr.PatternExpr;
+import com.github.javaparser.ast.expr.RecordPatternExpr;
+import com.github.javaparser.ast.expr.TypePatternExpr;
 import com.github.javaparser.ast.expr.VariableDeclarationExpr;
 import com.github.javaparser.ast.stmt.BlockStmt;
+import com.github.javaparser.ast.stmt.SwitchEntry;
+import com.github.javaparser.ast.stmt.TryStmt;
 import com.github.javaparser.ast.type.ClassOrInterfaceType;
 import com.github.javaparser.ast.type.Type;
 import com.github.javaparser.ast.body.Parameter;
 import com.github.javaparser.resolution.declarations.ResolvedConstructorDeclaration;
 import com.github.javaparser.resolution.declarations.ResolvedFieldDeclaration;
 import com.github.javaparser.resolution.declarations.ResolvedMethodDeclaration;
+import com.github.javaparser.resolution.declarations.ResolvedReferenceTypeDeclaration;
 import com.github.javaparser.resolution.types.ResolvedReferenceType;
 import com.github.javaparser.resolution.types.ResolvedType;
 import com.github.javaparser.symbolsolver.JavaSymbolSolver;
@@ -113,7 +123,7 @@ public final class JavaParserFrontend implements SourceFrontend {
 
     /** Maps a declaration to the model node it produced, across passes. */
     private final Map<TypeDeclaration<?>, TypeNode> typeByDeclaration = new IdentityHashMap<>();
-    private final Map<CallableDeclaration<?>, BehaviouralNode> methodByDeclaration = new IdentityHashMap<>();
+    private final Map<Node, BehaviouralNode> methodByDeclaration = new IdentityHashMap<>();
     /** The lines of the analyzed source files, read once per file. */
     private final Map<String, List<String>> sourceLines = new HashMap<>();
 
@@ -594,6 +604,14 @@ public final class JavaParserFrontend implements SourceFrontend {
             }
         }
 
+        // The initializer blocks of a type are members of their own: the
+        // code of a static map or of a default setup is invisible otherwise.
+        registerInitializers(declaration, type, pkg, file, builder);
+
+        // The compact constructor of a record is the constructor the record
+        // declares, and getConstructors() does not return it.
+        registerCompactConstructors(declaration, type, pkg, file, builder);
+
         for (MethodDeclaration method : declaration.getMethods()) {
             String methodFqn = type.fqn() + "." + method.getNameAsString()
                     + "(" + method.getParameters().size() + ")";
@@ -652,6 +670,120 @@ public final class JavaParserFrontend implements SourceFrontend {
         for (TypeDeclaration<?> nested : nestedTypes(declaration)) {
             registerMembersOf(nested, builder);
         }
+    }
+
+    /**
+     * Registers the initializer blocks of a type as members of their own.
+     *
+     * <p>An initializer block is a member of a type that is neither a field
+     * nor a method nor a constructor: it is a block of code that runs when
+     * the type is loaded or when an object of the type is built. The code of
+     * a static map or of a default setup is invisible otherwise, and with it
+     * the size and the complexity of the type.
+     *
+     * <p>The blocks are named after their kind, and a type that holds more
+     * than one block of a kind numbers them, so that every member of the
+     * model has a name of its own.
+     */
+    private void registerInitializers(TypeDeclaration<?> declaration,
+                                      TypeNode type,
+                                      PackageNode pkg,
+                                      String file,
+                                      JavaModelBuilder builder) {
+        int staticBlocks = 0;
+        int instanceBlocks = 0;
+        for (BodyDeclaration<?> member : declaration.getMembers()) {
+            if (!(member instanceof InitializerDeclaration initializer)) {
+                continue;
+            }
+            boolean isStatic = initializer.isStatic();
+            int ordinal = isStatic ? ++staticBlocks : ++instanceBlocks;
+            String name = (isStatic ? "static_initializer" : "instance_initializer")
+                    + (ordinal > 1 ? "_" + ordinal : "");
+            BlockStmt body = initializer.getBody();
+            int beginLine = initializer.getBegin().map(p -> p.line).orElse(-1);
+            int endLine = initializer.getEnd().map(p -> p.line).orElse(-1);
+            int loc = endLine - beginLine + 1;
+            BehaviouralNode node = builder.addMethod(type.fqn() + "." + name + "(0)",
+                    name, type, pkg, file, beginLine, endLine,
+                    CyclomaticComplexityVisitor.compute(body),
+                    Math.max(loc, 0),
+                    SourceLines.countCodeLines(sourceLines(file), beginLine, endLine),
+                    false, isStatic, false);
+            // An initializer block cannot be reached from the outside.
+            node.setVisibility(Visibility.PRIVATE);
+            methodByDeclaration.put(initializer, node);
+            describeMember(node, body, beginLine, endLine);
+        }
+    }
+
+    /**
+     * Registers the compact constructor of a record as the constructor it is.
+     *
+     * <p>A compact constructor is a constructor of a node type of its own,
+     * and getConstructors() does not return it: a record whose constructor
+     * checks its components has no constructor member at all without this.
+     *
+     * <p>The parameters of a compact constructor are the components of the
+     * record, and the compiler gives them to it, so the components are the
+     * parameters here as well.
+     */
+    private void registerCompactConstructors(TypeDeclaration<?> declaration,
+                                             TypeNode type,
+                                             PackageNode pkg,
+                                             String file,
+                                             JavaModelBuilder builder) {
+        if (!(declaration instanceof RecordDeclaration record)) {
+            return;
+        }
+        List<Parameter> components = record.getParameters();
+        for (CompactConstructorDeclaration compact : record.getCompactConstructors()) {
+            String name = compact.getNameAsString();
+            String fqn = type.fqn() + "." + name + "(" + components.size() + ")";
+            BlockStmt body = compact.getBody();
+            int beginLine = compact.getBegin().map(p -> p.line).orElse(-1);
+            int endLine = compact.getEnd().map(p -> p.line).orElse(-1);
+            int loc = endLine - beginLine + 1;
+            BehaviouralNode node = builder.addMethod(fqn, name, type, pkg, file,
+                    beginLine, endLine,
+                    CyclomaticComplexityVisitor.compute(body),
+                    Math.max(loc, 0),
+                    SourceLines.countCodeLines(sourceLines(file), beginLine, endLine),
+                    true, false,
+                    compact.hasModifier(Modifier.Keyword.PUBLIC));
+            node.setVisibility(visibilityOf(compact));
+            for (Parameter component : components) {
+                recordParameterType(node, component, builder);
+            }
+            methodByDeclaration.put(compact, node);
+            describeMember(node, body, beginLine, endLine);
+        }
+    }
+
+    /**
+     * The members of a type that are neither fields nor methods nor
+     * constructors: the initializer blocks and the compact constructors.
+     */
+    private List<BodyDeclaration<?>> auxiliaryMembers(TypeDeclaration<?> declaration) {
+        List<BodyDeclaration<?>> members = new ArrayList<>();
+        for (BodyDeclaration<?> member : declaration.getMembers()) {
+            if (member instanceof InitializerDeclaration
+                    || member instanceof CompactConstructorDeclaration) {
+                members.add(member);
+            }
+        }
+        return members;
+    }
+
+    /** The body of an auxiliary member, or null when it has none. */
+    private BlockStmt bodyOf(BodyDeclaration<?> member) {
+        if (member instanceof InitializerDeclaration initializer) {
+            return initializer.getBody();
+        }
+        if (member instanceof CompactConstructorDeclaration compact) {
+            return compact.getBody();
+        }
+        return null;
     }
 
     /**
@@ -861,6 +993,17 @@ public final class JavaParserFrontend implements SourceFrontend {
             resolveBody(constructor.getBody(), node, type, builder, model);
         }
 
+        // The body of an initializer block and the body of a compact
+        // constructor hold calls and accesses just like a method body does.
+        for (BodyDeclaration<?> member : auxiliaryMembers(declaration)) {
+            BehaviouralNode node = methodByDeclaration.get(member);
+            BlockStmt body = bodyOf(member);
+            if (node == null || body == null) {
+                continue;
+            }
+            resolveBody(body, node, type, builder, model);
+        }
+
         // A nested type is a type of its own. Its members carry the same
         // edges as the members of a type that stands on its own.
         for (TypeDeclaration<?> nested : nestedTypes(declaration)) {
@@ -1019,6 +1162,40 @@ public final class JavaParserFrontend implements SourceFrontend {
             }
         }
 
+        // A method reference is a call site without a call expression: the
+        // member that holds it calls the member that is referenced, and the
+        // type that declares that member is a dependency of it.
+        for (MethodReferenceExpr reference : body.findAll(MethodReferenceExpr.class)) {
+            recordMethodReference(reference, method, enclosingType, builder, model);
+        }
+
+        // The pattern of an instanceof narrows a value to a type, and the
+        // narrowed type is a dependency of the member that holds it.
+        for (InstanceOfExpr instanceOf : body.findAll(InstanceOfExpr.class)) {
+            instanceOf.getPattern().ifPresent(pattern ->
+                    recordPatternType(builder, method, pattern, method.sourceFile(),
+                            lineOf(pattern, method.startLine())));
+        }
+
+        // The pattern of a switch arm narrows a value to a type in the same
+        // way the pattern of an instanceof does.
+        for (SwitchEntry entry : body.findAll(SwitchEntry.class)) {
+            for (Expression label : entry.getLabels()) {
+                if (label instanceof PatternExpr pattern) {
+                    recordPatternType(builder, method, pattern, method.sourceFile(),
+                            lineOf(pattern, method.startLine()));
+                }
+            }
+        }
+
+        // The resources of a try block are closed when the block ends,
+        // whether it ends normally or not.
+        for (TryStmt tryBlock : body.findAll(TryStmt.class)) {
+            for (Expression resource : tryBlock.getResources()) {
+                recordResource(builder, method, resource, enclosingType, model);
+            }
+        }
+
         // The type of a local variable is a dependency of the member on it.
         // A method that only receives an object and passes it on says
         // nothing about the types it works with otherwise.
@@ -1031,6 +1208,245 @@ public final class JavaParserFrontend implements SourceFrontend {
         }
     }
 
+    /**
+     * Records a method reference as the call it is.
+     *
+     * <p>A method reference is a call site without a call expression: the
+     * member that holds it calls the member that is referenced, and the type
+     * that declares the referenced member is a dependency of it. Without
+     * this the callers of a member that is only ever referenced are not
+     * counted, and the member looks unused.
+     */
+    private void recordMethodReference(MethodReferenceExpr reference,
+                                       BehaviouralNode method,
+                                       TypeNode enclosingType,
+                                       JavaModelBuilder builder,
+                                       SystemModel model) {
+        if ("new".equals(reference.getIdentifier())) {
+            recordConstructorReference(reference, method, enclosingType, builder, model);
+            return;
+        }
+        ResolvedMethodDeclaration declaration;
+        try {
+            declaration = reference.resolve();
+        } catch (RuntimeException ex) {
+            // The reference cannot be resolved. Nothing is known about its
+            // target, so nothing can be said about it.
+            return;
+        }
+        TypeNode calledType = projectType(builder,
+                declaration.declaringType().getQualifiedName());
+        if (calledType == null) {
+            // The reference points into the JDK or into a library: there is
+            // nothing to link and nothing is wrong.
+            return;
+        }
+        model.countReference(ReferenceKind.CALL, true);
+        model.countReference(ReferenceKind.TYPE, true);
+        String declaringTypeFqn = calledType.fqn();
+        String targetFqn = declaringTypeFqn + "." + declaration.getName()
+                + "(" + declaration.getNumberOfParams() + ")";
+        builder.recordCall(method, targetFqn, declaringTypeFqn);
+        method.addReferencedType(declaringTypeFqn);
+        if (calledType != enclosingType) {
+            builder.recordReference(method, calledType);
+        }
+        String attribute = attributeOf(builder, calledType, declaration);
+        if (attribute != null) {
+            builder.recordAccessorAccess(method, calledType, attribute, enclosingType);
+        }
+    }
+
+    /**
+     * Records a constructor reference as the call and the dependency it is.
+     *
+     * <p>The symbol solver cannot resolve a constructor reference, so the
+     * type that is constructed is resolved and the constructor is looked for
+     * in it. The number of the parameters of the constructor follows the
+     * function the reference stands for; when that function cannot be named,
+     * the constructor is only recorded when the type declares exactly one.
+     */
+    private void recordConstructorReference(MethodReferenceExpr reference,
+                                            BehaviouralNode method,
+                                            TypeNode enclosingType,
+                                            JavaModelBuilder builder,
+                                            SystemModel model) {
+        ResolvedType scopeType;
+        try {
+            scopeType = reference.getScope().calculateResolvedType();
+        } catch (RuntimeException ex) {
+            // The type that is constructed cannot be resolved.
+            return;
+        }
+        if (!(scopeType instanceof ResolvedReferenceType referenceType)) {
+            return;
+        }
+        TypeNode createdType = projectType(builder, referenceType.getQualifiedName());
+        if (createdType == null) {
+            // The type is one of the JDK or of a library: there is nothing
+            // to link and nothing is wrong.
+            return;
+        }
+        model.countReference(ReferenceKind.TYPE, true);
+        method.addReferencedType(createdType.fqn());
+        if (createdType != enclosingType) {
+            builder.recordReference(method, createdType);
+        }
+        ResolvedConstructorDeclaration constructor =
+                constructorOf(referenceType, arityOf(reference));
+        if (constructor == null) {
+            return;
+        }
+        model.countReference(ReferenceKind.CALL, true);
+        String declaringTypeFqn = createdType.fqn();
+        String targetFqn = declaringTypeFqn + "." + constructor.getName()
+                + "(" + constructor.getNumberOfParams() + ")";
+        builder.recordCall(method, targetFqn, declaringTypeFqn);
+    }
+
+    /**
+     * The number of the parameters of the function a method reference stands
+     * for, or -1 when it cannot be told.
+     */
+    private int arityOf(MethodReferenceExpr reference) {
+        try {
+            ResolvedType target = reference.calculateResolvedType();
+            if (!(target instanceof ResolvedReferenceType referenceType)) {
+                return -1;
+            }
+            for (ResolvedMethodDeclaration candidate : referenceType.getAllMethods()) {
+                if (candidate.isAbstract()) {
+                    return candidate.getNumberOfParams();
+                }
+            }
+        } catch (RuntimeException ex) {
+            // The function that the reference stands for cannot be resolved.
+        }
+        return -1;
+    }
+
+    /**
+     * The constructor of a type that a constructor reference stands for.
+     *
+     * @param referenceType the type that is constructed
+     * @param arity         the number of the parameters of the function, -1 when it is unknown
+     * @return the constructor, or null when it cannot be told
+     */
+    private ResolvedConstructorDeclaration constructorOf(ResolvedReferenceType referenceType,
+                                                         int arity) {
+        Optional<ResolvedReferenceTypeDeclaration> declaration = referenceType.getTypeDeclaration();
+        if (declaration.isEmpty()) {
+            return null;
+        }
+        List<ResolvedConstructorDeclaration> constructors = declaration.get().getConstructors();
+        if (constructors.isEmpty()) {
+            return null;
+        }
+        if (arity < 0) {
+            // The function is not known, so only a type that declares a
+            // single constructor can be resolved to one.
+            return constructors.size() == 1 ? constructors.get(0) : null;
+        }
+        for (ResolvedConstructorDeclaration candidate : constructors) {
+            if (candidate.getNumberOfParams() == arity) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Records the type that a pattern binds as the dependency it is.
+     *
+     * <p>The pattern of an instanceof narrows a value to a type, and the
+     * narrowed type is a dependency of the member that holds the pattern.
+     */
+    private void recordPatternType(JavaModelBuilder builder,
+                                   BehaviouralNode method,
+                                   PatternExpr pattern,
+                                   String file,
+                                   int line) {
+        Type patternType = null;
+        if (pattern instanceof TypePatternExpr typePattern) {
+            patternType = typePattern.getType();
+        } else if (pattern instanceof RecordPatternExpr recordPattern) {
+            patternType = recordPattern.getType();
+        }
+        if (patternType == null) {
+            return;
+        }
+        recordTypeReference(builder, method, patternType, file, line);
+    }
+
+    /**
+     * Records the type of a resource of a try block and the close it gets.
+     *
+     * <p>The resources of a try block are closed when the block ends, whether
+     * it ends normally or not. The close is a call that the source does not
+     * write out, so the frontend has to find it in the type of the resource.
+     */
+    private void recordResource(JavaModelBuilder builder,
+                                BehaviouralNode method,
+                                Expression resource,
+                                TypeNode enclosingType,
+                                SystemModel model) {
+        boolean declaredHere = resource instanceof VariableDeclarationExpr;
+        ResolvedType resourceType = typeOfResource(resource);
+        if (!(resourceType instanceof ResolvedReferenceType referenceType)) {
+            return;
+        }
+        TypeNode provider = projectType(builder, referenceType.getQualifiedName());
+        if (provider == null) {
+            // A resource of the JDK or of a library is neither resolved nor
+            // missing: there is nothing to link.
+            return;
+        }
+        if (!declaredHere) {
+            // The type of a resource that was declared before the try block
+            // is named nowhere else in the body, so the dependency on it is
+            // recorded here. The type of a resource that is declared in the
+            // try block is recorded already, with its declaration.
+            model.countReference(ReferenceKind.TYPE, true);
+            if (provider != enclosingType) {
+                builder.recordReference(method, provider);
+            }
+        }
+        // The close that the try block performs without writing it out.
+        for (ResolvedMethodDeclaration candidate : referenceType.getAllMethods()) {
+            if (!"close".equals(candidate.getName()) || candidate.getNumberOfParams() != 0) {
+                continue;
+            }
+            TypeNode closingType = projectType(builder,
+                    candidate.declaringType().getQualifiedName());
+            if (closingType == null) {
+                // The close belongs to the JDK or to a library: there is
+                // nothing to link and nothing is wrong.
+                continue;
+            }
+            model.countReference(ReferenceKind.CALL, true);
+            String declaringTypeFqn = closingType.fqn();
+            builder.recordCall(method, declaringTypeFqn + ".close(0)", declaringTypeFqn);
+            return;
+        }
+    }
+
+    /** The type of a resource of a try block, as the symbol solver sees it. */
+    private ResolvedType typeOfResource(Expression resource) {
+        try {
+            if (resource instanceof VariableDeclarationExpr declaration
+                    && !declaration.getVariables().isEmpty()) {
+                Type declared = declaration.getVariable(0).getType();
+                if (declared instanceof ClassOrInterfaceType referenceType) {
+                    return resolveType(referenceType);
+                }
+                return null;
+            }
+            return resource.calculateResolvedType();
+        } catch (RuntimeException ex) {
+            // The type of the resource cannot be resolved.
+            return null;
+        }
+    }
     /** The line a node stands on, the given one when it is not known. */
     private int lineOf(com.github.javaparser.ast.Node node, int fallbackLine) {
         return node.getBegin().map(begin -> begin.line).orElse(fallbackLine);
