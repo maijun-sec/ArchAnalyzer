@@ -113,20 +113,20 @@
 | switch **表达式** | `SwitchExpr` 节点（与 `SwitchStmt` **是不同类**） | `CyclomaticComplexityVisitor` 只重写了 `visit(SwitchStmt)`（`:46`） | 每一条 arm 零决策点 → CYCLO/WMC 系统性偏低 → COMPLEX_METHOD、BLOB_CLASS、GOD_CLASS | 高 | 补一个 `visit(SwitchExpr)`，与 `:46-55` 镜像；✅ 已修（`JavaModernSyntaxTest`，4 例） |
 | 对象创建 `new X()` | 对象创建节点 → 构造器调用 + 对被创建类型的依赖 | `resolveBody` 只扫 `FieldAccessExpr`/`NameExpr`/`MethodCallExpr`（`:753/:780/:807`） | `new Order()` 既不是调用也不是类型引用 → CBO、FANOUT、RFC、CALLERS、CLIENT_CLASSES、包环全部漏 | 高 | 解析 `ObjectCreationExpr` → `ResolvedConstructorDeclaration`，记成 CALL；✅ 已修（`JavaModernSyntaxTest`，4 例） |
 | 局部变量声明 | 变量声明表达式 → 其类型是一次类型引用 | 没有扫 `VariableDeclarationExpr` | `Order o = new Order();` 不产生 REFER 边，局部类型耦合丢失 | 高 | 扫 `VariableDeclarationExpr`，用 `recordTypeReference`（`:1014`）记下声明的类型；✅ 已修（`JavaModernSyntaxTest`，4 例） |
-| 方法引用 `Type::method` | 方法引用节点（没有调用表达式，但有调用点） | 从不访问；`CallChainExtractor` 只走 `MethodCallExpr`（`:41`） | CALLERS 少算、`UNUSED_MEMBERS` 多算 → SPECULATIVE_GENERALITY 误报 | 高 | 解析 `MethodReferenceExpr`，记成对被引用成员的调用 |
+| 方法引用 `Type::method` | 方法引用节点（没有调用表达式，但有调用点） | 现在读了（`JavaParserFrontend.java:1168-1171`、`:1220-1266`）：引用被解析，记成对它所指成员的调用，而声明该成员的类型是持有它的那个成员的依赖。**构造器引用**（`Type::new`）符号求解器根本解析不了，于是解析被构造的类型，再在它里面找构造器（`:1269-1309`）；构造器的参数个数取自该引用所代表的那个函数（`:1311-1333`） | CALLERS 少算、`UNUSED_MEMBERS` 多算 → SPECULATIVE_GENERALITY 误报 | 高 | ✅ 已修（`JavaConstructsTest`，8 例）：方法引用是对被引用成员的调用、也是对声明它的类型的依赖；构造器引用是对该类型构造器的调用、也是对该类型的依赖 |
 | lambda | 带参数表与体的 lambda 节点 | 体被遍历（所以调用记在宿主方法上，`:807`），但 **lambda 的参数不是方法的参数**，lambda 也不是成员 | NPARAM→LONG_PARAMETER_LIST、CLUMP_PARAMS、CYCLO（lambda 体膨胀宿主）、UNUSED_MEMBERS | 中 | 把 lambda 参数另记，或把 lambda 建模成独立成员 |
-| record 的紧凑构造器 | `CompactConstructorDeclaration`（独立节点类型） | 从不读；`getConstructors()` 不返回它 → 带校验的 record **没有构造器成员** | NOC、NNEW、NOM、构造器级 LOC/复杂度 | 中 | 遍历 `RecordDeclaration.getCompactConstructors()` 并注册 |
+| record 的紧凑构造器 | `CompactConstructorDeclaration`（独立节点类型） | 现在读了（`JavaParserFrontend.java:731-763`）：紧凑构造器注册成该 record 的构造器，参数就是 record 的组件，其方法体像方法体一样被解引用 | NOC、NNEW、NOM、构造器级 LOC/复杂度 | 中 | ✅ 已修（`JavaConstructsTest`，8 例）：带校验的 record 现在有构造器成员 |
 | record 的合成访问器 | 组件 → 字段 + 访问器 | 组件变成字段（`:451`）**又**变成访问器（`:462`） | 每个 4 组件以上的 record 都命中 DATA_CLASS（`class-flaws.yml`：noa≥3, nom_acc≥4），而该规则自己的建议正是「用 Record 替代」 | 中 | 要么让 `TypeKind.RECORD` 豁免 DATA_CLASS，要么撤掉那条建议 |
 | 枚举常量带类体 | 枚举常量 + 它的类体 | 只注册常量本身为静态 PUBLIC 字段（`:428-438`）；`getClassBody()` 从不读 | NOM、WMC、LOC、行为专属枚举的耦合 | 中 | 把常量的类体注册成嵌套类型（或至少注册它的方法） |
 | 匿名类 / 局部类 | 对象创建节点上的匿名类体；块内的局部类型声明 | 从不访问；**而且符号求解器给不出匿名类的名字** —— 它把包住它的那个类型报成声明该字段的类型，于是前端到那个类型的属性里找这个名字，找不到就报成**假缺口** | 整类行为不可见：LOC/NLOC、WMC、耦合、NOO/NNEW；再加上匿名类的每个字段访问都是一处假缺口 | 高 | **假缺口已修**：前端去看包住访问的匿名类体（从里到外），名字在那儿就不是缺口 —— 引用照记算已解析，但**不画边**（模型里没有匿名类的归属，错的边比没有边更糟）。**匿名类本身仍然不进模型**：类型数、它的方法与复杂度仍然看不到。回归测试 `JavaAnonymousClassTest` 2 例；回退后样例报出 2 处缺口。真实工程实测（JDK 25 的 `java.util`，369 个文件 / 10.1 万行）：未解析引用 729 → 493，完整度 99.03% → **99.34%** |
-| static / 实例初始化块 | 初始化器声明节点（既不是字段也不是方法也不是构造器） | 不在 `getFields()`/`getMethods()`/`getConstructors()` 里 | 初始化块（常是很大的静态表）的代码不可见 → LOC、WMC、BLOB_CLASS | 中 | 遍历 `declaration.getMembers()` 找 `InitializerDeclaration` |
-| 模式 switch 的 `when` 守卫 | switch 条目上的守卫表达式 | 从不读 → 守卫条件零决策点 | CYCLO、WMC、COMPLEX_METHOD | 中 | 把守卫算进条目的贡献 |
+| static / 实例初始化块 | 初始化器声明节点（既不是字段也不是方法也不是构造器） | 现在读了（`JavaParserFrontend.java:688-729`）：初始化块注册成自成一体的成员，名字是 `static_initializer` 与 `instance_initializer`（同一类型有两块同类时编号），其方法体像方法体一样被解引用（`:998-1007`） | 初始化块（常是很大的静态表）的代码不可见 → LOC、WMC、BLOB_CLASS | 中 | ✅ 已修（`JavaConstructsTest`，8 例）：在 JDK 25 的 `java.util` 语料上，模型现在多出 **51 个初始化块** |
+| 模式 switch 的 `when` 守卫 | switch 条目上的守卫表达式 | **这一行过期了**：守卫从复杂度访问器写出来那天起就被计数（`CyclomaticComplexityVisitor.java:90-103` —— 带守卫的条目自成一个决策，模式 arm 还加上它的标签） | CYCLO、WMC、COMPLEX_METHOD | 中 | ✅ 已修（`JavaConstructsTest`，8 例）：带守卫的模式 switch 的 arm 算两个决策。语言只允许模式标签带守卫，JavaParser 在任何语言级别上都守这条规则 —— 常量标签后的守卫是解析错误，连文件一起丢 |
 | `try` 被当成决策点 | — | `CCV:42` 给 try 加 1，`CCV:41` 给每个 catch 加 1 → 一个 try 配两个 catch 是 3。而仓库自己的《度量口径》只列 catch 不列 try | CYCLO/WMC 相对成文口径偏高 → COMPLEX_METHOD、GOD_CLASS、BLOB_CLASS 的阈值整体偏移 | 中 | ✅ 已修：去掉 `visit(TryStmt)` 的自增 —— 其余前端（Python、Kotlin、TS、ArkTS）与成文口径都只数 catch，不数 try |
 | 注解 | 声明上的注解节点、成员值、元注解 | **整个 Java 模块没有任何 `AnnotationExpr` 处理**；只建模了注解**类型**（`kindOf` `:404-405`） | `@Override` 不能用来判重写（NOO/NNEW/TRADITION_BREAKER 退化为名字+元数匹配，`:490-491`）；DTO/实体等标注不可见 | 中 | 读声明与成员上的注解名，暴露成少量事实（如 `isOverride`、`isEntity`） |
 | sealed 类型 / permits | 许可子类型列表 | `getPermittedTypes()` 从不调用（`:702-708` 只读 extended/implemented）；INHERIT 边仍从子类侧存在 | 无法校验穷尽匹配；sealed 层次被当成普通层次 | 中 | 读许可列表，把 sealed 性记成类型事实 |
 | 泛型类型参数 | 类型/方法上的类型参数表 | `getTypeParameters()` 从不调用；类型变量作参数类型被跳过（`resolved.isTypeVariable()`，`:1029-1034`） | `class Box<T>` 看起来不依赖任何东西 | 中 | 记录类型参数及其边界 |
-| try-with-resources | try 节点内的资源声明 | 当作普通 try：资源类型不产生引用，`close()` 只在被显式写出时才算 | CYCLO、CBO/REFER | 中 | 记录资源类型与隐式的 `close()` 调用 |
-| `instanceof` 模式绑定 | 带可选模式的实例of 表达式 | `InstanceOfExpr` 从不访问；被收窄的类型不产生类型引用 | REFER/CBO | 中 | 把模式的类型记成引用 |
+| try-with-resources | try 节点内的资源声明 | 在 try 块里**声明**的资源的**类型**早就是一次引用了（`VariableDeclarationExpr` 的扫描够得到资源）；缺的是**关闭** —— 源码从不写出来的那次调用：现在读了（`JavaParserFrontend.java:1193-1198`、`:1388-1432`），记成对资源类型 `close()` 的调用 | CYCLO、CBO/REFER | 中 | ✅ 已修（`JavaConstructsTest`，8 例）：try 块的资源由这个块关闭，那次关闭是一次调用 |
+| `instanceof` 模式绑定 | 带可选模式的实例of 表达式 | 现在读了（`JavaParserFrontend.java:1174-1180`、`:1364-1386`）：模式把值收窄到的那个类型被记成引用。**switch arm 的模式**同样收窄值，也一并读了（`:1182-1191`） | REFER/CBO | 中 | ✅ 已修（`JavaConstructsTest`，8 例）：被收窄的类型是持有该模式的成员的依赖 |
 | 只差 varargs/泛型的重载 | 成员身份 = `name(paramCount)` | FQN 是 `name(paramCount)`（`:512-513`）→ `f(String)` 与 `f(String...)` 撞名；`findByQualifiedName` 遇歧义返回 null（`JavaModelBuilder.java:232-246`） | CALL 边丢失 → CALLERS、UNUSED_MEMBERS、耦合 | 中 | 给成员名加参数类型指纹，或保留完整描述符 |
 | 低严重度（19 条） | 通配符与类型实参、varargs 标志、文本块的物理行计数、基本类型与包装类型、接口常量、注解默认值、装箱、`is/has` 访问器不要求字段存在 | | | 低 | 逐条见 §3.1 附录 |
 
@@ -487,6 +487,12 @@ ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/
 | TypeScript / JavaScript | CommonJS 这门语言的写法被读了：`require` 的调用就是对它所指模块的一次 import，`module.exports` 与 `exports.Name` 是文件交出名字的方式（所以它交出的类型是**已暴露**的），`import x = require(...)` 是一次 import，`require` 绑定而没人用的名字是未使用的 import，再导出是对 barrel 背后模块的一次 import | `TypeScriptCommonJsTest`（7 例） | 无修复时 7 例中 3 例失败；修复后全绿。真实工程实测（一个 npm 库，109 个文件）：已暴露的类型从 **0** 个变成工程所持 82 个里的 **78** 个，「未被充分利用的接口」从 0 条涨到 **59** 条，工程的发现从 **202** 条变成 **261** 条；工程其余判据一条没动 |
 | TypeScript / JavaScript | 交出函数的模块把它记成所属那个包的成员，而一个类留给派生类的成员，在读它的那个类里也找得到 | `JavaScriptReachedMemberTest`（2 例） | 无修复时 2 例全失败；修复后全绿。真实工程实测（一个 npm 库，109 个文件）：未解析的引用从 **14** 条降到 **1** 条（剩下那一条是源码本身的缺口），模型的完整度从 **0.9927** 升到 **0.9995**；边从 1 350 条变成 **1 384** 条，发现从 261 条变成 **262** 条，QDI 从 537.54 变成 **539.49** |
 | ArkTS | ArkUI DSL 的 builder 调用进模型：前端认得 builder 的名字，调用其中之一就是写树那个包的一个自由函数，工程的名字压过框架的名字 | `ArkTSBuilderTest`（4 例） | 回退修复后：样例里 47 个引用变回 41、44 条边变回 39，builder 的调用既不是边也不是缺口；恢复后：引用 47、边 44，全套测试全绿 |
+| Java | 方法引用是一次调用：`Type::method` 被解析，记成对它所指成员的调用，而声明该成员的类型是持有它的那个成员的依赖；构造器引用（`Type::new`）通过被构造的类型解析 | `JavaConstructsTest`（8 例） | 回退后 8 例中 7 例失败；恢复后全绿 |
+| Java | record 的紧凑构造器就是一个构造器：它以 record 的组件为参数注册，其方法体被解引用 | 同上 | 同上 |
+| Java | 初始化块自成一体的成员：static 块与实例块都注册，其方法体被解引用 | 同上 | 同上 |
+| Java | `instanceof` 的模式与 switch arm 的模式都是依赖：模式把值收窄到的那个类型是一次引用 | 同上 | 同上 |
+| Java | try 块的资源由这个块关闭：源码从不写出来的那次关闭，是对资源类型 `close()` 的调用 | 同上 | 同上 |
+| Java | 模式 switch 的守卫自成一个决策 —— 审计表的那一行过期了，代码从复杂度访问器写出来那天起就在数它 | 同上 | 这一例在两种状态下都通过：守卫在本轮之前就已被计数，过期的是审计表的那一行 |
 
 Java 样本的引用数因此从 TYPE 106 / FIELD 68 / CALL 79 变成 **TYPE 111 / FIELD 72 / CALL 83**，
 逐条可解释：构造器体多出 4 条属性访问（`GodClass` 3 条、`Money` 1 条），

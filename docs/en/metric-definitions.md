@@ -3047,7 +3047,7 @@ The sensitivity of the threshold was measured as well (`nom <= 2` fixed, only th
 
 | The lower bound of `npa` | the standard library of Python | the `java.util` of the JDK | the `lib/` of npm |
 |---|---|---|---|
-| 3 | 6.79% | 0.92% | 35.37% |
+| 3 | 6.79% | 0.75% | 35.37% |
 | 4 | 3.89% | 0.42% | 18.29% |
 | 5 | 2.51% | 0.17% | 10.98% |
 | 6 | 1.88% | 0.00% | 1.22% |
@@ -3055,6 +3055,46 @@ The sensitivity of the threshold was measured as well (`nom <= 2` fixed, only th
 | 10 | 0.46% | 0.00% | 0.00% |
 
 **No lower bound puts the three languages in the same band** - that is not a problem that a
+**The fifth round: the constructs of Java that the capability audit named.** The audit of the
+frontends named six constructs of Java that the frontend did not read (D222): a method reference
+(`Type::method`) is a call site without a call expression and was never visited, the compact
+constructor of a record is a node type of its own, an initializer block is a member that is
+neither a field nor a method nor a constructor, the pattern of an `instanceof` narrows a value
+without producing a reference, and the resource of a try block is closed by a `close()` that the
+source never writes out. The same corpus was measured twice on the same machine, with the fix
+turned off and with the fix on - the only difference is the state of the code:
+
+| The whole package | With the fix off | With the fix on |
+|---|---|---|
+| members of the model | 11 390 | **11 441** |
+| edges of the model | 48 736 | **49 116** |
+| references in total | 74 811 | **75 723** |
+| unresolved | 493 | 496 |
+| completeness | 99.34% | 99.34% |
+| findings | 2 874 | **2 871** |
+| QDI | 6 723.65 (66.39 per thousand lines) | **6 726.93 (65.93 per thousand lines)** |
+
+| Kind | With the fix off | With the fix on |
+|---|---|---|
+| TYPE type reference | 29 008 / 29 495 = 98.35% | 29 346 / 29 836 = 98.36% |
+| FIELD attribute access | 25 086 / 25 086 = 100% | 25 421 / 25 421 = 100% |
+| CALL method call | 19 100 / 19 100 = 100% | 19 336 / 19 336 = 100% |
+| INHERIT inheritance | 1 124 / 1 130 = 99.47% | 1 124 / 1 130 = 99.47% |
+
+The **51 new members** are the initializer blocks: they are members of their type now, so the size
+and the complexity of a class count the code of its static maps. The **380 new edges** are the
+calls of the method references, the closes of the try blocks and the references of the narrowed
+types. The **912 new references** are the same things seen from the resolution side. The findings
+went **down** by three: a class that calls one member more than before is no longer a middle man
+(MIDDLE_MAN 38 to 35) and no longer a tradition breaker (TRADITION_BREAKER 244 to 241), while the
+initializer blocks that are large enough to be a smell are found (LONG_METHOD 101 to 102,
+INTENSIVE_COUPLING 2 to 3, DIVERGENT_CHANGE 92 to 93). The QDI rose by 3.28 while its share per
+thousand lines **fell** from 66.39 to 65.93: the initializer blocks add 768 lines to the model, and
+the denominator grew faster than the numerator.
+
+The figures of the paragraph above are the ones of the round that measured them: the same corpus
+measures 74 811 references today with the fix turned off, and not the 74 821 of that round - the
+frontend changes of the rounds between moved the count by ten references.
 threshold solves, it is a problem of the meaning: what `NPA` means depends on the language, so
 the criterion has to be **calibrated per language**, and it takes the **known right answers** (F3)
 to say which band is "too much exposed state".
