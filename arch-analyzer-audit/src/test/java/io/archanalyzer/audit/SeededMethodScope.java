@@ -60,7 +60,7 @@ final class SeededMethodScope {
         body.add("    }");
         body.add("}");
         corpus.write("seed.method.lengthy", "Lengthy", body);
-        corpus.expectMethod("LONG_METHOD", "seed.method.lengthy.Lengthy", "run", 1);
+        corpus.expectMethod("LONG_METHOD", "seed.method.lengthy.Lengthy", "run", "int");
     }
 
     /** A method with six parameters. */
@@ -76,7 +76,7 @@ final class SeededMethodScope {
                 "    }",
                 "}");
         corpus.expectMethod("LONG_PARAMETER_LIST", "seed.method.params.ManyParameters",
-                "combine", 6);
+                "combine", "int", "int", "int", "int", "int", "int");
     }
 
     /**
@@ -99,7 +99,7 @@ final class SeededMethodScope {
         body.add("}");
         corpus.write("seed.method.complex", "ComplexMethod", body);
         corpus.expectMethod("COMPLEX_METHOD", "seed.method.complex.ComplexMethod",
-                "complex", 1);
+                "complex", "int");
     }
 
     /** A method that nests four levels deep. */
@@ -122,7 +122,7 @@ final class SeededMethodScope {
                 "        return 0;",
                 "    }",
                 "}");
-        corpus.expectMethod("DEEP_NESTING", "seed.method.nesting.DeepMethod", "nested", 1);
+        corpus.expectMethod("DEEP_NESTING", "seed.method.nesting.DeepMethod", "nested", "int");
     }
     /**
      * A method that is long and that decides a lot: a blob operation.
@@ -149,7 +149,7 @@ final class SeededMethodScope {
         body.add("    }");
         body.add("}");
         corpus.write("seed.method.blob", "BlobMethod", body);
-        corpus.expectMethod("BLOB_OPERATION", "seed.method.blob.BlobMethod", "blob", 1);
+        corpus.expectMethod("BLOB_OPERATION", "seed.method.blob.BlobMethod", "blob", "int");
     }
 
     /** A method that walks a chain of five calls. */
@@ -180,7 +180,7 @@ final class SeededMethodScope {
                 "        return leaf.next().next().next().next().next().value();",
                 "    }",
                 "}");
-        corpus.expectMethod("MESSAGE_CHAINS", "seed.method.chain.Chained", "length", 0);
+        corpus.expectMethod("MESSAGE_CHAINS", "seed.method.chain.Chained", "length");
     }
 
     /**
@@ -222,7 +222,7 @@ final class SeededMethodScope {
                 "        return bag.one + bag.two + bag.three + bag.four + bag.five + bag.six;",
                 "    }",
                 "}");
-        corpus.expectMethod("FEATURE_ENVY", "seed.method.envy.Envious", "total", 1);
+        corpus.expectMethod("FEATURE_ENVY", "seed.method.envy.Envious", "total", "seed.method.envy.Bag");
     }
 
     /** A method that calls the twelve operations of three types. */
@@ -268,6 +268,7 @@ final class SeededMethodScope {
         body.add("}");
         corpus.write("seed.method.intensive", "Intensive", body);
         corpus.expectMethod("INTENSIVE_COUPLING", "seed.method.intensive.Intensive",
-                "total", 3);
+                "total", "seed.method.intensive.First", "seed.method.intensive.Second",
+                "seed.method.intensive.Third");
     }
 }

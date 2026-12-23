@@ -61,11 +61,11 @@ class JavaModernSyntaxTest {
         TypeNode nested = model.typeByFqn("com.example.modern.Order.Nested").orElseThrow();
         assertEquals("Nested", nested.simpleName());
 
-        BehaviouralNode bump = nested.memberByFqn("com.example.modern.Order.Nested.bump(1)");
+        BehaviouralNode bump = nested.memberByFqn("com.example.modern.Order.Nested.bump(int)");
         // The counter of the nested type is read and written by its own
         // method, and the edge is drawn.
         assertTrue(hasRelation(model, RelationKind.ACCESS,
-                        "com.example.modern.Order.Nested.bump(1)",
+                        "com.example.modern.Order.Nested.bump(int)",
                         "com.example.modern.Order.Nested.counter"),
                 "the counter of the nested type is not read");
     }
@@ -75,10 +75,10 @@ class JavaModernSyntaxTest {
     void resolvesTheConstructor() {
         SystemModel model = model();
         TypeNode order = model.typeByFqn("com.example.modern.Order").orElseThrow();
-        BehaviouralNode constructor = order.memberByFqn("com.example.modern.Order.Order(2)");
+        BehaviouralNode constructor = order.memberByFqn("com.example.modern.Order.Order(com.example.modern.Customer,java.lang.String)");
         assertTrue(constructor.isConstructor());
         assertTrue(hasRelation(model, RelationKind.ACCESS,
-                        "com.example.modern.Order.Order(2)",
+                        "com.example.modern.Order.Order(com.example.modern.Customer,java.lang.String)",
                         "com.example.modern.Order.customer"),
                 "the constructor does not read the customer it holds");
     }
@@ -88,11 +88,11 @@ class JavaModernSyntaxTest {
     void resolvesTheObjectCreation() {
         SystemModel model = model();
         assertTrue(hasRelation(model, RelationKind.CALL,
-                        "com.example.modern.Order.fresh(0)",
-                        "com.example.modern.Customer.Customer(1)"),
+                        "com.example.modern.Order.fresh()",
+                        "com.example.modern.Customer.Customer(java.lang.String)"),
                 "the creation of the customer is not a call");
         assertTrue(hasRelation(model, RelationKind.REFER,
-                        "com.example.modern.Order.fresh(0)",
+                        "com.example.modern.Order.fresh()",
                         "com.example.modern.Customer"),
                 "the creation of the customer is not a dependency");
     }
@@ -101,7 +101,7 @@ class JavaModernSyntaxTest {
     @DisplayName("every arm of a switch expression is a decision")
     void countsTheSwitchExpression() {
         BehaviouralNode weight = model().typeByFqn("com.example.modern.Order").orElseThrow()
-                .memberByFqn("com.example.modern.Order.weight(1)");
+                .memberByFqn("com.example.modern.Order.weight(java.lang.String)");
         // One base and the three arms of the switch expression.
         assertEquals(4, weight.cyclomaticComplexity());
     }

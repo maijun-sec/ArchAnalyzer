@@ -200,21 +200,23 @@ public final class JavaModelBuilder {
     /**
      * Records that a method calls another method.
      *
-     * <p>The name of a member carries the number of its parameters, because a
-     * class may have several members with the same name. When the exact name
-     * is not known, the member that has the name is looked for, and the call
-     * is recorded under the name that member really has: the metrics that
-     * count the callers of a member look for that name.
+     * <p>The name of a member carries the types of its parameters, because a
+     * class may have several members with the same name and the same number
+     * of parameters. When the exact name is not known, the member that has
+     * the name and that number of parameters is looked for, and the call is
+     * recorded under the name that member really has: the metrics that count
+     * the callers of a member look for that name.
      */
     public void recordCall(BehaviouralNode method,
                             String targetMethodFqn,
-                            String declaringTypeFqn) {
+                            String declaringTypeFqn,
+                            int parameterCount) {
         if (method == null || targetMethodFqn == null) {
             return;
         }
         BehaviouralNode target = methods.get(targetMethodFqn);
         if (target == null) {
-            target = findByQualifiedName(targetMethodFqn);
+            target = findByQualifiedName(targetMethodFqn, parameterCount);
         }
         if (target != null) {
             method.addCall(target.fqn(), declaringTypeFqn);
@@ -225,15 +227,23 @@ public final class JavaModelBuilder {
     }
 
     /**
-     * The member whose qualified name is the given one, whatever its arity.
+     * The member whose qualified name is the given one, whatever the types
+     * of its parameters.
+     *
+     * <p>The name of the member and the number of its parameters are what
+     * tell the overloads of a name apart when the types do not match
+     * exactly - a call that names a generic type, for instance.
      *
      * @return the member, or null when there is none or more than one
      */
-    private BehaviouralNode findByQualifiedName(String fqn) {
+    private BehaviouralNode findByQualifiedName(String fqn, int parameterCount) {
         String name = fqn.contains("(") ? fqn.substring(0, fqn.indexOf('(')) : fqn;
         BehaviouralNode found = null;
         for (BehaviouralNode candidate : methods.values()) {
             if (!candidate.fqn().startsWith(name + "(")) {
+                continue;
+            }
+            if (candidate.parameterTypes().size() != parameterCount) {
                 continue;
             }
             if (found != null) {

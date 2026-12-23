@@ -32,6 +32,7 @@ import com.github.javaparser.ast.Modifier;
 import com.github.javaparser.ast.Node;
 import com.github.javaparser.ast.NodeList;
 import com.github.javaparser.ast.PackageDeclaration;
+import com.github.javaparser.ast.nodeTypes.NodeWithArguments;
 import com.github.javaparser.ast.nodeTypes.NodeWithModifiers;
 import com.github.javaparser.ast.body.AnnotationDeclaration;
 import com.github.javaparser.ast.body.BodyDeclaration;
@@ -63,9 +64,11 @@ import com.github.javaparser.ast.stmt.TryStmt;
 import com.github.javaparser.ast.type.ClassOrInterfaceType;
 import com.github.javaparser.ast.type.Type;
 import com.github.javaparser.ast.body.Parameter;
+import com.github.javaparser.resolution.MethodUsage;
 import com.github.javaparser.resolution.declarations.ResolvedConstructorDeclaration;
 import com.github.javaparser.resolution.declarations.ResolvedFieldDeclaration;
 import com.github.javaparser.resolution.declarations.ResolvedMethodDeclaration;
+import com.github.javaparser.resolution.declarations.ResolvedMethodLikeDeclaration;
 import com.github.javaparser.resolution.declarations.ResolvedReferenceTypeDeclaration;
 import com.github.javaparser.resolution.types.ResolvedReferenceType;
 import com.github.javaparser.resolution.types.ResolvedType;
@@ -578,7 +581,7 @@ public final class JavaParserFrontend implements SourceFrontend {
                     node.setTypeFqn(componentType.fqn());
                 }
                 BehaviouralNode accessor = builder.addMethod(
-                        type.fqn() + "." + componentName + "(0)", componentName,
+                        memberFqn(type.fqn(), componentName, List.of()), componentName,
                         type, pkg, file, line, line, 1, 1, 1, false, false, true);
                 accessor.setVisibility(Visibility.PUBLIC);
                 accessor.markAccessor();
@@ -613,8 +616,8 @@ public final class JavaParserFrontend implements SourceFrontend {
         registerCompactConstructors(declaration, type, pkg, file, builder);
 
         for (MethodDeclaration method : declaration.getMethods()) {
-            String methodFqn = type.fqn() + "." + method.getNameAsString()
-                    + "(" + method.getParameters().size() + ")";
+            String methodFqn = memberFqn(type.fqn(), method.getNameAsString(),
+                    parameterTypeNames(method.getParameters()));
             int complexity = method.getBody().map(CyclomaticComplexityVisitor::compute).orElse(1);
             int beginLine = method.getBegin().map(p -> p.line).orElse(-1);
             int endLine = method.getEnd().map(p -> p.line).orElse(-1);
@@ -646,8 +649,8 @@ public final class JavaParserFrontend implements SourceFrontend {
         }
 
         for (ConstructorDeclaration constructor : declaration.getConstructors()) {
-            String methodFqn = type.fqn() + "." + constructor.getNameAsString()
-                    + "(" + constructor.getParameters().size() + ")";
+            String methodFqn = memberFqn(type.fqn(), constructor.getNameAsString(),
+                    parameterTypeNames(constructor.getParameters()));
             int complexity = CyclomaticComplexityVisitor.compute(constructor.getBody());
             int beginLine = constructor.getBegin().map(p -> p.line).orElse(-1);
             int endLine = constructor.getEnd().map(p -> p.line).orElse(-1);
@@ -704,7 +707,7 @@ public final class JavaParserFrontend implements SourceFrontend {
             int beginLine = initializer.getBegin().map(p -> p.line).orElse(-1);
             int endLine = initializer.getEnd().map(p -> p.line).orElse(-1);
             int loc = endLine - beginLine + 1;
-            BehaviouralNode node = builder.addMethod(type.fqn() + "." + name + "(0)",
+            BehaviouralNode node = builder.addMethod(memberFqn(type.fqn(), name, List.of()),
                     name, type, pkg, file, beginLine, endLine,
                     CyclomaticComplexityVisitor.compute(body),
                     Math.max(loc, 0),
@@ -739,7 +742,7 @@ public final class JavaParserFrontend implements SourceFrontend {
         List<Parameter> components = record.getParameters();
         for (CompactConstructorDeclaration compact : record.getCompactConstructors()) {
             String name = compact.getNameAsString();
-            String fqn = type.fqn() + "." + name + "(" + components.size() + ")";
+            String fqn = memberFqn(type.fqn(), name, parameterTypeNames(components));
             BlockStmt body = compact.getBody();
             int beginLine = compact.getBegin().map(p -> p.line).orElse(-1);
             int endLine = compact.getEnd().map(p -> p.line).orElse(-1);
@@ -1093,19 +1096,63 @@ public final class JavaParserFrontend implements SourceFrontend {
         }
 
         for (MethodCallExpr call : body.findAll(MethodCallExpr.class)) {
-            ResolvedMethodDeclaration declaration;
+            ResolvedMethodDeclaration declaration = null;
             try {
                 declaration = call.resolve();
             } catch (RuntimeException ex) {
-                // The call cannot be resolved. Nothing is known about its
-                // target, so nothing can be said about it.
-                continue;
+                // The solver cannot choose between the overloads of a name,
+                // or it cannot resolve the call at all. The types of the
+                // arguments may still name one of the overloads.
             }
-            TypeNode calledType = projectType(builder,
-                    declaration.declaringType().getQualifiedName());
+            TypeNode calledType;
+            String targetFqn;
+            int arity = call.getArguments().size();
+            if (declaration != null) {
+                calledType = projectType(builder,
+                        declaration.declaringType().getQualifiedName());
+                if (calledType == null) {
+                    // A call into the JDK or into a library is neither
+                    // resolved nor missing: there is nothing to link and
+                    // nothing is wrong.
+                    continue;
+                }
+                targetFqn = targetOf(calledType, declaration.declaringType(),
+                        declaration.getName(), declaration.getNumberOfParams(),
+                        call,
+                        memberFqn(calledType.fqn(), declaration.getName(),
+                                parameterTypeNames(declaration)));
+                arity = declaration.getNumberOfParams();
+            } else {
+                // The solver did not choose. The type that declares the
+                // member is the type of the scope of the call; a call that
+                // is written without a receiver names a member of the type
+                // that holds it.
+                ResolvedType scope = scopeOf(call);
+                if (scope == null) {
+                    calledType = enclosingType;
+                } else if (scope instanceof ResolvedReferenceType reference) {
+                    calledType = projectType(builder, reference.getQualifiedName());
+                    if (calledType == null) {
+                        // A call into the JDK or into a library is neither
+                        // resolved nor missing: there is nothing to link.
+                        continue;
+                    }
+                } else {
+                    continue;
+                }
+                targetFqn = targetByArguments(calledType, call.getNameAsString(),
+                        call);
+                if (targetFqn == null
+                        && scope instanceof ResolvedReferenceType reference) {
+                    ResolvedReferenceTypeDeclaration scopeDeclaration =
+                            reference.getTypeDeclaration().orElse(null);
+                    if (scopeDeclaration != null) {
+                        targetFqn = applicableOverload(scopeDeclaration, calledType,
+                                call.getNameAsString(), call);
+                    }
+                }
+            }
             if (calledType == null) {
-                // A call into the JDK or into a library is neither resolved nor
-                // missing: there is nothing to link and nothing is wrong.
                 continue;
             }
             model.countReference(ReferenceKind.CALL, true);
@@ -1114,20 +1161,20 @@ public final class JavaParserFrontend implements SourceFrontend {
             // reference of its own: the coupling between the types is
             // computed from it.
             model.countReference(ReferenceKind.TYPE, true);
-            // The name of a member carries the number of its parameters, the
-            // same way the model names it.
             String declaringTypeFqn = calledType.fqn();
-            String targetFqn = declaringTypeFqn + "." + declaration.getName()
-                    + "(" + declaration.getNumberOfParams() + ")";
-            builder.recordCall(method, targetFqn, declaringTypeFqn);
+            if (targetFqn != null) {
+                builder.recordCall(method, targetFqn, declaringTypeFqn, arity);
+            }
 
             method.addReferencedType(declaringTypeFqn);
             if (calledType != enclosingType) {
                 builder.recordReference(method, calledType);
             }
-            String attribute = attributeOf(builder, calledType, declaration);
-            if (attribute != null) {
-                builder.recordAccessorAccess(method, calledType, attribute, enclosingType);
+            if (declaration != null) {
+                String attribute = attributeOf(builder, calledType, declaration);
+                if (attribute != null) {
+                    builder.recordAccessorAccess(method, calledType, attribute, enclosingType);
+                }
             }
         }
 
@@ -1135,27 +1182,47 @@ public final class JavaParserFrontend implements SourceFrontend {
         // Without this edge a class that is only ever built and never named
         // again is invisible to the coupling of the project.
         for (ObjectCreationExpr creation : body.findAll(ObjectCreationExpr.class)) {
-            ResolvedConstructorDeclaration constructor;
+            ResolvedConstructorDeclaration constructor = null;
             try {
                 constructor = creation.resolve();
             } catch (RuntimeException ex) {
-                // The creation cannot be resolved. Nothing is known about
-                // its target, so nothing can be said about it.
-                continue;
+                // The solver cannot choose between the constructors of the
+                // type, or it cannot resolve the creation at all. The types
+                // of the arguments may still name one of them.
             }
-            TypeNode createdType = projectType(builder,
-                    constructor.declaringType().getQualifiedName());
-            if (createdType == null) {
-                // An object of the JDK or of a library is neither resolved
-                // nor missing: there is nothing to link.
-                continue;
+            TypeNode createdType;
+            String targetFqn;
+            int arity = creation.getArguments().size();
+            if (constructor != null) {
+                createdType = projectType(builder,
+                        constructor.declaringType().getQualifiedName());
+                if (createdType == null) {
+                    // An object of the JDK or of a library is neither resolved
+                    // nor missing: there is nothing to link.
+                    continue;
+                }
+                targetFqn = targetOf(createdType, constructor.declaringType(),
+                        constructor.getName(), constructor.getNumberOfParams(),
+                        creation,
+                        memberFqn(createdType.fqn(), constructor.getName(),
+                                parameterTypeNames(constructor)));
+                arity = constructor.getNumberOfParams();
+            } else {
+                // The solver did not choose. The type that is built is
+                // written out in the source, so it is known.
+                createdType = createdTypeOf(builder, creation);
+                if (createdType == null) {
+                    continue;
+                }
+                targetFqn = targetByArguments(createdType, createdType.simpleName(),
+                        creation);
             }
             model.countReference(ReferenceKind.CALL, true);
             model.countReference(ReferenceKind.TYPE, true);
             String declaringTypeFqn = createdType.fqn();
-            String targetFqn = declaringTypeFqn + "." + constructor.getName()
-                    + "(" + constructor.getNumberOfParams() + ")";
-            builder.recordCall(method, targetFqn, declaringTypeFqn);
+            if (targetFqn != null) {
+                builder.recordCall(method, targetFqn, declaringTypeFqn, arity);
+            }
             method.addReferencedType(declaringTypeFqn);
             if (createdType != enclosingType) {
                 builder.recordReference(method, createdType);
@@ -1244,9 +1311,10 @@ public final class JavaParserFrontend implements SourceFrontend {
         model.countReference(ReferenceKind.CALL, true);
         model.countReference(ReferenceKind.TYPE, true);
         String declaringTypeFqn = calledType.fqn();
-        String targetFqn = declaringTypeFqn + "." + declaration.getName()
-                + "(" + declaration.getNumberOfParams() + ")";
-        builder.recordCall(method, targetFqn, declaringTypeFqn);
+        String targetFqn = memberFqn(declaringTypeFqn, declaration.getName(),
+                parameterTypeNames(declaration));
+        builder.recordCall(method, targetFqn, declaringTypeFqn,
+                declaration.getNumberOfParams());
         method.addReferencedType(declaringTypeFqn);
         if (calledType != enclosingType) {
             builder.recordReference(method, calledType);
@@ -1299,9 +1367,10 @@ public final class JavaParserFrontend implements SourceFrontend {
         }
         model.countReference(ReferenceKind.CALL, true);
         String declaringTypeFqn = createdType.fqn();
-        String targetFqn = declaringTypeFqn + "." + constructor.getName()
-                + "(" + constructor.getNumberOfParams() + ")";
-        builder.recordCall(method, targetFqn, declaringTypeFqn);
+        String targetFqn = memberFqn(declaringTypeFqn, constructor.getName(),
+                parameterTypeNames(constructor));
+        builder.recordCall(method, targetFqn, declaringTypeFqn,
+                constructor.getNumberOfParams());
     }
 
     /**
@@ -1425,7 +1494,8 @@ public final class JavaParserFrontend implements SourceFrontend {
             }
             model.countReference(ReferenceKind.CALL, true);
             String declaringTypeFqn = closingType.fqn();
-            builder.recordCall(method, declaringTypeFqn + ".close(0)", declaringTypeFqn);
+            builder.recordCall(method, memberFqn(declaringTypeFqn, "close", List.of()),
+                    declaringTypeFqn, 0);
             return;
         }
     }
@@ -1600,6 +1670,283 @@ public final class JavaParserFrontend implements SourceFrontend {
         return attribute;
     }
 
+    /**
+     * The qualified name of a member, the way the model names it.
+     *
+     * <p>The identity of a member is its name and the types of its
+     * parameters: two methods of the same name and the same number of
+     * parameters are two members of their own, and the call that names one
+     * of them has to land on that one. The name of the member alone would
+     * let the two of them share one identity, and the call would land on
+     * the one that was registered last.
+     */
+    /** The mark of a parameter that takes a variable number of arguments. */
+    private static final String VARIADIC = "...";
+
+    private static String memberFqn(String declaringTypeFqn,
+                                    String name,
+                                    List<String> parameterTypes) {
+        return declaringTypeFqn + "." + name + "(" + String.join(",", parameterTypes) + ")";
+    }
+
+    /**
+     * The qualified name of the member that a call reaches.
+     *
+     * <p>The solver picks an overload of a name, and the choice it makes
+     * is not always the same from one run to the next: it looks at the
+     * candidates in an order that it does not fix, so the same call can
+     * reach a different overload from one run to the next. The types of
+     * the arguments are the ground truth here: when they name one of the
+     * overloads of the type, that one is the member the call reaches, and
+     * the call graph does not move from one run to the next.
+     *
+     * @param calledType the type that declares the member
+     * @param name       the name of the member
+     * @param arity      the number of the parameters of the member
+     * @param call       the call, the arguments of which name the member
+     * @param chosen     the name the solver gives to the member
+     * @return the name of the member the call reaches
+     */
+    private String targetOf(TypeNode calledType,
+                            ResolvedReferenceTypeDeclaration declaringType,
+                            String name,
+                            int arity,
+                            NodeWithArguments<?> call,
+                            String chosen) {
+        List<BehaviouralNode> candidates = new ArrayList<>();
+        for (BehaviouralNode member : calledType.members()) {
+            if (member.simpleName().equals(name)
+                    && member.parameterTypes().size() == arity) {
+                candidates.add(member);
+            }
+        }
+        if (candidates.size() < 2) {
+            // There is one member of that name and arity, or none: the
+            // solver has nothing to choose between.
+            return chosen;
+        }
+        String byArguments = targetByArguments(calledType, name, call);
+        if (byArguments != null) {
+            return byArguments;
+        }
+        String applicable = applicableOverload(declaringType, calledType, name, call);
+        if (applicable != null) {
+            return applicable;
+        }
+        // The arguments fit none of the overloads, or more than one of
+        // them: the solver decides.
+        return chosen;
+    }
+
+    /**
+     * The member that the arguments of a call name.
+     *
+     * <p>The types of the arguments are the ground truth of an overload:
+     * when they name one of the overloads of the type, that one is the
+     * member the call reaches. It is the rule that does not depend on the
+     * order in which the solver looks at the candidates.
+     *
+     * @param scope the type that holds the overloads of the name
+     * @param name  the name of the member
+     * @param call  the call, the arguments of which name the member
+     * @return the name of the member, or null when the arguments name none
+     */
+    private String targetByArguments(TypeNode scope,
+                                    String name,
+                                    NodeWithArguments<?> call) {
+        List<String> arguments = argumentTypeNames(call);
+        if (arguments.isEmpty()) {
+            return null;
+        }
+        for (BehaviouralNode candidate : scope.members()) {
+            if (candidate.simpleName().equals(name)
+                    && candidate.parameterTypes().size() == arguments.size()
+                    && candidate.parameterTypes().equals(arguments)) {
+                return candidate.fqn();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The type of the project that the scope of a call stands for.
+     *
+     * <p>The scope is the receiver of the call. A call that is written
+     * without a receiver has no scope that can be resolved, and the type
+     * that holds the member is the answer then.
+     *
+     * @return the type, or null when the call reaches the JDK or a library
+     */
+    private ResolvedType scopeOf(MethodCallExpr call) {
+        if (call.getScope().isEmpty()) {
+            // The call is written without a receiver.
+            return null;
+        }
+        try {
+            return call.getScope().get().calculateResolvedType();
+        } catch (RuntimeException ex) {
+            // The receiver cannot be resolved: nothing is known about the
+            // type that declares the member.
+            return null;
+        }
+    }
+
+    /**
+     * The type of the project that an object creation builds.
+     *
+     * @return the type, or null when it is not one of the project
+     */
+    private TypeNode createdTypeOf(JavaModelBuilder builder, ObjectCreationExpr creation) {
+        try {
+            ResolvedType type = creation.getType().resolve();
+            if (type instanceof ResolvedReferenceType referenceType) {
+                return projectType(builder, referenceType.getQualifiedName());
+            }
+            return null;
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    /**
+     * The types of the arguments of a call, the way the identity of a
+     * member writes them.
+     *
+     * <p>An argument whose type cannot be resolved leaves the list empty:
+     * the caller then keeps the member the solver named.
+     */
+    private List<String> argumentTypeNames(NodeWithArguments<?> call) {
+        List<String> names = new ArrayList<>();
+        for (ResolvedType type : argumentTypes(call)) {
+            names.add(type.describe());
+        }
+        return names;
+    }
+
+    /**
+     * The types of the arguments of a call.
+     *
+     * <p>An argument whose type cannot be resolved leaves the list empty:
+     * the caller then keeps the member the solver named.
+     */
+    private List<ResolvedType> argumentTypes(NodeWithArguments<?> call) {
+        List<ResolvedType> types = new ArrayList<>();
+        for (Expression argument : call.getArguments()) {
+            try {
+                types.add(argument.calculateResolvedType());
+            } catch (RuntimeException ex) {
+                return List.of();
+            }
+        }
+        return types;
+    }
+
+    /**
+     * The overload that the arguments of a call make applicable.
+     *
+     * <p>The solver does not use the arguments in that order: it looks at
+     * the candidates in an order that it does not fix, so the same call can
+     * reach a different overload from one run to the next, and a call that
+     * fits two of them is reported as an ambiguity and lost. An overload
+     * that the arguments fit is the member the call reaches.
+     *
+     * @param referenceType the type that declares the overloads of the name
+     * @param scope         the type of the model that declares them
+     * @param name          the name of the member
+     * @param call          the call, the arguments of which name the member
+     * @return the name of the member, or null when the arguments fit none
+     *         of the overloads or more than one of them
+     */
+    private String applicableOverload(ResolvedReferenceTypeDeclaration declaration,
+                                      TypeNode scope,
+                                      String name,
+                                      NodeWithArguments<?> call) {
+        List<ResolvedType> arguments = argumentTypes(call);
+        if (arguments.isEmpty()) {
+            return null;
+        }
+        String found = null;
+        try {
+            for (MethodUsage usage : declaration.getAllMethods()) {
+                ResolvedMethodDeclaration candidate = usage.getDeclaration();
+                if (!candidate.getName().equals(name)
+                        || candidate.getNumberOfParams() != arguments.size()
+                        || !fits(candidate, arguments)) {
+                    continue;
+                }
+                if (found != null) {
+                    // More than one overload fits: the solver decides.
+                    return null;
+                }
+                found = memberFqn(scope.fqn(), candidate.getName(),
+                        parameterTypeNames(candidate));
+            }
+        } catch (RuntimeException ex) {
+            // The methods of the type cannot be looked at: the solver
+            // decides.
+            return null;
+        }
+        return found;
+    }
+
+    /**
+     * Whether the arguments of a call fit the parameters of an overload.
+     */
+    private boolean fits(ResolvedMethodDeclaration candidate,
+                         List<ResolvedType> arguments) {
+        try {
+            for (int i = 0; i < candidate.getNumberOfParams(); i++) {
+                if (!candidate.getParam(i).getType().isAssignableBy(arguments.get(i))) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (RuntimeException ex) {
+            // The types cannot be compared: the overload does not fit.
+            return false;
+        }
+    }
+
+    /**
+     * The names of the parameter types of a declaration, the way the
+     * identity of a member writes them.
+     *
+     * <p>The names are the ones the symbol solver gives the types, so that
+     * the registration of a member and the call to it write the same name.
+     */
+    private static List<String> parameterTypeNames(List<Parameter> parameters) {
+        List<String> names = new ArrayList<>();
+        for (Parameter parameter : parameters) {
+            names.add(typeNameOf(parameter.getType())
+                    + (parameter.isVarArgs() ? VARIADIC : ""));
+        }
+        return names;
+    }
+
+    /** The names of the parameter types of a resolved member. */
+    private static List<String> parameterTypeNames(ResolvedMethodLikeDeclaration declaration) {
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < declaration.getNumberOfParams(); i++) {
+            names.add(declaration.getParam(i).getType().describe()
+                    + (declaration.getParam(i).isVariadic() ? VARIADIC : ""));
+        }
+        return names;
+    }
+
+    /**
+     * The name of a type, the way the identity of a member writes it.
+     *
+     * <p>A type that the solver cannot name keeps the name it was written
+     * with: the member still has a name of its own, and the call to it
+     * cannot be resolved anyway.
+     */
+    private static String typeNameOf(Type type) {
+        try {
+            return type.resolve().describe();
+        } catch (RuntimeException ex) {
+            return type.asString();
+        }
+    }
     /** Lowercases the first character of an identifier. */
     private String decapitalize(String name) {
         if (name.isEmpty()) {

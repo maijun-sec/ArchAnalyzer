@@ -53,11 +53,11 @@ class JavaReportGroundTruthTest {
         assertEquals(new LinkedHashSet<>(List.of(
                 "com.example.truth.Goods",
                 "com.example.truth.Shop",
-                "com.example.truth.Goods.total(1)",
-                "com.example.truth.Shop.price(2)",
-                "com.example.truth.Shop.count(0)",
-                "com.example.truth.Shop.getOpen(0)",
-                "com.example.truth.Shop.add(2)",
+                "com.example.truth.Goods.total(int)",
+                "com.example.truth.Shop.price(com.example.truth.Goods,int)",
+                "com.example.truth.Shop.count()",
+                "com.example.truth.Shop.getOpen()",
+                "com.example.truth.Shop.add(int,int)",
                 "com.example.truth",
                 "java-analysis")),
                 keysOf(metrics), "the entities of the report");
@@ -118,7 +118,7 @@ class JavaReportGroundTruthTest {
                 Map.entry("FDP_MAX", 0.0),
                 Map.entry("LAA_MIN", 1.0)));
 
-        assertValues(metrics.get("com.example.truth.Shop.price(2)"), Map.ofEntries(
+        assertValues(metrics.get("com.example.truth.Shop.price(com.example.truth.Goods,int)"), Map.ofEntries(
                 Map.entry("ATFD", 3.0),
                 Map.entry("FDP", 1.0),
                 Map.entry("LAA", 0.25),
@@ -128,7 +128,7 @@ class JavaReportGroundTruthTest {
                 Map.entry("NPARAM", 2.0),
                 Map.entry("MAX_NESTING", 2.0)));
 
-        assertValues(metrics.get("com.example.truth.Goods.total(1)"), Map.ofEntries(
+        assertValues(metrics.get("com.example.truth.Goods.total(int)"), Map.ofEntries(
                 Map.entry("ATFD", 0.0),
                 Map.entry("FDP", 0.0),
                 Map.entry("LAA", 1.0),
@@ -197,14 +197,14 @@ class JavaReportGroundTruthTest {
                 Map.entry("GLOBAL_ACCESS", 0.0)),
                 doubles(relations.get("byKind")), "the relations by kind");
         assertEquals(List.of(
-                "ACCESS com.example.truth.Goods.total(1) -> com.example.truth.Goods.price",
-                "ACCESS com.example.truth.Shop.count(0) -> com.example.truth.Shop.closed",
-                "ACCESS com.example.truth.Shop.getOpen(0) -> com.example.truth.Shop.open",
-                "ACCESS com.example.truth.Shop.price(2) -> com.example.truth.Goods.count",
-                "ACCESS com.example.truth.Shop.price(2) -> com.example.truth.Goods.price",
-                "ACCESS com.example.truth.Shop.price(2) -> com.example.truth.Goods.weight",
-                "ACCESS com.example.truth.Shop.price(2) -> com.example.truth.Shop.open",
-                "REFER com.example.truth.Shop.price(2) -> com.example.truth.Goods"),
+                "ACCESS com.example.truth.Goods.total(int) -> com.example.truth.Goods.price",
+                "ACCESS com.example.truth.Shop.count() -> com.example.truth.Shop.closed",
+                "ACCESS com.example.truth.Shop.getOpen() -> com.example.truth.Shop.open",
+                "ACCESS com.example.truth.Shop.price(com.example.truth.Goods,int) -> com.example.truth.Goods.count",
+                "ACCESS com.example.truth.Shop.price(com.example.truth.Goods,int) -> com.example.truth.Goods.price",
+                "ACCESS com.example.truth.Shop.price(com.example.truth.Goods,int) -> com.example.truth.Goods.weight",
+                "ACCESS com.example.truth.Shop.price(com.example.truth.Goods,int) -> com.example.truth.Shop.open",
+                "REFER com.example.truth.Shop.price(com.example.truth.Goods,int) -> com.example.truth.Goods"),
                 edgesOf(relations), "the edges of the report");
 
         JsonNode packages = root.get("packages");

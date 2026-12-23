@@ -79,7 +79,7 @@ class JavaAnonymousClassTest {
         // attribute belongs to the type that declares the file, and the
         // edge is drawn to it.
         assertTrue(hasRelation(model, RelationKind.ACCESS,
-                "com.example.anonymous.Counter.values(0)",
+                "com.example.anonymous.Counter.values()",
                 "com.example.anonymous.Counter.handed"),
                 "the read of the field of the type around it is an access of it");
     }

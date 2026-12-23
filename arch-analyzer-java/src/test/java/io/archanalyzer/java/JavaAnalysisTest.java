@@ -139,7 +139,7 @@ class JavaAnalysisTest {
         assertTrue(calls > 20, "call edges: " + calls);
 
         double callers = result.metrics()
-                .getOrDefault("com.example.data.Customer.getBalance(0)", Map.of())
+                .getOrDefault("com.example.data.Customer.getBalance()", Map.of())
                 .getOrDefault("CALLERS", 0.0);
         assertTrue(callers > 0,
                 "the callers of getBalance are not known: " + callers);

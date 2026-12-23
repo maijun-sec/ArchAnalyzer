@@ -61,18 +61,18 @@ class JavaConstructsTest {
         SystemModel model = model();
         TypeNode warehouse = model.typeByFqn("com.example.constructs.Warehouse").orElseThrow();
 
-        BehaviouralNode staticBlock = warehouse.memberByFqn("com.example.constructs.Warehouse.static_initializer(0)");
+        BehaviouralNode staticBlock = warehouse.memberByFqn("com.example.constructs.Warehouse.static_initializer()");
         assertNotNull(staticBlock, "the static initializer is not a member");
         assertTrue(staticBlock.isStatic(), "the static initializer is not static");
         assertTrue(hasRelation(model, RelationKind.CALL,
-                        "com.example.constructs.Warehouse.static_initializer(0)",
-                        "com.example.constructs.Item.Item(1)"),
+                        "com.example.constructs.Warehouse.static_initializer()",
+                        "com.example.constructs.Item.Item(java.lang.String)"),
                 "the static initializer does not build the item it stores");
 
-        BehaviouralNode instanceBlock = warehouse.memberByFqn("com.example.constructs.Warehouse.instance_initializer(0)");
+        BehaviouralNode instanceBlock = warehouse.memberByFqn("com.example.constructs.Warehouse.instance_initializer()");
         assertNotNull(instanceBlock, "the instance initializer is not a member");
         assertTrue(hasRelation(model, RelationKind.ACCESS,
-                        "com.example.constructs.Warehouse.instance_initializer(0)",
+                        "com.example.constructs.Warehouse.instance_initializer()",
                         "com.example.constructs.Warehouse.lead"),
                 "the instance initializer does not write the leading item");
     }
@@ -82,7 +82,7 @@ class JavaConstructsTest {
     void readsTheCompactConstructor() {
         SystemModel model = model();
         TypeNode money = model.typeByFqn("com.example.constructs.Money").orElseThrow();
-        BehaviouralNode constructor = money.memberByFqn("com.example.constructs.Money.Money(2)");
+        BehaviouralNode constructor = money.memberByFqn("com.example.constructs.Money.Money(int,java.lang.String)");
         assertNotNull(constructor, "the compact constructor is not a member");
         assertTrue(constructor.isConstructor(), "the compact constructor is not a constructor");
         assertEquals(2, constructor.cyclomaticComplexity(),
@@ -94,8 +94,8 @@ class JavaConstructsTest {
     void readsTheMethodReference() {
         SystemModel model = model();
         assertTrue(hasRelation(model, RelationKind.CALL,
-                        "com.example.constructs.Warehouse.nameOf(0)",
-                        "com.example.constructs.Item.getName(0)"),
+                        "com.example.constructs.Warehouse.nameOf()",
+                        "com.example.constructs.Item.getName()"),
                 "the method reference is not a call");
     }
 
@@ -104,8 +104,8 @@ class JavaConstructsTest {
     void readsTheConstructorReference() {
         SystemModel model = model();
         assertTrue(hasRelation(model, RelationKind.CALL,
-                        "com.example.constructs.Warehouse.fresh(0)",
-                        "com.example.constructs.Item.Item(1)"),
+                        "com.example.constructs.Warehouse.fresh()",
+                        "com.example.constructs.Item.Item(java.lang.String)"),
                 "the constructor reference is not a call");
     }
 
@@ -114,7 +114,7 @@ class JavaConstructsTest {
     void readsTheInstanceOfPattern() {
         SystemModel model = model();
         assertTrue(hasRelation(model, RelationKind.REFER,
-                        "com.example.constructs.Warehouse.pick(1)",
+                        "com.example.constructs.Warehouse.pick(java.lang.Object)",
                         "com.example.constructs.Item"),
                 "the narrowed type is not a dependency");
     }
@@ -124,8 +124,8 @@ class JavaConstructsTest {
     void readsTheResource() {
         SystemModel model = model();
         assertTrue(hasRelation(model, RelationKind.CALL,
-                        "com.example.constructs.Warehouse.read(0)",
-                        "com.example.constructs.Stock.close(0)"),
+                        "com.example.constructs.Warehouse.read()",
+                        "com.example.constructs.Stock.close()"),
                 "the resource is not closed");
     }
 
@@ -134,7 +134,7 @@ class JavaConstructsTest {
     void readsTheSwitchPattern() {
         SystemModel model = model();
         assertTrue(hasRelation(model, RelationKind.REFER,
-                        "com.example.constructs.Warehouse.byKind(1)",
+                        "com.example.constructs.Warehouse.byKind(java.lang.Object)",
                         "com.example.constructs.Item"),
                 "the narrowed type of the switch arm is not a dependency");
     }
@@ -143,7 +143,7 @@ class JavaConstructsTest {
     @DisplayName("the guard of a pattern switch is a decision")
     void countsTheGuardOfAPatternSwitch() {
         BehaviouralNode byKind = model().typeByFqn("com.example.constructs.Warehouse").orElseThrow()
-                .memberByFqn("com.example.constructs.Warehouse.byKind(1)");
+                .memberByFqn("com.example.constructs.Warehouse.byKind(java.lang.Object)");
         // One base, the arm of the pattern, its guard and the default arm.
         assertEquals(4, byKind.cyclomaticComplexity());
     }

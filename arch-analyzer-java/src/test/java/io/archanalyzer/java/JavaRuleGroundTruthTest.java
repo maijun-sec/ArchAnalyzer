@@ -46,6 +46,14 @@ class JavaRuleGroundTruthTest {
 
     private static final Path RULES = Path.of("src", "test", "resources", "rules");
 
+    /** The five capsules that the members of the god class read. */
+    private static final String CAPSULE_TYPES = String.join(",",
+            "rules.coupling.capsules.First",
+            "rules.coupling.capsules.Second",
+            "rules.coupling.capsules.Third",
+            "rules.coupling.capsules.Fourth",
+            "rules.coupling.capsules.Fifth");
+
     @Test
     @DisplayName("the rules of the simple kinds fire on their own samples")
     void theRulesOfTheSimpleKindsFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
@@ -126,21 +134,21 @@ class JavaRuleGroundTruthTest {
     void theRulesOfTheMembersFireOnTheirOwnSamples(@TempDir Path dir) throws Exception {
         assertFindings(dir.resolve("method.json"), RULES.resolve("method"), List.of(
                 finding("EXPOSED_STATE", "rules.method.envy.Bag", "HIGH", 3.6, "is_interface", 0.0, "is_enum", 0.0, "nom", 0.0, "npa", 6.0, "noa", 6.0),
-                finding("FEATURE_ENVY", "rules.method.envy.Envious.total(1)", "MEDIUM", 2.4,
+                finding("FEATURE_ENVY", "rules.method.envy.Envious.total(rules.method.envy.Bag)", "MEDIUM", 2.4,
                         "atfd", 6.0, "fdp", 1.0, "laa", 0.0),
-                finding("INTENSIVE_COUPLING", "rules.method.intensive.Intensive.total(3)",
+                finding("INTENSIVE_COUPLING", "rules.method.intensive.Intensive.total(rules.method.intensive.First,rules.method.intensive.Second,rules.method.intensive.Third)",
                         "MEDIUM", 1.92, "external_calls", 12.0, "external_types", 3.0),
-                finding("BLOB_OPERATION", "rules.method.blob.Blob.blob(1)",
+                finding("BLOB_OPERATION", "rules.method.blob.Blob.blob(int)",
                         "MEDIUM", 1.92, "cyclo", 12.0, "loc", 45.0),
-                finding("MESSAGE_CHAINS", "rules.method.chains.Chained.length(0)", "MEDIUM", 1.92,
+                finding("MESSAGE_CHAINS", "rules.method.chains.Chained.length()", "MEDIUM", 1.92,
                         "chain_length", 6.0),
-                finding("DEEP_NESTING", "rules.method.nesting.DeeplyNested.nested(1)",
+                finding("DEEP_NESTING", "rules.method.nesting.DeeplyNested.nested(int)",
                         "MEDIUM", 1.4, "max_nesting", 4.0),
-                finding("COMPLEX_METHOD", "rules.method.complex.ComplexOne.complex(1)",
+                finding("COMPLEX_METHOD", "rules.method.complex.ComplexOne.complex(int)",
                         "LOW", 0.44, "cyclo", 22.0),
-                finding("LONG_METHOD", "rules.method.lengthy.LongOne.longMethod(1)",
+                finding("LONG_METHOD", "rules.method.lengthy.LongOne.longMethod(int)",
                         "LOW", 0.47, "loc", 94.0),
-                finding("LONG_PARAMETER_LIST", "rules.method.params.ManyParameters.combine(6)",
+                finding("LONG_PARAMETER_LIST", "rules.method.params.ManyParameters.combine(int,int,int,int,int,int)",
                         "LOW", 0.48, "nparam", 6.0)));
     }
 
@@ -155,7 +163,7 @@ class JavaRuleGroundTruthTest {
         // a feature envy as well.
         for (int index = 1; index <= 17; index++) {
             expected.add(finding("FEATURE_ENVY",
-                    "rules.coupling.god.GodClass.member" + index + "(5)", "MEDIUM", 4.0,
+                    "rules.coupling.god.GodClass.member" + index + "(" + CAPSULE_TYPES + ")", "MEDIUM", 4.0,
                     "atfd", 10.0, "fdp", 5.0, "laa", 0.0));
         }
         expected.add(finding("GOD_CLASS", "rules.coupling.god.GodClass", "MEDIUM", 4.0,
@@ -178,9 +186,9 @@ class JavaRuleGroundTruthTest {
         // client of the excessive class calls seventeen of them: both make
         // many calls that concentrate in one type, so both are intensive
         // couplings.
-        expected.add(finding("INTENSIVE_COUPLING", "rules.coupling.excessive.ExcessiveClient.use(0)", "MEDIUM", 2.72,
+        expected.add(finding("INTENSIVE_COUPLING", "rules.coupling.excessive.ExcessiveClient.use()", "MEDIUM", 2.72,
                 "external_calls", 17.0, "external_types", 1.0));
-        expected.add(finding("INTENSIVE_COUPLING", "rules.coupling.god.GodClient.use(5)", "MEDIUM", 2.08,
+        expected.add(finding("INTENSIVE_COUPLING", "rules.coupling.god.GodClient.use(" + CAPSULE_TYPES + ")", "MEDIUM", 2.08,
                 "external_calls", 13.0, "external_types", 1.0));
         assertFindings(dir.resolve("coupling.json"), RULES.resolve("coupling"), expected);
     }

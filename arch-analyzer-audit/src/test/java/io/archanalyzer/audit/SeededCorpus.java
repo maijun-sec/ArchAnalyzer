@@ -55,9 +55,14 @@ final class SeededCorpus {
         truth.computeIfAbsent(rule, key -> new LinkedHashSet<>()).add(entity);
     }
 
-    /** Records that the rule has to report the method of the type. */
-    void expectMethod(String rule, String typeFqn, String method, int arity) {
-        expect(rule, typeFqn + "." + method + "(" + arity + ")");
+    /**
+     * Records that the rule has to report the method of the type.
+     *
+     * <p>The name of a member carries the types of its parameters, so the
+     * expectation names them one by one.
+     */
+    void expectMethod(String rule, String typeFqn, String method, String... parameterTypes) {
+        expect(rule, typeFqn + "." + method + "(" + String.join(",", parameterTypes) + ")");
     }
 
     /** Records that the rule has to report the type. */
