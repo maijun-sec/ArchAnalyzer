@@ -1087,17 +1087,20 @@ public final class PythonFrontend implements SourceFrontend {
                         continue;
                     }
                     TypeNode attributeType = resolver.resolveProjectType(attribute.type(), pkg, module);
-                    if (attributeType == null || attributeType == type) {
-                        continue;
+                    if (attributeType != null && attributeType != type) {
+                        StructuralNode node = resolver.findField(type, attribute.name());
+                        if (node != null) {
+                            node.setTypeFqn(attributeType.fqn());
+                            resolver.setFieldType(type, attribute.name(), attributeType);
+                            builder.countReference(ReferenceKind.TYPE, true);
+                            builder.recordReference(type, attributeType);
+                        }
                     }
-                    StructuralNode node = resolver.findField(type, attribute.name());
-                    if (node == null) {
-                        continue;
-                    }
-                    node.setTypeFqn(attributeType.fqn());
-                    resolver.setFieldType(type, attribute.name(), attributeType);
-                    builder.countReference(ReferenceKind.TYPE, true);
-                    builder.recordReference(type, attributeType);
+                    // Every type that the annotation names is a dependency of
+                    // the class, whether the annotation describes one of them
+                    // or several of them.
+                    recordAdditionalTypeReferences(type, attribute.type(), pkg,
+                            module, builder, resolver);
                 }
                 for (PythonFacts.Callable callable : definition.methods()) {
                     if (!callable.constructorMethod()) {
@@ -1183,6 +1186,11 @@ public final class PythonFrontend implements SourceFrontend {
                                 builder.recordReference(type, parameterType);
                             }
                         }
+                        // Every type that the annotation names is a dependency
+                        // of the class, whether the annotation describes one of
+                        // them or several of them.
+                        recordAdditionalTypeReferences(type, parameter.type(),
+                                pkg, module, builder, resolver);
                     }
                 }
                 // An attribute that holds an object of the standard library,
@@ -1219,6 +1227,10 @@ public final class PythonFrontend implements SourceFrontend {
                 StructuralNode field = builder.fieldByFqn(modulePath + "::" + global.name());
                 if (field != null) {
                     field.setTypeFqn(globalType.fqn());
+                    builder.countReference(ReferenceKind.TYPE, true);
+                }
+                for (TypeNode named : resolver.resolveAdditionalTypes(global.type(),
+                        pkg, module)) {
                     builder.countReference(ReferenceKind.TYPE, true);
                 }
             }
@@ -1689,11 +1701,15 @@ public final class PythonFrontend implements SourceFrontend {
         for (PythonFacts.Param parameter : callable.params()) {
             TypeNode target = resolver.resolveProjectType(parameter.type(), context);
             recordTypeReference(context, target, builder);
+            recordAdditionalTypeReferences(context, parameter.type(), builder,
+                    resolver);
             parameterTypes.add(target != null ? target.fqn() : parameter.type());
         }
         method.setParameterTypes(parameterTypes);
         TypeNode returned = resolver.resolveProjectType(callable.returns(), context);
         recordTypeReference(context, returned, builder);
+        recordAdditionalTypeReferences(context, callable.returns(), builder,
+                resolver);
         if (returned != null) {
             // The type a function returns is a dependency of the member on
             // it, and the model keeps it as a fact of its own.
@@ -1703,6 +1719,61 @@ public final class PythonFrontend implements SourceFrontend {
         for (PythonFacts.Var variable : callable.vars()) {
             TypeNode target = resolver.resolveProjectType(variable.type(), context);
             recordTypeReference(context, target, builder);
+            recordAdditionalTypeReferences(context, variable.type(), builder,
+                    resolver);
+        }
+    }
+
+    /**
+     * Records the types that an annotation names besides the type it
+     * describes.
+     *
+     * <p>An annotation may name several types: "Union[Order, Customer]" says
+     * that the member holds an order or a customer, and the member depends
+     * on both of them.
+     *
+     * @param context    the member the annotation stands in
+     * @param annotation the annotation as it was written
+     * @param builder    the builder of the model
+     * @param resolver   the resolver of the project
+     */
+    private void recordAdditionalTypeReferences(PythonResolver.MethodContext context,
+                                                String annotation,
+                                                PythonModelBuilder builder,
+                                                PythonResolver resolver) {
+        for (TypeNode target : resolver.resolveAdditionalTypes(annotation, context)) {
+            recordTypeReference(context, target, builder);
+        }
+    }
+
+    /**
+     * Records the types that an annotation names besides the type it
+     * describes.
+     *
+     * <p>An annotation may name several types: "Union[Order, Customer]" says
+     * that the attribute holds an order or a customer, and the class depends
+     * on both of them.
+     *
+     * @param owner      the class that holds the attribute
+     * @param annotation the annotation as it was written
+     * @param pkg        the package the annotation stands in
+     * @param module     the module the annotation stands in
+     * @param builder    the builder of the model
+     * @param resolver   the resolver of the project
+     */
+    private void recordAdditionalTypeReferences(TypeNode owner,
+                                                String annotation,
+                                                PackageNode pkg,
+                                                PythonResolver.Module module,
+                                                PythonModelBuilder builder,
+                                                PythonResolver resolver) {
+        for (TypeNode target : resolver.resolveAdditionalTypes(annotation, pkg, module)) {
+            if (target == owner) {
+                // The class does not depend on itself.
+                continue;
+            }
+            builder.countReference(ReferenceKind.TYPE, true);
+            builder.recordReference(owner, target);
         }
     }
 

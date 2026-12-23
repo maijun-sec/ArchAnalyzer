@@ -3140,7 +3140,7 @@ final class PythonResolver {
      * @return the name of the builtin, or null when the annotation names none
      */
     static String builtinAnnotation(String annotation) {
-        String name = cleanAnnotation(annotation);
+        String name = cleanAnnotation(unquote(annotation));
         return name == null ? null : builtinName(name);
     }
 
@@ -3161,7 +3161,7 @@ final class PythonResolver {
         if (annotation == null) {
             return null;
         }
-        String value = annotation.trim();
+        String value = unquote(annotation.trim());
         if (value.isEmpty()) {
             return null;
         }
@@ -4090,7 +4090,10 @@ final class PythonResolver {
         }
         TypeNode found = null;
         for (TypeAlias chosen : aliases) {
-            String target = aliasTarget(chosen.value());
+            String target = typeVariableTarget(chosen.value());
+            if (target == null) {
+                target = aliasTarget(chosen.value());
+            }
             if (target == null) {
                 continue;
             }
@@ -4308,6 +4311,51 @@ final class PythonResolver {
     }
 
     /**
+     * The type that a type variable is bound to.
+     *
+     * <p>A module may bind a name to a type variable:
+     * {@code T = TypeVar("T", bound=Order)} binds the name "T" to a type
+     * variable that the language bounds to the order. The type variable
+     * stands for the type it is bound to, and an annotation that names it
+     * says what the member holds.
+     *
+     * <p>A type variable that the language bounds to nothing stands for no
+     * type, and the name it is bound to says nothing about a type.
+     *
+     * @param value the text of what the module assigns to the name
+     * @return the name of the type the type variable is bound to, or null
+     *         when the value is no type variable
+     */
+    private static String typeVariableTarget(String value) {
+        if (value == null) {
+            return null;
+        }
+        String text = value.trim();
+        int parenthesis = text.indexOf('(');
+        if (parenthesis <= 0 || !text.endsWith(")")) {
+            return null;
+        }
+        String factory = text.substring(0, parenthesis).trim();
+        if (!"TypeVar".equals(factory) && !factory.endsWith(".TypeVar")) {
+            // The value is no type variable: it is another kind of call.
+            return null;
+        }
+        String arguments = text.substring(parenthesis + 1, text.length() - 1);
+        for (String argument : splitAnnotationParts(arguments, ',')) {
+            String part = argument.trim();
+            if (!part.startsWith("bound=")) {
+                continue;
+            }
+            String bound = unquote(part.substring("bound=".length()).trim());
+            if (bound.isEmpty() || !isTypeName(bound)) {
+                return null;
+            }
+            return bound;
+        }
+        return null;
+    }
+
+    /**
      * The bare name of a type, without the wrappers Python puts around it.
      *
      * <p>{@code Optional[X]}, {@code list[X]}, {@code dict[K, V]} and
@@ -4320,6 +4368,12 @@ final class PythonResolver {
      * the object the annotation describes is the list and not what the list
      * holds. The element type is a dependency of the code that holds the
      * list, and not the type of the object.
+     *
+     * <p>The quotes that may hold an annotation are stripped by the caller:
+     * an annotation is written after a colon or an arrow, and the name of a
+     * member is not an annotation. The name of a receiver that the source
+     * wrote as a string - {@code 'a'.format()} - is a name of a member, and
+     * stripping its quotes would name a type that the source never wrote.
      */
     static String cleanAnnotation(String annotation) {
         if (annotation == null) {
@@ -4360,6 +4414,147 @@ final class PythonResolver {
             return cleanAnnotation(inner.trim());
         }
         return value;
+    }
+
+    /**
+     * The text of an annotation without the quotes that hold it.
+     *
+     * <p>An annotation may be written as a string: {@code x: "Order"} says
+     * the same as {@code x: Order}, and the text of the string is the name
+     * of the type.
+     *
+     * @param annotation the annotation as it was written
+     * @return the text of the annotation, without the quotes
+     */
+    static String unquote(String annotation) {
+        if (annotation == null) {
+            return null;
+        }
+        String value = annotation.trim();
+        if (value.length() < 2) {
+            return value;
+        }
+        char first = value.charAt(0);
+        if ((first == '\'' || first == '"')
+                && value.charAt(value.length() - 1) == first) {
+            return value.substring(1, value.length() - 1).trim();
+        }
+        return value;
+    }
+
+    /**
+     * The names of the types that an annotation names.
+     *
+     * <p>An annotation may name more than one type: {@code Union[Order,
+     * Customer]} names two of them, and {@code Order | Customer} names two
+     * of them as well. Every one of them is a dependency of the code that
+     * carries the annotation, and the model keeps every one of them.
+     *
+     * <p>The names are the names as they were written: the name of a
+     * container of the standard library is one of them, and the frontend
+     * resolves it to no type of the project.
+     *
+     * @param annotation the annotation as it was written
+     * @return the names, without a repetition
+     */
+    static List<String> annotationTypeNames(String annotation) {
+        List<String> names = new ArrayList<>();
+        collectAnnotationNames(annotation, names);
+        return names;
+    }
+
+    /**
+     * Collects the names of the types that an annotation names.
+     *
+     * @param annotation the annotation as it was written
+     * @param names      the names that were found so far
+     */
+    private static void collectAnnotationNames(String annotation,
+                                               List<String> names) {
+        if (annotation == null) {
+            return;
+        }
+        String value = unquote(annotation.trim());
+        if (value.isEmpty()) {
+            return;
+        }
+        if (value.startsWith("[") && value.endsWith("]")) {
+            // A list of types, as the arguments of a callable are.
+            String elements = value.substring(1, value.length() - 1);
+            for (String element : splitAnnotationParts(elements, ',')) {
+                collectAnnotationNames(element, names);
+            }
+            return;
+        }
+        List<String> union = splitAnnotationParts(value, '|');
+        if (union.size() > 1) {
+            // A union names a type of each of its parts. The bar of a union
+            // that stands inside a subscript is not the bar of this
+            // annotation, and the subscript below reads it.
+            for (String part : union) {
+                collectAnnotationNames(part, names);
+            }
+            return;
+        }
+        int bracket = value.indexOf('[');
+        if (bracket > 0 && value.endsWith("]")) {
+            // A subscript names the type in front of it and every type of
+            // its arguments.
+            addTypeName(value.substring(0, bracket).trim(), names);
+            String inner = value.substring(bracket + 1, value.length() - 1);
+            for (String argument : splitAnnotationParts(inner, ',')) {
+                collectAnnotationNames(argument, names);
+            }
+            return;
+        }
+        addTypeName(value, names);
+    }
+
+    /**
+     * Adds a name of a type, when it is the name of one.
+     *
+     * @param name  the name as it was written
+     * @param names the names that were found so far
+     */
+    private static void addTypeName(String name, List<String> names) {
+        if (name == null) {
+            return;
+        }
+        String value = name.trim();
+        if (value.isEmpty() || !isTypeName(value) || names.contains(value)) {
+            // The name is an expression, as "[int, str]" is, and it names no
+            // type.
+            return;
+        }
+        names.add(value);
+    }
+
+    /**
+     * The parts of an annotation, cut at a separator that is not inside a
+     * bracket.
+     *
+     * @param annotation the annotation as it was written
+     * @param separator  the separator
+     * @return the parts
+     */
+    private static List<String> splitAnnotationParts(String annotation,
+                                                     char separator) {
+        List<String> parts = new ArrayList<>();
+        int depth = 0;
+        int start = 0;
+        for (int index = 0; index < annotation.length(); index++) {
+            char current = annotation.charAt(index);
+            if (current == '[') {
+                depth++;
+            } else if (current == ']') {
+                depth--;
+            } else if (current == separator && depth == 0) {
+                parts.add(annotation.substring(start, index));
+                start = index + 1;
+            }
+        }
+        parts.add(annotation.substring(start));
+        return parts;
     }
 
     /**
@@ -4635,7 +4830,7 @@ final class PythonResolver {
         // The name may be bound by an import to a class of the project: the
         // guard names that class, and the class is what the module the
         // import names holds under that name.
-        TypeNode bound = classBoundByImport(annotation, context);
+        TypeNode bound = classBoundByImport(unquote(annotation), context);
         if (bound != null) {
             return Owner.of(bound);
         }
@@ -4695,16 +4890,17 @@ final class PythonResolver {
      *         project
      */
     TypeNode resolveProjectType(String annotation, MethodContext context) {
-        if (containerName(annotation, moduleOf(context)) != null) {
+        String text = unquote(annotation);
+        if (containerName(text, moduleOf(context)) != null) {
             // The annotation names a container of the standard library: the
             // container is of the standard library, and the element type is
             // what it holds.
             return null;
         }
-        if (isForeignAnnotation(annotation, context)) {
+        if (isForeignAnnotation(text, context)) {
             return null;
         }
-        return resolveTypeName(annotation, context);
+        return resolveTypeName(text, context);
     }
 
     /**
@@ -4745,24 +4941,107 @@ final class PythonResolver {
     }
 
     TypeNode resolveProjectType(String annotation, PackageNode context, Module module) {
-        if (containerName(annotation, module) != null) {
+        String text = unquote(annotation);
+        if (containerName(text, module) != null) {
             // The annotation names a container of the standard library: the
             // container is of the standard library, and the element type is
             // what it holds.
             return null;
         }
-        if (module != null && isForeignAnnotation(annotation, module)) {
+        if (module != null && isForeignAnnotation(text, module)) {
             return null;
         }
-        if (module != null && isQualifiedName(annotation)) {
+        if (module != null && isQualifiedName(text)) {
             // The name carries the module it comes from: "lzma.LZMACompressor"
             // names the class of the module "lzma", and not the class of the
             // project that carries the same simple name. The module says
             // which class that is, and the resolver needs it to say so.
-            return resolveTypeName(annotation, context, module,
+            return resolveTypeName(text, context, module,
                     new LinkedHashSet<>());
         }
-        return resolveTypeName(annotation, context);
+        return resolveTypeName(text, context);
+    }
+
+    /**
+     * The types of the project that an annotation names besides the type it
+     * describes.
+     *
+     * <p>An annotation may name several types: {@code Union[Order, Customer]}
+     * describes a member that holds an order or a customer, and the member
+     * depends on both of them. The type the annotation describes is the
+     * first of them, and the others are the dependencies that were missing.
+     *
+     * @param annotation the annotation as it was written
+     * @param context    the member the annotation stands in
+     * @return the types, without a repetition
+     */
+    List<TypeNode> resolveAdditionalTypes(String annotation,
+                                          MethodContext context) {
+        TypeNode primary = resolveProjectType(annotation, context);
+        List<TypeNode> extras = new ArrayList<>();
+        if (annotation == null || context == null) {
+            return extras;
+        }
+        for (String name : annotationTypeNames(annotation)) {
+            TypeNode named = resolveProjectType(name, context);
+            if (named == null || named == primary
+                    || holdsType(extras, named.fqn())) {
+                continue;
+            }
+            extras.add(named);
+        }
+        return extras;
+    }
+
+    /**
+     * The types of the project that an annotation names besides the type it
+     * describes.
+     *
+     * <p>An annotation may name several types: {@code Union[Order, Customer]}
+     * describes an attribute that holds an order or a customer, and the
+     * class depends on both of them. The type the annotation describes is
+     * the first of them, and the others are the dependencies that were
+     * missing.
+     *
+     * @param annotation the annotation as it was written
+     * @param context    the package the name was written in
+     * @param module     the module the name was written in, null when it is
+     *                   not known
+     * @return the types, without a repetition
+     */
+    List<TypeNode> resolveAdditionalTypes(String annotation,
+                                          PackageNode context,
+                                          Module module) {
+        TypeNode primary = resolveProjectType(annotation, context, module);
+        List<TypeNode> extras = new ArrayList<>();
+        if (annotation == null) {
+            return extras;
+        }
+        for (String name : annotationTypeNames(annotation)) {
+            TypeNode named = resolveProjectType(name, context, module);
+            if (named == null || named == primary
+                    || holdsType(extras, named.fqn())) {
+                continue;
+            }
+            extras.add(named);
+        }
+        return extras;
+    }
+
+    /**
+     * Whether a list of types holds a type of a qualified name.
+     *
+     * @param types the types
+     * @param fqn   the qualified name
+     * @return whether the list holds such a type
+     */
+    private static boolean holdsType(List<TypeNode> types, String fqn) {
+        for (TypeNode type : types) {
+            if (type.fqn().equals(fqn)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -4785,7 +5064,7 @@ final class PythonResolver {
         if (annotation == null) {
             return null;
         }
-        String value = annotation.trim();
+        String value = unquote(annotation.trim());
         if (value.isEmpty()) {
             return null;
         }
