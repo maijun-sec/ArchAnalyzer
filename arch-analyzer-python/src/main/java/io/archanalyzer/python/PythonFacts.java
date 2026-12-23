@@ -191,9 +191,19 @@ public final class PythonFacts {
                         @JsonProperty("end") int end) {
     }
 
-    /** A method of a class or a function of a module. */
+    /**
+     * A method of a class or a function of a module.
+     *
+     * <p>The {@code path} component says where the member stands in
+     * the module: the name of the class that owns it comes first, so
+     * the definition "helper" of the body of "run" of the class
+     * "Order" is the member "Order.run.helper". The frontend looks a
+     * class that a body declares up under the path of the member that
+     * holds it.
+     */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Callable(@JsonProperty("name") String name,
+                           @JsonProperty("path") String path,
                            @JsonProperty("line") int line,
                            @JsonProperty("end") int end,
                            @JsonProperty("async") boolean asyncFunction,

@@ -1158,7 +1158,11 @@ class FileDumper(ast.NodeVisitor):
         }
         self.classes.append(definition)
         for child in nested:
-            self.dump_class(child, name, local=local)
+            # A class that the body of a class declares is held by
+            # the class that holds it: the body of that class is
+            # where its own names are bound.
+            self.dump_class(child, name, local=local,
+                            holder=name if local else None)
         return definition
 
     def creates_attributes(self, node):
@@ -1337,6 +1341,13 @@ class FileDumper(ast.NodeVisitor):
         path = name if not owner else owner + "." + name
         member = {
             "name": name,
+            # The path of the member within the module: the name of
+            # the class that owns it comes first, so the definition
+            # "helper" of the body of "run" of the class "Order" is
+            # the member "Order.run.helper". The frontend looks a
+            # class that a body declares up under the path of the
+            # member that holds it.
+            "path": path,
             "line": node.lineno,
             "end": getattr(node, "end_lineno", node.lineno),
             "async": isinstance(node, ast.AsyncFunctionDef),

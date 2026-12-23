@@ -417,6 +417,18 @@ final class PythonResolver {
     private final Map<String, Map<String, Map<String, TypeNode>>> localClasses =
             new LinkedHashMap<>();
 
+    /**
+     * The names that the bodies bind, by the file they live in and
+     * by the member that holds them.
+     *
+     * <p>A body binds the names it uses: a parameter, a variable, a
+     * class that it declares and a definition that it declares. Such a
+     * name is a local variable of the body, and the model holds no
+     * class for it.
+     */
+    private final Map<String, Map<String, Set<String>>> bodyNames =
+            new LinkedHashMap<>();
+
     PythonResolver(PythonModelBuilder builder) {
         this.builder = builder;
     }
@@ -476,6 +488,17 @@ final class PythonResolver {
         }
     }
 
+    /**
+     * Records the names that the bodies of the members bind.
+     *
+     * @param bodyNames the names, by file, by member and by name
+     */
+    void addBodyNames(Map<String, Map<String, Set<String>>> bodyNames) {
+        if (bodyNames != null) {
+            this.bodyNames.putAll(bodyNames);
+        }
+    }
+
     /** The type of the project with the given qualified name. */
     TypeNode typeByFqn(String fqn) {
         return builder.typeByFqn(fqn);
@@ -507,6 +530,57 @@ final class PythonResolver {
     }
 
     /**
+     * The class that the body of a member declares under a plain name.
+     *
+     * <p>The classes of the bodies are held by the file they live in,
+     * by the member that holds them and by their own name. The base
+     * class of a class that a body declares is a name of that body,
+     * and the body may declare the class itself.
+     *
+     * @param file   the file the body lives in
+     * @param holder the path of the member that holds the body
+     * @param simple the name of the class
+     * @return the class, or null when the body declares no class of
+     *         that name
+     */
+    TypeNode localClassIn(String file, String holder, String simple) {
+        if (file == null || holder == null || simple == null) {
+            return null;
+        }
+        Map<String, Map<String, TypeNode>> byFile = localClasses.get(file);
+        if (byFile == null) {
+            return null;
+        }
+        Map<String, TypeNode> byHolder = byFile.get(holder);
+        return byHolder == null ? null : byHolder.get(simple);
+    }
+
+    /**
+     * Whether the body of a member binds a name.
+     *
+     * <p>A body binds the names it uses: a parameter, a variable, a
+     * class that it declares and a definition that it declares. Such a
+     * name is a local variable of the body, and the model holds no
+     * class for it.
+     *
+     * @param file   the file the body lives in
+     * @param holder the path of the member that holds the body
+     * @param name   the name
+     * @return whether the body binds the name
+     */
+    boolean bindsName(String file, String holder, String name) {
+        if (file == null || holder == null || name == null) {
+            return false;
+        }
+        Map<String, Set<String>> byFile = bodyNames.get(file);
+        if (byFile == null) {
+            return false;
+        }
+        Set<String> byHolder = byFile.get(holder);
+        return byHolder != null && byHolder.contains(name);
+    }
+
+    /**
      * The path of the member within its module.
      *
      * <p>The path carries the name of the class that owns the member: the
@@ -517,7 +591,14 @@ final class PythonResolver {
      * @param context the member the name stands in
      * @return the path of the member
      */
-    private String holderPath(MethodContext context) {
+    static String holderPath(MethodContext context) {
+        if (context.callable() != null
+                && context.callable().path() != null
+                && !context.callable().path().isEmpty()) {
+            // The extractor knows where the member stands in the
+            // module: the name of the class that owns it comes first.
+            return context.callable().path();
+        }
         String name = context.method().simpleName();
         TypeNode owner = context.enclosingType();
         if (owner == null || name == null) {

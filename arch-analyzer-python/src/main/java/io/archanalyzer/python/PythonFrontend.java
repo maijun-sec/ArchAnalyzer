@@ -200,6 +200,11 @@ public final class PythonFrontend implements SourceFrontend {
             registerMembers(file, pkg, builder, lines, contexts, resolver);
         }
 
+        // The names that the bodies bind: a name that a body binds is a
+        // local variable of that body, and it is not looked for among the
+        // classes of the project.
+        resolver.addBodyNames(bodyNames(contexts));
+
         // The modules of the project: the file every module lives in, by
         // the path it is imported under. A call may be made on a module,
         // and the frontend has to know which module a name stands for.
@@ -426,6 +431,32 @@ public final class PythonFrontend implements SourceFrontend {
                         .computeIfAbsent(definition.holder(), k -> new LinkedHashMap<>())
                         .put(simple, type);
             }
+        }
+        return out;
+    }
+
+    /**
+     * The names that the bodies bind, by the file they live in and by
+     * the member that holds them.
+     *
+     * <p>A body binds the names it uses: a parameter, a variable, a
+     * class that it declares and a definition that it declares. Such a
+     * name is a local variable of the body, and it is not looked for
+     * among the classes of the project.
+     *
+     * @param contexts the members of the project, with the bodies they
+     *                hold
+     * @return the names, by file and by the path of the member
+     */
+    private static Map<String, Map<String, Set<String>>> bodyNames(
+            List<PythonResolver.MethodContext> contexts) {
+        Map<String, Map<String, Set<String>>> out = new LinkedHashMap<>();
+        for (PythonResolver.MethodContext context : contexts) {
+            String file = context.method().sourceFile();
+            String holder = PythonResolver.holderPath(context);
+            out.computeIfAbsent(file, k -> new LinkedHashMap<>())
+                    .computeIfAbsent(holder, k -> new LinkedHashSet<>())
+                    .addAll(context.variables().keySet());
         }
         return out;
     }
@@ -1062,14 +1093,42 @@ public final class PythonFrontend implements SourceFrontend {
                         resolver.markUnheldAncestor(type);
                         continue;
                     }
-                    TypeNode superType = resolver.resolveBaseType(base, module);
-                    if (superType == null) {
+                    // The base class of a class that a body declares is a
+                    // name of that body: the body may declare the class
+                    // itself, and the name may be a local variable of the
+                    // body. A name that the body binds is not looked for
+                    // among the classes of the project.
+                    TypeNode superType = null;
+                    boolean nameOfBody = false;
+                    if (definition.local() && definition.holder() != null
+                            && PythonResolver.isPlainBase(base)
+                            && base.indexOf('.') < 0) {
+                        superType = resolver.localClassIn(file.file().path(),
+                                definition.holder(), base);
+                        nameOfBody = resolver.bindsName(file.file().path(),
+                                definition.holder(), base);
+                    }
+                    if (superType == null && !nameOfBody) {
+                        superType = resolver.resolveBaseType(base, module);
+                    }
+                    if (superType == null && !nameOfBody) {
                         // The base class may name a class that the body of
                         // the class declares: "class Outer: class Inner: ...;
                         // class Other(Inner): ...".
                         superType = resolver.resolveNestedBase(type, base);
                     }
                     if (superType == null) {
+                        if (nameOfBody) {
+                            // The name is a local variable of the body: the
+                            // model holds no class for it, and the absence
+                            // of the base class is not a gap in the model.
+                            // The class has an ancestor the model does not
+                            // hold all the same: the members of that
+                            // ancestor are not part of the model, and their
+                            // absence from it is not a gap in it.
+                            resolver.markUnheldAncestor(type);
+                            continue;
+                        }
                         if (!PythonResolver.isPlainBase(base)) {
                             // The base class is written as an expression:
                             // "type(Structure)" or "A if flag else B". The

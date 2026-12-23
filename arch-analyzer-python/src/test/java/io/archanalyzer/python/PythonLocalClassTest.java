@@ -206,6 +206,49 @@ class PythonLocalClassTest {
     }
 
     @Test
+    @DisplayName("the base class that the same body declares is a type of the model")
+    void theBaseClassThatTheBodyDeclaresIsAType() {
+        SystemModel model = model();
+
+        // The class "Pair" of the body of "make_pair" derives from the
+        // class "Base" that the same body declares, and the model holds
+        // the edge between them.
+        assertEquals(1, edgesBetween(model, RelationKind.INHERIT,
+                "shop.orders.make_pair.Pair", "shop.orders.make_pair.Base"));
+    }
+
+    @Test
+    @DisplayName("a base that the body binds is no class of the model")
+    void aBaseThatTheBodyBindsIsNoClass() {
+        SystemModel model = model();
+
+        // The base of the class "Unknown" is the parameter "base" of the
+        // body that declares it: the body binds the name, so the model
+        // holds no class for it, and the class has no ancestor in the
+        // model.
+        TypeNode unknown = type(model, "shop.orders.make_unknown.Unknown");
+        assertTrue(unknown.superTypes().isEmpty(),
+                "the model holds a class for the parameter of the body: "
+                        + unknown.superTypes());
+    }
+
+    @Test
+    @DisplayName("a class that the body of a nested function declares is found in it")
+    void aClassOfTheBodyOfANestedFunctionIsFound() {
+        SystemModel model = model();
+
+        // The class "Nested" that the body of "build" declares is the
+        // type "make_nested.build.Nested" of the module, and the body of
+        // the nested function reaches it.
+        TypeNode nested = type(model, "shop.orders.make_nested.build.Nested");
+        assertEquals("make_nested.build.Nested", nested.simpleName());
+        BehaviouralNode build = freeFunction(model, "make_nested.build");
+        assertTrue(reachesType(model, build.fqn(), nested.fqn()),
+                "the body of the nested function did not reach the class that it "
+                        + "declares: " + model.relations());
+    }
+
+    @Test
     @DisplayName("the sample holds no gap of the model")
     void theSampleHoldsNoGapOfTheModel() {
         SystemModel model = model();

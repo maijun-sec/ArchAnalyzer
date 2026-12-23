@@ -49,3 +49,49 @@ class Maker:
 def tax():
     """The tax of the shop."""
     return 7
+
+def make_pair():
+    """Builds a pair of the shop."""
+    class Base:
+        """The base of the pair."""
+
+        def value(self):
+            """The value of the base."""
+            return 1
+
+    class Pair(Base):
+        """A pair of the shop."""
+
+        def amount(self):
+            """The amount of the pair."""
+            return self.value() + 1
+
+    return Pair()
+
+
+def make_unknown(base):
+    """Builds a class of an unknown base."""
+    class Unknown(base):
+        """A class of an unknown base."""
+
+        def value(self):
+            """The value of the unknown."""
+            return 2
+
+    return Unknown()
+
+
+def make_nested():
+    """Builds a class of a nested function."""
+    def build():
+        """Builds the class."""
+        class Nested:
+            """A class of the nested function."""
+
+            def value(self):
+                """The value of the nested."""
+                return 3
+
+        return Nested()
+
+    return build()
