@@ -3514,6 +3514,47 @@ The **1 210 gaps that were there before are untouched**: the 65 that are new are
 the round made visible - they stand inside a definition - and they are the same share as the gaps of the rest of
 the corpus (65 of the 13 606 new references, against 1 210 of the 327 897 that were there before).
 
+**The eighteenth round: the class that a body declares is a type.** A body may declare a class of its own, and the
+declaration is a type of the model: the name of that type carries the name of the member that holds it, so the class
+"Line" that the body of "total" declares is the type "Order.total.Line". The extractor walked past the class that a
+body declares, so the class was nowhere in the model: the members of it, the calls of them and the complexity of them
+were all lost. The standard library of Python 3.15 holds **6 486** classes of that kind, and their bodies carry
+**4 941** methods and **4 038** calls: the model held none of them, so none of those calls was in the model.
+The model holds **6 190** of them as types: the source holds **6 486** classes in the body of a function and
+**36** more in a class that a body declares, and **332** of them carry a name that another class of the same body
+carries, which the model holds as one type.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and it
+was measured twice on the same machine, with the only difference being the state of the code:
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 9 220 | **15 410** |
+| the members of the model | 73 616 | **78 851** |
+| the attributes of the types | 16 007 | **20 325** |
+| the attributes that belong to the class | 6 944 | **9 517** |
+| the complexity of all the members | 238 560 | **250 562** |
+| the lines of code | 803 985 | **790 439** |
+| edges of the model | 233 934 | **247 864** |
+| the type references | 4 804 | **12 203** |
+| references in total | 341 503 | **362 879** |
+| unresolved | 1 275 | 1 762 |
+| findings | 21 157 | **23 814** |
+| the exposed state criterion | 170 | **200** |
+| QDI | 46393.34 | **53480.62** |
+
+The **types of the model** grow by the classes that the bodies declare: every class of a body is a type now, and the
+name of that type carries the name of the member that holds it. The **members** grow with them, because the methods of
+such a class are members of it. The **references** grow by the calls and the reads that the bodies of those methods
+make: they were nowhere in the model before, and they are references of the model now.
+
+The **lines of the code** fall by **13 546**: the lines of a class belong to the class and not to the member that
+holds it. A type carries no lines of its own, so the lines of a class body that no member of it holds are
+counted nowhere — the same as for every other class of the project. Before this round those lines were counted
+as the lines of the function that held the class, and they were not the lines of that function. The class bodies
+of the standard library span **27 225** lines, their methods hold **13 885** of them, and **13 340** lines are the
+bodies themselves.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
