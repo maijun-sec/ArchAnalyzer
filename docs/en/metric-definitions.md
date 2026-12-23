@@ -2755,24 +2755,55 @@ The number of references did not change at all, while the attributes went from 8
 the calls from 39.44% to 42.75%: this round neither counted one reference too many nor one too few,
 and **every one of the "resolved" is one that was reported as a gap before**.
 
+**The fourth round: this one the corpus did not show, the capability audit did.** The audit of the
+frontends named five constructs of Python that the extractor did not read (D221): a `with` opened no
+block, an `await` was no decision point, the body of a lambda was walked inline into the member that
+holds it, a name that the module binds outside of an assignment was no global of the module, and an
+augmented assignment added to no class attribute. The same corpus was measured twice on the same
+machine, with the fix turned off and with the fix on - the only difference is the state of the code:
+
+| The whole library | With the fix off | With the fix on |
+|---|---|---|
+| references in total | 328 295 | 328 356 |
+| unresolved | 1 973 | **1 972** |
+| completeness | 99.40% | **99.40%** |
+| findings | 19 245 | **20 509** |
+| QDI | 42 503.63 (52.81 per thousand lines) | **44 517.2 (55.31 per thousand lines)** |
+
+| Kind | With the fix off | With the fix on |
+|---|---|---|
+| TYPE type reference | 4 101 / 4 101 = 100% | 4 103 / 4 103 = 100% |
+| GLOBAL global access | 20 939 / 20 939 = 100% | 20 999 / 20 999 = 100% |
+| INHERIT inheritance | 8 594 / 8 612 = 99.79% | 8 594 / 8 611 = 99.80% |
+| FIELD attribute access | 77 754 / 78 513 = 99.03% | 77 754 / 78 513 = 99.03% |
+| CALL method call | 214 934 / 216 130 = 99.45% | 214 934 / 216 130 = 99.45% |
+
+The **60 new global references** are the globals that the module binds outside of an assignment: the
+name of a loop, of a `with`, of an `except` clause and of a walrus are globals of the module now, and
+the code that reads them reaches them. The **1 264 new findings** are the deep nesting (2 060 →
+3 316) - a `with` is a level of nesting in Python, and the bodies that hold one were one level too
+small before - and five findings more of `GLOBAL_DATA_ACCESS`, `BLOB_OPERATION`, `BLOB_CLASS` and
+`SCHIZOPHRENIC_MODULE`. The **asyncio subset** did not move at all (3 759 references, 2 unresolved,
+99.95%): it binds no name of a module outside of an assignment.
+
 ### 12.2 The hit rate of the academic baseline on a real project
 
 The thresholds are no longer looked at only in the self analysis. This is what every constant of
 the academic baseline does on this corpus, measured again with the code of today: the model holds
-9 220 types, 60 055 members and 173 packages, and its completeness is 99.40% (1 973 unresolved
-references of 328 295).
+9 220 types, 60 055 members and 173 packages, and its completeness is 99.40% (1 972 unresolved
+references of 328 356).
 
 | Threshold | What it is measured over | Hits | Share |
 |---|---|---|---|
-| `wmc >= 47` (`VERY_HIGH`) | 9 220 types | 429 | 4.65% |
-| `woc > 65` (`WOC_GOD_CLASS`) | 9 220 types | 270 | 2.93% |
+| `wmc >= 47` (`VERY_HIGH`) | 9 220 types | 434 | 4.71% |
+| `woc > 65` (`WOC_GOD_CLASS`) | 9 220 types | 274 | 2.97% |
 | `tcc < 0.333` (`TIGHT_COHESION`) | 9 220 types | 3 490 | 37.85% |
 | `cpfd >= 3` (`CPFD_MANY`) | 9 220 types | 67 | 0.73% |
 | `loc > 1000` (`LOC_BLOB_CLASS`) | 9 220 types | 92 | 1.00% |
 | `dit > 6` (`DEPTH_HIERARCHY_MAX`) | 9 220 types | 28 | 0.30% |
 | `atfd > 5` (`FEW`) | 60 055 methods | 117 | 0.19% |
 | `laa < 0.333` (`LAA_FEATURE_ENVY`) | 60 055 methods | 2 505 | 4.17% |
-| `cyclo > 10` (`CYCLOMATIC_HIGH`) | 60 055 methods | 929 | 1.55% |
+| `cyclo > 10` (`CYCLOMATIC_HIGH`) | 60 055 methods | 937 | 1.56% |
 
 (`ATFD_FEATURE_ENVY` is the same number as `FEW` (5) and `LAA_FEATURE_ENVY` is the same number as
 `TIGHT_COHESION` (0.333), so each of the two is written down once.)
@@ -2781,7 +2812,7 @@ The distributions were measured as well:
 
 | Measure | p50 | p90 | p95 | p99 | Largest |
 |---|---|---|---|---|---|
-| WMC | 3 | 25 | 44 | 120.81 | 797 |
+| WMC | 3 | 26 | 45 | 121 | 797 |
 | ATFD | 0 | 0 | 1 | 3 | 41 |
 | TCC | 1 | 1 | 1 | 1 | 1 |
 | LOC | 13 | 188 | 335.05 | 993.25 | 5 320 |
@@ -2799,15 +2830,15 @@ scope of the rule):
 | Rule | Scope | Hits | Denominator | Share |
 |---|---|---|---|---|
 | REFUSED_BEQUEST | TYPE | 6 354 | 9 220 | 68.92% |
-| DEEP_NESTING | METHOD | 2 060 | 60 055 | 3.43% |
+| DEEP_NESTING | METHOD | 3 316 | 60 055 | 5.52% |
 | SPECULATIVE_GENERALITY | TYPE | 1 598 | 9 220 | 17.33% |
-| GLOBAL_DATA_ACCESS | TYPE | 1 344 | 9 220 | 14.58% |
+| GLOBAL_DATA_ACCESS | TYPE | 1 345 | 9 220 | 14.59% |
 | EXPOSED_STATE | TYPE | 173 | 9 220 | 1.88% |
 | SIGNIFICANT_INTERNAL_DUPLICATION | TYPE | 1 035 | 9 220 | 11.23% |
 | TRADITION_BREAKER | TYPE | 883 | 9 220 | 9.58% |
 | LONG_PARAMETER_LIST | METHOD | 879 | 60 055 | 1.46% |
 | LONG_METHOD | METHOD | 868 | 60 055 | 1.45% |
-| BLOB_OPERATION | METHOD | 792 | 60 055 | 1.32% |
+| BLOB_OPERATION | METHOD | 797 | 60 055 | 1.33% |
 | DATA_CLASS | TYPE | 654 | 9 220 | 7.09% |
 | DUPLICATED_CODE | TYPE | 634 | 9 220 | 6.88% |
 | MIDDLE_MAN | TYPE | 475 | 9 220 | 5.15% |
@@ -2817,7 +2848,7 @@ scope of the rule):
 | FEATURE_ENVY | METHOD | 103 | 60 055 | 0.17% |
 | DISTORTED_HIERARCHY | TYPE | 91 | 9 220 | 0.99% |
 | SAP_BREAKER | PACKAGE | 67 | 173 | 38.73% |
-| BLOB_CLASS | TYPE | 61 | 9 220 | 0.66% |
+| BLOB_CLASS | TYPE | 62 | 9 220 | 0.67% |
 | SHOTGUN_SURGERY | TYPE | 58 | 9 220 | 0.63% |
 | SIGNIFICANT_EXTERNAL_DUPLICATION | PACKAGE | 56 | 173 | 32.37% |
 | EXCESSIVE_COUPLING | TYPE | 51 | 9 220 | 0.55% |
@@ -2825,7 +2856,7 @@ scope of the rule):
 | UNSTABLE_DEPENDENCIES | PACKAGE | 41 | 173 | 23.70% |
 | BLOB_MODULE | PACKAGE | 66 | 173 | 38.15% |
 | GOD_MODULE | PACKAGE | 38 | 173 | 21.97% |
-| SCHIZOPHRENIC_MODULE | PACKAGE | 27 | 173 | 15.61% |
+| SCHIZOPHRENIC_MODULE | PACKAGE | 28 | 173 | 16.18% |
 | DATA_MODULE | PACKAGE | 6 | 173 | 3.47% |
 | INTENSIVE_COUPLING | METHOD | 16 | 60 055 | 0.03% |
 | GOD_CLASS_INFUSION | TYPE | 12 | 9 220 | 0.13% |
@@ -2851,9 +2882,9 @@ the old criterion missed.
 
 The criterion of the refused bequest changed in this round, and the table above is the measurement of the change: the old criterion fired 1 864 times on this corpus (20.22% of the types) and the new one fires 6 354 times (68.92%). The two criteria do not find the same things: the old one wanted a child that uses none of what it inherits, and the new one finds the child that refuses more than half of it - the classes that inherit only operations, which the old criterion could not see at all, are among the hits now.
 
-Two things are to be read out of this table. First, **the noisiest rule is the refused bequest, and it is loud because of the corpus rather than because of the criterion**: it reaches 68.92% of the types, while the second one, `GLOBAL_DATA_ACCESS`, reaches 14.58% because the module-level global variables of the standard library are many (the resolution of the GLOBAL kind of reference is 100%, it misses none). The reason for the size of the first number is the composition of the corpus: **the test suite of the library is two thirds of its types** (6 318 of the 9 220), and a test class inherits the API of the class it tests and uses almost none of it - `test.test_pathlib.WindowsPathTest` inherits 346 members, the whole API of `pathlib.Path` and of the base class of the test, and refuses every one of them. **Outside the `test` package the rule fires on 1 662 types (18.03% of all the types)**, and on the Java sources of this repository it fires on 8 of the 964 types (0.83%): the rule is quiet on the code that is written to be used and loud on the code that is written to be inherited.
+Two things are to be read out of this table. First, **the noisiest rule is the refused bequest, and it is loud because of the corpus rather than because of the criterion**: it reaches 68.92% of the types, while the second one, `GLOBAL_DATA_ACCESS`, reaches 14.59% because the module-level global variables of the standard library are many (the resolution of the GLOBAL kind of reference is 100%, it misses none). The reason for the size of the first number is the composition of the corpus: **the test suite of the library is two thirds of its types** (6 318 of the 9 220), and a test class inherits the API of the class it tests and uses almost none of it - `test.test_pathlib.WindowsPathTest` inherits 346 members, the whole API of `pathlib.Path` and of the base class of the test, and refuses every one of them. **Outside the `test` package the rule fires on 1 662 types (18.03% of all the types)**, and on the Java sources of this repository it fires on 8 of the 964 types (0.83%): the rule is quiet on the code that is written to be used and loud on the code that is written to be inherited.
 
-Second, **one rule does not fire at all on this real project**: `GOD_CLASS` (the form of Lanza: WMC, AFD and TCC at the same time). It does fire in the self analysis of this repository (`GOD_CLASS` 3 times), so it is not a dead rule - it is simply **hard to meet in the way Python is written**. It is written down here so that a reader of a report knows that "nothing was reported" does not mean "nothing is wrong". The corpus holds **19 245 findings of 37 kinds** in total, the QDI is **42 503.63** and **52.81** per thousand lines (61.51 per thousand effective lines) (the same ruler on this repository gives 3 944.6 / 54.23 - the standard library is quieter, because its module boundaries are clearer than the ones of this repository).
+Second, **one rule does not fire at all on this real project**: `GOD_CLASS` (the form of Lanza: WMC, AFD and TCC at the same time). It does fire in the self analysis of this repository (`GOD_CLASS` 3 times), so it is not a dead rule - it is simply **hard to meet in the way Python is written**. It is written down here so that a reader of a report knows that "nothing was reported" does not mean "nothing is wrong". The corpus holds **20 509 findings of 37 kinds** in total, the QDI is **44 517.2** and **55.31** per thousand lines (64.43 per thousand effective lines) (the same ruler on this repository gives 3 944.6 / 54.23 - the standard library is quieter, because its module boundaries are clearer than the ones of this repository).
 
 ### 12.4 The third layer of thresholds on a real project: the adaptive baseline found a defect of its own
 
@@ -2867,8 +2898,8 @@ the threshold of the sample size). On this corpus:
 
 | Constant | Academic baseline | What the adaptive layer computed | Verdict |
 |---|---|---|---|
-| `VERY_HIGH` | 47 | 25 (the P90 of WMC) | taken |
-| `FEW` | 5 | **0** (the P90 of the class level ATFD_MAX: not one of the 9220 types reads foreign data) | a zero bound |
+| `VERY_HIGH` | 47 | 26 (the P90 of WMC) | taken |
+| `FEW` | 5 | **1** (the P90 of the class level ATFD_MAX: 1 018 of the 9 220 types read foreign data) | taken |
 | `TIGHT_COHESION` | 0.333 | **0** (the P10 of TCC: 10% of the types have a cohesion of 0) | a zero bound |
 
 **A bound of zero is not a calibration.** The measures these thresholds are compared with are never
@@ -2890,14 +2921,21 @@ there are too few samples as well). On the same corpus after the repair:
 
 | Constant | Value | What the report says |
 |---|---|---|
-| `FEW` | 5 | the P90 of ATFD_MAX = 0 → a zero bound makes the criteria that use it unsatisfiable (that switches the rule off, it does not calibrate it), the academic value 5 is used |
-| `VERY_HIGH` | 25 | the P90 of WMC = 25 (the academic baseline is 47) |
+| `FEW` | 1 | the P90 of ATFD_MAX = 1 (the academic baseline is 5) |
+| `VERY_HIGH` | 26 | the P90 of WMC = 26 (the academic baseline is 47) |
 | `TIGHT_COHESION` | 0.333 | the P10 of TCC = 0 → a zero bound … the academic value 0.333 is used |
 
-The findings are back to **14 390 of 31 kinds** on that ruler, the same as under the academic baseline. Taking
-`VERY_HIGH` from 47 down to 25 changed no finding at all, because `GOD_CLASS` is held back by
-`afd > 5` and not by the WMC - a fact about where a criterion is blocked says as much about
-thresholds as the number of findings does.
+The bound of `FEW` is 1 and not 0: **1 018 of the 9 220 types read foreign data**, 395 of them
+because they read a global of their module (the globals of a module are in the model) and the rest
+because they read the data of another type. The findings are **21 115 of 38 kinds** on that ruler,
+and the academic baseline gives **20 509 of 37 kinds** on the same corpus: the adaptive layer fires
+**606 findings more** and one kind more, and the kind is `GOD_CLASS` (14 findings) - the criterion
+of Lanza wants the WMC, the AFD and the TCC at the same time, and with the bound of `FEW` at 1 it
+can hold where the academic bound of 5 held it back. `FEATURE_ENVY` fires **695** times instead of
+103, for the same reason. Taking `VERY_HIGH` from 47 down to 26 changed no finding at all: the
+criterion that reads it is held back by the AFD and not by the WMC - a fact about where a criterion
+is blocked says as much about thresholds as the number of findings does. The QDI of the adaptive run
+is **47 031.33** against the **44 517.2** of the academic baseline.
 
 ### 12.5 Calibrating on a real project: JavaScript (the `lib/` directory of npm)
 
@@ -3143,7 +3181,7 @@ the project:
 | Project | Packages | God Module | Blob Module | Data Module | Schizophrenic Module |
 |---|---|---|---|---|---|
 | this repository (Java) | 94 | 12 (12.77%) | 16 (17.02%) | 2 (2.13%) | 6 (6.38%) |
-| the standard library of Python 3.15 | 173 | 38 (21.97%) | 66 (38.15%) | 6 (3.47%) | 27 (15.61%) |
+| the standard library of Python 3.15 | 173 | 38 (21.97%) | 66 (38.15%) | 6 (3.47%) | 28 (16.18%) |
 | fmt (C/C++) | 52 | 4 (7.69%) | 5 (9.62%) | 3 (5.77%) | 2 (3.85%) |
 | zod (TypeScript) | 13 | 2 (15.38%) | 2 (15.38%) | 0 (0.00%) | 0 (0.00%) |
 | the `lib/` directory of npm (JavaScript) | 4 | 2 (50.00%) | 2 (50.00%) | 0 (0.00%) | 0 (0.00%) |
@@ -3172,7 +3210,7 @@ Third, **the schizophrenic module is the loudest of the four on a directory shap
 fires on 21.07% of the packages of the OpenHarmony samples, because a package of a sample
 application is used by the packages around it and uses them as well. The criterion counts
 packages, and a project that is shaped as a directory tree has many packages with five callers
-and five callees. On a project that is shaped as a library it is quieter: 15.61% of the packages
+and five callees. On a project that is shaped as a library it is quieter: 16.18% of the packages
 of the standard library of Python, 12.00% of the ones of the Kotlin standard library, 9.09% of
 the ones of serde.
 
