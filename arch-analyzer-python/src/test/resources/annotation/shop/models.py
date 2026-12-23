@@ -1,6 +1,6 @@
 """The models of the shop."""
 
-from typing import Callable, TypeVar, Union
+from typing import Callable, Self, TypeVar, Union
 
 
 class Order:
@@ -48,6 +48,14 @@ class Registry:
         """The registry holds the factory and the catalog."""
         self.factory = factory
         self.catalog = catalog
+
+    def copy(self) -> Self:
+        """A copy of the registry.
+
+        The name says the class that holds the method, and the class is
+        what the name stands for there.
+        """
+        return Registry(self.factory, self.catalog)
 
 
 class a:

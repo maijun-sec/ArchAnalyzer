@@ -1086,7 +1086,8 @@ public final class PythonFrontend implements SourceFrontend {
                     if (attribute.type() == null) {
                         continue;
                     }
-                    TypeNode attributeType = resolver.resolveProjectType(attribute.type(), pkg, module);
+                    TypeNode attributeType = resolver.resolveProjectType(
+                            attribute.type(), pkg, module, type);
                     if (attributeType != null && attributeType != type) {
                         StructuralNode node = resolver.findField(type, attribute.name());
                         if (node != null) {
@@ -1132,7 +1133,8 @@ public final class PythonFrontend implements SourceFrontend {
                         Map<String, Boolean> written =
                                 attributesHeld(definition, callable, parameter);
                         for (String name : heldNames(written, parameter)) {
-                            TypeNode parameterType = resolver.resolveProjectType(parameter.type(), pkg, module);
+                            TypeNode parameterType = resolver.resolveProjectType(
+                                    parameter.type(), pkg, module, type);
                             boolean built = false;
                             if (parameterType == null && Boolean.TRUE.equals(written.get(name))) {
                                 // The source names no type for the parameter, and
@@ -1767,7 +1769,8 @@ public final class PythonFrontend implements SourceFrontend {
                                                 PythonResolver.Module module,
                                                 PythonModelBuilder builder,
                                                 PythonResolver resolver) {
-        for (TypeNode target : resolver.resolveAdditionalTypes(annotation, pkg, module)) {
+        for (TypeNode target : resolver.resolveAdditionalTypes(annotation, pkg,
+                module, owner)) {
             if (target == owner) {
                 // The class does not depend on itself.
                 continue;

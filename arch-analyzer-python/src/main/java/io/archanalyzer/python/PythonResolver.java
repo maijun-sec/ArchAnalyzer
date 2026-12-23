@@ -4443,6 +4443,27 @@ final class PythonResolver {
     }
 
     /**
+     * The type that the name "Self" stands for, when it stands in a class.
+     *
+     * <p>A class may write that a member holds or returns the class itself:
+     * "def copy(self) -> Self" says that the copy is an object of the class
+     * that holds the method. The name says nothing outside of that class, and
+     * inside of it the class is what the name stands for.
+     *
+     * @param annotation the annotation as it was written
+     * @param enclosing  the class the annotation stands in, null when it
+     *                   stands outside of a class
+     * @return the class the name stands for, or null when the name is no
+     *         such name
+     */
+    private static TypeNode selfType(String annotation, TypeNode enclosing) {
+        if (annotation == null || enclosing == null) {
+            return null;
+        }
+        return "Self".equals(annotation.trim()) ? enclosing : null;
+    }
+
+    /**
      * The names of the types that an annotation names.
      *
      * <p>An annotation may name more than one type: {@code Union[Order,
@@ -4891,6 +4912,12 @@ final class PythonResolver {
      */
     TypeNode resolveProjectType(String annotation, MethodContext context) {
         String text = unquote(annotation);
+        TypeNode self = selfType(text, context == null ? null : context.enclosingType());
+        if (self != null) {
+            // The name says the class that holds the member, and the member
+            // is in a class: the class is what the name stands for.
+            return self;
+        }
         if (containerName(text, moduleOf(context)) != null) {
             // The annotation names a container of the standard library: the
             // container is of the standard library, and the element type is
@@ -4941,7 +4968,36 @@ final class PythonResolver {
     }
 
     TypeNode resolveProjectType(String annotation, PackageNode context, Module module) {
+        return resolveProjectType(annotation, context, module, null);
+    }
+
+    /**
+     * The type of the project that an annotation names, when the annotation
+     * stands in a class.
+     *
+     * <p>An annotation of a class body may name the class itself: "Self"
+     * says that the member holds or returns the object of the class that
+     * holds it, and the class is what the name stands for there.
+     *
+     * @param annotation the annotation as it was written
+     * @param context    the package the name was written in
+     * @param module     the module the name was written in, null when it is
+     *                   not known
+     * @param enclosing  the class the annotation stands in, null when the
+     *                   annotation stands outside of a class
+     * @return the type, or null when the annotation names no type of the
+     *         project
+     */
+    TypeNode resolveProjectType(String annotation, PackageNode context, Module module,
+                                TypeNode enclosing) {
         String text = unquote(annotation);
+        TypeNode self = selfType(text, enclosing);
+        if (self != null) {
+            // The name says the class that holds the annotation, and the
+            // annotation is in a class: the class is what the name stands
+            // for.
+            return self;
+        }
         if (containerName(text, module) != null) {
             // The annotation names a container of the standard library: the
             // container is of the standard library, and the element type is
@@ -5012,13 +5068,36 @@ final class PythonResolver {
     List<TypeNode> resolveAdditionalTypes(String annotation,
                                           PackageNode context,
                                           Module module) {
-        TypeNode primary = resolveProjectType(annotation, context, module);
+        return resolveAdditionalTypes(annotation, context, module, null);
+    }
+
+    /**
+     * The types of the project that an annotation names besides the type it
+     * describes, when the annotation stands in a class.
+     *
+     * <p>An annotation of a class body may name the class itself: "Self"
+     * says that the member holds or returns the object of the class that
+     * holds it, and the class is what the name stands for there.
+     *
+     * @param annotation the annotation as it was written
+     * @param context    the package the name was written in
+     * @param module     the module the name was written in, null when it is
+     *                   not known
+     * @param enclosing  the class the annotation stands in, null when the
+     *                   annotation stands outside of a class
+     * @return the types, without a repetition
+     */
+    List<TypeNode> resolveAdditionalTypes(String annotation,
+                                          PackageNode context,
+                                          Module module,
+                                          TypeNode enclosing) {
+        TypeNode primary = resolveProjectType(annotation, context, module, enclosing);
         List<TypeNode> extras = new ArrayList<>();
         if (annotation == null) {
             return extras;
         }
         for (String name : annotationTypeNames(annotation)) {
-            TypeNode named = resolveProjectType(name, context, module);
+            TypeNode named = resolveProjectType(name, context, module, enclosing);
             if (named == null || named == primary
                     || holdsType(extras, named.fqn())) {
                 continue;

@@ -49,6 +49,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>The types that an annotation names are the dependencies of the code
  * that carries it, and the model keeps every one of them.
  *
+ * <p>The name "Self" says the class that holds it, and the frontend
+ * that read every annotation as a name did not know which class that was.
+ *
  * <p>The quotes of an annotation are not the quotes of a literal: the
  * receiver of the call "'a'.format()" is a string, and not the class "a"
  * of the project. The frontend that strips the quotes of every name it
@@ -73,6 +76,17 @@ class PythonAnnotationTest {
             }
         }
         throw new AssertionError("the model holds no field " + fqn);
+    }
+
+    private String returnTypeOf(SystemModel model, String fqn) {
+        for (var type : model.types()) {
+            for (var member : type.members()) {
+                if (member.fqn().equals(fqn)) {
+                    return member.returnTypeFqn();
+                }
+            }
+        }
+        throw new AssertionError("the model holds no member " + fqn);
     }
 
     private boolean hasRelation(SystemModel model, RelationKind kind,
@@ -161,6 +175,19 @@ class PythonAnnotationTest {
         assertEquals(0, model.referenceCounts(ReferenceKind.CALL).unresolved(),
                 "the call on the literal was taken for a call of the class: "
                         + model.unresolvedSamples());
+    }
+
+    @Test
+    @DisplayName("the name Self is the class that holds it")
+    void theNameSelfIsTheClassThatHoldsIt() {
+        SystemModel model = model();
+
+        // "def copy(self) -> Self" says that the copy is an object of the
+        // class that holds the method, and the class is what the name
+        // stands for there.
+        assertEquals("shop.Registry",
+                returnTypeOf(model, "shop.Registry.copy(0)"),
+                "the type that the copy returns");
     }
 
     @Test
