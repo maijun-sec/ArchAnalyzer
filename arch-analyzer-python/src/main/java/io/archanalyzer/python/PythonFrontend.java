@@ -177,14 +177,19 @@ public final class PythonFrontend implements SourceFrontend {
         resolver.addAmbiguousTypes(ambiguousTypes(sourced, packages));
         for (Sourced file : sourced) {
             PackageNode pkg = packages.get(file.file().path());
+            String modulePath = modulePathOf(file);
             for (PythonFacts.ClassDef definition : file.file().classes()) {
-                builder.addType(resolver.typeFqn(pkg, definition.name(), modulePathOf(file)),
+                builder.addType(classFqn(pkg, definition, modulePath, resolver),
                         definition.name(),
                         TypeKind.CLASS, isAbstract(definition), pkg, file.file().path(),
                         definition.line(), definition.end());
             }
             recordUnusedImports(file, pkg, builder, resolver);
         }
+        // The classes that a body declares: the name of one of them is
+        // looked for in the body that declares it before it is looked for
+        // among the classes of the project.
+        resolver.addLocalClasses(localClasses(sourced, packages, resolver));
 
         // The members: the methods, the functions of the modules, the
         // attributes and the variables.
@@ -359,6 +364,72 @@ public final class PythonFrontend implements SourceFrontend {
         return false;
     }
 
+    // ---- the classes of a body ------------------------------------------------
+
+    /**
+     * The qualified name of a class of a module.
+     *
+     * <p>A class that a body declares is a type of the project, and the
+     * name of it carries the name of the member that holds it: the class
+     * "Inner" that the body of "make" declares is the type "make.Inner".
+     * The path of the module keeps two members of the same name apart.
+     *
+     * @param pkg        the package the class lives in
+     * @param definition the facts of the class
+     * @param modulePath the path of the module the class is declared in
+     * @param resolver   the resolver that knows the names of the project
+     * @return the qualified name of the class
+     */
+    private static String classFqn(PackageNode pkg,
+                                   PythonFacts.ClassDef definition,
+                                   String modulePath,
+                                   PythonResolver resolver) {
+        if (definition.local()) {
+            return modulePath + "." + definition.name();
+        }
+        return resolver.typeFqn(pkg, definition.name(), modulePath);
+    }
+
+    /**
+     * The classes that the bodies of the members declare.
+     *
+     * <p>The classes are held by the file they live in, by the member that
+     * holds them and by their own name: the body of a member declares a
+     * class under a plain name, and the name is looked for in that body
+     * before it is looked for among the classes of the project.
+     *
+     * @param sourced   the files of the project
+     * @param packages  the packages the files live in
+     * @param resolver  the resolver that knows the names of the project
+     * @return the classes of the bodies, by file, by member and by name
+     */
+    private static Map<String, Map<String, Map<String, TypeNode>>> localClasses(
+            List<Sourced> sourced,
+            Map<String, PackageNode> packages,
+            PythonResolver resolver) {
+        Map<String, Map<String, Map<String, TypeNode>>> out = new LinkedHashMap<>();
+        for (Sourced file : sourced) {
+            PackageNode pkg = packages.get(file.file().path());
+            String modulePath = modulePathOf(file);
+            for (PythonFacts.ClassDef definition : file.file().classes()) {
+                if (!definition.local() || definition.holder() == null) {
+                    continue;
+                }
+                TypeNode type = resolver.typeByFqn(classFqn(pkg, definition, modulePath, resolver));
+                if (type == null) {
+                    continue;
+                }
+                String qualified = definition.name();
+                int dot = qualified.lastIndexOf('.');
+                String simple = dot < 0 ? qualified : qualified.substring(dot + 1);
+                out.computeIfAbsent(file.file().path(), k -> new LinkedHashMap<>())
+                        .computeIfAbsent(definition.holder(), k -> new LinkedHashMap<>())
+                        .put(simple, type);
+            }
+        }
+        return out;
+    }
+
     // ---- the members ---------------------------------------------------------
 
     private void registerMembers(Sourced file,
@@ -371,7 +442,7 @@ public final class PythonFrontend implements SourceFrontend {
         String modulePath = modulePathOf(file);
 
         for (PythonFacts.ClassDef definition : source.classes()) {
-            String classFqn = resolver.typeFqn(pkg, definition.name(), modulePath);
+            String classFqn = classFqn(pkg, definition, modulePath, resolver);
             TypeNode type = builder.typeByFqn(classFqn);
             for (PythonFacts.Field field : definition.fields()) {
                 StructuralNode attribute = builder.addField(classFqn + "." + field.name(),
@@ -691,14 +762,24 @@ public final class PythonFrontend implements SourceFrontend {
             return null;
         }
         String fileName = fileNameOf(file.file().path());
+        String modulePath = modulePathOf(file);
         for (PythonFacts.ClassDef definition : classes) {
+            if (definition.local()) {
+                // A class that a body declares is not the type of the
+                // module: it belongs to the member that holds it.
+                continue;
+            }
             if (definition.name().equals(fileName)) {
-                return builder.typeByFqn(resolver.typeFqn(pkg, definition.name(),
-                        modulePathOf(file)));
+                return builder.typeByFqn(classFqn(pkg, definition, modulePath, resolver));
             }
         }
-        return builder.typeByFqn(resolver.typeFqn(pkg, classes.get(0).name(),
-                modulePathOf(file)));
+        for (PythonFacts.ClassDef definition : classes) {
+            if (definition.local()) {
+                continue;
+            }
+            return builder.typeByFqn(classFqn(pkg, definition, modulePath, resolver));
+        }
+        return null;
     }
 
     /** The name of the file a module was read from, without its extension. */
@@ -947,8 +1028,8 @@ public final class PythonFrontend implements SourceFrontend {
             }
             PackageNode pkg = module.context();
             for (PythonFacts.ClassDef definition : file.file().classes()) {
-                TypeNode type = builder.typeByFqn(resolver.typeFqn(pkg,
-                            definition.name(), module.path()));
+                TypeNode type = builder.typeByFqn(classFqn(pkg, definition,
+                            module.path(), resolver));
                 if (definition.enumClass()) {
                     // An enum of the standard library gets the
                     // attributes of an enum from the machinery of the
@@ -1107,8 +1188,8 @@ public final class PythonFrontend implements SourceFrontend {
             PythonResolver.Module module = modules.get(file.file().path());
             String modulePath = modulePathOf(file);
             for (PythonFacts.ClassDef definition : file.file().classes()) {
-                TypeNode type = builder.typeByFqn(resolver.typeFqn(pkg,
-                        definition.name(), modulePath));
+                TypeNode type = builder.typeByFqn(classFqn(pkg, definition,
+                        modulePath, resolver));
                 if (type == null) {
                     continue;
                 }
@@ -2452,13 +2533,16 @@ public final class PythonFrontend implements SourceFrontend {
                                   PythonModelBuilder builder,
                                   PythonResolver resolver,
                                   Map<String, Map<Integer, Set<String>>> given) {
-        if (resolver.hasMemberNamed(call.name())) {
+        TypeNode local = resolver.localClassOf(context, call.name());
+        if (local == null && resolver.hasMemberNamed(call.name())) {
             // A member of the project carries the name: the call was not
             // resolved because the name says nothing, and a class of the
             // same name would be a guess.
             return;
         }
-        TypeNode built = resolver.builtClass(call.name(), context);
+        TypeNode built = local != null
+                ? local
+                : resolver.builtClass(call.name(), context);
         if (built == null) {
             // The name may be a function of the standard library, as "len"
             // is: the frontend cannot tell, and the call is not counted.

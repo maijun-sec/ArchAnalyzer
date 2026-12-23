@@ -135,6 +135,12 @@ public final class PythonFacts {
      * and the attributes that the methods of the metaclass write on the
      * class belong to the class. The component is null when the class
      * names no metaclass.
+     *
+     * <p>The {@code local} component says that the class is declared in a
+     * body: the name of such a class carries the name of the member that
+     * holds it, and the name of a class of the module does not. The
+     * {@code holder} component names the member that holds the class, and
+     * it is null when no member holds it.
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record ClassDef(@JsonProperty("name") String name,
@@ -144,7 +150,9 @@ public final class PythonFacts {
                             @JsonProperty("line") int line,
                             @JsonProperty("end") int end,
                             @JsonProperty("fields") List<Field> fields,
-                            @JsonProperty("methods") List<Callable> methods) {
+                            @JsonProperty("methods") List<Callable> methods,
+                            @JsonProperty("local") boolean local,
+                            @JsonProperty("holder") String holder) {
 
         public ClassDef {
             bases = bases == null ? List.of() : List.copyOf(bases);

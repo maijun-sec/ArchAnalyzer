@@ -408,6 +408,15 @@ final class PythonResolver {
     /** The classes that more than one class of their package carries. */
     private final Set<String> ambiguousTypes = new LinkedHashSet<>();
 
+    /**
+     * The classes that the bodies of the members declare.
+     *
+     * <p>The classes are held by the file they live in, by the member that
+     * holds them and by their own name.
+     */
+    private final Map<String, Map<String, Map<String, TypeNode>>> localClasses =
+            new LinkedHashMap<>();
+
     PythonResolver(PythonModelBuilder builder) {
         this.builder = builder;
     }
@@ -453,6 +462,68 @@ final class PythonResolver {
             methodsBySimpleName.computeIfAbsent(method.simpleName(), k -> new ArrayList<>())
                     .add(method);
         }
+    }
+
+    /**
+     * Records the classes that the bodies of the members declare.
+     *
+     * @param localClasses the classes of the bodies, by file, by member and
+     *                     by name
+     */
+    void addLocalClasses(Map<String, Map<String, Map<String, TypeNode>>> localClasses) {
+        if (localClasses != null) {
+            this.localClasses.putAll(localClasses);
+        }
+    }
+
+    /** The type of the project with the given qualified name. */
+    TypeNode typeByFqn(String fqn) {
+        return builder.typeByFqn(fqn);
+    }
+
+    /**
+     * The class that the body of the member declares.
+     *
+     * <p>A class that a body declares is a type of the project, and the name
+     * of it is a plain one: the body declares it under that name, and the
+     * name stands for the class in that body and nowhere else.
+     *
+     * @param context the member the name stands in
+     * @param simple  the name of the class
+     * @return the class, or null when the body declares no class of that
+     *         name
+     */
+    TypeNode localClassOf(MethodContext context, String simple) {
+        if (context == null || context.method() == null || simple == null) {
+            return null;
+        }
+        Map<String, Map<String, TypeNode>> byFile =
+                localClasses.get(context.method().sourceFile());
+        if (byFile == null) {
+            return null;
+        }
+        Map<String, TypeNode> byHolder = byFile.get(holderPath(context));
+        return byHolder == null ? null : byHolder.get(simple);
+    }
+
+    /**
+     * The path of the member within its module.
+     *
+     * <p>The path carries the name of the class that owns the member: the
+     * member "helper" of the body of "run" of the class "Order" is the
+     * member "Order.run.helper", and the class that the body declares is
+     * held by it.
+     *
+     * @param context the member the name stands in
+     * @return the path of the member
+     */
+    private String holderPath(MethodContext context) {
+        String name = context.method().simpleName();
+        TypeNode owner = context.enclosingType();
+        if (owner == null || name == null) {
+            return name;
+        }
+        return owner.simpleName() + "." + name;
     }
 
     /**
@@ -1100,6 +1171,13 @@ final class PythonResolver {
         if (name == null || name.isBlank()) {
             return null;
         }
+        // A class that the body of the member declares is a type of the
+        // project, and the name of it is a plain one: the body declares it
+        // under that name, and the name stands for the class in that body.
+        TypeNode declared = localClassOf(context, name);
+        if (declared != null) {
+            return declared;
+        }
         if (name.indexOf('.') >= 0) {
             // The name carries a module in front of it: "models.Order(...)"
             // names the class of the module the name says, and the module
@@ -1461,8 +1539,9 @@ final class PythonResolver {
         }
         if (context.variables().containsKey(name)) {
             // The name is a local variable: it holds an object, and not a
-            // class.
-            return null;
+            // class - unless the body declares a class of that name, and
+            // the name stands for the class.
+            return localClassOf(context, name);
         }
         Module module = modulesByFile.get(context.method().sourceFile());
         if (module == null) {
@@ -3125,7 +3204,19 @@ final class PythonResolver {
      * @return whether the base class is a plain name
      */
     static boolean isPlainBase(String base) {
-        return base != null && isTypeName(baseName(base));
+        if (base == null) {
+            return false;
+        }
+        String name = baseName(base);
+        if (!isTypeName(name)) {
+            return false;
+        }
+        // A base that reads an attribute of the receiver is an expression,
+        // and not a name: "class Temp(self.theclass)" derives from
+        // whatever the receiver holds, and the model holds no name for it.
+        int dot = name.indexOf('.');
+        String head = dot < 0 ? name : name.substring(0, dot);
+        return !("self".equals(head) || "cls".equals(head));
     }
 
     /**
@@ -3605,7 +3696,8 @@ final class PythonResolver {
         return resolveTypeName(annotation,
                 context == null ? null : context.owningPackage(),
                 moduleOf(context),
-                new LinkedHashSet<>());
+                new LinkedHashSet<>(),
+                context);
     }
 
     /**
@@ -3639,6 +3731,25 @@ final class PythonResolver {
                                      PackageNode context,
                                      Module module,
                                      Set<String> visiting) {
+        return resolveTypeName(annotation, context, module, visiting, null);
+    }
+
+    /**
+     * Finds the type that an annotation names.
+     *
+     * @param annotation the annotation as it was written
+     * @param context    the package the name was written in
+     * @param module     the module the name was written in
+     * @param visiting   the names that are already on the way
+     * @param member     the member the name stands in, null when the name
+     *                   does not stand in a member
+     * @return the type, or null when the name is not one of the project
+     */
+    private TypeNode resolveTypeName(String annotation,
+                                     PackageNode context,
+                                     Module module,
+                                     Set<String> visiting,
+                                     MethodContext member) {
         String name = genericName(annotation, module);
         if (name == null) {
             TypeNode aliased = aliasedGeneric(annotation, module);
@@ -3700,6 +3811,14 @@ final class PythonResolver {
             // holds no class of that name: the class of the project that
             // carries the same simple name is a different class.
             return null;
+        }
+        // A class that the body of the member declares is a type of the
+        // project, and the name of it is looked for in the body that
+        // declares it: the name of the class shadows the name of a class of
+        // the project that carries the same simple name.
+        TypeNode local = localClassOf(member, simple);
+        if (local != null) {
+            return local;
         }
         List<TypeNode> candidates = typesBySimpleName.get(simple);
         if (candidates == null || candidates.isEmpty()) {

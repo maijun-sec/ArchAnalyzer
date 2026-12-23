@@ -959,8 +959,12 @@ class FileDumper(ast.NodeVisitor):
                 return True
         return False
 
-    def dump_class(self, node, outer=None):
+    def dump_class(self, node, outer=None, local=False, holder=None):
         fields = []
+        # The name of a class carries the name of the definition that
+        # holds it: the class "Inner" that the body of "make" declares
+        # is the class "make.Inner" of the project.
+        name = node.name if outer is None else outer + "." + node.name
         # A data class holds the attributes of its instances, and the
         # decorator of the standard library builds the constructor that
         # takes them.
@@ -1064,7 +1068,8 @@ class FileDumper(ast.NodeVisitor):
             if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 method, nested = self.dump_callable(statement, static=False,
                                             literals=literals,
-                                            class_name=node.name)
+                                            class_name=node.name,
+                                            owner=name)
                 # The attributes that the methods write on the receiver are
                 # the instance attributes of the class.
                 for attribute in method.pop("selfFields"):
@@ -1112,12 +1117,12 @@ class FileDumper(ast.NodeVisitor):
             bases.append("tuple")
             tuple_fields.extend(names)
 
-        for name in tuple_fields:
+        for field_name in tuple_fields:
             # The attributes that the factory names are the attributes of
             # the instances of the class, and the class holds them all the
             # same.
             fields.append({
-                "name": name,
+                "name": field_name,
                 "static": False,
                 "type": None,
                 "builtin": None,
@@ -1130,10 +1135,16 @@ class FileDumper(ast.NodeVisitor):
         # of the class that declares it.
         nested = [statement for statement in self.class_body(node.body)
                   if isinstance(statement, ast.ClassDef)]
-        name = node.name if outer is None else outer + "." + node.name
 
         definition = {
             "name": name,
+            # A class that a body declares is a type of the project, and
+            # the name of it carries the name of the member that holds it.
+            # The frontend has to know that: the name of such a class is
+            # not the name of a class of the module.
+            "local": local,
+            # The member that holds the class, when a member holds it.
+            "holder": holder,
             # An enum of the standard library gets the attributes of an enum
             # from the machinery of the module, and the frontend has to know
             # that to read them.
@@ -1147,7 +1158,7 @@ class FileDumper(ast.NodeVisitor):
         }
         self.classes.append(definition)
         for child in nested:
-            self.dump_class(child, name)
+            self.dump_class(child, name, local=local)
         return definition
 
     def creates_attributes(self, node):
@@ -1228,7 +1239,7 @@ class FileDumper(ast.NodeVisitor):
         return names
 
     def dump_callable(self, node, static, literals=None, class_name=None,
-                      scope=None, hidden=frozenset(), prefix=""):
+                      scope=None, hidden=frozenset(), prefix="", owner=""):
         """Dumps a callable of the module as a member.
 
         <p>A callable that a body declares is a member of its own: the
@@ -1246,6 +1257,8 @@ class FileDumper(ast.NodeVisitor):
         :param scope: the variables of the body that holds the callable
         :param hidden: the names that the enclosing bodies bind
         :param prefix: the name of the member that holds the callable
+        :param owner: the path of the class that owns the callable, empty
+                      when the callable is a function of the module
         :return: the member, and the members that its body declares
         """
         collector = BodyCollector()
@@ -1316,6 +1329,12 @@ class FileDumper(ast.NodeVisitor):
             })
 
         name = prefix + node.name
+        # The path of the member within the module: the name of the class
+        # that owns it comes first, so the definition "helper" of the
+        # body of "run" of the class "Order" is the member
+        # "Order.run.helper". A class that the body declares carries the
+        # path of the member that holds it.
+        path = name if not owner else owner + "." + name
         member = {
             "name": name,
             "line": node.lineno,
@@ -1354,9 +1373,20 @@ class FileDumper(ast.NodeVisitor):
 
         nested_members = []
         for child in collector.definitions:
+            if isinstance(child, ast.ClassDef):
+                # A class that a body declares is a type of the project:
+                # the name of the type carries the name of the member that
+                # holds it, so the class "Inner" that the body of
+                # "make" declares is the type "make.Inner".
+                self.dump_class(child, outer=path, local=True, holder=path)
+                # The lines of the class belong to the class and not to the
+                # member that holds it: every line is counted once.
+                member["nested"].append({
+                    "line": child.lineno,
+                    "end": getattr(child, "end_lineno", child.lineno),
+                })
+                continue
             if not isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                # A class that a body declares is a type of the project, and
-                # it is dumped with the classes of the module.
                 continue
             nested, deeper = self.dump_callable(
                 child,
@@ -1365,7 +1395,8 @@ class FileDumper(ast.NodeVisitor):
                 class_name=class_name,
                 scope=collector.variables,
                 hidden=hidden | self.bound_names(collector),
-                prefix=name + ".")
+                prefix=name + ".",
+                owner=owner)
             member["nested"].append({
                 "line": child.lineno,
                 "end": getattr(child, "end_lineno", child.lineno),
@@ -1567,7 +1598,9 @@ class BodyCollector:
             # class.
             self.variables.append({
                 "name": node.name,
-                "type": None,
+                # A class that a body declares is a type of the project,
+                # and the name of it stands for that type.
+                "type": node.name if isinstance(node, ast.ClassDef) else None,
                 "value": None,
                 "line": node.lineno,
             })

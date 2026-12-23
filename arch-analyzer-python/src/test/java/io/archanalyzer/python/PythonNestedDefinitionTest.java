@@ -144,11 +144,11 @@ class PythonNestedDefinitionTest {
         SystemModel model = model();
 
         // "c.label()" and "c.amount()" reach the class that the body of
-        // "helper" declares: the model holds no type for the name, and a
-        // reference that reaches nothing the model holds is not a reference
-        // of the model. The call of "d()" reaches the definition that the
-        // body of "local" declares - it is a member of the model - and the
-        // call of "class_value" reaches the class of the project.
-        assertEquals(2, model.referenceCounts(ReferenceKind.CALL).total());
+        // "helper" declares: the class is a type of the model, and the
+        // members of it are members of the model. The call of "d()" reaches
+        // the definition that the body of "local" declares - it is a member
+        // of the model - and the call of "class_value" reaches the class of
+        // the project.
+        assertEquals(4, model.referenceCounts(ReferenceKind.CALL).total());
     }
 }
