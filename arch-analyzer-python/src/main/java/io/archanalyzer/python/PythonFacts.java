@@ -206,7 +206,8 @@ public final class PythonFacts {
                            @JsonProperty("vars") List<Var> vars,
                            @JsonProperty("globalReads") List<String> globalReads,
                            @JsonProperty("imports") List<Import> imports,
-                           @JsonProperty("givesAttributes") List<List<Integer>> givesAttributes) {
+                           @JsonProperty("givesAttributes") List<List<Integer>> givesAttributes,
+                           @JsonProperty("nested") List<Nested> nested) {
 
         public Callable {
             decorators = decorators == null ? List.of() : List.copyOf(decorators);
@@ -223,12 +224,25 @@ public final class PythonFacts {
             givesAttributes = givesAttributes == null
                     ? List.of()
                     : List.copyOf(givesAttributes);
+            nested = nested == null ? List.of() : List.copyOf(nested);
         }
 
         /** The number of parameters, the receiver excluded. */
         public int arity() {
             return params.size();
         }
+    }
+
+    /**
+     * The lines of a definition that the body of a callable declares.
+     *
+     * <p>The lines of a nested definition belong to the nested member and
+     * not to the member that holds it, so every line of the file is
+     * counted once.
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Nested(@JsonProperty("line") int line,
+                          @JsonProperty("end") int end) {
     }
 
     /** A parameter of a callable. */

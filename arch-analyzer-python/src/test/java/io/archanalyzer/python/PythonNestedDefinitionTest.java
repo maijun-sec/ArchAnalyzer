@@ -143,11 +143,12 @@ class PythonNestedDefinitionTest {
     void theNameThatABodyBindsIsNotLookedUpAmongTheClasses() {
         SystemModel model = model();
 
-        // "c.label()", "c.amount()" and "d()" reach the definitions of the
-        // body: the model holds no type for the names, and a reference that
-        // reaches nothing the model holds is not a reference of the model.
-        // Only the call that the body of "class_value" makes reaches a
-        // member of the model.
-        assertEquals(1, model.referenceCounts(ReferenceKind.CALL).total());
+        // "c.label()" and "c.amount()" reach the class that the body of
+        // "helper" declares: the model holds no type for the name, and a
+        // reference that reaches nothing the model holds is not a reference
+        // of the model. The call of "d()" reaches the definition that the
+        // body of "local" declares - it is a member of the model - and the
+        // call of "class_value" reaches the class of the project.
+        assertEquals(2, model.referenceCounts(ReferenceKind.CALL).total());
     }
 }

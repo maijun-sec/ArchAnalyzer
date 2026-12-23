@@ -5867,6 +5867,12 @@ final class PythonResolver {
         if (context == null || context.method() == null) {
             return null;
         }
+        // A definition that the body of the caller declares is a local name,
+        // and it shadows the names of the module.
+        BehaviouralNode nested = nestedDefinition(context, name, argCount);
+        if (nested != null) {
+            return nested;
+        }
         Module module = modulesByFile.get(context.method().sourceFile());
         if (module != null) {
             BehaviouralNode own = functionOfModule(module.file().path(), name, argCount);
@@ -5875,6 +5881,73 @@ final class PythonResolver {
             }
         }
         return findMethod(null, name, argCount);
+    }
+
+    /**
+     * The definition that the body of the member declares.
+     *
+     * <p>A definition that a body declares is a member of its own, and the
+     * name of that member carries the name of the member that holds it: the
+     * definition "helper" of the body of "run" is the member
+     * "run.helper". A definition that the body closes over is a member of
+     * the member that holds it: the definition "sibling" of the body of
+     * "run.helper" is the member "run.sibling".
+     *
+     * @param context  the member the call stands in
+     * @param name     the name of the definition
+     * @param argCount the number of arguments at the call site, or -1 when
+     *                 the call site does not say
+     * @return the member, or null when the body declares no such definition
+     */
+    private BehaviouralNode nestedDefinition(MethodContext context,
+                                             String name,
+                                             int argCount) {
+        String simple = context.method().simpleName();
+        if (simple == null || simple.isBlank() || name == null || name.isBlank()) {
+            return null;
+        }
+        BehaviouralNode own = memberOf(context.enclosingType(),
+                simple + "." + name, argCount);
+        if (own != null) {
+            return own;
+        }
+        int dot = simple.lastIndexOf('.');
+        if (dot < 0) {
+            return null;
+        }
+        return memberOf(context.enclosingType(),
+                simple.substring(0, dot) + "." + name, argCount);
+    }
+
+    /**
+     * The member of a type that carries the given name.
+     *
+     * <p>A definition that a body declares is a member of the type that
+     * holds the body, and it is never a member of an ancestor of it, so
+     * the ancestors are not walked: the name carries the name of the
+     * member that holds it, and no ancestor carries a member of that
+     * name. A type that is null is the module: the members of a module
+     * are the free functions of it.
+     *
+     * @param type     the type the member belongs to, null for a module
+     * @param name     the name of the member
+     * @param argCount the number of arguments at the call site, or -1 when
+     *                 the call site does not say
+     * @return the member, or null when the type holds no such member
+     */
+    private BehaviouralNode memberOf(TypeNode type, String name, int argCount) {
+        List<BehaviouralNode> candidates = new ArrayList<>();
+        if (type == null) {
+            for (BehaviouralNode candidate
+                    : methodsBySimpleName.getOrDefault(name, List.of())) {
+                if (candidate.owner() == null) {
+                    candidates.add(candidate);
+                }
+            }
+        } else {
+            collectMethods(type, name, candidates);
+        }
+        return pickByArity(candidates, argCount);
     }
 
     /**

@@ -388,12 +388,14 @@ public final class PythonFrontend implements SourceFrontend {
         }
         for (PythonFacts.Callable callable : source.functions()) {
             if (builder.methodByFqn(methodFqn(callable, null, modulePath)) != null) {
-                // The module declares the function twice, or another root of
-                // the analysis holds a module of the same path. The
-                // qualified name of a function of a module carries the path
-                // of the module and the name of the function, so the two
-                // cannot be told apart; the one that was registered first is
-                // kept.
+                // The module declares the function twice, the body of a
+                // function declares a definition of the same name twice, or
+                // another root of the analysis holds a module of the same
+                // path. The qualified name of a function of a module carries
+                // the path of the module and the name of the function, and
+                // the name of a definition carries the name of the member
+                // that holds it, so the two cannot be told apart; the one
+                // that was registered first is kept.
                 System.err.println("[python warning] " + source.path() + ":"
                         + callable.line() + ": the function " + callable.name()
                         + " is already known and was not registered again");
@@ -411,6 +413,26 @@ public final class PythonFrontend implements SourceFrontend {
                     source.path(), global.line(), global.end(), true);
             variable.setVisibility(visibilityOf(global.name()));
         }
+    }
+
+    /**
+     * The name of a member without the name of the member that holds it.
+     *
+     * <p>A definition that a body declares is a member whose name carries
+     * the name of the member that holds it: "run.helper" is the
+     * definition "helper" of the body of "run". The level of the member
+     * is the level of the definition and not the level of the name that
+     * carries it.
+     *
+     * @param name the name as it was written
+     * @return the name of the definition itself
+     */
+    private static String simpleNameOf(String name) {
+        if (name == null) {
+            return null;
+        }
+        int dot = name.lastIndexOf('.');
+        return dot < 0 ? name : name.substring(dot + 1);
     }
 
     /**
@@ -452,6 +474,16 @@ public final class PythonFrontend implements SourceFrontend {
         int loc = Math.max(callable.end() - callable.line() + 1, 0);
         int nloc = SourceLines.countCodeLines(lines, callable.line(), callable.end(),
                 CommentStyle.HASH);
+        // The lines of a definition that the body declares belong to the
+        // nested member and not to the member that holds it: every line of
+        // the file is counted once.
+        for (PythonFacts.Nested nested : callable.nested()) {
+            loc -= Math.max(nested.end() - nested.line() + 1, 0);
+            nloc -= SourceLines.countCodeLines(lines, nested.line(), nested.end(),
+                    CommentStyle.HASH);
+        }
+        loc = Math.max(loc, 0);
+        nloc = Math.max(nloc, 0);
         // A member of a class that takes no receiver touches no instance, so
         // it behaves like a static member. A function of a module is static
         // as well.
@@ -460,7 +492,7 @@ public final class PythonFrontend implements SourceFrontend {
                 callable.name(), owner, pkg, source.path(), callable.line(), callable.end(),
                 complexityOf(callable), loc, nloc,
                 callable.constructorMethod(), isStatic, true);
-        method.setVisibility(visibilityOf(callable.name()));
+        method.setVisibility(visibilityOf(simpleNameOf(callable.name())));
         method.setMaxNestingDepth(Math.max(method.maxNestingDepth(), nestingOf(callable)));
         method.setParameterTypes(parameterTypesOf(callable));
         if (callable.accessorMethod()) {

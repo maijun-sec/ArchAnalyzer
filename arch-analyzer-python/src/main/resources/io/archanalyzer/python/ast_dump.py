@@ -339,10 +339,17 @@ class FileDumper(ast.NodeVisitor):
         return value.args[0]
 
     def visit_FunctionDef(self, node):
-        self.functions.append(self.dump_callable(node, static=False))
+        member, nested = self.dump_callable(node, static=False)
+        self.functions.append(member)
+        # A definition that the body of the function declares is a function
+        # of the module as well: the name of that function carries the name
+        # of the function that holds it.
+        self.functions.extend(nested)
 
     def visit_AsyncFunctionDef(self, node):
-        self.functions.append(self.dump_callable(node, static=False))
+        member, nested = self.dump_callable(node, static=False)
+        self.functions.append(member)
+        self.functions.extend(nested)
 
     def collect_constructors(self, tree):
         """Records the functions that the classes take as their constructor.
@@ -1055,7 +1062,7 @@ class FileDumper(ast.NodeVisitor):
         literals = self.class_literals_of(node)
         for statement in self.class_body(node.body):
             if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                method = self.dump_callable(statement, static=False,
+                method, nested = self.dump_callable(statement, static=False,
                                             literals=literals,
                                             class_name=node.name)
                 # The attributes that the methods write on the receiver are
@@ -1063,6 +1070,13 @@ class FileDumper(ast.NodeVisitor):
                 for attribute in method.pop("selfFields"):
                     fields.append(attribute)
                 methods.append(method)
+                # A definition that the body of the method declares is a
+                # member of the class as well: the name of that member
+                # carries the name of the method that holds it.
+                for member in nested:
+                    for attribute in member.pop("selfFields"):
+                        fields.append(attribute)
+                    methods.append(member)
 
         if data_class and self.generates_constructor(node):
             # The decorator builds the constructor that takes the fields of
@@ -1200,7 +1214,40 @@ class FileDumper(ast.NodeVisitor):
 
     # ---- callables -----------------------------------------------------
 
-    def dump_callable(self, node, static, literals=None, class_name=None):
+    def bound_names(self, collector):
+        """The names that the body of a callable binds.
+
+        The parameters of the body are names of it, and so are the names
+        that it writes to and the names that the definitions it declares
+        bind. A body that closes over them reads them and does not read
+        the module.
+        """
+        names = set(collector.parameter_names)
+        for variable in collector.variables:
+            names.add(variable["name"])
+        return names
+
+    def dump_callable(self, node, static, literals=None, class_name=None,
+                      scope=None, hidden=frozenset(), prefix=""):
+        """Dumps a callable of the module as a member.
+
+        <p>A callable that a body declares is a member of its own: the
+        name of that member carries the name of the member that holds
+        it, so a definition of the body of "run" is the member
+        "run.helper". The scope holds the names that the body that
+        holds the definition binds: a nested function closes over them.
+        The hidden names are the ones that the enclosing bodies bind,
+        and a read of them is not a read of the module.
+
+        :param node: the definition of the callable
+        :param static: whether the callable is a static member
+        :param literals: the literals that the class of the callable holds
+        :param class_name: the class the callable belongs to
+        :param scope: the variables of the body that holds the callable
+        :param hidden: the names that the enclosing bodies bind
+        :param prefix: the name of the member that holds the callable
+        :return: the member, and the members that its body declares
+        """
         collector = BodyCollector()
         # The class the callable belongs to: the receiver of the body is an
         # object of that class.
@@ -1221,12 +1268,17 @@ class FileDumper(ast.NodeVisitor):
         ]
         # The function may be the constructor of a class of the module.
         collector.is_constructor = node.name in self.constructors
+        # The body of a definition closes over the names that the body that
+        # holds it binds: a nested function reads the local variables of the
+        # function it stands in.
+        if scope:
+            collector.variables.extend(scope)
         collector.collect(node)
         # The names the body reads that belong to the module. They are found
         # with the scope rules of the language and not with a scan of the
         # text: an attribute of the own type is not a read of a global, and
         # a name that a `global` declaration names is one.
-        global_reads = ScopeCollector().free_names(node)
+        global_reads = ScopeCollector().free_names(node, hidden)
 
         decorators = []
         for decorator in getattr(node, "decorator_list", []):
@@ -1263,8 +1315,9 @@ class FileDumper(ast.NodeVisitor):
                 "kwargs": True,
             })
 
-        return {
-            "name": node.name,
+        name = prefix + node.name
+        member = {
+            "name": name,
             "line": node.lineno,
             "end": getattr(node, "end_lineno", node.lineno),
             "async": isinstance(node, ast.AsyncFunctionDef),
@@ -1293,7 +1346,33 @@ class FileDumper(ast.NodeVisitor):
             # The imports of the body. They bind a name in the body of the
             # callable, and the frontend looks the name up there.
             "imports": collector.imports,
+            # The lines of the definitions that the body declares: the lines
+            # of a nested definition belong to the nested member and not to
+            # the member that holds it, so every line is counted once.
+            "nested": [],
         }
+
+        nested_members = []
+        for child in collector.definitions:
+            if not isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                # A class that a body declares is a type of the project, and
+                # it is dumped with the classes of the module.
+                continue
+            nested, deeper = self.dump_callable(
+                child,
+                static=static,
+                literals=literals,
+                class_name=class_name,
+                scope=collector.variables,
+                hidden=hidden | self.bound_names(collector),
+                prefix=name + ".")
+            member["nested"].append({
+                "line": child.lineno,
+                "end": getattr(child, "end_lineno", child.lineno),
+            })
+            nested_members.append(nested)
+            nested_members.extend(deeper)
+        return member, nested_members
 
     def receiver_of(self, node, decorators):
         """The name of the receiver of a method, or None for a plain function."""
@@ -1346,6 +1425,10 @@ class BodyCollector:
         self.reads = []
         self.writes = []
         self.variables = []
+        # The definitions that the body declares: a function or a class of
+        # its own. The body of a definition is a body of its own, and the
+        # dump of the definition walks it.
+        self.definitions = []
         # The attributes of the receiver that the body writes. They are the
         # instance attributes of the class.
         self.receiver_writes = []
@@ -1488,6 +1571,10 @@ class BodyCollector:
                 "value": None,
                 "line": node.lineno,
             })
+            # The definition is a member of its own: the body of it is
+            # walked by the dump of the definition, and the member that
+            # holds it dumps it.
+            self.definitions.append(node)
             return
 
         if isinstance(node, (ast.Import, ast.ImportFrom)):
@@ -2846,16 +2933,21 @@ class Scope:
 class ScopeCollector:
     """Finds the names that a body reads and that are not local to it."""
 
-    def free_names(self, function):
+    def free_names(self, function, hidden=frozenset()):
         """The names the body of a callable reads that belong to the module.
 
+        The hidden names are the ones that the enclosing bodies bind: a
+        nested function closes over them, and a read of them is not a read
+        of the module.
+
         :param function: the definition of the callable
+        :param hidden: the names that the enclosing bodies bind
         :return: the names the body reads that are not local to it
         """
         scope = Scope(None)
         self.bind_arguments(scope, function.args)
         self.collect_body(scope, function.body)
-        return scope.global_reads()
+        return scope.global_reads(hidden)
 
     def bind_arguments(self, scope, arguments):
         """Binds the names that the parameters of a callable bind."""
@@ -2915,9 +3007,9 @@ class ScopeCollector:
                 self.collect(scope, decorator)
             for default in self.defaults_of(node.args):
                 self.collect(scope, default)
-            inner = scope.child()
-            self.bind_arguments(inner, node.args)
-            self.collect_body(inner, node.body)
+            # A nested function is a scope of its own: the body of it
+            # belongs to the member that it is, and the reads of that body
+            # are not reads of the member that holds it.
             return
         if isinstance(node, ast.ClassDef):
             # A class is a scope of its own. Its name belongs to the
