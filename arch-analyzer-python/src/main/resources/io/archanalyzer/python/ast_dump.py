@@ -454,14 +454,16 @@ class FileDumper(ast.NodeVisitor):
     def collect_typing_names(self, tree):
         """Records the names that the module binds by an import of typing.
 
-        A class may derive from the named tuple of typing, and the module
-        may bind the name of it by an import: "from typing import
-        NamedTuple" binds the name "NamedTuple" to the named tuple.
+        A class may derive from the named tuple of typing or from the
+        typed dictionary of it, and the module may bind the name of it by
+        an import: "from typing import NamedTuple" binds the name
+        "NamedTuple" to the named tuple. The names of typing_extensions
+        are the names of typing: the module hands them out again.
         """
         for statement in tree.body:
             if not isinstance(statement, ast.ImportFrom):
                 continue
-            if statement.module != "typing":
+            if statement.module not in ("typing", "typing_extensions"):
                 continue
             for alias in statement.names:
                 self.typing_names.add(alias.asname or alias.name)
@@ -922,12 +924,44 @@ class FileDumper(ast.NodeVisitor):
             return node.id == "NamedTuple" and node.id in self.typing_names
         return False
 
+    def is_typed_dict_base(self, base):
+        """Whether the base is the typed dictionary of typing.
+
+        A class may derive from the typed dictionary of typing: "class
+        Movie(TypedDict):" declares the keys of a dictionary. The name may
+        be bound by an import of typing or of typing_extensions, or it may
+        carry the module in front of it.
+        """
+        if isinstance(base, ast.Attribute):
+            dotted = self.dotted_name(base)
+            return base.attr == "TypedDict" and dotted in (
+                "typing.TypedDict", "typing_extensions.TypedDict")
+        if isinstance(base, ast.Name):
+            return base.id == "TypedDict" and base.id in self.typing_names
+        return False
+
+    def is_typed_dict(self, node):
+        """Whether the class is a typed dictionary of the standard library.
+
+        A typed dictionary declares the keys of a dictionary: the fields of
+        the class are the attributes of the instances of it, and the class
+        it builds is a dictionary.
+        """
+        for base in node.bases:
+            if self.is_typed_dict_base(base):
+                return True
+        return False
+
     def dump_class(self, node, outer=None):
         fields = []
         # A data class holds the attributes of its instances, and the
         # decorator of the standard library builds the constructor that
         # takes them.
         data_class = self.is_data_class(node)
+        # A typed dictionary declares the keys of a dictionary: its fields
+        # are the attributes of the instances of the class, and the class
+        # it builds is a dictionary. It has no constructor of its own.
+        typed_dict = self.is_typed_dict(node)
         instance_fields = []
         for statement in self.class_body(node.body):
             if isinstance(statement, ast.Assign):
@@ -974,7 +1008,7 @@ class FileDumper(ast.NodeVisitor):
                     # class. A name that the annotation calls a class
                     # variable stays an attribute of the class itself.
                     class_variable = self.is_class_variable(annotation)
-                    instance = data_class and not class_variable
+                    instance = (data_class or typed_dict) and not class_variable
                     attribute = {
                         "name": statement.target.id,
                         "static": not instance,
@@ -1048,6 +1082,12 @@ class FileDumper(ast.NodeVisitor):
                 # class it builds derives from "tuple" and holds the
                 # attributes that the body of the class declares.
                 bases.append("tuple")
+                continue
+            if names is None and self.is_typed_dict_base(base):
+                # The class derives from the typed dictionary of typing:
+                # the class it builds is a dictionary, and the dictionary
+                # is a class of the language.
+                bases.append("dict")
                 continue
             if names is None:
                 bases.append(self.base_name(base))
