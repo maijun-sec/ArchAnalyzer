@@ -6884,16 +6884,43 @@ final class PythonResolver {
      * class at all - and the mixin is put together with the class of the
      * tests at run time.
      *
+     * <p>The ancestors of the class are put together with it as well: the
+     * class that is built at run time has them in its method resolution
+     * order, so the body of an ancestor reaches the members of the class it
+     * is put together with.
+     *
      * @param fqn         the qualified name of the class
      * @param siblingFqn the qualified name of the class it is put together
      *                   with
      */
     void addRuntimeSibling(String fqn, String siblingFqn) {
-        if (fqn == null || siblingFqn == null || fqn.equals(siblingFqn)) {
+        addRuntimeSibling(fqn, siblingFqn, new LinkedHashSet<>());
+    }
+
+    /**
+     * Puts a class together with another class at run time, and its
+     * ancestors with it as well.
+     *
+     * @param fqn         the qualified name of the class
+     * @param siblingFqn the qualified name of the class it is put together
+     *                   with
+     * @param visiting   the classes that are already on the way
+     */
+    private void addRuntimeSibling(String fqn, String siblingFqn,
+                                   Set<String> visiting) {
+        if (fqn == null || siblingFqn == null || fqn.equals(siblingFqn)
+                || !visiting.add(fqn)) {
             return;
         }
         runtimeSiblings.computeIfAbsent(fqn, k -> new LinkedHashSet<>())
                 .add(siblingFqn);
+        TypeNode type = builder.typeByFqn(fqn);
+        if (type == null) {
+            return;
+        }
+        for (TypeNode ancestor : builder.superTypesOf(type)) {
+            addRuntimeSibling(ancestor.fqn(), siblingFqn, visiting);
+        }
     }
 
     /**

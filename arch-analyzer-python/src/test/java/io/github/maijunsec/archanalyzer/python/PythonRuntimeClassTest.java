@@ -111,6 +111,24 @@ class PythonRuntimeClassTest {
     }
 
     @Test
+    @DisplayName("the call of the ancestor of a mixin reaches the class it is put together with")
+    void theCallOfTheAncestorOfAMixinReachesTheClassItIsPutTogetherWith() {
+        SystemModel model = model();
+
+        // The class "InvoiceChecks" derives from the mixin "InvoiceTests",
+        // and the helper puts "InvoiceChecks" together with the class of
+        // the checks at run time. The class that is built at run time has
+        // the mixin in its method resolution order, so the body of the
+        // mixin reaches the members of the class of the checks.
+        BehaviouralNode test = member(model, "shop.InvoiceTests",
+                "test_invoice");
+        BehaviouralNode assertEqual = member(model, "shop.Checks",
+                "assertEqual");
+        assertEquals(1, edgesBetween(model, RelationKind.CALL,
+                test.fqn(), assertEqual.fqn()));
+    }
+
+    @Test
     @DisplayName("the call of the mixin is no gap of the model")
     void theCallOfTheMixinIsNoGap() {
         SystemModel model = model();

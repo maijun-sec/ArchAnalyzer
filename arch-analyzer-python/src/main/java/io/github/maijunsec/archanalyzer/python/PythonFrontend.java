@@ -1726,16 +1726,31 @@ public final class PythonFrontend implements SourceFrontend {
      * @param file    the file the name is written in
      * @param context the member the name stands in, null when the name is
      *                written in the body of the module
-     * @param globals the variables of the module, by name, null when the
-     *                name is written in the body of a member
+     * @param globals the variables of the module, null when the name is
+     *                written in the body of a member
      */
     private record RuntimeScope(String file,
                                 PythonResolver.MethodContext context,
-                                Map<String, PythonFacts.Var> globals) {
+                                List<PythonFacts.Global> globals) {
     }
 
     /** A call of the project, with the place it stands in. */
     private record RuntimeCall(RuntimeScope scope, PythonFacts.Call call) {
+    }
+
+    /**
+     * The bases of a class that is built at run time.
+     *
+     * <p>The bases are a tuple, and the class that is built has all of
+     * them. The tuple may be put together in several ways: a member that is
+     * called with several values gives its parameter several ones, and each
+     * of them is a way the bases may be put together. The classes of two
+     * ways are not put together with each other: they are the bases of
+     * two classes that are built one after the other.
+     *
+     * @param classes the classes of the tuple, one after the other
+     */
+    private record RuntimeBases(List<TypeNode> classes) {
     }
 
     /**
@@ -1816,13 +1831,16 @@ public final class PythonFrontend implements SourceFrontend {
                 if (arguments.size() < 2) {
                     continue;
                 }
-                List<TypeNode> bases = runtimeBases(arguments.get(1),
+                List<RuntimeBases> ways = runtimeBases(arguments.get(1),
                         site.scope(), byName, resolver, new LinkedHashSet<>(), 0);
-                for (TypeNode base : bases) {
-                    for (TypeNode sibling : bases) {
-                        if (!base.fqn().equals(sibling.fqn())) {
-                            resolver.addRuntimeSibling(base.fqn(),
-                                    sibling.fqn());
+                for (RuntimeBases way : ways) {
+                    List<TypeNode> bases = way.classes();
+                    for (int i = 0; i < bases.size(); i++) {
+                        for (int j = i + 1; j < bases.size(); j++) {
+                            resolver.addRuntimeSibling(bases.get(i).fqn(),
+                                    bases.get(j).fqn());
+                            resolver.addRuntimeSibling(bases.get(j).fqn(),
+                                    bases.get(i).fqn());
                         }
                     }
                 }
@@ -1836,13 +1854,8 @@ public final class PythonFrontend implements SourceFrontend {
      * @param file the module
      * @return the variables, by name, never null
      */
-    private static Map<String, PythonFacts.Var> globalsOf(Sourced file) {
-        Map<String, PythonFacts.Var> out = new LinkedHashMap<>();
-        for (PythonFacts.Global global : file.file().globals()) {
-            out.put(global.name(), new PythonFacts.Var(global.name(),
-                    global.type(), global.value(), null, null, global.line()));
-        }
-        return out;
+    private static List<PythonFacts.Global> globalsOf(Sourced file) {
+        return file.file().globals();
     }
 
     /**
@@ -1873,11 +1886,14 @@ public final class PythonFrontend implements SourceFrontend {
     }
 
     /**
-     * The classes that an expression names as the bases of a class.
+     * The ways the classes that an expression names as the bases of a
+     * class may be put together.
      *
      * <p>The bases are written as a tuple: "(Mixin, TestCase)". The tuple
      * may be put together out of several ones: "(Mixin,) + (TestCase,)". A
-     * name of the tuple may hold it: "bases = (Mixin, TestCase)".
+     * name of the tuple may hold it: "bases = (Mixin, TestCase)". Each
+     * part of the tuple may be put together in several ways, and every way
+     * of every part is a way the whole is put together.
      *
      * @param expression the expression, as it was written
      * @param scope      the place the expression stands in
@@ -1886,14 +1902,14 @@ public final class PythonFrontend implements SourceFrontend {
      * @param resolver   the resolver that holds the classes
      * @param visiting   the members that are already on the way
      * @param depth      how deep the walk is
-     * @return the classes, never null
+     * @return the ways the bases may be put together, never null
      */
-    private List<TypeNode> runtimeBases(String expression,
-                                        RuntimeScope scope,
-                                        Map<String, List<RuntimeCall>> calls,
-                                        PythonResolver resolver,
-                                        Set<String> visiting,
-                                        int depth) {
+    private List<RuntimeBases> runtimeBases(String expression,
+                                            RuntimeScope scope,
+                                            Map<String, List<RuntimeCall>> calls,
+                                            PythonResolver resolver,
+                                            Set<String> visiting,
+                                            int depth) {
         if (expression == null || expression.isBlank() || depth > 6) {
             return List.of();
         }
@@ -1901,33 +1917,74 @@ public final class PythonFrontend implements SourceFrontend {
         List<String> parts = splitTopLevel(text, '+');
         if (parts.size() > 1) {
             // The tuple is put together out of several ones.
-            List<TypeNode> out = new ArrayList<>();
+            List<List<RuntimeBases>> ways = new ArrayList<>();
             for (String part : parts) {
-                out.addAll(runtimeBases(part, scope, calls, resolver,
+                ways.add(runtimeBases(part, scope, calls, resolver,
                         visiting, depth + 1));
             }
-            return out;
+            return combine(ways);
         }
         List<String> elements = tupleElements(text);
         if (elements != null) {
-            List<TypeNode> out = new ArrayList<>();
+            List<List<RuntimeBases>> ways = new ArrayList<>();
             for (String element : elements) {
-                out.addAll(runtimeBases(element, scope, calls, resolver,
+                ways.add(runtimeBases(element, scope, calls, resolver,
                         visiting, depth + 1));
             }
-            return out;
+            return combine(ways);
         }
         return runtimeBase(text, scope, calls, resolver, visiting, depth);
     }
 
     /**
-     * The classes that a name names as the bases of a class.
+     * The ways the parts of a tuple of bases may be put together.
+     *
+     * <p>The parts stand one after the other in the tuple, and every way
+     * of every part is a way the whole is put together. A part that names
+     * no class is left out: the classes of the other parts stand one after
+     * the other all the same.
+     *
+     * @param parts the ways of every part, one after the other
+     * @return the ways the whole may be put together, never null
+     */
+    private static List<RuntimeBases> combine(
+            List<List<RuntimeBases>> parts) {
+        List<RuntimeBases> out = new ArrayList<>();
+        out.add(new RuntimeBases(List.of()));
+        for (List<RuntimeBases> part : parts) {
+            if (part.isEmpty()) {
+                // The part names no class: the tuple holds nothing for it.
+                continue;
+            }
+            List<RuntimeBases> next = new ArrayList<>();
+            for (RuntimeBases prefix : out) {
+                for (RuntimeBases way : part) {
+                    List<TypeNode> classes =
+                            new ArrayList<>(prefix.classes());
+                    classes.addAll(way.classes());
+                    next.add(new RuntimeBases(classes));
+                }
+            }
+            out = next;
+        }
+        return out;
+    }
+
+    /**
+     * The ways the classes that a name names as the bases of a class may
+     * be put together.
      *
      * <p>The name may be a variable of the body, and the variable holds the
      * tuple of the bases. It may be a parameter of the member, and the
      * parameter holds the tuple of the bases when the call site gives one,
      * or when the parameter has a default that says so. It may be the name
      * of a class of the project.
+     *
+     * <p>The body may write a name down more than once, and each of the
+     * values it writes down is a value the name may hold: the body of the
+     * helper that builds the class of the tests writes "base =
+     * unittest.TestCase" down, and that is the base the helper gives to
+     * the class it builds.
      *
      * @param name      the name, as it was written
      * @param scope     the place the name stands in
@@ -1936,29 +1993,25 @@ public final class PythonFrontend implements SourceFrontend {
      * @param resolver  the resolver that holds the classes
      * @param visiting  the members that are already on the way
      * @param depth     how deep the walk is
-     * @return the classes, never null
+     * @return the ways the bases may be put together, never null
      */
-    private List<TypeNode> runtimeBase(String name,
-                                       RuntimeScope scope,
-                                       Map<String, List<RuntimeCall>> calls,
-                                       PythonResolver resolver,
-                                       Set<String> visiting,
-                                       int depth) {
+    private List<RuntimeBases> runtimeBase(String name,
+                                           RuntimeScope scope,
+                                           Map<String, List<RuntimeCall>> calls,
+                                           PythonResolver resolver,
+                                           Set<String> visiting,
+                                           int depth) {
         if (!isPlainName(name)) {
             // The expression is not a name, and the model holds no name
             // for it.
             return List.of();
         }
-        PythonFacts.Var variable = null;
-        if (scope.context() != null) {
-            variable = scope.context().variables().get(name);
-        } else if (scope.globals() != null) {
-            variable = scope.globals().get(name);
-        }
-        if (variable != null && variable.value() != null
-                && !variable.value().isBlank()) {
-            return runtimeBases(variable.value(), scope, calls, resolver,
-                    visiting, depth + 1);
+        List<RuntimeBases> written = writtenValues(name, scope, calls,
+                resolver, visiting, depth);
+        if (!written.isEmpty()) {
+            // The body writes the name down, and the values it writes down
+            // are what the name may hold.
+            return written;
         }
         if (scope.context() != null) {
             PythonFacts.Param parameter =
@@ -1990,16 +2043,70 @@ public final class PythonFrontend implements SourceFrontend {
         TypeNode type = module == null
                 ? null
                 : resolver.resolveBaseType(name, module);
-        return type == null ? List.of() : List.of(type);
+        return type == null
+                ? List.of()
+                : List.of(new RuntimeBases(List.of(type)));
     }
 
     /**
-     * The classes that the call sites of a member give to a parameter.
+     * The ways the values that the body writes a name down may be put
+     * together.
+     *
+     * <p>The body may write a name down more than once, and each of the
+     * values it writes down is a value the name may hold: the body of the
+     * helper that builds the class of the tests writes the class of the
+     * tests down, and the base of the class it builds is that class. The
+     * values are the ways the bases may be put together, and the ones that
+     * name no class say nothing.
+     *
+     * @param name      the name, as it was written
+     * @param scope     the place the name stands in
+     * @param calls     the calls of the project, by the name of the member
+     *                  they reach
+     * @param resolver  the resolver that holds the classes
+     * @param visiting  the members that are already on the way
+     * @param depth     how deep the walk is
+     * @return the ways the values may be put together, never null
+     */
+    private List<RuntimeBases> writtenValues(
+            String name,
+            RuntimeScope scope,
+            Map<String, List<RuntimeCall>> calls,
+            PythonResolver resolver,
+            Set<String> visiting,
+            int depth) {
+        List<RuntimeBases> out = new ArrayList<>();
+        if (scope.context() != null) {
+            for (PythonFacts.Var variable : scope.context().callable().vars()) {
+                if (name.equals(variable.name()) && variable.value() != null
+                        && !variable.value().isBlank()) {
+                    out.addAll(runtimeBases(variable.value(), scope, calls,
+                            resolver, visiting, depth + 1));
+                }
+            }
+            return out;
+        }
+        if (scope.globals() != null) {
+            for (PythonFacts.Global global : scope.globals()) {
+                if (name.equals(global.name()) && global.value() != null
+                        && !global.value().isBlank()) {
+                    out.addAll(runtimeBases(global.value(), scope, calls,
+                            resolver, visiting, depth + 1));
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The ways the call sites of a member give the parameter of it.
      *
      * <p>A parameter of a member holds what the call sites give it: a
      * helper that builds a class with the class it is given holds that
      * class, and the classes that are put together with it at run time are
-     * the ones the call sites name.
+     * the ones the call sites name. Every call site gives the parameter
+     * its own value, and each of them is a way the bases may be put
+     * together.
      *
      * @param scope    the member the parameter belongs to
      * @param name     the name of the parameter
@@ -2008,9 +2115,9 @@ public final class PythonFrontend implements SourceFrontend {
      * @param resolver the resolver that holds the classes
      * @param visiting the members that are already on the way
      * @param depth    how deep the walk is
-     * @return the classes, never null
+     * @return the ways the bases may be put together, never null
      */
-    private List<TypeNode> parameterValues(
+    private List<RuntimeBases> parameterValues(
             RuntimeScope scope,
             String name,
             Map<String, List<RuntimeCall>> calls,
@@ -2018,7 +2125,7 @@ public final class PythonFrontend implements SourceFrontend {
             Set<String> visiting,
             int depth,
             int index) {
-        List<TypeNode> out = new ArrayList<>();
+        List<RuntimeBases> out = new ArrayList<>();
         if (scope.context() == null || scope.context().method() == null) {
             return out;
         }
