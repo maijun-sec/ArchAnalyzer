@@ -3601,6 +3601,59 @@ and the class that the same body declares is a different class: those edges are 
 declares. 20 of them are gone without an edge in their place: the base is a name that the body binds, and the class of
 the project that carries such a name is a different class as well. One edge stands where there was none.
 
+**The twentieth round: the receiver of a call is the class that declares the method only when the method binds it.** A
+method binds its receiver: the first parameter of the method is the receiver, and the class that declares the method
+is the type of it. A method that binds no receiver - "def run(helper, value)" - leaves the name "self" free: the name
+belongs to the body that holds the method, and the object it stands for is the one of that body. The frontend read the
+receiver as the class that declares the method all the same, so the call of the free name was a gap of the model, and
+the call of a name that the body binds was linked to a member of a class that does not hold it.
+
+The standard library of Python 3.15 holds **1 229** gaps of the calls, and **90** of them stand in a method that binds
+no receiver. The other **1 139** stand in a method that binds its receiver, and they are a different thing: the class
+that holds them is a class that the standard library builds at run time ("type(name, (Mixin, TestCase), {...})"), so the
+model does not hold it, and the member that the call names is a member of a class that the model holds elsewhere.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and it
+was measured twice on the same machine, with the only difference being the state of the code:
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 15 410 | **15 410** |
+| the members of the model | 78 851 | **78 851** |
+| the attributes of the types | 20 319 | **20 318** |
+| the attributes that belong to the class | 9 517 | **9 517** |
+| the complexity of all the members | 250 562 | **250 562** |
+| the lines of code | 790 439 | **790 439** |
+| edges of the model | 247 869 | **247 949** |
+| the type references | 12 203 | **12 203** |
+| references in total | 362 737 | **362 768** |
+| unresolved | 1 613 | 1 582 |
+| findings | 23 791 | **23 801** |
+| the exposed state criterion | 200 | **200** |
+| QDI | 53268.55 | **53273.15** |
+
+The **gaps** fall by **31** and the **references** rise by **31**: the calls whose receiver was a free name now reach
+the member that the body holds, and the chain of a name is walked from the type of the scope, so a call whose owner
+the frontend could not tell before is counted now.
+
+The **scope of a member** is the member that holds its body: a class that a body declares stands in the body of that
+member, and a definition that a body declares stands in it as well (`scopeOf`, PythonResolver.java:5078-5108). The
+scope is found by the path the member stands at in the module (`pathOf`, :607-615), and the member that holds a class
+that a body declares is held by the resolver (`indexHolders`, :516-546). The scope of a member that binds a receiver
+is the class that declares it, and the scope of a member that binds none is the scope of the member that holds it
+(`scopeType`, :5027-5053). The body of a class of the module is held by the module, and the model cannot say what the
+free names of the module stand for.
+
+The **call edges** go from 112 708 to **112 749**: 43 of them are new, and they are the calls of a class that a body
+declares - the class "X" that the body of "test_store_attr_type_cache" declares calls the "assertEqual" of the class
+the test derives from, and the model holds it now. 2 of them are gone, and they were the wrong edges: the class
+"PersPickler" that the body of "dumps" declares holds the method "persistent_id(subself, obj)", which binds no
+receiver, and the call of the free name "self.persistent_id" was linked to the method of the class itself - the class
+called itself, and it does not.
+
+The **attributes of the types** fall by **1**: the attribute that a method that binds no receiver writes on the
+receiver is an attribute of the class of the scope now, and the class of the scope may hold it already.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
