@@ -3654,6 +3654,60 @@ called itself, and it does not.
 The **attributes of the types** fall by **1**: the attribute that a method that binds no receiver writes on the
 receiver is an attribute of the class of the scope now, and the class of the scope may hold it already.
 
+**The twenty-first round: a class that is built at run time is put together with the classes it derives
+from.** A class may be built at run time - "type(name, (Mixin, TestCase), {...})" or "types.new_class(name,
+bases)" - and the class that comes out of it inherits from the classes the call names. The model holds no type for
+such a class, so a call that its body makes named a member that no type of the model holds: the call was a gap of
+the model.
+
+The standard library of Python 3.15 holds **1 229** gaps of the calls, and **1 139** of them stand in a class that
+is built at run time. The class of the mixin is a class of the project, and the class of the test that the mixin
+is put together with is a class of the project as well, but the class that comes out of the call is neither: the
+model holds no type for it, and the call "self.assertEqual(...)" of its body named a member that the model holds
+elsewhere.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and it
+was measured twice on the same machine, with the only difference being the state of the code:
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 15 410 | **15 410** |
+| the members of the model | 78 851 | **78 851** |
+| the attributes of the types | 20 318 | **20 318** |
+| the attributes that belong to the class | 9 517 | **9 517** |
+| the complexity of all the members | 250 562 | **250 562** |
+| the lines of code | 790 439 | **790 439** |
+| edges of the model | 247 949 | **248 826** |
+| the type references | 12 203 | **12 203** |
+| references in total | 362 768 | **362 852** |
+| unresolved | 1 582 | 849 |
+| findings | 23 801 | **23 801** |
+| the exposed state criterion | 200 | **200** |
+| QDI | 53273.15 | **53272.95** |
+
+The **gaps** fall by **733** and the **references** rise by **84**: the calls that the classes that are built at run
+time make reach the members of the classes they are put together with, and the extractor records the value that a
+loop binds (`ast_dump.py:1697-1710`), so the receiver of a call on such a variable is a type of the project now
+and the call is counted where the frontend could not place it before.
+
+The **classes that are put together at run time** are held by the resolver beside the class itself
+(`addRuntimeSibling`, PythonResolver.java:6891-6899). The frontend reads the tuple of the bases off the call that
+builds the class (`linkRuntimeClasses`, PythonFrontend.java:1775-1831), the name of a base is looked up in the body
+that binds it (`runtimeBases`, :1891-1939; `runtimeBase`, :1941-2011), and the value that a parameter holds when
+the call site says nothing is a fact of the extractor now (`ast_dump.py:1348`, `:1355`), so
+"def specialize(base=TestCase)" says what it says. The calls that a module makes are facts as well
+(`ast_dump.py:3411`), for the call that builds the class often stands in a module and not in a member. A member is
+looked up in the ancestors of the class that is put together (`runtimeAncestors`, PythonResolver.java:6909-6913;
+`runtimeMembers`, :6952-6958).
+
+The **call edges** go from 112 749 to **113 285**: 536 of them are new, and every one of them stands to a member of
+"unittest.TestCase" - "assertEqual" 201 times, "assertRaises" 75, "assertIs" 53, "assertTrue" 28, "assertIsNone" 22,
+"assertFalse" 18, "assertIn" and "assertNotIn" 16 each, "assertHasAttr" 16, "subTest" 15, "addCleanup" 9, "skipTest" 9,
+"assertIsInstance" 9 and "fail" 6. The classes that hold them are the ones the standard library puts the mixins
+together with: "test.test_importlib.FactoryTests" 73 of them, "test.test_concurrent_futures.ProcessPoolExecutorTest"
+39, "PEP3147Tests" 29 and "AnyDBMTestCase" 28. **Not one edge of the corpus is gone**, and the 341 new reference
+edges stand to "unittest.TestCase" as well.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
