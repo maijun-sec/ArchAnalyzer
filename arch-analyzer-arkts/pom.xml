@@ -5,7 +5,7 @@
   <modelVersion>4.0.0</modelVersion>
 
   <parent>
-    <groupId>io.archanalyzer</groupId>
+    <groupId>io.github.maijunsec.archanalyzer</groupId>
     <artifactId>arch-analyzer-parent</artifactId>
     <version>0.1.0-SNAPSHOT</version>
   </parent>
@@ -22,7 +22,7 @@
 
   <dependencies>
     <dependency>
-      <groupId>io.archanalyzer</groupId>
+      <groupId>io.github.maijunsec.archanalyzer</groupId>
       <artifactId>arch-analyzer-core</artifactId>
     </dependency>
     <!-- The model of the project is read as JSON, the same way the C/C++
@@ -39,7 +39,7 @@
     <!-- The cross dialect test compares the numbers of ArkTS and of
          TypeScript for the same statements. -->
     <dependency>
-      <groupId>io.archanalyzer</groupId>
+      <groupId>io.github.maijunsec.archanalyzer</groupId>
       <artifactId>arch-analyzer-typescript</artifactId>
       <scope>test</scope>
     </dependency>
@@ -58,7 +58,7 @@
            tools/arkts-compiler. -->
       <resource>
         <directory>${project.basedir}/../tools/arkts-compiler</directory>
-        <targetPath>io/archanalyzer/arkts/compiler</targetPath>
+        <targetPath>io/github/maijunsec/archanalyzer/arkts/compiler</targetPath>
         <includes>
           <include>package.json</include>
           <include>LICENSE</include>

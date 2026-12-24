@@ -5,7 +5,7 @@
   <modelVersion>4.0.0</modelVersion>
 
   <parent>
-    <groupId>io.archanalyzer</groupId>
+    <groupId>io.github.maijunsec.archanalyzer</groupId>
     <artifactId>arch-analyzer-parent</artifactId>
     <version>0.1.0-SNAPSHOT</version>
     <relativePath>../pom.xml</relativePath>
@@ -24,48 +24,48 @@
 
   <dependencies>
     <dependency>
-      <groupId>io.archanalyzer</groupId>
+      <groupId>io.github.maijunsec.archanalyzer</groupId>
       <artifactId>arch-analyzer-core</artifactId>
     </dependency>
     <!-- Every frontend, so that the service loader finds all nine of them
          and the test can read the same program in each of them. -->
     <dependency>
-      <groupId>io.archanalyzer</groupId>
+      <groupId>io.github.maijunsec.archanalyzer</groupId>
       <artifactId>arch-analyzer-java</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>
-      <groupId>io.archanalyzer</groupId>
+      <groupId>io.github.maijunsec.archanalyzer</groupId>
       <artifactId>arch-analyzer-cxx</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>
-      <groupId>io.archanalyzer</groupId>
+      <groupId>io.github.maijunsec.archanalyzer</groupId>
       <artifactId>arch-analyzer-python</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>
-      <groupId>io.archanalyzer</groupId>
+      <groupId>io.github.maijunsec.archanalyzer</groupId>
       <artifactId>arch-analyzer-typescript</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>
-      <groupId>io.archanalyzer</groupId>
+      <groupId>io.github.maijunsec.archanalyzer</groupId>
       <artifactId>arch-analyzer-arkts</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>
-      <groupId>io.archanalyzer</groupId>
+      <groupId>io.github.maijunsec.archanalyzer</groupId>
       <artifactId>arch-analyzer-kotlin</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>
-      <groupId>io.archanalyzer</groupId>
+      <groupId>io.github.maijunsec.archanalyzer</groupId>
       <artifactId>arch-analyzer-go</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>
-      <groupId>io.archanalyzer</groupId>
+      <groupId>io.github.maijunsec.archanalyzer</groupId>
       <artifactId>arch-analyzer-rust</artifactId>
       <scope>test</scope>
     </dependency>

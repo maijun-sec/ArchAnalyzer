@@ -5,7 +5,7 @@
   <modelVersion>4.0.0</modelVersion>
 
   <parent>
-    <groupId>io.archanalyzer</groupId>
+    <groupId>io.github.maijunsec.archanalyzer</groupId>
     <artifactId>arch-analyzer-parent</artifactId>
     <version>0.1.0-SNAPSHOT</version>
     <relativePath>../pom.xml</relativePath>
@@ -23,7 +23,7 @@
 
   <dependencies>
     <dependency>
-      <groupId>io.archanalyzer</groupId>
+      <groupId>io.github.maijunsec.archanalyzer</groupId>
       <artifactId>arch-analyzer-core</artifactId>
     </dependency>
     <dependency>
@@ -51,7 +51,7 @@
     </dependency>
     <!-- The cross language test compares the numbers of both frontends. -->
     <dependency>
-      <groupId>io.archanalyzer</groupId>
+      <groupId>io.github.maijunsec.archanalyzer</groupId>
       <artifactId>arch-analyzer-java</artifactId>
       <scope>test</scope>
     </dependency>
@@ -76,7 +76,7 @@
                 <excludes>
                   <!-- The core and its JSON library are on the path of the
                        command line already; they stay there. -->
-                  <exclude>io.archanalyzer:arch-analyzer-core</exclude>
+                  <exclude>io.github.maijunsec.archanalyzer:arch-analyzer-core</exclude>
                   <exclude>com.fasterxml.jackson.core:*</exclude>
                 </excludes>
               </artifactSet>

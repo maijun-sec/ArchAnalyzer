@@ -4,7 +4,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
-  <groupId>io.archanalyzer</groupId>
+  <groupId>io.github.maijunsec.archanalyzer</groupId>
   <artifactId>arch-analyzer-parent</artifactId>
   <version>0.1.0-SNAPSHOT</version>
   <packaging>pom</packaging>
@@ -53,47 +53,47 @@
   <dependencyManagement>
     <dependencies>
       <dependency>
-        <groupId>io.archanalyzer</groupId>
+        <groupId>io.github.maijunsec.archanalyzer</groupId>
         <artifactId>arch-analyzer-core</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
-        <groupId>io.archanalyzer</groupId>
+        <groupId>io.github.maijunsec.archanalyzer</groupId>
         <artifactId>arch-analyzer-java</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
-        <groupId>io.archanalyzer</groupId>
+        <groupId>io.github.maijunsec.archanalyzer</groupId>
         <artifactId>arch-analyzer-typescript</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
-        <groupId>io.archanalyzer</groupId>
+        <groupId>io.github.maijunsec.archanalyzer</groupId>
         <artifactId>arch-analyzer-cxx</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
-        <groupId>io.archanalyzer</groupId>
+        <groupId>io.github.maijunsec.archanalyzer</groupId>
         <artifactId>arch-analyzer-python</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
-        <groupId>io.archanalyzer</groupId>
+        <groupId>io.github.maijunsec.archanalyzer</groupId>
         <artifactId>arch-analyzer-arkts</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
-        <groupId>io.archanalyzer</groupId>
+        <groupId>io.github.maijunsec.archanalyzer</groupId>
         <artifactId>arch-analyzer-kotlin</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
-        <groupId>io.archanalyzer</groupId>
+        <groupId>io.github.maijunsec.archanalyzer</groupId>
         <artifactId>arch-analyzer-go</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
-        <groupId>io.archanalyzer</groupId>
+        <groupId>io.github.maijunsec.archanalyzer</groupId>
         <artifactId>arch-analyzer-rust</artifactId>
         <version>${project.version}</version>
       </dependency>

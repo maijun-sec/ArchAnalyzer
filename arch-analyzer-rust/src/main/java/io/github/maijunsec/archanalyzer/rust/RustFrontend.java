@@ -1,0 +1,2291 @@
+/*
+ * Copyright (c) 2026 maijun
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without restriction the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+package io.github.maijunsec.archanalyzer.rust;
+
+import io.github.maijunsec.archanalyzer.core.detection.Baseline;
+import io.github.maijunsec.archanalyzer.core.detection.BaselineLoader;
+import io.github.maijunsec.archanalyzer.core.detection.Rule;
+import io.github.maijunsec.archanalyzer.core.detection.RuleLoader;
+import io.github.maijunsec.archanalyzer.core.frontend.CommentStyle;
+import io.github.maijunsec.archanalyzer.core.frontend.FrontendException;
+import io.github.maijunsec.archanalyzer.core.frontend.LineSignature;
+import io.github.maijunsec.archanalyzer.core.frontend.ParseRequest;
+import io.github.maijunsec.archanalyzer.core.frontend.SourceExclusions;
+import io.github.maijunsec.archanalyzer.core.frontend.SourceFrontend;
+import io.github.maijunsec.archanalyzer.core.frontend.SourceLines;
+import io.github.maijunsec.archanalyzer.core.model.BehaviouralNode;
+import io.github.maijunsec.archanalyzer.core.model.ModelEntity;
+import io.github.maijunsec.archanalyzer.core.model.PackageNode;
+import io.github.maijunsec.archanalyzer.core.model.ReferenceKind;
+import io.github.maijunsec.archanalyzer.core.model.StructuralNode;
+import io.github.maijunsec.archanalyzer.core.model.SystemModel;
+import io.github.maijunsec.archanalyzer.core.model.TypeKind;
+import io.github.maijunsec.archanalyzer.core.model.TypeNode;
+import io.github.maijunsec.archanalyzer.core.model.Visibility;
+import io.github.maijunsec.archanalyzer.rust.antlr.RustLexer;
+import io.github.maijunsec.archanalyzer.rust.antlr.RustParser;
+import org.antlr.v4.runtime.BaseErrorListener;
+import org.antlr.v4.runtime.CharStreams;
+import org.antlr.v4.runtime.CommonTokenStream;
+import org.antlr.v4.runtime.RecognitionException;
+import org.antlr.v4.runtime.Recognizer;
+import org.antlr.v4.runtime.tree.ParseTree;
+import org.antlr.v4.runtime.tree.TerminalNode;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
+
+/**
+ * The Rust frontend: reads the sources of a Rust project with a pure Java
+ * grammar of the Rust language and projects them onto the language-agnostic
+ * core model.
+ *
+ * <p>The mapping onto the model is the following.
+ *
+ * <ul>
+ *   <li>a module becomes a package, and the packages nest the way the
+ *       modules nest;</li>
+ *   <li>{@code struct S {...}} becomes a type, and so do {@code enum E},
+ *       {@code union U} and {@code trait T};</li>
+ *   <li>the fields of a structure become the attributes of its type, and so
+ *       do the constants of an implementation;</li>
+ *   <li>{@code fn} at the scope of a module becomes a free function of the
+ *       package, {@code fn} inside an {@code impl} becomes a member of the
+ *       type the implementation is of, and {@code fn} inside a
+ *       {@code trait} becomes a member of the trait;</li>
+ *   <li>an implementation does not create a type: {@code impl S {...}} and
+ *       {@code impl T for S {...}} both add their members to S;</li>
+ *   <li>the implementation of a trait is an inheritance edge, because that
+ *       is where the core keeps the relation between a type and the promise
+ *       it keeps;</li>
+ *   <li>a {@code static} or a {@code const} at the scope of a module is a
+ *       global variable of the package, and a member that reads one becomes
+ *       an access of global data;</li>
+ *   <li>a {@code use} declaration is a dependency between the packages,
+ *       because a module may well use another one and name none of its
+ *       types;</li>
+ *   <li>a call becomes a call edge, a field read becomes a data access and
+ *       a type that is named becomes a reference;</li>
+ *   <li>a call that is made on the result of another call is a link of a
+ *       chain of calls, and the chain of a member is kept on the member
+ *       that walks it.</li>
+ * </ul>
+ *
+ * <p>The model is built in three steps. The first one registers the packages
+ * and the types, the second one the members, and the third one the edges
+ * between them. The order matters: an edge may point at a type or at a
+ * member that lives in another file of the project, so every type and every
+ * member has to be known before any edge is drawn.
+ *
+ * <p>A trait is a promise and not an ancestor: the core keeps the promises
+ * out of the tree of the classes, so the implementation of a trait does not
+ * make a hierarchy of the types. Rust has no class inheritance at all, and
+ * the measures of the family of the hierarchies are read accordingly.
+ */
+public final class RustFrontend implements SourceFrontend {
+
+    /** The file extensions that are parsed. */
+    private static final Set<String> SOURCE_EXTENSIONS = Set.of(".rs");
+
+    /** Where the rules of the Rust frontend live. */
+    private static final String RULES = "/rules/rust-flaws.yml";
+
+    /** The names of the files that hold the root of a module. */
+    private static final Set<String> MODULE_ROOTS = Set.of("mod", "lib", "main");
+
+    @Override
+    public String languageId() {
+        return "rust";
+    }
+
+    @Override
+    public String displayName() {
+        return "Rust";
+    }
+
+    /** Rust writes its comments like C does. */
+    @Override
+    public CommentStyle commentStyle() {
+        return CommentStyle.C_LIKE;
+    }
+
+    /**
+     * The rules that fit Rust.
+     *
+     * <p>They are the rules of the other frontends, changed where Rust is
+     * different: Rust has no class inheritance, so the criteria that look at
+     * a hierarchy look at the traits, and the criterion for the refused
+     * bequest does not exist at all: a trait brings no state, so there is no
+     * parent state to refuse.
+     */
+    @Override
+    public List<Rule> defaultRules() {
+        return defaultRules(BaselineLoader.bundled());
+    }
+
+    /**
+     * The rules of Rust, resolved against a baseline.
+     *
+     * @param baseline the thresholds the conditions refer to
+     * @return the rules of this frontend
+     */
+    @Override
+    public List<Rule> defaultRules(Baseline baseline) {
+        try {
+            return RuleLoader.loadResource(RULES, baseline);
+        } catch (IOException ex) {
+            throw new FrontendException("could not read the rules of the Rust frontend", ex);
+        }
+    }
+
+    @Override
+    public SystemModel parse(ParseRequest request) {
+        SystemModel model = new SystemModel("rust-analysis");
+        // The frontend looks for all five kinds of reference, so that the
+        // accuracy audit can tell "nothing was found" from "nothing was
+        // looked for".
+        model.declareAllReferenceKinds();
+        RustModelBuilder builder = new RustModelBuilder(model);
+
+        List<RustFile> files = new ArrayList<>();
+        for (Rooted source : sourceFiles(request, builder)) {
+            files.add(read(source, builder));
+        }
+        if (files.isEmpty()) {
+            throw new FrontendException("no Rust source files found under " + request.sourceRoots());
+        }
+
+        // The packages and the types. Every type of the project is known
+        // before any member is registered, because an edge may point at a
+        // type of another file.
+        Deferred deferred = new Deferred();
+        for (RustFile file : files) {
+            try {
+                registerTypes(file, file.packageNode(), file.tree().item(), builder, deferred);
+            } catch (RuntimeException ex) {
+                // A file that cannot be read does not stop the analysis: the
+                // other files are still read, and the file is named.
+                reportUnreadable(file, ex);
+            }
+        }
+
+        // The imports that nothing of the file uses.
+        recordUnusedImports(files, builder, deferred);
+
+        // The dependencies between the packages.
+        for (Use use : deferred.uses) {
+            recordUse(use, builder);
+        }
+
+        // The members: the free functions, the methods, the traits and the
+        // implementations.
+        RustResolver resolver = new RustResolver(builder, builder.typesByFqn());
+        List<MemberContext> contexts = new ArrayList<>();
+        for (RustFile file : files) {
+            try {
+                registerMembers(file, file.packageNode(), file.tree().item(),
+                        builder, resolver, deferred, contexts);
+            } catch (RuntimeException ex) {
+                // A file that cannot be read does not stop the analysis: the
+                // other files are still read, and the file is named.
+                reportUnreadable(file, ex);
+            }
+        }
+
+        // The types the fields name. The step is made once every member is
+        // registered, because a constant of an implementation is a field of
+        // a type, and it is found with the other fields.
+        for (FieldType field : deferred.fields) {
+            recordFieldType(field, builder);
+        }
+
+        // The edges between the members.
+        List<StructuralNode> globals = globalsOf(model);
+        for (MemberContext context : contexts) {
+            try {
+                analyse(context, builder, resolver, globals);
+            } catch (RuntimeException ex) {
+                // A member whose body cannot be read does not stop the
+                // analysis: the other members are still read, and the file
+                // that holds it is named.
+                reportUnreadable(context.file(), ex);
+            }
+        }
+
+        // The last member of the sources has no follower, so the decision
+        // on it is made here.
+        resolver.finishAll();
+
+        model.derivePackageDependencies();
+        return model;
+    }
+
+    // ---- the files ----------------------------------------------------------
+
+    /** One Rust source file, with the facts that were read from it. */
+    private record RustFile(Path path,
+                            PackageNode packageNode,
+                            List<String> lines,
+                            RustParser.CrateContext tree) {
+    }
+
+    /** One source file, with the root it was found under. */
+    private record Rooted(Path root, String rootFqn, Path path, List<String> segments) {
+    }
+
+    /** A member that is registered and whose body still has to be read. */
+    private record MemberContext(RustFile file,
+                                 PackageNode packageNode,
+                                 TypeNode owner,
+                                 BehaviouralNode member,
+                                 RustParser.Function_Context function) {
+    }
+
+    /** The declarations that are read once every type of the project is known. */
+    private static final class Deferred {
+        final List<FieldType> fields = new ArrayList<>();
+        final List<Use> uses = new ArrayList<>();
+        final List<Binding> bindings = new ArrayList<>();
+    }
+
+    /** A field, and the type it was written with. */
+    private record FieldType(StructuralNode field,
+                              ModelEntity source,
+                              PackageNode packageNode,
+                              String name,
+                              String qualifier,
+                              String file,
+                              int line) {
+    }
+
+    /** A use declaration, and the path it names. */
+    private record Use(PackageNode source, String path) {
+    }
+
+    /** A name that a use declaration binds, and the file that declares it. */
+    private record Binding(RustFile file, String name) {
+    }
+
+    /** The source files under the roots of the request. */
+    private List<Rooted> sourceFiles(ParseRequest request, RustModelBuilder builder) {
+        List<Rooted> files = new ArrayList<>();
+        for (Path root : request.sourceRoots()) {
+            if (Files.isDirectory(root)) {
+                List<Path> found = new ArrayList<>();
+                try (Stream<Path> stream = Files.walk(root)) {
+                    stream.filter(Files::isRegularFile)
+                           .filter(this::isSourceFile)
+                           .filter(path -> !isExcluded(path, request))
+                           .sorted(Comparator.comparing(Path::toString))
+                           .forEach(found::add);
+                } catch (IOException ex) {
+                    throw new FrontendException("failed to scan " + root, ex);
+                }
+                if (found.isEmpty()) {
+                    continue;
+                }
+                String rootFqn = rootPackage(root, builder);
+                for (Path file : found) {
+                    files.add(new Rooted(root, rootFqn, file, segmentsOf(root, file)));
+                }
+            } else if (Files.isRegularFile(root) && isSourceFile(root)
+                    && !isExcluded(root, request)) {
+                String rootFqn = rootPackage(parentOf(root), builder);
+                files.add(new Rooted(root, rootFqn, root, List.of()));
+            }
+        }
+        return files;
+    }
+
+    /**
+     * The package of the root of a crate.
+     *
+     * <p>The crate root is a module like any other, and its name is the name
+     * of the directory it lives in. Two roots that carry the same name are
+     * told apart by a counter.
+     */
+    private String rootPackage(Path directory, RustModelBuilder builder) {
+        Path name = directory == null ? null : directory.toAbsolutePath().getFileName();
+        String label = name == null ? "crate" : name.toString();
+        String fqn = label;
+        int counter = 2;
+        while (builder.packageByFqn(fqn) != null) {
+            fqn = label + "." + counter++;
+        }
+        builder.packageFor(fqn, label, null, directory == null ? null : directory.toString());
+        return fqn;
+    }
+
+    /**
+     * The module a file holds.
+     *
+     * <p>The module of a file is the path of the file under the root of the
+     * crate: {@code src/helpers.rs} is the module {@code helpers} and
+     * {@code src/sub/mod.rs} is the module {@code sub}. The files that hold
+     * the root of a module - {@code mod.rs}, {@code lib.rs} and
+     * {@code main.rs} - are the module of the directory they live in.
+     */
+    private static List<String> segmentsOf(Path root, Path file) {
+        List<String> segments = new ArrayList<>();
+        Path relative;
+        try {
+            relative = root.toAbsolutePath().relativize(file.toAbsolutePath());
+        } catch (IllegalArgumentException ex) {
+            return segments;
+        }
+        Path parent = relative.getParent();
+        if (parent != null) {
+            for (Path part : parent) {
+                segments.add(part.toString());
+            }
+        }
+        String name = relative.getFileName().toString();
+        String stem = name.endsWith(".rs") ? name.substring(0, name.length() - 3) : name;
+        if (!MODULE_ROOTS.contains(stem)) {
+            segments.add(stem);
+        }
+        return segments;
+    }
+
+    private static Path parentOf(Path path) {
+        Path parent = path.toAbsolutePath().getParent();
+        return parent;
+    }
+
+    private boolean isSourceFile(Path path) {
+        String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
+        return SOURCE_EXTENSIONS.stream().anyMatch(name::endsWith);
+    }
+
+    private boolean isExcluded(Path path, ParseRequest request) {
+        return SourceExclusions.isExcluded(path, request.excludes());
+    }
+
+    /** Parses one file, and reports the syntax errors it holds. */
+    private RustFile read(Rooted source, RustModelBuilder builder) {
+        Path path = source.path();
+        String code;
+        List<String> lines;
+        try {
+            code = Files.readString(path);
+            lines = Files.readAllLines(path);
+        } catch (IOException ex) {
+            throw new FrontendException("could not read the Rust file " + path, ex);
+        }
+
+        // The grammar reads the body of a macro definition: the patches of
+        // the grammar give it the repetition operator of the macros and the
+        // tilde of their patterns, so the body is read as it is written.
+        CollectingErrorListener errors = new CollectingErrorListener();
+        RustLexer lexer = new RustLexer(CharStreams.fromString(code));
+        lexer.removeErrorListeners();
+        lexer.addErrorListener(errors);
+        RustParser parser = new RustParser(new CommonTokenStream(lexer));
+        parser.removeErrorListeners();
+        parser.addErrorListener(errors);
+        RustParser.CrateContext tree = parser.crate();
+        for (String error : errors.errors) {
+            System.err.println("[rust error] " + path + ":" + error);
+        }
+
+        PackageNode pkg = packageOfFile(source, builder);
+        return new RustFile(path, pkg, lines, tree);
+    }
+
+    /**
+     * Names a file that could not be read.
+     *
+     * <p>A file that the grammar could not read is a gap in the analysis and
+     * not the end of it: the file is named, and the rest of the project is
+     * still measured.
+     *
+     * @param file the file that could not be read
+     * @param ex   the failure that stopped the reading
+     */
+    private static void reportUnreadable(RustFile file, RuntimeException ex) {
+        String message = ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
+        System.err.println("[rust error] " + file.path() + ": the file could not be read: " + message);
+    }
+
+    /** The package a file belongs to. */
+    private PackageNode packageOfFile(Rooted source, RustModelBuilder builder) {
+        PackageNode current = builder.packageByFqn(source.rootFqn());
+        if (current == null) {
+            current = builder.packageFor(source.rootFqn(), source.rootFqn(), null,
+                    source.path().toString());
+        }
+        for (String segment : source.segments()) {
+            String fqn = current.fqn() + "." + segment;
+            current = builder.packageFor(fqn, segment, current, source.path().toString());
+        }
+        return current;
+    }
+
+    // ---- the types ----------------------------------------------------------
+
+    /** Registers the types of a module and the packages of its modules. */
+    private void registerTypes(RustFile file,
+                               PackageNode pkg,
+                               List<RustParser.ItemContext> items,
+                               RustModelBuilder builder,
+                               Deferred deferred) {
+        if (items == null) {
+            return;
+        }
+        for (RustParser.ItemContext item : items) {
+            RustParser.VisItemContext vis = item.visItem();
+            if (vis == null) {
+                continue;
+            }
+            RustParser.ModuleContext module = vis.module();
+            if (module != null) {
+                // A module is a package, and a module that is written in
+                // another file is a package that holds no type: the file it
+                // names is read on its own.
+                String name = nameOf(module.identifier());
+                PackageNode child = builder.packageFor(pkg.fqn() + "." + name, name, pkg,
+                        file.path().toString());
+                registerTypes(file, child, module.item(), builder, deferred);
+                continue;
+            }
+            RustParser.Struct_Context struct = vis.struct_();
+            if (struct != null) {
+                registerStruct(file, pkg, struct, vis.visibility(), builder, deferred);
+                continue;
+            }
+            RustParser.Union_Context union = vis.union_();
+            if (union != null) {
+                registerUnion(file, pkg, union, vis.visibility(), builder, deferred);
+                continue;
+            }
+            RustParser.EnumerationContext enumeration = vis.enumeration();
+            if (enumeration != null) {
+                registerEnum(file, pkg, enumeration, vis.visibility(), builder, deferred);
+                continue;
+            }
+            RustParser.Trait_Context trait = vis.trait_();
+            if (trait != null) {
+                registerTrait(file, pkg, trait, vis.visibility(), builder, deferred);
+                continue;
+            }
+            RustParser.UseDeclarationContext use = vis.useDeclaration();
+            if (use != null) {
+                for (String path : pathsOf(use.useTree(), "")) {
+                    deferred.uses.add(new Use(pkg, path));
+                }
+                // The declaration also binds the names it names. The ones
+                // that nothing of the file mentions are the imports that
+                // nothing uses.
+                for (String name : boundNames(use.useTree(), "")) {
+                    deferred.bindings.add(new Binding(file, name));
+                }
+            }
+        }
+    }
+
+    /** Registers a structure and its fields. */
+    private void registerStruct(RustFile file,
+                                PackageNode pkg,
+                                RustParser.Struct_Context struct,
+                                RustParser.VisibilityContext visibility,
+                                RustModelBuilder builder,
+                                Deferred deferred) {
+        RustParser.StructStructContext named = struct.structStruct();
+        RustParser.TupleStructContext tuple = struct.tupleStruct();
+        String name;
+        RustParser.GenericParamsContext generics;
+        if (named != null) {
+            name = nameOf(named.identifier());
+            generics = named.genericParams();
+        } else if (tuple != null) {
+            name = nameOf(tuple.identifier());
+            generics = tuple.genericParams();
+        } else {
+            // The structure has two shapes and neither of them was read:
+            // the declaration itself could not be parsed. There is no name
+            // to give, so the structure is left out of the model.
+            return;
+        }
+        if (name == null) {
+            return;
+        }
+        TypeNode type = builder.addType(pkg.fqn() + "." + name, name, TypeKind.STRUCT, false, pkg,
+                file.path().toString(), struct.getStart().getLine(), struct.getStop().getLine());
+        // A type of Rust is exposed to the other crates when it is written
+        // with the `pub` keyword. A `pub(crate)` is visible to the crate it
+        // belongs to and to nobody else.
+        type.setExported(isPublic(visibility));
+        builder.declareTypeParameters(pkg, typeParameterNames(generics));
+        if (named != null && named.SEMI() != null) {
+            // The structure has no body at all: it is a unit structure, and
+            // its name is a value of its own type.
+            builder.markUnitStruct(type);
+        }
+
+        if (named != null && named.structFields() != null) {
+            for (RustParser.StructFieldContext field : named.structFields().structField()) {
+                addField(file, pkg, type, nameOf(field.identifier()), field.type_(),
+                        visibilityOf(field.visibility()), field.getStart().getLine(),
+                        builder, deferred);
+            }
+        }
+        if (tuple != null && tuple.tupleFields() != null) {
+            int index = 0;
+            for (RustParser.TupleFieldContext field : tuple.tupleFields().tupleField()) {
+                // The fields of a tuple structure have no name: they are
+                // told apart by the place they stand in.
+                addField(file, pkg, type, String.valueOf(index++), field.type_(),
+                        visibilityOf(field.visibility()), field.getStart().getLine(),
+                        builder, deferred);
+            }
+        }
+    }
+
+    /** Registers a union and its fields. */
+    private void registerUnion(RustFile file,
+                               PackageNode pkg,
+                               RustParser.Union_Context union,
+                               RustParser.VisibilityContext visibility,
+                               RustModelBuilder builder,
+                               Deferred deferred) {
+        String name = nameOf(union.identifier());
+        if (name == null) {
+            // The declaration could not be read: there is no name to give.
+            return;
+        }
+        TypeNode type = builder.addType(pkg.fqn() + "." + name, name, TypeKind.UNION, false, pkg,
+                file.path().toString(), union.getStart().getLine(), union.getStop().getLine());
+        type.setExported(isPublic(visibility));
+        builder.declareTypeParameters(pkg, typeParameterNames(union.genericParams()));
+        if (union.structFields() == null) {
+            return;
+        }
+        for (RustParser.StructFieldContext field : union.structFields().structField()) {
+            addField(file, pkg, type, nameOf(field.identifier()), field.type_(),
+                    visibilityOf(field.visibility()), field.getStart().getLine(),
+                    builder, deferred);
+        }
+    }
+
+    /** Registers an enumeration. */
+    private void registerEnum(RustFile file,
+                              PackageNode pkg,
+                              RustParser.EnumerationContext enumeration,
+                              RustParser.VisibilityContext visibility,
+                              RustModelBuilder builder,
+                              Deferred deferred) {
+        String name = nameOf(enumeration.identifier());
+        if (name == null) {
+            // The declaration could not be read: there is no name to give.
+            return;
+        }
+        TypeNode type = builder.addType(pkg.fqn() + "." + name, name, TypeKind.ENUM, false, pkg,
+                file.path().toString(), enumeration.getStart().getLine(),
+                enumeration.getStop().getLine());
+        type.setExported(isPublic(visibility));
+        builder.declareTypeParameters(pkg, typeParameterNames(enumeration.genericParams()));
+    }
+
+    /** Registers a trait. A trait is a promise, and not an implementation. */
+    private void registerTrait(RustFile file,
+                               PackageNode pkg,
+                               RustParser.Trait_Context trait,
+                               RustParser.VisibilityContext visibility,
+                               RustModelBuilder builder,
+                               Deferred deferred) {
+        String name = nameOf(trait.identifier());
+        if (name == null) {
+            // The declaration could not be read: there is no name to give.
+            return;
+        }
+        TypeNode type = builder.addType(pkg.fqn() + "." + name, name, TypeKind.INTERFACE, true, pkg,
+                file.path().toString(), trait.getStart().getLine(), trait.getStop().getLine());
+        type.setExported(isPublic(visibility));
+        builder.declareTypeParameters(pkg, typeParameterNames(trait.genericParams()));
+    }
+
+    /**
+     * Records the promises that a trait extends.
+     *
+     * <p>A trait that extends another trait keeps every promise of the one it
+     * extends, so the edge between the two promises is the edge of the
+     * inheritance of the traits. It is not an edge of the tree of the classes:
+     * the core keeps the promises out of that tree, because a promise is not an
+     * ancestor.
+     *
+     * <p>A bound that is a lifetime is not a promise and is left out.
+     */
+    private void recordSupertraits(RustFile file,
+                                   PackageNode pkg,
+                                   RustParser.Trait_Context trait,
+                                   RustModelBuilder builder) {
+        RustParser.TypeParamBoundsContext bounds = trait.typeParamBounds();
+        if (bounds == null) {
+            return;
+        }
+        TypeNode self = builder.typeByFqn(pkg.fqn() + "." + nameOf(trait.identifier()));
+        if (self == null) {
+            return;
+        }
+        for (RustParser.TypeParamBoundContext bound : bounds.typeParamBound()) {
+            RustParser.TraitBoundContext promise = bound.traitBound();
+            if (promise == null) {
+                // A lifetime names the time of a borrow and not a type.
+                continue;
+            }
+            RustParser.TypePathContext path = promise.typePath();
+            String name = RustTypeReader.read(path);
+            if (name == null) {
+                continue;
+            }
+            String qualifier = qualifierOfPath(path);
+            TypeNode superTrait = resolveType(name, qualifier, pkg, builder);
+            if (superTrait == null) {
+                if (builder.isProjectQualifier(qualifier)) {
+                    // The promise is one of the project, and the model does
+                    // not hold it: the sample says where the name stands.
+                    builder.countUnresolved(ReferenceKind.INHERIT, file.path().toString(),
+                            promise.getStart().getLine(), name);
+                }
+                continue;
+            }
+            builder.countReference(ReferenceKind.INHERIT, true);
+            builder.recordInheritance(self, superTrait);
+        }
+    }
+    /** Adds a field of a type and remembers the type it was written with. */
+    private void addField(RustFile file,
+                          PackageNode pkg,
+                          TypeNode owner,
+                          String name,
+                          RustParser.Type_Context written,
+                          Visibility visibility,
+                          int line,
+                          RustModelBuilder builder,
+                          Deferred deferred) {
+        if (name == null) {
+            // The declaration could not be read: there is no name to give.
+            return;
+        }
+        StructuralNode field = builder.addField(owner.fqn() + "." + name, name, owner, pkg,
+                file.path().toString(), line, line, false);
+        field.setVisibility(visibility);
+        deferred.fields.add(new FieldType(field, owner, pkg, RustTypeReader.read(written),
+                RustTypeReader.qualifier(written), file.path().toString(), line));
+    }
+
+    /**
+     * Records that a field names a type.
+     *
+     * <p>The step is made after every type of the project is known: a field
+     * may name a type that is declared further down in the same file.
+     */
+    private void recordFieldType(FieldType field, RustModelBuilder builder) {
+        if (field.name() == null) {
+            return;
+        }
+        TypeNode target = recordTypeReference(field.source(), field.name(), field.qualifier(),
+                field.packageNode(), field.file(), field.line(), builder);
+        if (target != null) {
+            field.field().setTypeFqn(target.fqn());
+        }
+    }
+
+    /**
+     * Records that a type is named, and finds the type it names.
+     *
+     * <p>A type of the language itself and a type parameter are not counted:
+     * the model was never meant to hold them, and their absence is not a gap
+     * in it. Every other type is looked for in the project, and a type that
+     * is not found is a gap: Rust writes its types down, and a type the
+     * project names but the model does not hold is a type the model is
+     * missing.
+     */
+    private TypeNode recordTypeReference(ModelEntity source,
+                                         String name,
+                                         String qualifier,
+                                         PackageNode pkg,
+                                         String file,
+                                         int line,
+                                         RustModelBuilder builder) {
+        if (name == null || name.isBlank()) {
+            return null;
+        }
+        if (RustTypeReader.isPredeclared(name) || builder.isTypeParameter(pkg, name)) {
+            return null;
+        }
+        TypeNode target = resolveType(name, qualifier, pkg, builder);
+        if (target == null) {
+            builder.countUnresolved(ReferenceKind.TYPE, file, line, name);
+            return null;
+        }
+        builder.countReference(ReferenceKind.TYPE, true);
+        if (source instanceof BehaviouralNode member) {
+            member.addReferencedType(target.fqn());
+        }
+        builder.recordReference(source, target);
+        return target;
+    }
+
+    /**
+     * The type a written name stands for, or null when it names none.
+     *
+     * <p>A name that is written with the module it belongs to is looked for
+     * in that module, and a name that is written on its own is looked for in
+     * the module it is used in, and then in the whole project when it is
+     * carried by one type only.
+     */
+    private TypeNode resolveType(String name,
+                                 String qualifier,
+                                 PackageNode pkg,
+                                 RustModelBuilder builder) {
+        if (name == null || name.isBlank()) {
+            return null;
+        }
+        if (builder.isTypeParameter(pkg, name)) {
+            return null;
+        }
+        List<TypeNode> candidates = builder.typesBySimpleName(name);
+        if (candidates.isEmpty()) {
+            return null;
+        }
+        if (qualifier != null && !qualifier.isBlank()) {
+            String first = qualifier.contains("::")
+                    ? qualifier.substring(0, qualifier.indexOf("::"))
+                    : qualifier;
+            for (TypeNode candidate : candidates) {
+                PackageNode owner = candidate.owningPackage();
+                if (owner != null && first != null && first.equals(owner.simpleName())) {
+                    return candidate;
+                }
+            }
+            return null;
+        }
+        for (TypeNode candidate : candidates) {
+            if (candidate.owningPackage() == pkg) {
+                return candidate;
+            }
+        }
+        return candidates.size() == 1 ? candidates.get(0) : null;
+    }
+
+    // ---- the members --------------------------------------------------------
+
+    /** Registers the members of a module. */
+    private void registerMembers(RustFile file,
+                                 PackageNode pkg,
+                                 List<RustParser.ItemContext> items,
+                                 RustModelBuilder builder,
+                                 RustResolver resolver,
+                                 Deferred deferred,
+                                 List<MemberContext> contexts) {
+        if (items == null) {
+            return;
+        }
+        for (RustParser.ItemContext item : items) {
+            RustParser.VisItemContext vis = item.visItem();
+            if (vis == null) {
+                RustParser.MacroItemContext macro = item.macroItem();
+                if (macro != null && macro.macroRulesDefinition() != null) {
+                    // A macro is a function of the module: it is called like
+                    // one and it belongs to no type.
+                    registerMacro(file, pkg, macro.macroRulesDefinition(), builder, contexts);
+                }
+                continue;
+            }
+            RustParser.ModuleContext module = vis.module();
+            if (module != null) {
+                String name = nameOf(module.identifier());
+                PackageNode child = builder.packageFor(pkg.fqn() + "." + name, name, pkg,
+                        file.path().toString());
+                registerMembers(file, child, module.item(), builder, resolver, deferred, contexts);
+                continue;
+            }
+            RustParser.Function_Context function = vis.function_();
+            if (function != null) {
+                addContext(contexts, registerFunction(file, pkg, null, function, vis.visibility(),
+                        builder, resolver));
+                continue;
+            }
+            RustParser.StaticItemContext constant = vis.staticItem();
+            if (constant != null) {
+                registerGlobal(file, pkg, nameOf(constant.identifier()), constant.type_(),
+                        vis.visibility(), constant.getStart().getLine(), true, builder, deferred);
+                continue;
+            }
+            RustParser.ConstantItemContext item2 = vis.constantItem();
+            if (item2 != null) {
+                registerGlobal(file, pkg, nameOf(item2.identifier()), item2.type_(),
+                        vis.visibility(), item2.getStart().getLine(), false, builder, deferred);
+                continue;
+            }
+            RustParser.Trait_Context trait = vis.trait_();
+            if (trait != null) {
+                registerTraitMembers(file, pkg, trait, builder, resolver, contexts);
+                recordSupertraits(file, pkg, trait, builder);
+                continue;
+            }
+            RustParser.ImplementationContext implementation = vis.implementation();
+            if (implementation != null) {
+                registerImplementation(file, pkg, implementation, builder, resolver,
+                        deferred, contexts);
+            }
+        }
+    }
+
+    /** Registers the methods a trait promises. */
+    private void registerTraitMembers(RustFile file,
+                                      PackageNode pkg,
+                                      RustParser.Trait_Context trait,
+                                      RustModelBuilder builder,
+                                      RustResolver resolver,
+                                      List<MemberContext> contexts) {
+        TypeNode type = builder.typeByFqn(pkg.fqn() + "." + nameOf(trait.identifier()));
+        if (type == null) {
+            return;
+        }
+        for (RustParser.AssociatedItemContext associated : trait.associatedItem()) {
+            RustParser.Function_Context function = associated.function_();
+            if (function != null) {
+                addContext(contexts, registerFunction(file, pkg, type, function, associated.visibility(),
+                        builder, resolver));
+            }
+        }
+    }
+
+    /**
+     * Registers the members of an implementation.
+     *
+     * <p>An implementation does not create a type: the members it holds are
+     * the members of the type it is of. The implementation of a trait adds
+     * the edge between the type and the trait.
+     */
+    private void registerImplementation(RustFile file,
+                                        PackageNode pkg,
+                                        RustParser.ImplementationContext implementation,
+                                        RustModelBuilder builder,
+                                        RustResolver resolver,
+                                        Deferred deferred,
+                                        List<MemberContext> contexts) {
+        RustParser.InherentImplContext inherent = implementation.inherentImpl();
+        RustParser.TraitImplContext traitImpl = implementation.traitImpl();
+        if (inherent == null && traitImpl == null) {
+            return;
+        }
+        RustParser.Type_Context ownerType = inherent != null ? inherent.type_() : traitImpl.type_();
+        TypeNode owner = resolveType(RustTypeReader.read(ownerType),
+                RustTypeReader.qualifier(ownerType), pkg, builder);
+        if (owner == null) {
+            // The implementation is of a type the model does not hold, so
+            // its members belong to no type of the model.
+            return;
+        }
+        if (traitImpl != null) {
+            recordTraitImplementation(file, pkg, owner, traitImpl, builder);
+        }
+        List<RustParser.AssociatedItemContext> associated = inherent != null
+                ? inherent.associatedItem()
+                : traitImpl.associatedItem();
+        for (RustParser.AssociatedItemContext item : associated) {
+            RustParser.Function_Context function = item.function_();
+            if (function != null) {
+                addContext(contexts, registerFunction(file, pkg, owner, function, item.visibility(),
+                        builder, resolver));
+                continue;
+            }
+            RustParser.ConstantItemContext constant = item.constantItem();
+            if (constant != null) {
+                // A constant of an implementation belongs to the type it is
+                // of, and not to the module.
+                addField(file, pkg, owner, nameOf(constant.identifier()), constant.type_(),
+                        visibilityOf(item.visibility()), constant.getStart().getLine(),
+                        builder, deferred);
+            }
+        }
+    }
+
+    /** Records that a type keeps a promise. */
+    private void recordTraitImplementation(RustFile file,
+                                          PackageNode pkg,
+                                          TypeNode owner,
+                                          RustParser.TraitImplContext traitImpl,
+                                          RustModelBuilder builder) {
+        String name = RustTypeReader.read(traitImpl.typePath());
+        if (name == null) {
+            return;
+        }
+        TypeNode trait = resolveType(name, qualifierOfPath(traitImpl.typePath()), pkg, builder);
+        if (trait != null) {
+            builder.countReference(ReferenceKind.INHERIT, true);
+            builder.recordInheritance(owner, trait);
+            return;
+        }
+        if (builder.isProjectQualifier(qualifierOfPath(traitImpl.typePath()))) {
+            // The promise is one of the project, and the model does not
+            // hold it: the sample says where the name stands.
+            builder.countUnresolved(ReferenceKind.INHERIT, file.path().toString(),
+                    traitImpl.getStart().getLine(), name);
+        }
+    }
+
+    /**
+     * Adds a member to the list of the members that are still to be read.
+     *
+     * <p>A member whose name could not be read is not a member of the model,
+     * so it is not added.
+     *
+     * @param contexts the members that are still to be read
+     * @param context  the member that was read
+     */
+    private static void addContext(List<MemberContext> contexts, MemberContext context) {
+        if (context != null) {
+            contexts.add(context);
+        }
+    }
+
+    /** Registers a function of a module. */
+    private void registerMacro(RustFile file,
+                               PackageNode pkg,
+                               RustParser.MacroRulesDefinitionContext macro,
+                               RustModelBuilder builder,
+                               List<MemberContext> contexts) {
+        String name = nameOf(macro.identifier());
+        if (name == null) {
+            // The definition could not be read: there is no name to give.
+            return;
+        }
+        int start = macro.getStart().getLine();
+        int end = macro.getStop().getLine();
+        BehaviouralNode member = builder.addMethod(pkg.fqn() + "." + name + "(0)", name, null, pkg,
+                file.path().toString(), start, end, 1, Math.max(end - start + 1, 0),
+                SourceLines.countCodeLines(file.lines(), start, end, CommentStyle.C_LIKE),
+                false, true, false);
+        member.setVisibility(Visibility.PRIVATE);
+        addLineHashes(member, file.lines(), start, end);
+        contexts.add(new MemberContext(file, pkg, null, member, null));
+    }
+
+    /** Registers a function, and the member it becomes. */
+    private MemberContext registerFunction(RustFile file,
+                                           PackageNode pkg,
+                                           TypeNode owner,
+                                           RustParser.Function_Context function,
+                                           RustParser.VisibilityContext visibility,
+                                           RustModelBuilder builder,
+                                           RustResolver resolver) {
+        String name = nameOf(function.identifier());
+        if (name == null) {
+            // The function could not be read: there is no name to give.
+            return null;
+        }
+        int arity = arity(function.functionParameters());
+        int start = function.getStart().getLine();
+        int end = function.getStop().getLine();
+        String fqn = (owner != null ? owner.fqn() : pkg.fqn()) + "." + name + "(" + arity + ")";
+        int complexity = new RustComplexity().of(function.blockExpression());
+        BehaviouralNode member = builder.addMethod(fqn, name, owner, pkg,
+                file.path().toString(), start, end, complexity,
+                Math.max(end - start + 1, 0),
+                SourceLines.countCodeLines(file.lines(), start, end, CommentStyle.C_LIKE),
+                isConstructor(name, owner), owner == null, isPublic(visibility));
+        member.setVisibility(visibilityOf(visibility));
+        member.setMaxNestingDepth(nestingOf(function.blockExpression()));
+        member.setParameterTypes(parameterTypes(function, pkg, builder, resolver));
+        addLineHashes(member, file.lines(), start, end);
+
+        // The types the signature names.
+        RustParser.FunctionParametersContext parameters = function.functionParameters();
+        if (parameters != null) {
+            for (RustParser.FunctionParamContext parameter : parameters.functionParam()) {
+                String written = RustTypeReader.read(parameter);
+                String qualifier = qualifierOfParameter(parameter);
+                if (written == null) {
+                    // A promise names the trait whose members the value
+                    // carries, and the trait is a type of the model.
+                    written = RustTypeReader.readPromise(parameter);
+                    qualifier = null;
+                }
+                recordTypeReference(member, written, qualifier, pkg, file.path().toString(),
+                        parameter.getStart().getLine(), builder);
+            }
+        }
+        RustParser.FunctionReturnTypeContext returned = function.functionReturnType();
+        if (returned != null) {
+            TypeNode target = recordTypeReference(member, RustTypeReader.read(returned.type_()),
+                    RustTypeReader.qualifier(returned.type_()), pkg, file.path().toString(),
+                    returned.getStart().getLine(), builder);
+            if (target != null) {
+                member.setReturnTypeFqn(target.fqn());
+            }
+        }
+        return new MemberContext(file, pkg, owner, member, function);
+    }
+
+    /** Registers a global variable of a module. */
+    private void registerGlobal(RustFile file,
+                                PackageNode pkg,
+                                String name,
+                                RustParser.Type_Context written,
+                                RustParser.VisibilityContext visibility,
+                                int line,
+                                boolean isStatic,
+                                RustModelBuilder builder,
+                                Deferred deferred) {
+        if (name == null) {
+            // The declaration could not be read: there is no name to give.
+            return;
+        }
+        StructuralNode variable = builder.addGlobal(pkg.fqn() + "." + name, name, pkg,
+                file.path().toString(), line, line, isStatic);
+        variable.setVisibility(visibilityOf(visibility));
+        deferred.fields.add(new FieldType(variable, pkg, pkg, RustTypeReader.read(written),
+                RustTypeReader.qualifier(written), file.path().toString(), line));
+    }
+
+    /**
+     * The types of the parameters of a signature.
+     *
+     * <p>The resolver reads them, and the frontend tells them apart: a type
+     * the project holds is named by its qualified name, and a type the
+     * project does not hold is named the way the source writes it.
+     */
+    private List<String> parameterTypes(RustParser.Function_Context function,
+                                        PackageNode pkg,
+                                        RustModelBuilder builder,
+                                        RustResolver resolver) {
+        List<String> written = resolver.parameterTypes(function.functionParameters());
+        if (written == null || written.isEmpty()) {
+            written = new ArrayList<>();
+            RustParser.FunctionParametersContext parameters = function.functionParameters();
+            if (parameters != null) {
+                for (RustParser.FunctionParamContext parameter : parameters.functionParam()) {
+                    String name = RustTypeReader.read(parameter);
+                    if (name != null) {
+                        written.add(name);
+                    }
+                }
+            }
+        }
+        List<String> out = new ArrayList<>();
+        for (String name : written) {
+            if (name == null) {
+                continue;
+            }
+            TypeNode target = resolveType(name, null, pkg, builder);
+            out.add(target == null ? name : target.fqn());
+        }
+        return out;
+    }
+
+    // ---- the bodies ---------------------------------------------------------
+
+    /** Reads the body of a member and draws the edges it holds. */
+    private void analyse(MemberContext context,
+                         RustModelBuilder builder,
+                         RustResolver resolver,
+                         List<StructuralNode> globals) {
+        BehaviouralNode member = context.member();
+        RustParser.Function_Context function = context.function();
+        if (function == null) {
+            return;
+        }
+        RustParser.BlockExpressionContext body = function.blockExpression();
+        if (body == null) {
+            return;
+        }
+        Scope scope = new Scope();
+        RustParser.FunctionParametersContext parameters = function.functionParameters();
+        if (parameters != null) {
+            for (RustParser.FunctionParamContext parameter : parameters.functionParam()) {
+                String name = nameOf(parameter);
+                if (name == null) {
+                    continue;
+                }
+                String written = RustTypeReader.read(parameter);
+                String qualifier = qualifierOfParameter(parameter);
+                if (written == null) {
+                    // A value of a promise carries the members of the trait
+                    // it promises, so the trait is the type of the value.
+                    written = RustTypeReader.readPromise(parameter);
+                    qualifier = null;
+                }
+                TypeNode type = resolveType(written, qualifier, context.packageNode(), builder);
+                scope.declare(name, type);
+                resolver.rememberVariable(member, name, type == null ? written : type.fqn());
+            }
+        }
+        visit(body, context, scope, builder, resolver);
+        recordGlobalAccesses(member, body, scope, globals, builder);
+    }
+
+    /** Reads the tree of a body. */
+    private void visit(ParseTree node,
+                       MemberContext context,
+                       Scope scope,
+                       RustModelBuilder builder,
+                       RustResolver resolver) {
+        if (node == null) {
+            return;
+        }
+        if (node instanceof RustParser.FieldExpressionContext access) {
+            recordFieldAccess(access, context, scope, builder, resolver);
+        } else if (node instanceof RustParser.MethodCallExpressionContext call) {
+            recordMethodCall(call, context, scope, builder, resolver);
+        } else if (node instanceof RustParser.CallExpressionContext call) {
+            recordPlainCall(call, context, scope, builder, resolver);
+        } else if (node instanceof RustParser.MacroInvocationAsExpressionContext macro) {
+            recordMacroCall(macro, context, builder, resolver);
+        } else if (node instanceof RustParser.LetStatementContext statement) {
+            recordLet(statement, context, scope, builder, resolver);
+        } else if (node instanceof RustParser.StructExpression_Context expression) {
+            recordStructExpression(expression, context, builder);
+        } else if (node instanceof RustParser.AssignmentExpressionContext assignment) {
+            recordOwnWrite(assignment.expression(0), context, scope, builder, resolver);
+        } else if (node instanceof RustParser.CompoundAssignmentExpressionContext assignment) {
+            recordOwnWrite(assignment.expression(0), context, scope, builder, resolver);
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            visit(node.getChild(i), context, scope, builder, resolver);
+        }
+    }
+
+    /**
+     * Records that a member writes the data of its own type.
+     *
+     * <p>The accessor of Rust is decided on the body of the member, and a
+     * body that writes the state of its own type is not the body of a
+     * reader. The write is noted here, so that the resolver can tell a
+     * reader from a writer.
+     */
+    private void recordOwnWrite(RustParser.ExpressionContext target,
+                                MemberContext context,
+                                Scope scope,
+                                RustModelBuilder builder,
+                                RustResolver resolver) {
+        if (!(target instanceof RustParser.FieldExpressionContext access)) {
+            return;
+        }
+        String name = nameOf(access.identifier());
+        if (name == null) {
+            return;
+        }
+        TypeNode receiver = typeOf(access.expression(), context, scope, builder, resolver);
+        if (receiver == null || context.owner() == null) {
+            return;
+        }
+        StructuralNode field = builder.fieldOf(receiver, name);
+        if (field == null || field.owner() != context.owner()) {
+            return;
+        }
+        resolver.markOwnWrite(context.member());
+    }
+
+    /** Records that a member reads a field. */
+    private void recordFieldAccess(RustParser.FieldExpressionContext access,
+                                   MemberContext context,
+                                   Scope scope,
+                                   RustModelBuilder builder,
+                                   RustResolver resolver) {
+        String name = nameOf(access.identifier());
+        TypeNode receiver = typeOf(access.expression(), context, scope, builder, resolver);
+        if (receiver == null) {
+            // The type of the value is not one of the project, so the
+            // frontend did not look for the attribute in the model.
+            return;
+        }
+        StructuralNode field = builder.fieldOf(receiver, name);
+        if (field == null) {
+            // The value is a type of the project, so the attribute belongs
+            // to the project and the model does not hold it.
+            builder.countUnresolved(ReferenceKind.FIELD, context.file().path().toString(),
+                    access.getStart().getLine(), name);
+            return;
+        }
+        builder.countReference(ReferenceKind.FIELD, true);
+        builder.recordAccess(context.member(), field, context.owner());
+    }
+
+    /** Records a call that is made on a value. */
+    private void recordMethodCall(RustParser.MethodCallExpressionContext call,
+                                  MemberContext context,
+                                  Scope scope,
+                                  RustModelBuilder builder,
+                                  RustResolver resolver) {
+        String name = RustTypeReader.simpleName(call.pathExprSegment().getText());
+        if (name == null) {
+            return;
+        }
+        List<String> arguments = argumentTypes(call.callParams(), context, scope, builder);
+        TypeNode receiver = typeOf(call.expression(), context, scope, builder, resolver);
+        // The type of the receiver is known, so the call reaches the member
+        // of that type and of the promises it keeps, and nothing else.
+        BehaviouralNode target = resolver.resolveOn(context.member(),
+                receiver == null ? null : receiver.fqn(), name, arguments);
+        if (target != null) {
+            builder.countReference(ReferenceKind.CALL, true);
+            builder.recordCall(context.member(), target, target.owner());
+        } else {
+            builder.recordUnresolvedCall(context.member(), guessFqn(context, name, arguments.size()),
+                    receiver);
+        }
+        recordCallChain(call, context, scope, builder, resolver);
+    }
+
+    /** Records a call whose name is written on its own. */
+    private void recordPlainCall(RustParser.CallExpressionContext call,
+                                 MemberContext context,
+                                 Scope scope,
+                                 RustModelBuilder builder,
+                                 RustResolver resolver) {
+        String name = nameOf(call.expression());
+        if (name == null) {
+            return;
+        }
+        List<String> arguments = argumentTypes(call.callParams(), context, scope, builder);
+        // A call that is made by its path reaches a free function of the
+        // module or an associated function of a type.
+        BehaviouralNode target = resolver.resolveByPath(context.member(), name, arguments);
+        if (target != null) {
+            builder.countReference(ReferenceKind.CALL, true);
+            builder.recordCall(context.member(), target, target.owner());
+        } else {
+            // The name may be a function of the standard library, or one of
+            // another module of the project: the frontend cannot tell.
+            builder.recordUnresolvedCall(context.member(), guessFqn(context, name, arguments.size()), null);
+        }
+        recordCallChain(call, context, scope, builder, resolver);
+    }
+
+    /** Records a call of a macro. */
+    private void recordMacroCall(RustParser.MacroInvocationAsExpressionContext macro,
+                                 MemberContext context,
+                                 RustModelBuilder builder,
+                                 RustResolver resolver) {
+        RustParser.MacroInvocationContext invocation = macro.macroInvocation();
+        if (invocation == null) {
+            return;
+        }
+        String name = nameOf(invocation.simplePath());
+        if (name == null) {
+            return;
+        }
+        BehaviouralNode target = resolver.resolveByPath(context.member(), name, List.of());
+        if (target != null) {
+            builder.countReference(ReferenceKind.CALL, true);
+            builder.recordCall(context.member(), target, target.owner());
+            return;
+        }
+        builder.recordUnresolvedCall(context.member(), context.packageNode().fqn() + "." + name + "(0)",
+                null);
+    }
+
+    /** Records that a body declares a variable. */
+    private void recordLet(RustParser.LetStatementContext statement,
+                           MemberContext context,
+                           Scope scope,
+                           RustModelBuilder builder,
+                           RustResolver resolver) {
+        String name = patternName(statement.patternNoTopAlt());
+        if (name == null) {
+            return;
+        }
+        TypeNode type = null;
+        if (statement.type_() != null) {
+            type = recordTypeReference(context.member(), RustTypeReader.read(statement.type_()),
+                    RustTypeReader.qualifier(statement.type_()), context.packageNode(),
+                    context.file().path().toString(), statement.getStart().getLine(), builder);
+        }
+        if (type == null) {
+            type = unitStructType(statement.expression(), context, scope, builder);
+        }
+        scope.declare(name, type);
+        resolver.rememberVariable(context.member(), name,
+                type == null ? null : type.fqn());
+    }
+
+    /**
+     * The type of a binding that names a unit structure.
+     *
+     * <p>A unit structure is written {@code struct Empty;} and has no
+     * field, so its name is a value of its own type: a body that binds the
+     * name to a variable holds a value of that type, and the calls on that
+     * variable reach the members of that type. Nothing else is guessed: a
+     * binding whose value is built, called or read keeps the type the
+     * source writes down.
+     *
+     * @param expression the value the binding is given
+     * @param context    the member the binding stands in
+     * @param scope      the variables of the body
+     * @param builder    the model the builder writes
+     * @return the type of the binding, or null when it is not known
+     */
+    private TypeNode unitStructType(RustParser.ExpressionContext expression,
+                                    MemberContext context,
+                                    Scope scope,
+                                    RustModelBuilder builder) {
+        if (!(expression instanceof RustParser.PathExpression_Context path)) {
+            return null;
+        }
+        RustParser.PathInExpressionContext in = path.pathExpression().pathInExpression();
+        String name = nameOf(in);
+        if (name == null || scope.typeOf(name) != null) {
+            return null;
+        }
+        TypeNode type = resolveType(name, qualifierOfPath(in), context.packageNode(), builder);
+        if (type == null || !builder.isUnitStruct(type)) {
+            return null;
+        }
+        recordTypeReference(context.member(), name, qualifierOfPath(in),
+                context.packageNode(), context.file().path().toString(),
+                expression.getStart().getLine(), builder);
+        return type;
+    }
+
+    /** Records that a body builds a value of a type. */
+    private void recordStructExpression(RustParser.StructExpression_Context expression,
+                                        MemberContext context,
+                                        RustModelBuilder builder) {
+        RustParser.StructExpressionContext struct = expression.structExpression();
+        if (struct == null) {
+            return;
+        }
+        RustParser.PathInExpressionContext path = null;
+        if (struct.structExprStruct() != null) {
+            path = struct.structExprStruct().pathInExpression();
+        } else if (struct.structExprTuple() != null) {
+            path = struct.structExprTuple().pathInExpression();
+        } else if (struct.structExprUnit() != null) {
+            path = struct.structExprUnit().pathInExpression();
+        }
+        if (path == null) {
+            return;
+        }
+        recordTypeReference(context.member(), nameOf(path), qualifierOfPath(path),
+                context.packageNode(), context.file().path().toString(),
+                expression.getStart().getLine(), builder);
+    }
+
+    /**
+     * The type of the value an expression stands for.
+     *
+     * <p>The receiver of a member is the type of the enclosing type when it
+     * is {@code self}, and the type of a local variable otherwise. The
+     * result of a call is the type the called member returns, when the call
+     * reaches a member and the type it returns is one of the project. A
+     * value whose type is not written down is not known, and the frontend
+     * does not guess it.
+     */
+    private TypeNode typeOf(RustParser.ExpressionContext expression,
+                            MemberContext context,
+                            Scope scope,
+                            RustModelBuilder builder,
+                            RustResolver resolver) {
+        if (expression == null) {
+            return null;
+        }
+        if (expression instanceof RustParser.FieldExpressionContext access) {
+            TypeNode receiver = typeOf(access.expression(), context, scope, builder, resolver);
+            if (receiver == null) {
+                return null;
+            }
+            StructuralNode field = builder.fieldOf(receiver, nameOf(access.identifier()));
+            if (field == null || field.typeFqn() == null) {
+                return null;
+            }
+            return builder.typeByFqn(field.typeFqn());
+        }
+        if (isCall(expression)) {
+            // The value a call returns is the value the called member
+            // returns.
+            BehaviouralNode target = resolveCall(expression, context, scope, builder, resolver);
+            if (target == null || target.returnTypeFqn() == null) {
+                return null;
+            }
+            return builder.typeByFqn(target.returnTypeFqn());
+        }
+        if (expression instanceof RustParser.PathExpression_Context path) {
+            String name = nameOf(path.pathExpression());
+            if (name == null) {
+                return null;
+            }
+            if ("self".equals(name)) {
+                return context.owner();
+            }
+            return scope.typeOf(name);
+        }
+        return null;
+    }
+
+    /**
+     * The member that a call reaches, or null when the call reaches none.
+     *
+     * <p>The call is resolved the way it is recorded: a call that is made
+     * on a value reaches a member of the type of the value and of the
+     * promises it keeps, and a call that is made by its path reaches a free
+     * function of the module or an associated function of a type.
+     */
+    private BehaviouralNode resolveCall(RustParser.ExpressionContext call,
+                                        MemberContext context,
+                                        Scope scope,
+                                        RustModelBuilder builder,
+                                        RustResolver resolver) {
+        if (call instanceof RustParser.MethodCallExpressionContext method) {
+            String name = RustTypeReader.simpleName(method.pathExprSegment().getText());
+            if (name == null) {
+                return null;
+            }
+            List<String> arguments = argumentTypes(method.callParams(), context, scope, builder);
+            TypeNode receiver = typeOf(method.expression(), context, scope, builder, resolver);
+            return resolver.resolveOn(context.member(),
+                    receiver == null ? null : receiver.fqn(), name, arguments);
+        }
+        if (call instanceof RustParser.CallExpressionContext plain) {
+            String name = nameOf(plain.expression());
+            if (name == null) {
+                return null;
+            }
+            List<String> arguments = argumentTypes(plain.callParams(), context, scope, builder);
+            return resolver.resolveByPath(context.member(), name, arguments);
+        }
+        return null;
+    }
+
+    /**
+     * Records the chain of calls that ends at the given call.
+     *
+     * <p>A chain is a call that is made on the result of another call, as
+     * in {@code a.b().c()}. It spreads one request over several objects,
+     * which is what the core counts as a message chain.
+     *
+     * <p>The chain is the list of the qualified names of the calls that
+     * form it, the receiver of the chain first: the names come out in the
+     * order in which the calls are written. A chain whose calls cannot all
+     * be resolved is left out, because an unresolved call has no qualified
+     * name.
+     *
+     * <p>Only the outermost call of a chain records it: the inner calls are
+     * part of a longer chain and are skipped.
+     */
+    private void recordCallChain(RustParser.ExpressionContext call,
+                                 MemberContext context,
+                                 Scope scope,
+                                 RustModelBuilder builder,
+                                 RustResolver resolver) {
+        if (isPartOfLongerChain(call)) {
+            return;
+        }
+        List<String> chain = new ArrayList<>();
+        RustParser.ExpressionContext current = call;
+        while (true) {
+            BehaviouralNode target = resolveCall(current, context, scope, builder, resolver);
+            if (target == null) {
+                // One unresolved call leaves the whole chain unknown.
+                return;
+            }
+            chain.add(0, target.fqn());
+            RustParser.ExpressionContext receiver = receiverOf(current);
+            if (!isCall(receiver)) {
+                break;
+            }
+            current = receiver;
+        }
+        if (chain.size() > 1) {
+            context.member().addCallChain(chain);
+        }
+    }
+
+    /** Whether the given call is only part of a chain that starts further out. */
+    private static boolean isPartOfLongerChain(RustParser.ExpressionContext call) {
+        ParseTree parent = call.getParent();
+        if (parent instanceof RustParser.MethodCallExpressionContext outer) {
+            return outer.expression() == call;
+        }
+        if (parent instanceof RustParser.CallExpressionContext outer) {
+            return outer.expression() == call;
+        }
+        return false;
+    }
+
+    /** The expression that stands for the receiver of the given call. */
+    private static RustParser.ExpressionContext receiverOf(RustParser.ExpressionContext call) {
+        if (call instanceof RustParser.MethodCallExpressionContext method) {
+            return method.expression();
+        }
+        if (call instanceof RustParser.CallExpressionContext plain) {
+            return plain.expression();
+        }
+        return null;
+    }
+
+    /** Whether the given expression is a call. */
+    private static boolean isCall(RustParser.ExpressionContext expression) {
+        return expression instanceof RustParser.MethodCallExpressionContext
+                || expression instanceof RustParser.CallExpressionContext;
+    }
+
+    /** The types of the arguments of a call. */
+    private List<String> argumentTypes(RustParser.CallParamsContext params,
+                                       MemberContext context,
+                                       Scope scope,
+                                       RustModelBuilder builder) {
+        List<String> out = new ArrayList<>();
+        if (params == null) {
+            return out;
+        }
+        for (RustParser.ExpressionContext argument : params.expression()) {
+            String type = argumentType(argument, context, scope, builder);
+            out.add(type == null ? "" : type);
+        }
+        return out;
+    }
+
+    /** The type of the value an argument stands for. */
+    private String argumentType(RustParser.ExpressionContext argument,
+                                MemberContext context,
+                                Scope scope,
+                                RustModelBuilder builder) {
+        if (argument instanceof RustParser.LiteralExpression_Context literal) {
+            return literalType(literal.literalExpression());
+        }
+        if (argument instanceof RustParser.PathExpression_Context path) {
+            String name = nameOf(path.pathExpression());
+            if (name == null) {
+                return "";
+            }
+            TypeNode type = scope.typeOf(name);
+            return type == null ? name : type.fqn();
+        }
+        return "";
+    }
+
+    /** The type of a literal. */
+    private static String literalType(RustParser.LiteralExpressionContext literal) {
+        if (literal == null) {
+            return "";
+        }
+        if (literal.INTEGER_LITERAL() != null) {
+            return "i32";
+        }
+        if (literal.FLOAT_LITERAL() != null) {
+            return "f64";
+        }
+        if (literal.STRING_LITERAL() != null || literal.RAW_STRING_LITERAL() != null) {
+            return "str";
+        }
+        if (literal.CHAR_LITERAL() != null) {
+            return "char";
+        }
+        if (literal.KW_TRUE() != null || literal.KW_FALSE() != null) {
+            return "bool";
+        }
+        return "";
+    }
+
+    /**
+     * Records that a member reads a global variable.
+     *
+     * <p>The globals of the whole project are looked at, not only the ones
+     * of the package of the member: a member may well read a global of
+     * another module, and that is exactly the dependency the criterion of
+     * the global data access is about.
+     *
+     * <p>A local variable of the same name hides the global: the name stands
+     * for the local one, and the global is not read at all.
+     */
+    private void recordGlobalAccesses(BehaviouralNode member,
+                                      ParseTree body,
+                                      Scope scope,
+                                      List<StructuralNode> globals,
+                                      RustModelBuilder builder) {
+        if (globals.isEmpty()) {
+            return;
+        }
+        Set<String> identifiers = new LinkedHashSet<>();
+        collectIdentifiers(body, identifiers);
+        Map<String, List<StructuralNode>> byName = new LinkedHashMap<>();
+        for (StructuralNode global : globals) {
+            byName.computeIfAbsent(global.simpleName(), k -> new ArrayList<>()).add(global);
+        }
+        for (Map.Entry<String, List<StructuralNode>> entry : byName.entrySet()) {
+            if (entry.getValue().size() > 1) {
+                // Two globals of the same name cannot be told apart.
+                continue;
+            }
+            if (!identifiers.contains(entry.getKey())) {
+                continue;
+            }
+            if (scope.names().contains(entry.getKey())) {
+                continue;
+            }
+            builder.recordGlobalAccess(member, entry.getValue().get(0));
+        }
+    }
+
+    /** The global variables of the project: the fields that belong to no type. */
+    private static List<StructuralNode> globalsOf(SystemModel model) {
+        List<StructuralNode> globals = new ArrayList<>();
+        for (PackageNode pkg : model.packages()) {
+            for (StructuralNode field : pkg.fields()) {
+                if (field.owner() == null) {
+                    globals.add(field);
+                }
+            }
+        }
+        return globals;
+    }
+
+    /** The names that the body of a member stands on. */
+    private static void collectIdentifiers(ParseTree node, Set<String> out) {
+        if (node == null) {
+            return;
+        }
+        if (node instanceof RustParser.LiteralExpression_Context literal) {
+            if (literal.literalExpression() != null) {
+                // A literal holds a value, not a name.
+                return;
+            }
+        }
+        if (node instanceof TerminalNode terminal) {
+            String text = terminal.getText();
+            if (isName(text)) {
+                out.add(text);
+            }
+            return;
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            collectIdentifiers(node.getChild(i), out);
+        }
+    }
+
+    /** Whether a token of the program is a name. */
+    private static boolean isName(String text) {
+        if (text == null || text.isEmpty()) {
+            return false;
+        }
+        char first = text.charAt(0);
+        if (!Character.isLetter(first) && first != '_') {
+            return false;
+        }
+        for (int i = 1; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (!Character.isLetterOrDigit(c) && c != '_') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // ---- the use declarations ------------------------------------------------
+
+    /**
+     * Records that a module depends on another one.
+     *
+     * <p>A use declaration is a dependency of the module that reads it, and
+     * it is often the only one: a module may well use another one and name
+     * none of its types.
+     */
+    private void recordUse(Use use, RustModelBuilder builder) {
+        if (use.path() == null || use.path().isBlank()) {
+            return;
+        }
+        PackageNode target = moduleOf(use.path(), builder);
+        if (target == null || target == use.source()) {
+            return;
+        }
+        builder.recordPackageDependency(use.source(), target);
+    }
+
+    /**
+     * The module a path of a use declaration names.
+     *
+     * <p>The path starts with the crate itself, with {@code self} or with
+     * {@code super}: those three words are not modules of the project, and
+     * the rest of the path is the module the names come from. The module is
+     * the package of the project whose name ends with the path.
+     *
+     * @param path    the path as it was written
+     * @param builder the builder the model is written with
+     * @return the module, or null when the path names none of the project
+     */
+    private PackageNode moduleOf(String path, RustModelBuilder builder) {
+        List<String> segments = new ArrayList<>();
+        for (String segment : path.split("::")) {
+            if (!segment.isBlank()) {
+                segments.add(segment);
+            }
+        }
+        while (!segments.isEmpty()) {
+            String first = segments.get(0);
+            if (first.equals("crate") || first.equals("self") || first.equals("super")) {
+                segments.remove(0);
+                continue;
+            }
+            break;
+        }
+        if (segments.isEmpty()) {
+            return null;
+        }
+        String suffix = String.join(".", segments);
+        PackageNode found = null;
+        for (PackageNode candidate : builder.packages().values()) {
+            String fqn = candidate.fqn();
+            if (!fqn.equals(suffix) && !fqn.endsWith("." + suffix)) {
+                continue;
+            }
+            if (found == null || fqn.length() > found.fqn().length()) {
+                found = candidate;
+            }
+        }
+        return found;
+    }
+
+    /**
+     * The modules a use declaration takes its names from.
+     *
+     * <p>A use declaration names a module and the names it takes from it.
+     * The names may be written one by one, in a group, or with a star that
+     * takes every name of the module. The module of a name that is written
+     * on its own is the path without the name, and the module of a group
+     * is the path of the group.
+     *
+     * @param tree   the tree of the declaration
+     * @param prefix the path the declaration stands in
+     * @return the path of every module the declaration names
+     */
+    private static List<String> pathsOf(RustParser.UseTreeContext tree, String prefix) {
+        List<String> out = new ArrayList<>();
+        if (tree == null) {
+            return out;
+        }
+        String here = prefix;
+        if (tree.simplePath() != null) {
+            here = prefix.isEmpty()
+                    ? tree.simplePath().getText()
+                    : prefix + "::" + tree.simplePath().getText();
+        }
+        if (tree.STAR() != null) {
+            // A star takes every name of the module.
+            out.add(here);
+            return out;
+        }
+        if (!tree.useTree().isEmpty()) {
+            // A group takes names of the module of the group.
+            out.add(here);
+            for (RustParser.UseTreeContext nested : tree.useTree()) {
+                if (!nested.useTree().isEmpty()) {
+                    // A group inside a group names a module of its own.
+                    out.addAll(pathsOf(nested, here));
+                }
+            }
+            return out;
+        }
+        // A name that is written on its own comes from the module of the
+        // path without the name.
+        int last = here.lastIndexOf("::");
+        if (last > 0) {
+            out.add(here.substring(0, last));
+        }
+        return out;
+    }
+
+    /**
+     * The names that a use declaration binds.
+     *
+     * <p>A declaration binds the last segment of the path it names, or the
+     * name it is renamed to. A group binds the names it holds, and a star
+     * binds every name of the module - and there is no name then that could
+     * be told apart from the others.
+     *
+     * @param tree   the tree of the declaration
+     * @param prefix the path the declaration stands in
+     * @return the names the declaration binds
+     */
+    private static List<String> boundNames(RustParser.UseTreeContext tree, String prefix) {
+        List<String> out = new ArrayList<>();
+        if (tree == null) {
+            return out;
+        }
+        String here = prefix;
+        if (tree.simplePath() != null) {
+            here = prefix.isEmpty()
+                    ? tree.simplePath().getText()
+                    : prefix + "::" + tree.simplePath().getText();
+        }
+        if (tree.STAR() != null) {
+            // A star binds every name of the module: there is no name that
+            // could be told apart from the others.
+            return out;
+        }
+        if (!tree.useTree().isEmpty()) {
+            // A group binds the names it holds.
+            for (RustParser.UseTreeContext nested : tree.useTree()) {
+                out.addAll(boundNames(nested, here));
+            }
+            return out;
+        }
+        String alias = aliasOf(tree);
+        if (alias != null) {
+            out.add(alias);
+            return out;
+        }
+        String name = lastSegment(here);
+        if ("self".equals(name)) {
+            // The name "self" stands for the module of the path: the name it
+            // binds is the last segment of the path of the module.
+            name = lastSegment(here.substring(0, Math.max(0, here.length() - 6)));
+        }
+        if (!name.isEmpty()) {
+            out.add(name);
+        }
+        return out;
+    }
+
+    /** The name a use declaration renames a name to, or null when it renames none. */
+    private static String aliasOf(RustParser.UseTreeContext tree) {
+        if (tree.KW_AS() == null || tree.identifier() == null) {
+            // The underscore renames the name to nothing: it binds nothing.
+            return null;
+        }
+        return nameOf(tree.identifier());
+    }
+
+    /** The last segment of a path. */
+    private static String lastSegment(String path) {
+        if (path == null || path.isEmpty()) {
+            return "";
+        }
+        int last = path.lastIndexOf("::");
+        return last < 0 ? path : path.substring(last + 2);
+    }
+
+    /**
+     * Records the imports of the files that nothing uses.
+     *
+     * <p>A use declaration is the import of Rust. The names it binds belong
+     * to the file that declares them, and the file belongs to the first type
+     * it declares - a file of a language that has no type has no place to
+     * keep them.
+     *
+     * <p>A name is used when the file mentions it outside of the use
+     * declarations. The names are read from the parse tree and not from the
+     * text of the file, so a name that only stands in a comment or in a
+     * string is not a use.
+     *
+     * @param files    the files of the project
+     * @param builder  the builder the model is written with
+     * @param deferred the declarations that were read
+     */
+    private void recordUnusedImports(List<RustFile> files,
+                                     RustModelBuilder builder,
+                                     Deferred deferred) {
+        if (deferred.bindings.isEmpty()) {
+            return;
+        }
+        Map<String, TypeNode> ownerOfFile = new LinkedHashMap<>();
+        for (TypeNode type : builder.typesByFqn().values()) {
+            String file = type.sourceFile();
+            TypeNode known = ownerOfFile.get(file);
+            if (known == null || type.startLine() < known.startLine()) {
+                ownerOfFile.put(file, type);
+            }
+        }
+        Map<String, Set<String>> usedByFile = new LinkedHashMap<>();
+        for (RustFile file : files) {
+            usedByFile.put(file.path().toString(), identifiersOf(file));
+        }
+        for (Binding binding : deferred.bindings) {
+            String path = binding.file().path().toString();
+            TypeNode owner = ownerOfFile.get(path);
+            if (owner == null) {
+                // The file declares no type: there is no place to keep the
+                // import.
+                continue;
+            }
+            Set<String> used = usedByFile.get(path);
+            if (used != null && used.contains(binding.name())) {
+                continue;
+            }
+            owner.addUnusedImport(binding.name());
+        }
+    }
+
+    /**
+     * The names that a file mentions outside of its use declarations.
+     *
+     * @param file the file
+     * @return the names the file stands on
+     */
+    private static Set<String> identifiersOf(RustFile file) {
+        Set<String> out = new LinkedHashSet<>();
+        collectFileIdentifiers(file.tree(), out);
+        return out;
+    }
+
+    /** Collects the names that a file stands on, without its use declarations. */
+    private static void collectFileIdentifiers(ParseTree node, Set<String> out) {
+        if (node == null) {
+            return;
+        }
+        if (node instanceof RustParser.UseDeclarationContext) {
+            // A use declaration binds the names it names: they are the
+            // imports of the file and not the uses of it.
+            return;
+        }
+        if (node instanceof RustParser.LiteralExpression_Context literal) {
+            if (literal.literalExpression() != null) {
+                // A literal holds a value, not a name.
+                return;
+            }
+        }
+        if (node instanceof TerminalNode terminal) {
+            String text = terminal.getText();
+            if (isName(text)) {
+                out.add(text);
+            }
+            return;
+        }
+        for (int index = 0; index < node.getChildCount(); index++) {
+            collectFileIdentifiers(node.getChild(index), out);
+        }
+    }
+
+    // ---- the helpers ---------------------------------------------------------
+
+    /** The names a body declares. */
+    private static final class Scope {
+        private final Map<String, TypeNode> variables = new LinkedHashMap<>();
+        private final Set<String> names = new LinkedHashSet<>();
+
+        void declare(String name, TypeNode type) {
+            if (name == null || name.isBlank()) {
+                return;
+            }
+            names.add(name);
+            if (type != null) {
+                variables.put(name, type);
+            }
+        }
+
+        TypeNode typeOf(String name) {
+            return variables.get(name);
+        }
+
+        Set<String> names() {
+            return names;
+        }
+    }
+
+    /** The number of parameters of a signature. The receiver is not one. */
+    private static int arity(RustParser.FunctionParametersContext parameters) {
+        if (parameters == null) {
+            return 0;
+        }
+        return parameters.functionParam().size();
+    }
+
+    /** The name of a parameter. */
+    private static String nameOf(RustParser.FunctionParamContext parameter) {
+        if (parameter == null) {
+            return null;
+        }
+        RustParser.FunctionParamPatternContext pattern = parameter.functionParamPattern();
+        if (pattern == null) {
+            return null;
+        }
+        return patternName(pattern.pattern());
+    }
+
+    /** The name a pattern binds. */
+    private static String patternName(RustParser.PatternContext pattern) {
+        if (pattern == null) {
+            return null;
+        }
+        for (RustParser.PatternNoTopAltContext noTop : pattern.patternNoTopAlt()) {
+            String name = patternName(noTop);
+            if (name != null) {
+                return name;
+            }
+        }
+        return null;
+    }
+
+    /** The name a pattern binds. */
+    private static String patternName(RustParser.PatternNoTopAltContext pattern) {
+        if (pattern == null) {
+            return null;
+        }
+        RustParser.PatternWithoutRangeContext without = pattern.patternWithoutRange();
+        if (without == null) {
+            return null;
+        }
+        RustParser.IdentifierPatternContext identifier = without.identifierPattern();
+        if (identifier == null || identifier.identifier() == null) {
+            return null;
+        }
+        return nameOf(identifier.identifier());
+    }
+
+    /**
+     * The name of an identifier, without the raw marker.
+     *
+     * <p>Rust writes a name that is a keyword of the language with a raw
+     * marker in front of it: {@code r#use} is the name {@code use}. The
+     * marker is not part of the name, and the model holds the name itself.
+     *
+     * @param identifier the identifier as it was written
+     * @return the name the identifier carries
+     */
+    private static String nameOf(RustParser.IdentifierContext identifier) {
+        if (identifier == null) {
+            return null;
+        }
+        String text = identifier.getText();
+        return text.startsWith("r#") ? text.substring(2) : text;
+    }
+
+    /** The module a parameter type is written in. */
+    private static String qualifierOfParameter(RustParser.FunctionParamContext parameter) {
+        if (parameter == null) {
+            return null;
+        }
+        RustParser.FunctionParamPatternContext pattern = parameter.functionParamPattern();
+        if (pattern == null) {
+            return null;
+        }
+        return RustTypeReader.qualifier(pattern.type_());
+    }
+
+    /** The module a path is written in. */
+    private static String qualifierOfPath(RustParser.TypePathContext path) {
+        if (path == null) {
+            return null;
+        }
+        List<RustParser.TypePathSegmentContext> segments = path.typePathSegment();
+        if (segments.size() < 2) {
+            return null;
+        }
+        StringBuilder qualifier = new StringBuilder();
+        for (int i = 0; i < segments.size() - 1; i++) {
+            if (i > 0) {
+                qualifier.append("::");
+            }
+            qualifier.append(RustTypeReader.simpleName(segments.get(i).getText()));
+        }
+        return qualifier.toString();
+    }
+
+    /** The module a path is written in. */
+    private static String qualifierOfPath(RustParser.PathInExpressionContext path) {
+        if (path == null) {
+            return null;
+        }
+        List<RustParser.PathExprSegmentContext> segments = path.pathExprSegment();
+        if (segments.size() < 2) {
+            return null;
+        }
+        StringBuilder qualifier = new StringBuilder();
+        for (int i = 0; i < segments.size() - 1; i++) {
+            if (i > 0) {
+                qualifier.append("::");
+            }
+            qualifier.append(RustTypeReader.simpleName(segments.get(i).getText()));
+        }
+        return qualifier.toString();
+    }
+
+    /** The name a path stands for. */
+    private static String nameOf(RustParser.PathInExpressionContext path) {
+        if (path == null) {
+            return null;
+        }
+        List<RustParser.PathExprSegmentContext> segments = path.pathExprSegment();
+        if (segments.isEmpty()) {
+            return null;
+        }
+        RustParser.PathIdentSegmentContext last = segments.get(segments.size() - 1).pathIdentSegment();
+        return last == null ? null : RustTypeReader.simpleName(last.getText());
+    }
+
+    /** The name a path stands for. */
+    private static String nameOf(RustParser.PathExpressionContext path) {
+        if (path == null) {
+            return null;
+        }
+        RustParser.PathInExpressionContext in = path.pathInExpression();
+        if (in != null) {
+            return nameOf(in);
+        }
+        return null;
+    }
+
+    /** The name a path stands for. */
+    private static String nameOf(RustParser.SimplePathContext path) {
+        if (path == null) {
+            return null;
+        }
+        List<RustParser.SimplePathSegmentContext> segments = path.simplePathSegment();
+        if (segments.isEmpty()) {
+            return null;
+        }
+        return RustTypeReader.simpleName(segments.get(segments.size() - 1).getText());
+    }
+
+    /** The name an expression stands for, when it is a name on its own. */
+    private static String nameOf(RustParser.ExpressionContext expression) {
+        if (expression instanceof RustParser.PathExpression_Context path) {
+            return nameOf(path.pathExpression());
+        }
+        return null;
+    }
+
+    /** The names of the type parameters a generic declaration carries. */
+    private static List<String> typeParameterNames(RustParser.GenericParamsContext parameters) {
+        List<String> out = new ArrayList<>();
+        if (parameters == null) {
+            return out;
+        }
+        for (RustParser.GenericParamContext parameter : parameters.genericParam()) {
+            RustParser.TypeParamContext type = parameter.typeParam();
+            if (type != null && type.identifier() != null) {
+                out.add(nameOf(type.identifier()));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The visibility of a declaration.
+     *
+     * <p>Rust has three levels. A declaration that is written {@code pub} is
+     * visible to everyone, a declaration that is written {@code pub(crate)},
+     * {@code pub(super)} or {@code pub(in path)} is visible to the crate, and
+     * a declaration that says nothing is visible to the module that holds
+     * it.
+     */
+    private static Visibility visibilityOf(RustParser.VisibilityContext visibility) {
+        if (visibility == null) {
+            return Visibility.PRIVATE;
+        }
+        if (visibility.LPAREN() == null) {
+            return Visibility.PUBLIC;
+        }
+        return Visibility.PACKAGE;
+    }
+
+    /** Whether a declaration is visible to everyone. */
+    private static boolean isPublic(RustParser.VisibilityContext visibility) {
+        return visibility != null && visibility.LPAREN() == null;
+    }
+
+    /**
+     * Whether a member builds a type.
+     *
+     * <p>Rust has no keyword for a constructor, but the convention of naming
+     * it {@code new} is followed everywhere, and the core treats a
+     * constructor apart from an ordinary member.
+     */
+    private static boolean isConstructor(String name, TypeNode owner) {
+        return owner != null && "new".equals(name);
+    }
+
+    /** The qualified name a call that was not resolved is given. */
+    private static String guessFqn(MemberContext context, String name, int arity) {
+        return context.packageNode().fqn() + "." + name + "(" + arity + ")";
+    }
+
+    /** Adds the normalised hashes of the lines of a body. */
+    private static void addLineHashes(BehaviouralNode member, List<String> lines, int start, int end) {
+        if (lines.isEmpty() || start < 1 || end > lines.size() || end < start) {
+            return;
+        }
+        for (String signature : LineSignature.ofBody(lines.subList(start - 1, end))) {
+            member.addSourceLineHash(signature);
+        }
+    }
+
+    /**
+     * The deepest nesting of the control structures of a body.
+     *
+     * <p>A body without any control structure has a depth of zero, and a
+     * control structure that stands on its own has a depth of one.
+     */
+    private static int nestingOf(ParseTree node) {
+        Nesting counter = new Nesting();
+        counter.visit(node, 0);
+        return counter.maxNesting;
+    }
+
+    /** The counter of the nesting of one body. */
+    private static final class Nesting {
+        private int maxNesting;
+
+        void visit(ParseTree node, int depth) {
+            if (node == null) {
+                return;
+            }
+            int here = depth;
+            if (node instanceof RustParser.IfExpressionContext
+                    || node instanceof RustParser.IfLetExpressionContext
+                    || node instanceof RustParser.MatchExpressionContext
+                    || node instanceof RustParser.InfiniteLoopExpressionContext
+                    || node instanceof RustParser.PredicateLoopExpressionContext
+                    || node instanceof RustParser.PredicatePatternLoopExpressionContext
+                    || node instanceof RustParser.IteratorLoopExpressionContext) {
+                here = depth + 1;
+            }
+            if (here > maxNesting) {
+                maxNesting = here;
+            }
+            for (int i = 0; i < node.getChildCount(); i++) {
+                visit(node.getChild(i), here);
+            }
+        }
+    }
+
+    // ---- the errors ----------------------------------------------------------
+
+    /** Collects the syntax errors of a file. */
+    private static final class CollectingErrorListener extends BaseErrorListener {
+        private final List<String> errors = new ArrayList<>();
+
+        @Override
+        public void syntaxError(Recognizer<?, ?> recognizer,
+                                Object offendingSymbol,
+                                int line,
+                                int charPositionInLine,
+                                String msg,
+                                RecognitionException e) {
+            errors.add(line + ":" + charPositionInLine + " " + msg);
+        }
+    }
+}
