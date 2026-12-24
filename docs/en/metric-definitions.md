@@ -3708,6 +3708,72 @@ together with: "test.test_importlib.FactoryTests" 73 of them, "test.test_concurr
 39, "PEP3147Tests" 29 and "AnyDBMTestCase" 28. **Not one edge of the corpus is gone**, and the 341 new reference
 edges stand to "unittest.TestCase" as well.
 
+**The twenty-second round: the class that is built at run time carries its ancestors, and the tuple of the
+bases is read place by place.** A class may be built at run time - "type(name, (Mixin, TestCase), {...})" or
+"types.new_class(name, bases)" - and the class that comes out of it inherits from the classes the call names.
+Two things were still wrong about it, and the standard library showed both of them.
+
+The first one is the ancestors. The class that comes out of the call has the bases in its method resolution
+order, and the ancestors of a base are in it as well: a mixin that derives from another mixin has that
+ancestor in the method resolution order of the class that comes out of the call. The resolver held the classes
+that are put together with each other beside the class itself, so the body of the ancestor reached nothing.
+The standard library of Python 3.15 holds **97** calls of such a body, and every one of them was a gap of the
+model.
+
+The second one is the tuple of the bases. The bases are written as a tuple, and every place of the tuple holds
+one class. A helper that is called with several classes gives its parameter one class at a time, and those
+classes are the bases of classes that are built one after the other: they are not the bases of one class, and
+they are not put together with each other. A body may write a name down more than once as well: the helper of
+the standard library that builds the class of the tests writes "base = unittest.TestCase" down and writes
+"base = base[kind]" down as well, and the frontend that reads only the last value holds no class for the
+second place of the tuple. The frontend read the tuple as one list of classes and put every one of them
+together with every other one, so the classes of one place were put together with each other: the model held
+relations that are not there. The validator of the abstract methods of "test/test_collections.py" is called
+with seventeen different classes, and the model held **272** relations between the seventeen of them.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured -
+and it was measured twice on the same machine, with the only difference being the state of the code:
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 15 410 | **15 410** |
+| the members of the model | 78 851 | **78 851** |
+| the attributes of the types | 20 318 | **20 318** |
+| the attributes that belong to the class | 9 517 | **9 517** |
+| the complexity of all the members | 250 562 | **250 562** |
+| the lines of code | 790 439 | **790 439** |
+| edges of the model | 248 826 | **248 998** |
+| the type references | 12 203 | **12 203** |
+| references in total | 362 852 | **362 868** |
+| unresolved | 849 | 752 |
+| findings | 23 801 | **23 801** |
+| the exposed state criterion | 200 | **200** |
+| QDI | 53272.95 | **53272.95** |
+
+The **gaps** fall by **97** and the **references** rise by **16**: the calls that the ancestors of the mixins
+make now reach the members of the class the mixin is put together with. Every one of the 97 gaps is a call of
+a body of the tests of the standard library, and not one gap of the corpus is new.
+
+The **ancestors** carry the relation with them ("addRuntimeSibling", PythonResolver.java:6896-6925): the
+classes that are put together at run time are put together with the ancestors of the class as well, for the
+class that comes out of the call has them in its method resolution order.
+
+The **tuple of the bases** is read place by place ("linkRuntimeClasses", PythonFrontend.java:1790-1851;
+`runtimeBases`, :1907-1946; `combine`, :1950-1987; `runtimeBase`, :1998-2069;
+`parameterValues`, :2120-2166): the classes that may stand in the same place are the alternatives of
+that place, and the classes of two places are put together with each other. A name that the body writes down
+more than once is read every time ("writtenValues", :2071-2118), and the helper of the standard library holds
+the class of the tests in the second place of the tuple again.
+
+The **edges of the calls** go from 113 285 to **113 383**: 98 of them are new, and every one of them stands to
+a member of "unittest.TestCase" - "assertEqual" 26 times, "assertRaises" 22, "assertIsNone" 9, "assertGreater"
+7, "skipTest" 5, "assertIn" 5, "assertIsNotNone" 4, "assertHasAttr" 4, "assertIsSubclass" 3, "assertIs" 2,
+"addCleanup" 2, "assertWarns" 2, and one each of "__init__", "addClassCleanup", "assertFalse",
+"assertIsInstance", "assertTrue" and "enterContext". The reference edges go from 57 833 to **57 907**. **Not
+one edge of the corpus is gone**, and the one wrong edge that the flat reading of the tuple had drawn - the
+call "f.close()" of the test of the standard library standing to the "close" of the class "Coroutine", which
+is no relation of any two classes of the corpus - is gone as well.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
