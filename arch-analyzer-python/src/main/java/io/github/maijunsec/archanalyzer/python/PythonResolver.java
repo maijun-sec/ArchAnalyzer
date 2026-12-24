@@ -429,6 +429,28 @@ final class PythonResolver {
     private final Map<String, Map<String, Set<String>>> bodyNames =
             new LinkedHashMap<>();
 
+    /**
+     * The members of the project, by the file they live in and by the
+     * path they stand at in the module.
+     *
+     * <p>The path of a member says where it stands in the module: the name
+     * of the class that owns it comes first. The path tells the frontend
+     * which member holds the body of a member: the body of a class that a
+     * body declares stands in the body of the member that holds it.
+     */
+    private final Map<String, Map<String, BehaviouralNode>> membersByPath =
+            new LinkedHashMap<>();
+
+    /**
+     * The path of the member that holds the class that a body declares,
+     * by the qualified name of the class.
+     *
+     * <p>The path is the path of the member within the module, and the
+     * member that holds the body of the class is the one that holds the
+     * scope of the free names of that body.
+     */
+    private final Map<String, String> holderPathByType = new LinkedHashMap<>();
+
     PythonResolver(PythonModelBuilder builder) {
         this.builder = builder;
     }
@@ -466,6 +488,8 @@ final class PythonResolver {
     void index() {
         typesBySimpleName.clear();
         methodsBySimpleName.clear();
+        membersByPath.clear();
+        holderPathByType.clear();
         for (TypeNode type : builder.types().values()) {
             typesBySimpleName.computeIfAbsent(type.simpleName(), k -> new ArrayList<>())
                     .add(type);
@@ -473,7 +497,120 @@ final class PythonResolver {
         for (BehaviouralNode method : builder.methods().values()) {
             methodsBySimpleName.computeIfAbsent(method.simpleName(), k -> new ArrayList<>())
                     .add(method);
+            membersByPath.computeIfAbsent(method.sourceFile(), k -> new LinkedHashMap<>())
+                    .putIfAbsent(pathOf(method), method);
         }
+        indexHolders();
+    }
+
+    /**
+     * Reads the member that holds the class that a body declares.
+     *
+     * <p>A class that a body declares stands in the body of the member
+     * that holds it, and the scope of the free names of the body of that
+     * class is the scope of that member. The holder is a member of the
+     * module, unless the class declares a class of its own: the holder is
+     * then a class, and the member that holds the body is the one that
+     * holds that class.
+     */
+    private void indexHolders() {
+        for (Map<String, Map<String, TypeNode>> byFile : localClasses.values()) {
+            for (Map.Entry<String, Map<String, TypeNode>> byHolder : byFile.entrySet()) {
+                for (TypeNode type : byHolder.getValue().values()) {
+                    holderPathByType.put(type.fqn(), byHolder.getKey());
+                }
+            }
+        }
+        for (Map.Entry<String, String> holder : new ArrayList<>(holderPathByType.entrySet())) {
+            TypeNode type = builder.typeByFqn(holder.getKey());
+            if (type == null) {
+                continue;
+            }
+            holderPathByType.put(holder.getKey(),
+                    memberPathOf(holder.getValue(), type.sourceFile(),
+                            new LinkedHashSet<>()));
+        }
+    }
+
+    /**
+     * The path of the member that holds the body of a class.
+     *
+     * <p>The holder of a class that a body declares is a member, unless
+     * the class declares a class of its own: the holder is then a class,
+     * and the member that holds the body is the one that holds that class.
+     *
+     * @param holder   the path of the holder, as the facts give it
+     * @param file     the file the class lives in
+     * @param visiting the paths that are already on the way
+     * @return the path of the member that holds the body, or null when the
+     *         module holds the body
+     */
+    private String memberPathOf(String holder, String file, Set<String> visiting) {
+        if (holder == null || !visiting.add(holder)) {
+            return null;
+        }
+        TypeNode holderType = typeOfPath(holder, file);
+        if (holderType == null) {
+            // The holder is a member of the module.
+            return holder;
+        }
+        return memberPathOf(holderPathByType.get(holderType.fqn()), file, visiting);
+    }
+
+    /**
+     * The class that stands at the path in the file.
+     *
+     * <p>The path of a class is the name it is declared under in the
+     * module: the class "Line" that the body of "total" declares stands at
+     * the path "Order.total.Line".
+     *
+     * @param path the path of the class
+     * @param file the file the class lives in
+     * @return the class, or null when no class stands at that path
+     */
+    private TypeNode typeOfPath(String path, String file) {
+        if (path == null) {
+            return null;
+        }
+        for (TypeNode type : typesBySimpleName.getOrDefault(path, List.of())) {
+            if (file == null || file.equals(type.sourceFile())) {
+                return type;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The member that stands at the path in the file.
+     *
+     * @param file the file the member lives in
+     * @param path the path of the member
+     * @return the member, or null when no member stands at that path
+     */
+    private BehaviouralNode memberByPath(String file, String path) {
+        Map<String, BehaviouralNode> byPath = membersByPath.get(file);
+        return byPath == null ? null : byPath.get(path);
+    }
+
+    /**
+     * The path of the member within its module.
+     *
+     * <p>The path carries the name of the class that owns the member: the
+     * member "helper" of the body of "run" of the class "Order" is the
+     * member "Order.run.helper". The name of a class that a body declares
+     * carries the name of the member that holds it, and the path of a
+     * member of that class carries it as well.
+     *
+     * @param member the member
+     * @return the path of the member
+     */
+    private static String pathOf(BehaviouralNode member) {
+        String name = member.simpleName();
+        TypeNode owner = member.owner();
+        if (owner == null || name == null) {
+            return name;
+        }
+        return owner.simpleName() + "." + name;
     }
 
     /**
@@ -4847,6 +4984,125 @@ final class PythonResolver {
         return resolvePath(path, context, visiting, null);
     }
 
+    /**
+     * The type of the object a call or an access is made on, when the
+     * receiver is the name of the body that holds it.
+     *
+     * <p>A method binds its receiver: the first parameter of the method is
+     * the receiver, and the class that declares the method is the type of
+     * it. A method that binds no receiver - "def run(helper, value)" -
+     * leaves the name "self" free: the name belongs to the body that holds
+     * the method, and the object it stands for is the one of that body.
+     *
+     * @param context the member the call or the access stands in
+     * @return the type of the receiver, or null when the model cannot say
+     */
+    private TypeNode receiverType(MethodContext context) {
+        return scopeType(context.method(), new LinkedHashSet<>());
+    }
+
+    /**
+     * The type of the object the free names of a body stand for.
+     *
+     * <p>A body binds the names it uses: a parameter, a variable, a class
+     * that it declares and a definition that it declares. A member that
+     * binds no receiver - "def run(helper, value)" - leaves the name
+     * "self" free: the name belongs to the body that holds the member, and
+     * the object it stands for is the one of that body.
+     *
+     * <p>The body that holds a member is the body of the member that holds
+     * it: a class that a body declares stands in the body of that member,
+     * and a definition that a body declares stands in it as well. The scope
+     * of a member that binds a receiver is the class that declares it, and
+     * the scope of a member that binds no receiver is the scope of the
+     * member that holds it.
+     *
+     * <p>The body of a class of the module is held by the module, and the
+     * model cannot say what the free names of the module stand for.
+     *
+     * @param member   the member the body belongs to
+     * @param visiting the members that are already on the way
+     * @return the type of the scope, or null when the model cannot say
+     */
+    private TypeNode scopeType(BehaviouralNode member, Set<String> visiting) {
+        if (member == null) {
+            return null;
+        }
+        if (bindsReceiver(member)) {
+            // The member binds the receiver: the class that declares it is
+            // the type of the object.
+            return member.owner();
+        }
+        BehaviouralNode scope = scopeOf(member);
+        if (scope == null || !visiting.add(scope.fqn())) {
+            // The body stands in the module, or the chain of the scopes is
+            // a loop: the model cannot say what the free names stand for.
+            return null;
+        }
+        return scopeType(scope, visiting);
+    }
+
+    /**
+     * Whether the member binds the receiver of its body.
+     *
+     * <p>A method binds its receiver: the first parameter of the method is
+     * the receiver, and the class that declares the method is the type of
+     * it. A method that binds no receiver - "def run(helper, value)" -
+     * leaves the name "self" free, and a function of a module binds none.
+     *
+     * @param member the member
+     * @return whether the member binds a receiver
+     */
+    private static boolean bindsReceiver(BehaviouralNode member) {
+        return member.owner() != null && !member.isStatic();
+    }
+
+    /**
+     * The member whose body holds the body of the member.
+     *
+     * <p>A definition that a body declares stands in the body of the member
+     * that holds it: the definition "helper" of the body of "run" of the
+     * class "Order" stands in the body of "run". A class that a body
+     * declares stands in the body of the member that holds it as well: the
+     * class "Line" that the body of "total" declares stands in the body of
+     * "total".
+     *
+     * <p>A method of a class of the module stands in the body of its
+     * class, and the body of a class of the module is held by the module.
+     * The scope of such a method is null.
+     *
+     * @param member the member
+     * @return the member that holds the body, or null when the module holds
+     *         the body
+     */
+    private BehaviouralNode scopeOf(BehaviouralNode member) {
+        String name = member.simpleName();
+        String path = pathOf(member);
+        if (name != null && name.indexOf('.') > 0) {
+            // A definition that a body declares: the name carries the name
+            // of the member that holds it, and the path of the member is
+            // the path of the holder without the name of the definition.
+            int dot = path.lastIndexOf('.');
+            return dot < 0
+                    ? null
+                    : memberByPath(member.sourceFile(), path.substring(0, dot));
+        }
+        TypeNode owner = member.owner();
+        if (owner == null) {
+            // A function of the module: the module holds its body.
+            return null;
+        }
+        String holder = owner.fqn() == null
+                ? null
+                : holderPathByType.get(owner.fqn());
+        if (holder == null) {
+            // A class of the module: the module holds the body of its
+            // class.
+            return null;
+        }
+        return memberByPath(member.sourceFile(), holder);
+    }
+
     private Owner resolvePath(String path,
                               MethodContext context,
                               Set<String> visiting,
@@ -4860,7 +5116,7 @@ final class PythonResolver {
         Owner current;
         String head = segments[0];
         if ("self".equals(head)) {
-            current = Owner.of(context.enclosingType());
+            current = Owner.of(receiverType(context));
         } else if ("cls".equals(head)) {
             // "cls" is the class of the method in a class method, and the
             // parameter of the method when the method takes one: the
