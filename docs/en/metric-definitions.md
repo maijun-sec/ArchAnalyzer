@@ -3774,6 +3774,38 @@ one edge of the corpus is gone**, and the one wrong edge that the flat reading o
 call "f.close()" of the test of the standard library standing to the "close" of the class "Coroutine", which
 is no relation of any two classes of the corpus - is gone as well.
 
+**The twenty-third round: the metadata that the data model of Python writes on the objects was a gap of the model.** The interpreter writes metadata on the objects: the annotations, the slots, the weak reference and the abstract methods of a class, the type parameters and the bases the class was built with, the code, the globals, the defaults and the closure of a function, and the code and the frame of a generator. The project does not write them down, so the model holds no attribute for them, and the frontend reported every reading of them as a gap of the model.
+
+The standard library of Python 3.15 holds **281** gaps of the attributes, and **106** of them are of this kind: the metadata of a class in **79** of them ("__annotations__" 20, "__type_params__" 15, "__abstractmethods__" 12, "__slots__" 9, "__weakref__" 9, "__parameters__" 6, "__static_attributes__" 6, "__orig_bases__" 2), the metadata of a function in **21** ("__code__" 4, "__globals__" 4, "__objclass__" 4, "__defaults__" 3, "__kwdefaults__" 3, "__closure__" 2, "__func__" 1) and the metadata of a generator in **6** ("gi_code" 2, "gi_frame" 2, "cr_frame" 2).
+
+There is one fact of the language behind these numbers. A reading of an attribute is a gap only when the frontend knows what the owner is: a body that reads "Shape.__annotations__" knows the owner, for "Shape" is a class of the project, and a body that reads "given.__code__" knows nothing about "given" unless the call site hands over an object of the project. The sample of the regression test says so: the helper of the sample is called with an object of the project ("read(callback)"), and the reading of a helper that nobody calls is no gap at all - not because the model holds the attribute, but because the frontend never learned what the owner is.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and it was measured twice on the same machine, with the only difference being the state of the code:
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 15 410 | **15 410** |
+| the members of the model | 78 851 | **78 851** |
+| the attributes of the types | 20 318 | **20 310** |
+| the attributes that belong to the class | 9 517 | **9 517** |
+| the complexity of all the members | 250 562 | **250 562** |
+| the lines of code | 790 439 | **790 439** |
+| edges of the model | 248 998 | **248 989** |
+| the type references | 12 203 | **12 203** |
+| references in total | 362 868 | **362 987** |
+| unresolved | 752 | 646 |
+| findings | 23 801 | **23 806** |
+| the exposed state criterion | 200 | **200** |
+| QDI | 53272.95 | **53291.47** |
+
+The **gaps** fall by **106** and the **references** rise by **119**: the reading of the metadata of the language is a reference now, and it is counted as resolved. The gaps of the attributes go from 281 to **175**, and the probe that names every gap of the corpus says the same thing: **104** places are closed and not one gap is new. (The two counts differ because the probe names a place by the kind, the file, the line and the symbol, and two gaps of "pydoc.py" stand on one line each.)
+
+The **edges of the attributes** go from 45 583 to **45 574**: the nine that are gone are the ones that stood to the metadata of the language - the annotations of a class, the type parameters of a class, the code and the state of a generator and the annotation of a function - and not one is new. The **attributes of the types** fall by **8**: seven types held an attribute that the model had made for them, for the class read its own metadata and the frontend made a field for it so that the access could stand on something. The language writes that metadata, so the model holds no field for it now, and the access stands on the type itself.
+
+The **findings** go from 23 801 to **23 806**: the data classes are 999 and not 1000, the feature envy is 128 and not 121, and the middle men are 487 and not 488.
+
+The **fix** is three sets in the resolver ("CLASS_ATTRIBUTES", PythonResolver.java:6664; "FUNCTION_ATTRIBUTES", :6686; "GENERATOR_ATTRIBUTES", :6698) and one line in "isBuiltinAttributeOf" (:6743): the attributes that the language writes are answered as the attributes that were known before were answered. The regression test is PythonDataModelAttributeTest (2 cases); with the fix reverted both of them fail, and with the fix both are green.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
