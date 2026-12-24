@@ -888,7 +888,7 @@ public final class PythonFrontend implements SourceFrontend {
                            List<PythonResolver.MethodContext> contexts) {
         linkInheritance(sourced, modules, builder, resolver);
         linkFieldTypes(sourced, packages, modules, builder, resolver);
-        linkMembers(contexts, builder, resolver);
+        linkMembers(sourced, contexts, builder, resolver);
     }
 
     /**
@@ -1667,7 +1667,8 @@ public final class PythonFrontend implements SourceFrontend {
     }
 
     /** The types, the accesses and the calls of the members. */
-    private void linkMembers(List<PythonResolver.MethodContext> contexts,
+    private void linkMembers(List<Sourced> sourced,
+                             List<PythonResolver.MethodContext> contexts,
                              PythonModelBuilder builder,
                              PythonResolver resolver) {
         // The classes that rely on an ancestor the model does not hold are
@@ -1677,6 +1678,11 @@ public final class PythonFrontend implements SourceFrontend {
         // The classes that a decorator gives attributes to are known before
         // the bodies are read as well.
         markDynamicClasses(contexts, resolver);
+        // The classes that are put together at run time are known before
+        // the bodies are read as well: a class that a body builds at run
+        // time has, at run time, the members of the classes it is put
+        // together with.
+        linkRuntimeClasses(sourced, contexts, resolver);
         // The signature of every member is linked first. A body may read
         // what a function that is written further down returns, so the
         // return types of the whole project have to be known before the
@@ -1714,6 +1720,25 @@ public final class PythonFrontend implements SourceFrontend {
     }
 
     /**
+     * The place a name is written in: the body of a member of the project
+     * or the body of a module.
+     *
+     * @param file    the file the name is written in
+     * @param context the member the name stands in, null when the name is
+     *                written in the body of the module
+     * @param globals the variables of the module, by name, null when the
+     *                name is written in the body of a member
+     */
+    private record RuntimeScope(String file,
+                                PythonResolver.MethodContext context,
+                                Map<String, PythonFacts.Var> globals) {
+    }
+
+    /** A call of the project, with the place it stands in. */
+    private record RuntimeCall(RuntimeScope scope, PythonFacts.Call call) {
+    }
+
+    /**
      * The classes that rely on an ancestor the model does not hold.
      *
      * <p>A class may call a method of its ancestor: "super().init(...)"
@@ -1730,6 +1755,415 @@ public final class PythonFrontend implements SourceFrontend {
      * @param contexts the members of the project
      * @param resolver the resolver that holds the classes
      */
+
+    /**
+     * The classes that are put together at run time.
+     *
+     * <p>A body may build a class at run time: "type(name, bases, ns)" and
+     * "types.new_class(name, bases)" build one. The bases of that class are
+     * put together at run time, and every one of them has, at run time, the
+     * members of the other ones.
+     *
+     * <p>A test of the standard library is often written as a mixin: a class
+     * that holds the tests and names no base class at all. The mixin is put
+     * together with the class of the tests at run time, and the member it
+     * calls is the one of that class.
+     *
+     * @param contexts the members of the project
+     * @param resolver the resolver that holds the classes
+     */
+    private void linkRuntimeClasses(List<Sourced> sourced,
+                                    List<PythonResolver.MethodContext> contexts,
+                                    PythonResolver resolver) {
+        // The calls are held by the name of the member they reach, so that
+        // the call sites of a member are found without looking at every
+        // call of the project.
+        Map<String, List<RuntimeCall>> byName = new LinkedHashMap<>();
+        for (Sourced file : sourced) {
+            RuntimeScope scope = new RuntimeScope(file.file().path(), null,
+                    globalsOf(file));
+            for (PythonFacts.Call call : file.file().calls()) {
+                String name = call.name();
+                if (name == null || name.isBlank()) {
+                    continue;
+                }
+                byName.computeIfAbsent(name, k -> new ArrayList<>())
+                        .add(new RuntimeCall(scope, call));
+            }
+        }
+        for (PythonResolver.MethodContext context : contexts) {
+            PythonFacts.Callable callable = context.callable();
+            if (callable == null || context.method() == null) {
+                continue;
+            }
+            RuntimeScope scope = new RuntimeScope(context.method().sourceFile(),
+                    context, null);
+            for (PythonFacts.Call call : callable.calls()) {
+                String name = call.name();
+                if (name == null || name.isBlank()) {
+                    continue;
+                }
+                byName.computeIfAbsent(name, k -> new ArrayList<>())
+                        .add(new RuntimeCall(scope, call));
+            }
+        }
+        for (List<RuntimeCall> sites : byName.values()) {
+            for (RuntimeCall site : sites) {
+                if (!isClassCreation(site.call())) {
+                    continue;
+                }
+                List<String> arguments = site.call().arguments();
+                if (arguments.size() < 2) {
+                    continue;
+                }
+                List<TypeNode> bases = runtimeBases(arguments.get(1),
+                        site.scope(), byName, resolver, new LinkedHashSet<>(), 0);
+                for (TypeNode base : bases) {
+                    for (TypeNode sibling : bases) {
+                        if (!base.fqn().equals(sibling.fqn())) {
+                            resolver.addRuntimeSibling(base.fqn(),
+                                    sibling.fqn());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * The variables of the body of a module.
+     *
+     * @param file the module
+     * @return the variables, by name, never null
+     */
+    private static Map<String, PythonFacts.Var> globalsOf(Sourced file) {
+        Map<String, PythonFacts.Var> out = new LinkedHashMap<>();
+        for (PythonFacts.Global global : file.file().globals()) {
+            out.put(global.name(), new PythonFacts.Var(global.name(),
+                    global.type(), global.value(), null, null, global.line()));
+        }
+        return out;
+    }
+
+    /**
+     * Whether a call builds a class at run time.
+     *
+     * <p>The builtin "type" builds a class when it is given three
+     * arguments: "type(name, bases, namespace)". The function
+     * "types.new_class" builds one when it is given a name and the bases.
+     *
+     * @param call the call
+     * @return whether the call builds a class
+     */
+    private static boolean isClassCreation(PythonFacts.Call call) {
+        String name = call.name();
+        if (name == null) {
+            return false;
+        }
+        String owner = call.owner();
+        boolean plain = owner == null || owner.isBlank();
+        if ("type".equals(name) && plain && call.args() == 3) {
+            return true;
+        }
+        if ("new_class".equals(name) && call.args() >= 2
+                && (plain || "types".equals(owner))) {
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * The classes that an expression names as the bases of a class.
+     *
+     * <p>The bases are written as a tuple: "(Mixin, TestCase)". The tuple
+     * may be put together out of several ones: "(Mixin,) + (TestCase,)". A
+     * name of the tuple may hold it: "bases = (Mixin, TestCase)".
+     *
+     * @param expression the expression, as it was written
+     * @param scope      the place the expression stands in
+     * @param calls      the calls of the project, by the name of the member
+     *                   they reach
+     * @param resolver   the resolver that holds the classes
+     * @param visiting   the members that are already on the way
+     * @param depth      how deep the walk is
+     * @return the classes, never null
+     */
+    private List<TypeNode> runtimeBases(String expression,
+                                        RuntimeScope scope,
+                                        Map<String, List<RuntimeCall>> calls,
+                                        PythonResolver resolver,
+                                        Set<String> visiting,
+                                        int depth) {
+        if (expression == null || expression.isBlank() || depth > 6) {
+            return List.of();
+        }
+        String text = expression.trim();
+        List<String> parts = splitTopLevel(text, '+');
+        if (parts.size() > 1) {
+            // The tuple is put together out of several ones.
+            List<TypeNode> out = new ArrayList<>();
+            for (String part : parts) {
+                out.addAll(runtimeBases(part, scope, calls, resolver,
+                        visiting, depth + 1));
+            }
+            return out;
+        }
+        List<String> elements = tupleElements(text);
+        if (elements != null) {
+            List<TypeNode> out = new ArrayList<>();
+            for (String element : elements) {
+                out.addAll(runtimeBases(element, scope, calls, resolver,
+                        visiting, depth + 1));
+            }
+            return out;
+        }
+        return runtimeBase(text, scope, calls, resolver, visiting, depth);
+    }
+
+    /**
+     * The classes that a name names as the bases of a class.
+     *
+     * <p>The name may be a variable of the body, and the variable holds the
+     * tuple of the bases. It may be a parameter of the member, and the
+     * parameter holds the tuple of the bases when the call site gives one,
+     * or when the parameter has a default that says so. It may be the name
+     * of a class of the project.
+     *
+     * @param name      the name, as it was written
+     * @param scope     the place the name stands in
+     * @param calls     the calls of the project, by the name of the member
+     *                  they reach
+     * @param resolver  the resolver that holds the classes
+     * @param visiting  the members that are already on the way
+     * @param depth     how deep the walk is
+     * @return the classes, never null
+     */
+    private List<TypeNode> runtimeBase(String name,
+                                       RuntimeScope scope,
+                                       Map<String, List<RuntimeCall>> calls,
+                                       PythonResolver resolver,
+                                       Set<String> visiting,
+                                       int depth) {
+        if (!isPlainName(name)) {
+            // The expression is not a name, and the model holds no name
+            // for it.
+            return List.of();
+        }
+        PythonFacts.Var variable = null;
+        if (scope.context() != null) {
+            variable = scope.context().variables().get(name);
+        } else if (scope.globals() != null) {
+            variable = scope.globals().get(name);
+        }
+        if (variable != null && variable.value() != null
+                && !variable.value().isBlank()) {
+            return runtimeBases(variable.value(), scope, calls, resolver,
+                    visiting, depth + 1);
+        }
+        if (scope.context() != null) {
+            PythonFacts.Param parameter =
+                    parameterNamed(scope.context().callable(), name);
+            if (parameter != null) {
+                if (parameter.defaultValue() != null
+                        && !parameter.defaultValue().isBlank()) {
+                    return runtimeBases(parameter.defaultValue(), scope, calls,
+                            resolver, visiting, depth + 1);
+                }
+                // The call sites of the member say what the parameter holds.
+                return parameterValues(scope, name, calls, resolver, visiting,
+                        depth, parameterIndex(scope.context().callable(),
+                                name));
+            }
+            String receiver = scope.context().callable().receiver();
+            if (name.equals(receiver) && scope.context().enclosingType() == null) {
+                // The first parameter of a function of a module is the
+                // receiver of the body when the function names it "self"
+                // or "cls": "def specialize_class(cls, ...)" holds the
+                // class it is given in the parameter "cls". The member
+                // holds no parameter of that name, and the call sites say
+                // what the name holds.
+                return parameterValues(scope, name, calls, resolver, visiting,
+                        depth, 0);
+            }
+        }
+        PythonResolver.Module module = resolver.moduleByFile(scope.file());
+        TypeNode type = module == null
+                ? null
+                : resolver.resolveBaseType(name, module);
+        return type == null ? List.of() : List.of(type);
+    }
+
+    /**
+     * The classes that the call sites of a member give to a parameter.
+     *
+     * <p>A parameter of a member holds what the call sites give it: a
+     * helper that builds a class with the class it is given holds that
+     * class, and the classes that are put together with it at run time are
+     * the ones the call sites name.
+     *
+     * @param scope    the member the parameter belongs to
+     * @param name     the name of the parameter
+     * @param calls    the calls of the project, by the name of the member
+     *                 they reach
+     * @param resolver the resolver that holds the classes
+     * @param visiting the members that are already on the way
+     * @param depth    how deep the walk is
+     * @return the classes, never null
+     */
+    private List<TypeNode> parameterValues(
+            RuntimeScope scope,
+            String name,
+            Map<String, List<RuntimeCall>> calls,
+            PythonResolver resolver,
+            Set<String> visiting,
+            int depth,
+            int index) {
+        List<TypeNode> out = new ArrayList<>();
+        if (scope.context() == null || scope.context().method() == null) {
+            return out;
+        }
+        BehaviouralNode member = scope.context().method();
+        if (index < 0) {
+            return out;
+        }
+        if (!visiting.add(member.fqn() + "#" + index)) {
+            // The member calls itself: the walk ends here.
+            return out;
+        }
+        for (RuntimeCall site : calls.getOrDefault(member.simpleName(),
+                List.of())) {
+            BehaviouralNode callee = calleeOf(site, resolver);
+            if (callee == null || !callee.fqn().equals(member.fqn())) {
+                continue;
+            }
+            List<String> arguments = site.call().arguments();
+            if (index >= arguments.size()) {
+                // The call site gives the parameter nothing: the parameter
+                // holds the value of its default.
+                continue;
+            }
+            out.addAll(runtimeBases(arguments.get(index), site.scope(), calls,
+                    resolver, visiting, depth + 1));
+        }
+        return out;
+    }
+
+    /**
+     * The member that a call reaches.
+     *
+     * @param site     the call and the place it stands in
+     * @param resolver the resolver that holds the members
+     * @return the member the call reaches, or null when it reaches none
+     */
+    private static BehaviouralNode calleeOf(RuntimeCall site,
+                                            PythonResolver resolver) {
+        if (site.scope().context() != null) {
+            return resolver.calleeOf(site.scope().context(), site.call());
+        }
+        return resolver.calleeOfModule(site.scope().file(), site.call());
+    }
+
+    /**
+     * The place of a parameter in the signature of a member.
+     *
+     * @param callable the member
+     * @param name     the name of the parameter
+     * @return the place of the parameter, or -1 when the member has no
+     *         parameter of that name
+     */
+    private static int parameterIndex(PythonFacts.Callable callable,
+                                      String name) {
+        if (callable == null || name == null) {
+            return -1;
+        }
+        List<PythonFacts.Param> params = callable.params();
+        for (int index = 0; index < params.size(); index++) {
+            if (name.equals(params.get(index).name())) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Splits an expression at the signs that are not inside a bracket.
+     *
+     * @param expression the expression
+     * @param sign       the sign to split at
+     * @return the parts of the expression, never null
+     */
+    private static List<String> splitTopLevel(String expression, char sign) {
+        List<String> parts = new ArrayList<>();
+        int depth = 0;
+        char quote = 0;
+        int start = 0;
+        for (int index = 0; index < expression.length(); index++) {
+            char current = expression.charAt(index);
+            if (quote != 0) {
+                if (current == quote) {
+                    quote = 0;
+                }
+                continue;
+            }
+            if (current == '\'' || current == '"') {
+                quote = current;
+                continue;
+            }
+            if (current == '(' || current == '[' || current == '{') {
+                depth++;
+            } else if (current == ')' || current == ']' || current == '}') {
+                depth--;
+            } else if (current == sign && depth == 0) {
+                parts.add(expression.substring(start, index));
+                start = index + 1;
+            }
+        }
+        parts.add(expression.substring(start));
+        return parts;
+    }
+
+    /**
+     * The elements of a tuple, when the expression is one.
+     *
+     * @param expression the expression
+     * @return the elements of the tuple, or null when the expression is not
+     *         a tuple
+     */
+    private static List<String> tupleElements(String expression) {
+        String text = expression.trim();
+        if (!text.startsWith("(") || !text.endsWith(")")) {
+            return null;
+        }
+        String inner = text.substring(1, text.length() - 1).trim();
+        if (inner.isEmpty()) {
+            return List.of();
+        }
+        if (inner.startsWith("(") && inner.endsWith(")")) {
+            // The tuple is written in brackets: "((Mixin, TestCase),)".
+            return tupleElements(inner);
+        }
+        List<String> out = new ArrayList<>();
+        for (String part : splitTopLevel(inner, ',')) {
+            String element = part.trim();
+            if (!element.isEmpty()) {
+                out.add(element);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Whether an expression is the name of something.
+     *
+     * @param expression the expression
+     * @return whether the expression is a name
+     */
+    private static boolean isPlainName(String expression) {
+        return expression != null
+                && expression.matches("[A-Za-z_][A-Za-z0-9_]*"
+                        + "(\\.[A-Za-z_][A-Za-z0-9_]*)*");
+    }
+
     private void markUnheldAncestors(List<PythonResolver.MethodContext> contexts,
                                      PythonResolver resolver) {
         for (PythonResolver.MethodContext context : contexts) {
@@ -2469,6 +2903,36 @@ public final class PythonFrontend implements SourceFrontend {
                 // no edge.
                 builder.countReference(ReferenceKind.CALL, true);
                 return;
+            }
+            if (!resolver.hasMember(ownerType, call.name())) {
+                // The class is put together with another class at run time:
+                // a mixin calls "self.assertEqual()" and the class that is
+                // put together with the mixin at run time holds the
+                // method. The model holds the member, and its absence from
+                // the class that was written is not a gap in the model.
+                // The reference is counted and resolved, and the edge is
+                // drawn only when one class holds the member: several
+                // classes may hold it, and the frontend cannot say which
+                // one the call reaches.
+                Map<String, BehaviouralNode> runtime =
+                        resolver.runtimeMembers(ownerType, call.name());
+                if (!runtime.isEmpty()) {
+                    builder.countReference(ReferenceKind.CALL, true);
+                    if (runtime.size() == 1) {
+                        BehaviouralNode member = runtime.values().iterator().next();
+                        builder.recordCall(context.method(), member.fqn(),
+                                member.owner() == null
+                                        ? null
+                                        : member.owner().fqn());
+                        TypeNode declaring = member.owner();
+                        if (declaring != null
+                                && !declaring.equals(context.method().owner())) {
+                            builder.recordReference(context.method(), declaring);
+                            context.method().addReferencedType(declaring.fqn());
+                        }
+                    }
+                    return;
+                }
             }
             if (resolver.hasUnheldAncestor(ownerType)) {
                 // The class has an ancestor the model does not hold: the

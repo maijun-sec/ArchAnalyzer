@@ -64,9 +64,11 @@ public final class PythonFacts {
                               @JsonProperty("globals") List<Global> globals,
                               @JsonProperty("imports") List<Import> imports,
                               @JsonProperty("reexports") List<Reexport> reexports,
-                              @JsonProperty("runtimeClasses") List<String> runtimeClasses) {
+                              @JsonProperty("runtimeClasses") List<String> runtimeClasses,
+                              @JsonProperty("calls") List<Call> calls) {
 
         public SourceFile {
+            calls = calls == null ? List.of() : List.copyOf(calls);
             classes = classes == null ? List.of() : List.copyOf(classes);
             functions = functions == null ? List.of() : List.copyOf(functions);
             globals = globals == null ? List.of() : List.copyOf(globals);
@@ -263,10 +265,18 @@ public final class PythonFacts {
                           @JsonProperty("end") int end) {
     }
 
-    /** A parameter of a callable. */
+    /**
+     * A parameter of a callable.
+     *
+     * <p>The {@code default} component holds the value that the parameter
+     * holds when the call site says nothing: "def f(base=TestCase)" holds
+     * the class "TestCase" when the caller gives no base. The component is
+     * null when the parameter has no default.
+     */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Param(@JsonProperty("name") String name,
-                        @JsonProperty("type") String type) {
+                        @JsonProperty("type") String type,
+                        @JsonProperty("default") String defaultValue) {
     }
 
     /** A decision point of a body. */

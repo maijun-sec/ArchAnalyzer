@@ -198,6 +198,11 @@ class FileDumper(ast.NodeVisitor):
         # The calls that the module itself makes. A call may hand a class
         # of the module to a helper that gives the class an attribute.
         self.helper_calls = []
+        # The calls that the module itself makes, as facts of their own. A
+        # module may build a class at run time with "type(name, bases, ns)",
+        # and the classes it puts the class together with are the ones the
+        # frontend has to know.
+        self.calls = []
         # The functions that the classes of the module take as their
         # constructor, and the classes that take them.
         self.constructors = {}
@@ -550,6 +555,23 @@ class FileDumper(ast.NodeVisitor):
                 "arguments": [self.text_of(argument)
                               for argument in node.args],
                 "line": node.lineno,
+            })
+            self.calls.append({
+                "name": node.func.id,
+                "owner": None,
+                "line": node.lineno,
+                "args": len(node.args) + len(node.keywords),
+                "arguments": [self.text_of(argument)
+                              for argument in node.args],
+            })
+        elif isinstance(node.func, ast.Attribute):
+            self.calls.append({
+                "name": node.func.attr,
+                "owner": self.text_of(node.func.value),
+                "line": node.lineno,
+                "args": len(node.args) + len(node.keywords),
+                "arguments": [self.text_of(argument)
+                              for argument in node.args],
             })
         self.generic_visit(node)
 
@@ -1307,17 +1329,31 @@ class FileDumper(ast.NodeVisitor):
         parameters = []
         arguments = node.args
         positional = list(getattr(arguments, "posonlyargs", [])) + list(arguments.args)
+        defaults = list(arguments.defaults)
+        # The defaults stand for the last parameters of the signature: a
+        # parameter that comes before them has no default of its own.
+        offset = len(positional) - len(defaults)
+        first = 0
         if receiver is not None and positional:
-            positional = positional[1:]
-        for argument in positional:
+            # The receiver is not a parameter of the signature.
+            first = 1
+        for index in range(first, len(positional)):
+            argument = positional[index]
             parameters.append({
                 "name": argument.arg,
                 "type": self.text_of(argument.annotation),
+                # The default of a parameter says what the parameter holds
+                # when the call site says nothing: "def f(base=TestCase)"
+                # holds the class "TestCase" when the caller gives no base.
+                "default": self.text_of(defaults[index - offset])
+                          if index >= offset else None,
             })
-        for argument in arguments.kwonlyargs:
+        for index, argument in enumerate(arguments.kwonlyargs):
             parameters.append({
                 "name": argument.arg,
                 "type": self.text_of(argument.annotation),
+                "default": self.text_of(arguments.kw_defaults[index])
+                          if index < len(arguments.kw_defaults) else None,
             })
         if arguments.vararg is not None:
             parameters.append({
@@ -1657,6 +1693,23 @@ class BodyCollector:
             # of the project, and a class of the project that carries the
             # same simple name is a different class.
             self.walk(node.target)
+            target = node.target
+            iterated = self.text_of(node.iter)
+            if isinstance(target, ast.Name) and iterated \
+                    and iterated.isidentifier():
+                # The name of the target holds what the loop goes over:
+                # "for item in items:" binds "item" to an element of
+                # "items". The frontend has to know what the name stands
+                # for, because a name that is not a local variable is
+                # looked up among the classes of the project, and a class
+                # of the project that carries the same simple name is a
+                # different class.
+                self.variables.append({
+                    "name": target.id,
+                    "type": None,
+                    "value": iterated,
+                    "line": node.lineno,
+                })
             for statement in node.body:
                 self.walk(statement)
             for statement in node.orelse:
@@ -3354,6 +3407,8 @@ def dump_file(path):
         "reexports": dumper.reexports,
         # The calls that the module itself makes.
         "helperCalls": dumper.helper_calls,
+        # The calls that the module itself makes, as facts of their own.
+        "calls": dumper.calls,
         # The functions that the classes of the module take as their
         # constructor.
         "constructors": dumper.constructors,

@@ -403,6 +403,17 @@ final class PythonResolver {
     private final Set<String> unheldAncestors = new LinkedHashSet<>();
     /** The classes that hold attributes that are created at run time. */
     private final Set<String> dynamicTypes = new LinkedHashSet<>();
+    /**
+     * The classes that a class is put together with at run time.
+     *
+     * <p>The key is the qualified name of the class, and the value holds
+     * the qualified names of the classes that are put together with it:
+     * a body may build a class with "type(name, bases, namespace)" or with
+     * "types.new_class(name, bases)", and the bases of that class are put
+     * together at run time. A class that is one of the bases has, at run
+     * time, the members of the other bases.
+     */
+    private final Map<String, Set<String>> runtimeSiblings = new LinkedHashMap<>();
     /** The modules of the project, by the file they live in. */
     private final Map<String, Module> modulesByFile = new LinkedHashMap<>();
     /** The classes that more than one class of their package carries. */
@@ -860,19 +871,50 @@ final class PythonResolver {
             return null;
         }
         Module module = modulesByFile.get(context.method().sourceFile());
-        if (module == null || module.files() == null) {
+        if (module == null) {
+            return null;
+        }
+        String head = receiver.split("\\.")[0];
+        return moduleOwnerOf(receiver, module, context.variables(),
+                importOf(context, head));
+    }
+
+    /**
+     * The module that a receiver names, when the receiver is written in a
+     * module of the project.
+     *
+     * <p>The import that binds the name of the receiver says which module
+     * it is, and the modules of the project say whether that module is one
+     * of them. A name that a local variable holds is not a module: it
+     * holds an object, and the owner of the call is looked up among the
+     * types of the project as before.
+     *
+     * @param receiver  the name of the receiver, as it was written
+     * @param module    the module the receiver is written in
+     * @param variables the local variables of the body, by name, null when
+     *                  the receiver is written in the body of the module
+     * @param local     the import the body of the member binds the name by,
+     *                  null when the body binds it by no import
+     * @return the module, or null when the receiver names no module of the
+     *         project
+     */
+    ModuleOwner moduleOwnerOf(String receiver, Module module,
+                              Map<String, PythonFacts.Var> variables,
+                              PythonFacts.Import local) {
+        if (receiver == null || receiver.isBlank() || module == null
+                || module.files() == null) {
             return null;
         }
         String head = receiver.split("\\.")[0];
         if ("self".equals(head) || "cls".equals(head)) {
             return null;
         }
-        if (context.variables().containsKey(head)) {
+        if (variables != null && variables.containsKey(head)) {
             // The name is a local variable: it holds an object, and not a
             // module.
             return null;
         }
-        PythonFacts.Import imported = importOf(context, head);
+        PythonFacts.Import imported = local;
         if (imported == null) {
             imported = importOf(module.file(), head);
         }
@@ -886,6 +928,49 @@ final class PythonResolver {
             return null;
         }
         return ownerOfReceiver(path, receiver, module);
+    }
+
+    /**
+     * The module that lives in a file.
+     *
+     * @param file the file the module lives in
+     * @return the module, or null when the file holds none
+     */
+    Module moduleByFile(String file) {
+        return file == null ? null : modulesByFile.get(file);
+    }
+
+    /**
+     * The member that a call of a module reaches.
+     *
+     * <p>A call of the body of a module reaches a function of the module, a
+     * function of the project that carries the same name, or a member of a
+     * module of the project that the receiver names.
+     *
+     * @param file the file the call stands in
+     * @param call the call
+     * @return the member the call reaches, or null when it reaches none
+     */
+    BehaviouralNode calleeOfModule(String file, PythonFacts.Call call) {
+        Module module = modulesByFile.get(file);
+        if (module == null || call == null) {
+            return null;
+        }
+        String owner = call.owner();
+        if (owner == null || owner.isBlank()) {
+            BehaviouralNode own = functionOfModule(file, call.name(), call.args());
+            if (own != null) {
+                return own;
+            }
+            return findMethod(null, call.name(), call.args());
+        }
+        ModuleOwner moduleOwner = moduleOwnerOf(owner, module, null, null);
+        if (moduleOwner == null) {
+            return null;
+        }
+        ModuleMember member = findModuleMember(moduleOwner, call.name(),
+                call.args());
+        return member.member();
     }
 
     /**
@@ -4392,7 +4477,7 @@ final class PythonResolver {
     }
 
     /** The module a member lives in. */
-    private Module moduleOf(MethodContext context) {
+    Module moduleOf(MethodContext context) {
         if (context == null || context.method() == null) {
             return null;
         }
@@ -6786,6 +6871,141 @@ final class PythonResolver {
         if (type != null) {
             dynamicTypes.add(type.fqn());
         }
+    }
+
+    /**
+     * Records that a class is put together with another class at run time.
+     *
+     * <p>A body may build a class at run time: "type(name, bases, ns)" and
+     * "types.new_class(name, bases)" build one. The bases of that class are
+     * put together at run time, and every one of them has, at run time, the
+     * members of the other ones. A test of the standard library is often
+     * written as a mixin - a class that holds the tests and names no base
+     * class at all - and the mixin is put together with the class of the
+     * tests at run time.
+     *
+     * @param fqn         the qualified name of the class
+     * @param siblingFqn the qualified name of the class it is put together
+     *                   with
+     */
+    void addRuntimeSibling(String fqn, String siblingFqn) {
+        if (fqn == null || siblingFqn == null || fqn.equals(siblingFqn)) {
+            return;
+        }
+        runtimeSiblings.computeIfAbsent(fqn, k -> new LinkedHashSet<>())
+                .add(siblingFqn);
+    }
+
+    /**
+     * The classes that the type is put together with at run time.
+     *
+     * <p>The classes a class derives from are put together with it as
+     * well: a class that derives from a mixin is put together with the
+     * classes the mixin is put together with.
+     *
+     * @param type the class
+     * @return the classes, never null
+     */
+    Set<TypeNode> runtimeAncestors(TypeNode type) {
+        Set<TypeNode> out = new LinkedHashSet<>();
+        collectRuntimeAncestors(type, out, new LinkedHashSet<>());
+        return out;
+    }
+
+    /**
+     * Collects the classes that the type is put together with at run time.
+     *
+     * @param type     the class
+     * @param out      the classes that were found
+     * @param visiting the classes that are already on the way
+     */
+    private void collectRuntimeAncestors(TypeNode type, Set<TypeNode> out,
+                                         Set<String> visiting) {
+        if (type == null || !visiting.add(type.fqn())) {
+            // Two classes that are put together with each other say nothing
+            // about a member, so the walk ends here.
+            return;
+        }
+        for (String sibling : runtimeSiblings.getOrDefault(type.fqn(), Set.of())) {
+            TypeNode other = builder.typeByFqn(sibling);
+            if (other != null) {
+                out.add(other);
+            }
+        }
+        for (TypeNode superType : builder.superTypesOf(type)) {
+            collectRuntimeAncestors(superType, out, visiting);
+        }
+    }
+
+    /**
+     * The members of a name that the classes the type is put together with
+     * at run time hold.
+     *
+     * <p>The member may be one of an ancestor of those classes: a mixin is
+     * put together with a class of the tests, and the member it calls is
+     * the one of the class of the tests.
+     *
+     * @param type the class the call is made on
+     * @param name the name of the member
+     * @return the members, by their qualified name, never null
+     */
+    Map<String, BehaviouralNode> runtimeMembers(TypeNode type, String name) {
+        Map<String, BehaviouralNode> out = new LinkedHashMap<>();
+        for (TypeNode ancestor : runtimeAncestors(type)) {
+            collectRuntimeMembers(ancestor, name, out, new LinkedHashSet<>());
+        }
+        return out;
+    }
+
+    /**
+     * Collects the members of a name that a class holds.
+     *
+     * @param type     the class
+     * @param name     the name of the member
+     * @param out      the members that were found
+     * @param visiting the classes that are already on the way
+     */
+    private void collectRuntimeMembers(TypeNode type, String name,
+                                       Map<String, BehaviouralNode> out,
+                                       Set<String> visiting) {
+        if (type == null || !visiting.add(type.fqn())) {
+            return;
+        }
+        for (BehaviouralNode member : type.members()) {
+            if (member.simpleName().equals(name)) {
+                out.putIfAbsent(member.fqn(), member);
+            }
+        }
+        for (TypeNode superType : builder.superTypesOf(type)) {
+            collectRuntimeMembers(superType, name, out, visiting);
+        }
+    }
+
+    /**
+     * The member that a call names.
+     *
+     * <p>The frontend looks the callee of a call up when it links the call,
+     * and the frontend that puts classes together at run time looks it up
+     * as well: it has to know which member of the project a call reaches,
+     * to find the call sites of the member that is called.
+     *
+     * @param context the member the call stands in
+     * @param call    the call
+     * @return the member the call reaches, or null when it reaches none
+     */
+    BehaviouralNode calleeOf(MethodContext context, PythonFacts.Call call) {
+        if (context == null || call == null) {
+            return null;
+        }
+        String owner = call.owner();
+        if (owner == null || owner.isBlank()) {
+            return findModuleFunction(context, call.name(), call.args());
+        }
+        Owner resolved = resolveOwnerOf(owner, context, call.ownerType());
+        if (resolved.type() == null) {
+            return null;
+        }
+        return findMethod(resolved.type(), call.name(), call.args());
     }
 
     /**
