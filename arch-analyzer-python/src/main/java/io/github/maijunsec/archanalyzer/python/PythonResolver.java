@@ -6653,6 +6653,53 @@ final class PythonResolver {
     }
 
     /**
+     * The attributes that every class has.
+     *
+     * <p>They come from the data model of Python: the interpreter writes
+     * them, not the project, so their absence from the model is not a gap
+     * in it. The annotations of the class and the slots it holds are
+     * written by the class itself or by the machinery that builds it, and
+     * the weak reference it supports is written by the interpreter.
+     */
+    private static final Set<String> CLASS_ATTRIBUTES = Set.of(
+            "__annotations__", "__slots__", "__weakref__",
+            // The abstract methods of the class: the machinery of "abc"
+            // writes them down.
+            "__abstractmethods__",
+            // The type parameters of the class (PEP 695) and the ones of
+            // the generic class (PEP 484).
+            "__type_params__", "__parameters__",
+            // The bases the class was built with, the attributes it writes
+            // on itself and the line it was written on (Python 3.12 and
+            // Python 3.13).
+            "__orig_bases__", "__static_attributes__", "__firstlineno__");
+
+    /**
+     * The attributes that every function has.
+     *
+     * <p>They come from the data model of Python: the interpreter writes
+     * them, not the project, so their absence from the model is not a gap
+     * in it. A method has them as well: the function it wraps is its
+     * "__func__", the object it is bound to is its "__self__", and the
+     * class it was written in is its "__objclass__".
+     */
+    private static final Set<String> FUNCTION_ATTRIBUTES = Set.of(
+            "__code__", "__globals__", "__defaults__", "__kwdefaults__",
+            "__closure__", "__func__", "__self__", "__objclass__",
+            "__annotate__", "__annotate_func__");
+
+    /**
+     * The attributes that every generator and every coroutine has.
+     *
+     * <p>They come from the data model of Python: the interpreter writes
+     * them, not the project, so their absence from the model is not a gap
+     * in it.
+     */
+    private static final Set<String> GENERATOR_ATTRIBUTES = Set.of(
+            "gi_code", "gi_frame", "gi_running", "gi_yieldfrom",
+            "cr_code", "cr_frame", "cr_await", "cr_running");
+
+    /**
      * The attributes that the machinery of the enum gives to an enum.
      *
      * <p>An enum of the standard library gets them at run time, and the
@@ -6694,7 +6741,10 @@ final class PythonResolver {
      * @return whether the language writes the attribute
      */
     boolean isBuiltinAttributeOf(TypeNode type, String name) {
-        if (isBuiltinAttribute(name)) {
+        if (isBuiltinAttribute(name)
+                || CLASS_ATTRIBUTES.contains(name)
+                || FUNCTION_ATTRIBUTES.contains(name)
+                || GENERATOR_ATTRIBUTES.contains(name)) {
             return true;
         }
         if (EXCEPTION_ATTRIBUTES.contains(name) && isExceptionType(type)) {
