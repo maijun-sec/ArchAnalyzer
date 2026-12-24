@@ -6,7 +6,7 @@
 
 | 方式 | 入口 | 适合 | 依赖 |
 |---|---|---|---|
-| **命令行** | `io.archanalyzer.core.cli.Main` | CI 门禁、人工评审、批量跑 | 需要把前端 jar 放进 classpath |
+| **命令行** | `io.github.maijunsec.archanalyzer.core.cli.Main` | CI 门禁、人工评审、批量跑 | 需要把前端 jar 放进 classpath |
 | **作为库** | `Analyzer` / `FrontendRegistry` / `RuleLoader` | 自定义工具、插入自己的平台、单元测试 | 需要写 Java 代码 |
 | **模型契约** | `archanalyzer.model.v5` | 进程外前端、异语言前端、长期存档 | `dump-model` 写出，`analyze --model` 读入 |
 
@@ -17,10 +17,10 @@
 ### 2.1 四条命令
 
 ```
-io.archanalyzer.core.cli.Main analyze      分析源码或模型，写出报告
-io.archanalyzer.core.cli.Main audit        核查这份报告的数字能不能信
-io.archanalyzer.core.cli.Main dump-model  把模型写成语言无关的 JSON
-io.archanalyzer.core.cli.Main frontends   列出已注册的前端
+io.github.maijunsec.archanalyzer.core.cli.Main analyze      分析源码或模型，写出报告
+io.github.maijunsec.archanalyzer.core.cli.Main audit        核查这份报告的数字能不能信
+io.github.maijunsec.archanalyzer.core.cli.Main dump-model  把模型写成语言无关的 JSON
+io.github.maijunsec.archanalyzer.core.cli.Main frontends   列出已注册的前端
 ```
 
 `frontends` 的实际输出（本机实测）：
@@ -115,18 +115,18 @@ $env:PATH="$env:M2_HOME\bin;$env:JAVA_HOME\bin;$env:PATH"
 & "$env:M2_HOME\bin\mvn.cmd" -B install          # 必须在根 pom.xml 上跑
 
 # 分析一个 Java 工程（JSON + HTML）
-java --enable-native-access=ALL-UNNAMED -cp $cp io.archanalyzer.core.cli.Main analyze `
+java --enable-native-access=ALL-UNNAMED -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s src/main/java --lang java -o build/report.json --html build/report.html
 
 # 分析一个有编译数据库的 C++ 工程
-java --enable-native-access=ALL-UNNAMED -cp $cp io.archanalyzer.core.cli.Main analyze `
+java --enable-native-access=ALL-UNNAMED -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s cpp-src --lang cxx --compile-commands build/compile_commands.json -o build/report-cxx.json
 
 # 把模型存成契约文件，供异语言前端使用
-java -cp $cp io.archanalyzer.core.cli.Main dump-model -s src/main/java --lang java -o build/model.json
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main dump-model -s src/main/java --lang java -o build/model.json
 
 # 分析一个模型（规则按模型里的语言取）
-java -cp $cp io.archanalyzer.core.cli.Main analyze --model build/model.json -o build/r.json --html build/r.html
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze --model build/model.json -o build/r.json --html build/r.html
 ```
 
 > **注意**：必须在根 `pom.xml` 上跑 maven。在子模块目录里跑，只会构建那一个模块。
@@ -138,7 +138,7 @@ java -cp $cp io.archanalyzer.core.cli.Main analyze --model build/model.json -o b
 和度量引擎从模型里算出来的。后者只和模型一样好，而模型只和「找到的引用」一样好。
 
 ```powershell
-java -cp $cp io.archanalyzer.core.cli.Main audit `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main audit `
      -s src/main/java --lang java -o build/accuracy.json --html build/accuracy.html
 ```
 
@@ -199,7 +199,7 @@ QDI normalized = 1000 × QDI total / LOC
 ## 4. CI 门禁
 
 ```powershell
-java -cp $cp io.archanalyzer.core.cli.Main analyze `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s src/main/java --lang java -o build/report.json --fail-on-high
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }   # 有 HIGH / CRITICAL 就失败
 ```
@@ -218,10 +218,10 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }   # 有 HIGH / CRITICAL 就失�
 
 ```powershell
 # 每次提交把这次的快照存下来
-java -cp $cp io.archanalyzer.core.cli.Main analyze -s src/main/java --lang java `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze -s src/main/java --lang java `
      --save-snapshot build/arch-snapshot.json -o build/report.json
 # 只看比上次多了什么；有新的 HIGH / CRITICAL 就失败
-java -cp $cp io.archanalyzer.core.cli.Main analyze -s src/main/java --lang java `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze -s src/main/java --lang java `
      --snapshot build/arch-snapshot.json --only-new --fail-on HIGH
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 ```
@@ -321,7 +321,7 @@ ArchitectureConfig config = ArchitectureConfig.load(Path.of("architecture.yml"))
 2. 实现 `SourceFrontend`：`languageId` / `displayName` / `parse` / `defaultRules` / `commentStyle`；
 3. 把模型投影到语言无关的模型上（包 / 类 / 属性 / 成员 / 五类边）；
 4. 写一份规则集 `resources/rules/<lang>-flaws.yml`；
-5. 在 `src/main/resources/META-INF/services/io.archanalyzer.core.frontend.SourceFrontend` 里注册它；
+5. 在 `src/main/resources/META-INF/services/io.github.maijunsec.archanalyzer.core.frontend.SourceFrontend` 里注册它；
 6. 在根 `pom.xml` 的 `<modules>` 里加上模块；
 7. 写测试：前端测试 + 模型往返测试 + 规则测试 + 跨语言一致性测试。
 
@@ -338,7 +338,7 @@ core、CLI、报告层**零改动**。
 ### 8.3 用自己的阈值
 
 ```powershell
-java -cp $cp io.archanalyzer.core.cli.Main analyze `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s src/main/java --lang java --rules team/flaws.yml `
      -o build/report.json
 ```

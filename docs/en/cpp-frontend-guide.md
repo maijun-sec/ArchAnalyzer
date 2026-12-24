@@ -40,7 +40,7 @@ arch-analyzer-cxx/
 ├── pom.xml
 └── src/
     ├── main/
-    │   ├── java/io/archanalyzer/cxx/
+    │   ├── java/io/github/maijunsec/archanalyzer/cxx/
     │   │   ├── ClangFrontend.java     # the SourceFrontend implementation: traversal -> model projection -> edge resolution
     │   │   ├── ClangLibrary.java      # the four-level search of the libclang dynamic library
     │   │   ├── LibClang.java          # the FFM bindings (the hardest part of this repository, see section 3)
@@ -49,9 +49,9 @@ arch-analyzer-cxx/
     │   │   └── CompileDatabase.java   # the reading of compile_commands.json and the cleaning of the flags
     │   └── resources/
     │       ├── rules/cxx-flaws.yml    # the 26 criteria of C++
-    │       └── META-INF/services/io.archanalyzer.core.frontend.SourceFrontend
+    │       └── META-INF/services/io.github.maijunsec.archanalyzer.core.frontend.SourceFrontend
     └── test/
-        ├── java/io/archanalyzer/cxx/
+        ├── java/io/github/maijunsec/archanalyzer/cxx/
         │   ├── CxxFrontendTest.java                 # the frontend model
         │   ├── CxxAnalysisTest.java                 # end to end: model -> measures -> defects
         │   ├── CxxMultiFileTest.java                # the merging across the TUs / the free functions / the five kinds of edge
@@ -439,7 +439,7 @@ The semantics that this round corrected and that a regression test now holds (an
 $cp = 'arch-analyzer-core\target\arch-analyzer-core-0.1.0-SNAPSHOT.jar;' +
       'arch-analyzer-cxx\target\arch-analyzer-cxx-0.1.0-SNAPSHOT.jar;' +
       '<jackson/snakeyaml and the other dependencies>'
-java --enable-native-access=ALL-UNNAMED -cp $cp io.archanalyzer.core.cli.Main analyze `
+java --enable-native-access=ALL-UNNAMED -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s arch-analyzer-cxx\src\test\resources\project --lang cxx -o build\report-cxx.json
 `@
 

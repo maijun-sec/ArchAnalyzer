@@ -147,69 +147,69 @@ $cp = 'arch-analyzer-core\target\arch-analyzer-core-0.1.0-SNAPSHOT.jar;' +
       '<jackson / snakeyaml and the other dependencies>'
 
 # a C++ project (it produces the JSON and the HTML)
-java --enable-native-access=ALL-UNNAMED -cp $cp io.archanalyzer.core.cli.Main analyze `
+java --enable-native-access=ALL-UNNAMED -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s <the C++ source directory> --lang cxx -o build\report-cxx.json --html build\report-cxx.html
 
 # a project that has a compilation database: every file is parsed with its own compile flags
-java --enable-native-access=ALL-UNNAMED -cp $cp io.archanalyzer.core.cli.Main analyze `
+java --enable-native-access=ALL-UNNAMED -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s <the C++ source directory> --lang cxx --compile-commands build\compile_commands.json `
      -o build\report-cxx.json
 
 # a Java project
-java -cp $cp io.archanalyzer.core.cli.Main analyze `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s arch-analyzer-java\src\test\resources\sample --lang java -o build\report-java.json
 
 # the dependency map as a page of its own (the report of the run links to it)
-java -cp $cp io.archanalyzer.core.cli.Main analyze `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s arch-analyzer-java\src\test\resources\sample --lang java `
      -o build\report-java.json --html build\report-java.html --deps-html build\deps-java.html
 
 # the city of the system as a page of its own (the report of the run links to it)
-java -cp $cp io.archanalyzer.core.cli.Main analyze `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s arch-analyzer-java\src\test\resources\sample --lang java `
      -o build\report-java.json --html build\report-java.html --city build\city-java.html
 
 # the same city with the measures of the reader on the channels: the height of a building is the
 # complexity of its type, the colour is the complexity as well (a measure other than the defects
 # is read in the four quarters of the values it takes in the city)
-java -cp $cp io.archanalyzer.core.cli.Main analyze `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s arch-analyzer-java\src\test\resources\sample --lang java `
      -o build\report-java.json --html build\report-java.html --city build\city-java.html --city-height CYCLO --city-color CYCLO --city-order LOC
 
 # the inheritance of the system as a page of its own (the report of the run links to it)
-java -cp $cp io.archanalyzer.core.cli.Main analyze `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s arch-analyzer-java\src\test\resources\sample --lang java `
      -o build\report-java.json --html build\report-java.html --inheritance build\inheritance-java.html
 
 # a Python project (the frontend calls the CPython interpreter of this machine to parse the sources)
-java -cp $cp io.archanalyzer.core.cli.Main analyze `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s <the Python source directory> --lang python -o build\report-python.json
 
 # a TypeScript project (the compiler travels with the jar of the frontend; the frontend unpacks it and runs it with node)
-java -cp $cp io.archanalyzer.core.cli.Main analyze `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s <the TypeScript source directory> --lang typescript -o build\report-typescript.json
 
 # a system that spans several languages: one run measures the whole of it
-java -cp $cp io.archanalyzer.core.cli.Main analyze `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s <the directory that holds the sources of every language> --lang java,typescript `
      -o build\report-polyglot.json --html build\report-polyglot.html
 
 # list the registered frontends
-java -cp $cp io.archanalyzer.core.cli.Main frontends
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main frontends
 
 # write the model that a frontend sees as a language-neutral JSON (a frontend of another language writes the same format)
-java -cp $cp io.archanalyzer.core.cli.Main dump-model `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main dump-model `
      -s arch-analyzer-java\src\test\resources\sample --lang java -o build\model.json
 
 # analyze a model directly (the rules follow the language of the model)
-java -cp $cp io.archanalyzer.core.cli.Main analyze `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      --model build\model.json -o build\report.json --html build\report.html
 
 # the model of the run in the MSE format of the FAMIX metamodel (inFamix writes it, the polymetric views read it)
-java -cp $cp io.archanalyzer.core.cli.Main analyze -s arch-analyzer-java\src\test\resources\sample --lang java --mse build\model.mse
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze -s arch-analyzer-java\src\test\resources\sample --lang java --mse build\model.mse
 
 # the accuracy audit: how far the symbol resolution went, where it did not go, which measures rest on what
-java -cp $cp io.archanalyzer.core.cli.Main audit `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main audit `
      -s arch-analyzer-java\src\test\resources\sample --lang java `
      -o build\accuracy.json --html build\accuracy.html
 `@

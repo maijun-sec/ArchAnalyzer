@@ -42,7 +42,7 @@ arch-analyzer-cxx/
 ├── pom.xml
 └── src/
     ├── main/
-    │   ├── java/io/archanalyzer/cxx/
+    │   ├── java/io/github/maijunsec/archanalyzer/cxx/
     │   │   ├── ClangFrontend.java     # SourceFrontend 实现：遍历 → 模型投影 → 边解析
     │   │   ├── ClangLibrary.java      # libclang 动态库的四级查找
     │   │   ├── LibClang.java          # FFM 绑定（本仓库最难的一块，见第 3 节）
@@ -51,9 +51,9 @@ arch-analyzer-cxx/
     │   │   └── CompileDatabase.java   # compile_commands.json 读取与参数清洗
     │   └── resources/
     │       ├── rules/cxx-flaws.yml    # 36 条 C++ 判据
-    │       └── META-INF/services/io.archanalyzer.core.frontend.SourceFrontend
+    │       └── META-INF/services/io.github.maijunsec.archanalyzer.core.frontend.SourceFrontend
     └── test/
-        ├── java/io/archanalyzer/cxx/
+        ├── java/io/github/maijunsec/archanalyzer/cxx/
         │   ├── CxxFrontendTest.java                 # 前端模型
         │   ├── CxxAnalysisTest.java                 # 端到端：模型 → 度量 → 缺陷
         │   ├── CxxMultiFileTest.java                # 跨 TU 归并 / 自由函数 / 五类边
@@ -415,7 +415,7 @@ C++ 的规则集这些档都没有，数据类的档也不看访问器。那些�
 $cp = 'arch-analyzer-core\target\arch-analyzer-core-0.1.0-SNAPSHOT.jar;' +
       'arch-analyzer-cxx\target\arch-analyzer-cxx-0.1.0-SNAPSHOT.jar;' +
       '<jackson/snakeyaml 等依赖>'
-java --enable-native-access=ALL-UNNAMED -cp $cp io.archanalyzer.core.cli.Main analyze `
+java --enable-native-access=ALL-UNNAMED -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s arch-analyzer-cxx\src\test\resources\project --lang cxx -o build\report-cxx.json
 `@
 

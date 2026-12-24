@@ -550,7 +550,7 @@ FAMIX 出自伯尔尼大学 SCG 实验室的 MOOSE 逆向工程环境，是一�
 ### 12.3 核心数据模型（L2）
 
 ~~~java
-package io.archanalyzer.model;
+package io.github.maijunsec.archanalyzer.model;
 
 /** 语言无关的模型根。 */
 public final class SystemModel {
@@ -1405,7 +1405,7 @@ arch-analyzer analyze -s src --baseline-file build/arch-baseline.json --report-o
 
 ~~~xml
 <plugin>
-  <groupId>io.archanalyzer</groupId>
+  <groupId>io.github.maijunsec.archanalyzer</groupId>
   <artifactId>arch-analyzer-maven-plugin</artifactId>
   <version>1.0.0</version>
   <executions>

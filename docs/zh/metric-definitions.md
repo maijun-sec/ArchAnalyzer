@@ -2027,7 +2027,7 @@ FQN 是「包 FQN + `.` + 变量名」，`owner()` 为 null。
 自分析报告可用下面这条命令复现：
 
 ```powershell
-& "$env:JAVA_HOME\bin\java.exe" -cp $cp io.archanalyzer.core.cli.Main analyze `
+& "$env:JAVA_HOME\bin\java.exe" -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
   -s D:\workspace\ArchAnalyzer --lang java `
   -o build\self-repo.json --html build\self-repo.html
 ```

@@ -550,7 +550,7 @@ Do not build "another PMD", and do not try to replicate inFusion's UI 1:1. The r
 ### 12.3 The core data model (L2)
 
 ~~~java
-package io.archanalyzer.model;
+package io.github.maijunsec.archanalyzer.model;
 
 /** The root of the language-neutral model. */
 public final class SystemModel {
@@ -1408,7 +1408,7 @@ the conditions the gate passes on:
 
 ~~~xml
 <plugin>
-  <groupId>io.archanalyzer</groupId>
+  <groupId>io.github.maijunsec.archanalyzer</groupId>
   <artifactId>arch-analyzer-maven-plugin</artifactId>
   <version>1.0.0</version>
   <executions>

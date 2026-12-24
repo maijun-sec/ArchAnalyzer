@@ -6,7 +6,7 @@ Usage Design Report
 
 | Way | Entry point | Fits | Requires |
 |---|---|---|---|
-| **Command line** | `io.archanalyzer.core.cli.Main` | CI gates, human review, batch runs | the frontend jars on the classpath |
+| **Command line** | `io.github.maijunsec.archanalyzer.core.cli.Main` | CI gates, human review, batch runs | the frontend jars on the classpath |
 | **As a library** | `Analyzer` / `FrontendRegistry` / `RuleLoader` | a custom tool, a platform integration, a unit test | writing Java code |
 | **Model contract** | `archanalyzer.model.v5` | a frontend outside the JVM, a frontend in another language, an archive | `dump-model` writes it, `analyze --model` reads it |
 
@@ -18,10 +18,10 @@ middle.
 ### 2.1 The three commands
 
 ```
-io.archanalyzer.core.cli.Main analyze      analyze sources or a model, write the reports
-io.archanalyzer.core.cli.Main audit        audit how far the numbers of a run can be trusted
-io.archanalyzer.core.cli.Main dump-model  write the model as language-neutral JSON
-io.archanalyzer.core.cli.Main frontends   list the registered frontends
+io.github.maijunsec.archanalyzer.core.cli.Main analyze      analyze sources or a model, write the reports
+io.github.maijunsec.archanalyzer.core.cli.Main audit        audit how far the numbers of a run can be trusted
+io.github.maijunsec.archanalyzer.core.cli.Main dump-model  write the model as language-neutral JSON
+io.github.maijunsec.archanalyzer.core.cli.Main frontends   list the registered frontends
 ```
 
 The measured output of `frontends` on this machine:
@@ -119,18 +119,18 @@ $env:PATH="$env:M2_HOME\bin;$env:JAVA_HOME\bin;$env:PATH"
 & "$env:M2_HOME\bin\mvn.cmd" -B install          # run it on the root pom.xml
 
 # analyze a Java project (JSON + HTML)
-java --enable-native-access=ALL-UNNAMED -cp $cp io.archanalyzer.core.cli.Main analyze `
+java --enable-native-access=ALL-UNNAMED -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s src/main/java --lang java -o build/report.json --html build/report.html
 
 # analyze a C++ project that has a compilation database
-java --enable-native-access=ALL-UNNAMED -cp $cp io.archanalyzer.core.cli.Main analyze `
+java --enable-native-access=ALL-UNNAMED -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s cpp-src --lang cxx --compile-commands build/compile_commands.json -o build/report-cxx.json
 
 # store the model as a contract file for a frontend in another language
-java -cp $cp io.archanalyzer.core.cli.Main dump-model -s src/main/java --lang java -o build/model.json
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main dump-model -s src/main/java --lang java -o build/model.json
 
 # analyze a model (the rules follow the language of the model)
-java -cp $cp io.archanalyzer.core.cli.Main analyze --model build/model.json -o build/r.json --html build/r.html
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze --model build/model.json -o build/r.json --html build/r.html
 ```
 
 > **Note**: maven must be run on the root `pom.xml`. Running it inside a module builds only that
@@ -145,7 +145,7 @@ from the model. The second kind is only as good as the model, and the model is o
 references that were resolved.
 
 ```powershell
-java -cp $cp io.archanalyzer.core.cli.Main audit `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main audit `
      -s src/main/java --lang java -o build/accuracy.json --html build/accuracy.html
 ```
 
@@ -205,7 +205,7 @@ KLOC does not.
 ## 4. The CI gate
 
 ```powershell
-java -cp $cp io.archanalyzer.core.cli.Main analyze `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s src/main/java --lang java -o build/report.json --fail-on-high
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }   # a HIGH or CRITICAL flaw fails the build
 ```
@@ -224,10 +224,10 @@ The snapshot gate in full (the first of the three gates the mechanism analysis r
 
 ```powershell
 # archive the snapshot of every run
-java -cp $cp io.archanalyzer.core.cli.Main analyze -s src/main/java --lang java `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze -s src/main/java --lang java `
      --save-snapshot build/arch-snapshot.json -o build/report.json
 # only what is new since then; a new HIGH or CRITICAL fails the build
-java -cp $cp io.archanalyzer.core.cli.Main analyze -s src/main/java --lang java `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze -s src/main/java --lang java `
      --snapshot build/arch-snapshot.json --only-new --fail-on HIGH
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 ```
@@ -335,7 +335,7 @@ JSON.
 3. Project the sources onto the language-neutral model (packages / types / attributes / members / the
    five kinds of edges);
 4. Write a rule set `resources/rules/<lang>-flaws.yml`;
-5. Register it in `src/main/resources/META-INF/services/io.archanalyzer.core.frontend.SourceFrontend`;
+5. Register it in `src/main/resources/META-INF/services/io.github.maijunsec.archanalyzer.core.frontend.SourceFrontend`;
 6. Add the module to the `<modules>` of the root `pom.xml`;
 7. Write the tests: frontend test, model round trip test, rule test and a cross-language consistency
    test.
@@ -355,7 +355,7 @@ code does not.
 ### 8.3 Using your own thresholds
 
 ```powershell
-java -cp $cp io.archanalyzer.core.cli.Main analyze `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s src/main/java --lang java --rules team/flaws.yml `
      -o build/report.json
 ```

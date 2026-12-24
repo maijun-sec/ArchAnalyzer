@@ -43,7 +43,7 @@
 
 | 契约位置 | 能装什么 | 来源 |
 |---|---|---|
-| 包 | 名字、父子、包间出向/入向依赖 | `arch-analyzer-core/src/main/java/io/archanalyzer/core/model/PackageNode.java` |
+| 包 | 名字、父子、包间出向/入向依赖 | `arch-analyzer-core/src/main/java/io/github/maijunsec/archanalyzer/core/model/PackageNode.java` |
 | 类型 | 名字、种类（class/interface/enum/struct/record/annotation）、是否抽象、**是否导出**、基类与子类 | `model/TypeNode.java` |
 | 成员（行为） | 圈复杂度、LOC/NLOC、参数类型、是否构造器/静态、可见性、是否访问器、读到的数据、调用到的方法/类型、引用到的类型、最大嵌套深度、调用链、源码行哈希、返回类型 | `model/BehaviouralNode.java` |
 | 字段（结构） | 名字、所属类型、静态、类型、可见性、访问它的访问器 | `model/StructuralNode.java` |

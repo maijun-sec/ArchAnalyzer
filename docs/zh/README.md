@@ -149,68 +149,68 @@ $cp = 'arch-analyzer-core\target\arch-analyzer-core-0.1.0-SNAPSHOT.jar;' +
       '<jackson / snakeyaml 等依赖>'
 
 # C++ 工程（同时产出 JSON 与 HTML）
-java --enable-native-access=ALL-UNNAMED -cp $cp io.archanalyzer.core.cli.Main analyze `
+java --enable-native-access=ALL-UNNAMED -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s <cpp 源码目录> --lang cxx -o build\report-cxx.json --html build\report-cxx.html
 
 # 有编译数据库的工程：按各文件自己的编译参数解析
-java --enable-native-access=ALL-UNNAMED -cp $cp io.archanalyzer.core.cli.Main analyze `
+java --enable-native-access=ALL-UNNAMED -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s <cpp 源码目录> --lang cxx --compile-commands build\compile_commands.json `
      -o build\report-cxx.json
 
 # Java 工程
-java -cp $cp io.archanalyzer.core.cli.Main analyze `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s arch-analyzer-java\src\test\resources\sample --lang java -o build\report-java.json
 
 # 依赖地图（单独一页，同一轮的报告会链过去）
-java -cp $cp io.archanalyzer.core.cli.Main analyze `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s arch-analyzer-java\src\test\resources\sample --lang java `
      -o build\report-java.json --html build\report-java.html --deps-html build\deps-java.html
 
 # 系统的城市图（单独一页，同一轮的报告会链过去）
-java -cp $cp io.archanalyzer.core.cli.Main analyze `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s arch-analyzer-java\src\test\resources\sample --lang java `
      -o build\report-java.json --html build\report-java.html --city build\city-java.html
 
 # 同一张城市图，通道绑定到读者挑的度量上：楼高是它类型的复杂度，颜色也是复杂度
 # （绑的不是缺陷时，颜色按这个值在城市里所在的四分位来读）
-java -cp $cp io.archanalyzer.core.cli.Main analyze `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s arch-analyzer-java\src\test\resources\sample --lang java `
      -o build\report-java.json --html build\report-java.html --city build\city-java.html --city-height CYCLO --city-color CYCLO --city-order LOC
 
 # 系统的继承关系图（单独一页，同一轮的报告会链过去）
-java -cp $cp io.archanalyzer.core.cli.Main analyze `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s arch-analyzer-java\src\test\resources\sample --lang java `
      -o build\report-java.json --html build\report-java.html --inheritance build\inheritance-java.html
 
 # Python 工程（前端会调用本机的 CPython 解释器来解析源码）
-java -cp $cp io.archanalyzer.core.cli.Main analyze `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s <python 源码目录> --lang python -o build\report-python.json
 
 # TypeScript 工程（编译器随前端 jar 一起走，前端会解包后用 node 跑）
-java -cp $cp io.archanalyzer.core.cli.Main analyze `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s <ts 源码目录> --lang typescript -o build\report-typescript.json
 
 # 跨多种语言的系统：一次运行量完整个系统
-java -cp $cp io.archanalyzer.core.cli.Main analyze `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      -s <装着各语言源码的目录> --lang java,typescript `
      -o build\report-polyglot.json --html build\report-polyglot.html
 
 # 查看已注册的前端
-java -cp $cp io.archanalyzer.core.cli.Main frontends
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main frontends
 
 # 把一个前端看到的模型写成语言无关的 JSON（异语言前端写的是同一种格式）
-java -cp $cp io.archanalyzer.core.cli.Main dump-model `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main dump-model `
      -s arch-analyzer-java\src\test\resources\sample --lang java -o build\model.json
 
 # 直接分析一个模型（规则按模型里的语言取）
-java -cp $cp io.archanalyzer.core.cli.Main analyze `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
      --model build\model.json -o build\report.json --html build\report.html
 
 # 这一轮运行的模型，写成 FAMIX 元模型的 MSE 格式（inFamix 写它，多度量视图读它）
-java -cp $cp io.archanalyzer.core.cli.Main analyze -s arch-analyzer-java\src\test\resources\sample --lang java --mse build\model.mse
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze -s arch-analyzer-java\src\test\resources\sample --lang java --mse build\model.mse
 
 # 准确性核查：符号解析准不准、没解析出来的地方在哪、哪些度量靠得住
-java -cp $cp io.archanalyzer.core.cli.Main audit `
+java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main audit `
      -s arch-analyzer-java\src\test\resources\sample --lang java `
      -o build\accuracy.json --html build\accuracy.html
 `@

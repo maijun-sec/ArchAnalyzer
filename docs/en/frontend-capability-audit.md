@@ -60,7 +60,7 @@ no frontend can express, however good it is. That layer comes first.
 
 | Where in the contract | What it can hold | Source |
 |---|---|---|
-| Package | name, parent, outgoing and incoming dependencies between packages | `arch-analyzer-core/src/main/java/io/archanalyzer/core/model/PackageNode.java` |
+| Package | name, parent, outgoing and incoming dependencies between packages | `arch-analyzer-core/src/main/java/io/github/maijunsec/archanalyzer/core/model/PackageNode.java` |
 | Type | name, kind (class/interface/enum/struct/record/annotation), whether it is abstract, **whether it is exported**, base types and subtypes | `model/TypeNode.java` |
 | Member (behaviour) | cyclomatic complexity, LOC/NLOC, parameter types, is-constructor, is-static, visibility, is-accessor, data it reads, methods and types it calls, types it references, maximum nesting depth, call chains, source line hashes, return type | `model/BehaviouralNode.java` |
 | Field (structure) | name, owning type, static, type, visibility, the accessor that reads it | `model/StructuralNode.java` |

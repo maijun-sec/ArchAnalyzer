@@ -2594,7 +2594,7 @@ The growth that followed is all **a bigger code tree**, not a looser threshold â
 The self analysis report can be reproduced with the following command:
 
 ```powershell
-& "$env:JAVA_HOME\bin\java.exe" -cp $cp io.archanalyzer.core.cli.Main analyze `
+& "$env:JAVA_HOME\bin\java.exe" -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
   -s D:\workspace\ArchAnalyzer --lang java `
   -o build\self-repo.json --html build\self-repo.html
 ```
