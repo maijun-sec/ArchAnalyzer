@@ -888,6 +888,13 @@ class FileDumper(ast.NodeVisitor):
                      and isinstance(element.value, str)]
         elif isinstance(value, ast.Constant) and isinstance(value.value, str):
             names = [value.value]
+        elif isinstance(value, ast.Dict):
+            # The slots may be written as a mapping: "__slots__ =
+            # {'power': 'measured in kilowatts'}" declares the
+            # attribute "power" and holds its docstring.
+            names = [key.value for key in value.keys
+                     if isinstance(key, ast.Constant)
+                     and isinstance(key.value, str)]
         for name in names:
             if name in ("__dict__", "__weakref__"):
                 continue
