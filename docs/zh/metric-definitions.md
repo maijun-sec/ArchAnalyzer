@@ -3066,6 +3066,36 @@ Python 3.15 的标准库里有 **281** 处属性的缺口，其中 **106** 处�
 
 **修法**是解析器里的三份清单（「CLASS_ATTRIBUTES」，PythonResolver.java:6664；「FUNCTION_ATTRIBUTES」，:6686；「GENERATOR_ATTRIBUTES」，:6698）与 `isBuiltinAttributeOf`（:6743）里的一行：语言写下的那些属性，像此前已知的那些属性一样被回答。回归测试是 PythonDataModelAttributeTest（2 例）；回退修法后 2 例都失败，打开修法后 2 例全绿。
 
+**第二十四轮：装饰器复制到它装饰的那个类上的成员原本不是那个类的成员。** 装饰器可以把一个类的成员复制到它装饰的那个类上：「add_configure_tests(StandardOptionsTests)」把它点名的那个类的成员写进它装饰的那个类。被装饰的那个类在运行期持有那些成员，而被复制的那个成员的体跑在被装饰的那个类上：它调用的那个成员就是那个类的成员，而模型不为它持有任何成员。
+
+Python 3.15 的标准库里有 **368** 处调用的缺口，其中 **154** 处是这一类：名字「create」64 次、「checkParam」19 次、「checkColorParam」15 次、「checkPixelsParam」10 次、「checkInvalidParam」7 次、「assertEqual」5 次、「checkBooleanParam」5 次、「checkEnumParam」5 次、「checkReliefParam」5 次、「checkImageParam」4 次、「checkIntegerParam」4 次、「checkParams」4 次、「checkCommandParam」3 次、「checkVariableParam」2 次、「assertIsInstance」1 次、「checkCursorParam」1 次。被复制的是 tkinter 的测试的那些 mixin：「test/test_tkinter/widget_tests.py」里站着类「PixelOptionsTests」与类「StandardOptionsTests」，它们的体调用「self.create()」与「self.checkParam(...)」—— 那是持有测试的那个类的成员，而不是 mixin 的成员。
+
+这些数字的背后有一个语言的事实，也正是前端自己猜不出来的原因。装饰器是一个函数，它拿到它装饰的那个类，它可以对那个类做任何事。前端说不出一个装饰器做什么，除非那个装饰器的体说出它：「add_configure_tests」的体把它拿到的那个类的一个成员写进装饰器拿到的那个类上，而前端从那个体里读出的就是这些。
+
+本轮的语料仍然是 **Python 3.15 的标准库** —— 与前几轮测的是同一份语料 —— 在同一台机器上测了两次，两次之间唯一的差别是代码的状态：
+
+| 整个工程，由 Python 的前端读 | 关掉修法 | 打开修法 |
+|---|---|---|
+| 模型里的类型 | 15 410 | **15 410** |
+| 模型里的成员 | 78 851 | **78 851** |
+| 类型的属性 | 20 310 | **20 310** |
+| 属于类的属性 | 9 517 | **9 517** |
+| 全体成员的复杂度之和 | 250 562 | **250 562** |
+| 代码行数 | 790 439 | **790 439** |
+| 模型的边 | 248 989 | **249 118** |
+| 类型引用 | 12 203 | **12 203** |
+| 引用总数 | 362 987 | **362 987** |
+| 未解析 | 646 | 492 |
+| 发现 | 23 806 | **23 807** |
+| 暴露状态判据 | 200 | **200** |
+| QDI | 53291.47 | **53292.48** |
+
+**缺口**少了 **154** 处，而**引用**没有变：那些 mixin 的体做出的调用本来就是模型的引用，只是模型不为它们持有成员；现在模型持有它们了。那个点名了整份语料每一处缺口的探针说的也是同一件事：**154** 个位置被合上，而一处新缺口也没有。
+
+**调用的边**从 113 383 变成 **113 450**：新添的 67 条从那些 mixin 的体指向持有它们的类的成员，而语料里没有一条边没了。其余合上的 87 处缺口没有画边：好几个类都持有那个成员，前端说不出那次调用够到的是哪一个 —— 走错的边比没有边更糟。
+
+**修法**是抽取器的两条事实与前端的一步：类的装饰器是哪些调用（「decorator_calls」，ast_dump.py:1195），以及一个函数把哪个参数的成员复制到它拿到的那个对象上（「copies_members」，:1217）；而前端把装饰器点名的那个类跟装饰器装饰的那个类组装到一起（「linkCopiedClasses」，PythonFrontend.java:1843；「linkCopiedClass」，:1882；「decoratorFunction」，PythonResolver.java:991）。回归测试是 PythonCopiedMemberTest（2 例）；回退修法后 2 例都失败，打开修法后 2 例全绿。
+
 ### 12.7 在九个真实工程上标定暴露状态：一种语言一个阈值
 
 §12.6 的结尾是「一个判据配一个阈值，在九种语言里什么也不算」这份证据。本节是答案：这条判据

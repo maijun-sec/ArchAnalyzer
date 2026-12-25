@@ -3806,6 +3806,36 @@ The **findings** go from 23 801 to **23 806**: the data classes are 999 and not 
 
 The **fix** is three sets in the resolver ("CLASS_ATTRIBUTES", PythonResolver.java:6664; "FUNCTION_ATTRIBUTES", :6686; "GENERATOR_ATTRIBUTES", :6698) and one line in "isBuiltinAttributeOf" (:6743): the attributes that the language writes are answered as the attributes that were known before were answered. The regression test is PythonDataModelAttributeTest (2 cases); with the fix reverted both of them fail, and with the fix both are green.
 
+**The twenty-fourth round: the members that a decorator copies onto the class it decorates were no members of that class.** A decorator may copy the members of a class onto the class it decorates: "add_configure_tests(StandardOptionsTests)" writes the members of the class it names onto the class it decorates. The class that is decorated holds those members at run time, and the body of a member that is copied runs on the class that is decorated: the member it calls is the one of that class, and the model held no member for it.
+
+The standard library of Python 3.15 holds **368** gaps of the calls, and **154** of them are of this kind: the name "create" 64 times, "checkParam" 19, "checkColorParam" 15, "checkPixelsParam" 10, "checkInvalidParam" 7, "assertEqual" 5, "checkBooleanParam" 5, "checkEnumParam" 5, "checkReliefParam" 5, "checkImageParam" 4, "checkIntegerParam" 4, "checkParams" 4, "checkCommandParam" 3, "checkVariableParam" 2, "assertIsInstance" 1 and "checkCursorParam" 1. The mixins of the tests of tkinter are the ones that are copied: "test/test_tkinter/widget_tests.py" holds the class "PixelOptionsTests" and the class "StandardOptionsTests", and their bodies call "self.create()" and "self.checkParam(...)" - the members of the class that holds the tests, and not of the mixin.
+
+There is one fact of the language behind the numbers, and it is the reason why the frontend cannot know it on its own. A decorator is a function that is given the class it decorates, and it may do whatever it likes with it. The frontend cannot say what a decorator does unless the body of the decorator says it: the body of "add_configure_tests" writes a member that it reads from the class it is given onto the class the decorator is given, and the frontend reads that much of the body.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and it was measured twice on the same machine, with the only difference being the state of the code:
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 15 410 | **15 410** |
+| the members of the model | 78 851 | **78 851** |
+| the attributes of the types | 20 310 | **20 310** |
+| the attributes that belong to the class | 9 517 | **9 517** |
+| the complexity of all the members | 250 562 | **250 562** |
+| the lines of code | 790 439 | **790 439** |
+| edges of the model | 248 989 | **249 118** |
+| the type references | 12 203 | **12 203** |
+| references in total | 362 987 | **362 987** |
+| unresolved | 646 | 492 |
+| findings | 23 806 | **23 807** |
+| the exposed state criterion | 200 | **200** |
+| QDI | 53291.47 | **53292.48** |
+
+The **gaps** fall by **154** and the **references** stay the same: the calls that the bodies of the mixins make were references of the model that the model held no member for, and they are references the model holds now. The probe that names every gap of the corpus says the same thing: **154** places are closed and not one gap is new.
+
+The **edges of the calls** go from 113 383 to **113 450**: the 67 that are new stand from the bodies of the mixins to the members of the class that holds them, and not one edge of the corpus is gone. The other 87 gaps that are closed draw no edge: several classes hold the member, and the frontend cannot say which one the call reaches - a wrong edge is worse than no edge.
+
+The **fix** is two facts of the extractor and one step of the frontend: the calls that the decorators of a class are ("decorator_calls", ast_dump.py:1195) and the parameter whose members a function copies onto the object it is given ("copies_members", :1217), and the frontend that puts the class that a decorator names together with the class the decorator decorates ("linkCopiedClasses", PythonFrontend.java:1843; "linkCopiedClass", :1882; "decoratorFunction", PythonResolver.java:991). The regression test is PythonCopiedMemberTest (2 cases); with the fix reverted both of them fail, and with the fix both are green.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
