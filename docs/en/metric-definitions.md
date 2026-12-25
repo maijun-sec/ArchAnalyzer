@@ -4042,6 +4042,34 @@ The **gaps** fall by **10**. The probe that names every gap of the corpus says t
 
 The **fix** is the list of the types of the language, which gains the two names that Python 3.15 added ("builtinTypes", PythonResolver.java:274). The regression test is PythonBuiltinBaseTypeTest (2 cases); with the fix reverted both of them fail, and with the fix both are green.
 
+**The thirty-second round: the base class that an import in the body of a member binds was a gap of the model.** A body may import a name: "from typing import Protocol" inside the body of a member binds the name "Protocol" to the class "Protocol" of the module "typing". A class that the body declares may take that class as its base: "class P(Protocol): ...". The module the class lives in binds no name of its own, and the base class was a gap of the model.
+
+The standard library of Python 3.15 holds **294** gaps, and **7** of them are of this kind: the base class "Protocol" **4** times, "Protocol[T]" once and "BufferedReader" once, and the call that the base class reaches once.
+
+There are facts of the language behind the numbers. An import in the body of a member binds a name in that body, and the name stands for the class that the import names. The base class of a class that a body declares is a name of that body, and the model looked for it among the classes of the module only - so the name that the body binds by an import was a gap of the model. The body that declares the class knows the import, and the import says which class the name is: "from typing import Protocol" binds the name "Protocol" to the class "Protocol" of the module "typing", and no other class of the project carries that name in that place.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and it was measured twice on the same machine, with the only difference being the state of the fix.
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 15 410 | **15 410** |
+| the members of the model | 78 851 | **78 851** |
+| the attributes of the types | 20 252 | **20 252** |
+| the attributes that belong to the class | 9 517 | **9 517** |
+| the complexity of all the members | 250 562 | **250 562** |
+| the lines of code | 790 439 | **790 439** |
+| edges of the model | 249 326 | **249 334** |
+| the type references | 12 208 | **12 208** |
+| references in total | 365 799 | **365 799** |
+| unresolved | 294 | **287** |
+| findings | 23 875 | **23 880** |
+| the exposed state criterion | 200 | **200** |
+| QDI | 53478.75 | **53496.75** |
+
+The **gaps** fall by **7**. The probe that names every gap of the corpus says the same thing: **7** places are closed and not one gap is new - the 6 base classes that an import of the body binds and the 1 call that reaches the class they name. The **edges** go from 249 326 to **249 334**: the classes that take a base class have an ancestor now, and the ancestor is an edge of the model. The **findings** go from 23 875 to **23 880**: five more classes refuse the bequest of their ancestor, because the model knows the ancestor now. The **references in total** stay at **365 799**: the base classes that were gaps become resolved references, and the references that were resolved stay.
+
+The **fix** is the index of the imports that the bodies hold ("bodyImports", PythonFrontend.java:489) and the lookup that follows such an import to the class it binds ("bodyImportedType", PythonResolver.java:832). The regression test is PythonBodyImportBaseTest (3 cases); with the fix reverted 2 of them fail, and with the fix all 3 are green.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in

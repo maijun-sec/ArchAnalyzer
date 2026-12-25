@@ -474,6 +474,8 @@ ArkTS 的编译器是 TypeScript 4.2.3 的 ArkTS 分支（`tools/arkts-compiler/
 | Python | 模块转手交出去的那个名字指得到它点名的成员：一次 star import 绑住它点名的那个模块的每个名字，而那个模块可以自己用一次 import 或用一个值绑住那个名字 | `PythonModuleHandOffTest`（3 例） | 关掉修法：3 例都失败；打开修法：全绿；在 Python 3.15 标准库上实测：缺口从 329 变成 **311**，边仍是 **249 326**，引用总数仍是 **363 566**，发现仍是 **23 875** |
 | Python | 模块里被函数体读到的那个函数指得到模型持有的成员：「shlex.quote」读到模块「shlex」的函数「quote」，而接收者的名字指的是模块，不是同名的那个类 | `PythonModuleFunctionReadTest`（3 例） | 关掉修法：3 例中 2 例失败；打开修法：全绿；在 Python 3.15 标准库上实测：缺口从 311 变成 **304**，边仍是 **249 326**，引用总数从 363 566 变成 **365 809**，发现仍是 **23 875** |
 | Python | 点名内建类型的那个基类不是缺口：「class FrozenDict(frozendict)」从 Python 3.15 的一个类型派生，而模型里没有它的类型 | `PythonBuiltinBaseTypeTest`（2 例） | 关掉修法：2 例都失败；打开修法：全绿；在 Python 3.15 标准库上实测：缺口从 304 变成 **294**，边仍是 **249 326**，引用总数从 365 809 变成 **365 799**，发现仍是 **23 875** |
+| Python | 成员体里的 import 绑定的那个基类到达 import 所指名的那个类：在方法体里写「from typing import Protocol」，就把名字「Protocol」绑到模块「typing」的类「Protocol」上，而这个体声明的类可以从那个类派生 | `PythonBodyImportBaseTest`（3 例） | 关掉修法：3 例中有 2 例失败；打开修法：全绿；在 Python 3.15 标准库上实测：缺口从 294 变成 **287**，边从 249 326 变成 **249 334**，引用总数仍是 **365 799**，发现从 23 875 变成 **23 880** |
+
 | Python | 指向工程里某个模块的那个名字点名的就是那个模块里的类：「ET.Element」是模块「xml.etree.ElementTree」里的类「Element」，而这个名字可以是声明了 global 的函数体绑到模块上的 | `PythonModuleAliasTest`（3 例） | 关掉修法：3 例都失败；打开修法：全绿；在 Python 3.15 标准库上实测：缺口从 359 变成 **329**，边从 248 949 变成 **249 326**，引用总数从 363 124 变成 **363 566**，发现从 23 842 变成 **23 875** |
 | Java | 嵌套类型的成员进入解引用这一遍 | `JavaModernSyntaxTest`（4 例） | 无修复时 4 failures；修复后全绿 |
 | Java | 构造器体进入解引用 | 同上 | 同上 |
