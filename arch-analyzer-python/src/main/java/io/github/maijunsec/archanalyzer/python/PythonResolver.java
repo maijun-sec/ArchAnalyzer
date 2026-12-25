@@ -164,11 +164,27 @@ final class PythonResolver {
      * @param element the type of the objects a container of the standard
      *                library holds, null when the owner is not one
      */
-    record Owner(TypeNode type, String builtin, TypeNode element, boolean built) {
+    record Owner(TypeNode type, String builtin, TypeNode element, boolean built,
+                 boolean guessed) {
 
         /** The owner is a type of the project. */
         static Owner of(TypeNode type) {
-            return new Owner(type, null, null, false);
+            return new Owner(type, null, null, false, false);
+        }
+
+        /**
+         * The owner is a type of the project whose type is a guess.
+         *
+         * <p>The call sites of a member say what its parameters hold, and
+         * a parameter whose call sites agree on one type is given that
+         * type. The type is a guess all the same: a call site that says
+         * nothing about the type of the argument may hand another
+         * object, and the model does not know which one it is. A read
+         * of an attribute that the guessed type does not hold is
+         * therefore not a gap of the model.
+         */
+        static Owner guessed(TypeNode type) {
+            return new Owner(type, null, null, false, true);
         }
 
         /**
@@ -180,27 +196,38 @@ final class PythonResolver {
          * object, and the model does not miss it.
          */
         static Owner built(TypeNode type) {
-            return new Owner(type, null, null, true);
+            return new Owner(type, null, null, true, false);
         }
 
         /** The owner is an object of the standard library. */
         static Owner builtin(String builtin) {
-            return new Owner(null, builtin, null, false);
+            return new Owner(null, builtin, null, false, false);
         }
 
         /** The owner is a container of the standard library. */
         static Owner container(Container container) {
-            return new Owner(null, container.builtin(), container.element(), false);
+            return new Owner(null, container.builtin(), container.element(), false,
+                    false);
         }
 
         /** Nothing is known about the owner. */
         static Owner unknown() {
-            return new Owner(null, null, null, false);
+            return new Owner(null, null, null, false, false);
         }
 
         /** Whether the owner belongs to the standard library. */
         boolean isBuiltin() {
             return builtin != null;
+        }
+
+        /**
+         * Whether the type of the owner is a guess.
+         *
+         * @return whether the type of the owner was given by the call
+         *         sites and not by the source
+         */
+        boolean isGuessed() {
+            return guessed;
         }
 
         /** Whether the owner holds objects of a type of the project. */
@@ -376,6 +403,11 @@ final class PythonResolver {
     private final Map<String, List<BehaviouralNode>> methodsBySimpleName = new LinkedHashMap<>();
     /** The type of every known attribute, by the class that holds it. */
     private final Map<String, Map<String, TypeNode>> fieldTypes = new LinkedHashMap<>();
+    /**
+     * The members of the project, by the name that identifies them, with the
+     * bodies they hold.
+     */
+    private final Map<String, MethodContext> members = new LinkedHashMap<>();
     /**
      * The attributes whose type the constructor builds, by the class that
      * holds them.
@@ -679,6 +711,63 @@ final class PythonResolver {
         if (localClasses != null) {
             this.localClasses.putAll(localClasses);
         }
+    }
+
+    /**
+     * Records a member of the project with the body it holds.
+     *
+     * <p>The body of a member says what the member returns when the
+     * signature says nothing: a call that reaches the member asks the
+     * body of the member what it hands back, and the body is here.
+     *
+     * @param fqn     the name that identifies the member
+     * @param context the member and the body it holds
+     */
+    void addMember(String fqn, MethodContext context) {
+        if (fqn == null || context == null) {
+            return;
+        }
+        members.put(fqn, context);
+    }
+
+    /**
+     * The parameters whose type the call sites gave, by the member that
+     * holds them.
+     */
+    private final Map<String, Set<String>> guessedParameters = new LinkedHashMap<>();
+
+    /**
+     * Records that the type of a parameter is the one the call sites gave.
+     *
+     * <p>The call sites of a member say what its parameters hold, and a
+     * parameter whose call sites agree on one type is given that type.
+     * The type is a guess all the same: a call site that says nothing
+     * about the type of the argument may hand another object, and the
+     * model does not know which one it is. A read of an attribute that
+     * the guessed type does not hold is therefore not a gap of the
+     * model.
+     *
+     * @param fqn  the name that identifies the member
+     * @param name the name of the parameter
+     */
+    void markGuessedParameter(String fqn, String name) {
+        if (fqn == null || name == null) {
+            return;
+        }
+        guessedParameters.computeIfAbsent(fqn, k -> new LinkedHashSet<>())
+                .add(name);
+    }
+
+    /**
+     * Whether the type of a parameter is the one the call sites gave.
+     *
+     * @param fqn  the name that identifies the member
+     * @param name the name of the parameter
+     * @return whether the type of the parameter is a guess
+     */
+    private boolean isGuessedParameter(String fqn, String name) {
+        Set<String> names = guessedParameters.get(fqn);
+        return names != null && names.contains(name);
     }
 
     /**
@@ -6293,6 +6382,17 @@ final class PythonResolver {
             }
             TypeNode annotated = resolveProjectType(variable.type(), context);
             if (annotated != null) {
+                if (context.method() != null
+                        && isGuessedParameter(context.method().fqn(),
+                                variable.name())) {
+                    // The type of the parameter is the one the call
+                    // sites gave: a call site that says nothing about
+                    // the type of the argument may hand another object,
+                    // and the model does not know which one it is. A
+                    // read of an attribute that the guessed type does
+                    // not hold is not a gap of the model.
+                    return Owner.guessed(annotated);
+                }
                 return Owner.of(annotated);
             }
             String annotatedBuiltin = builtinAnnotation(variable.type());
@@ -6400,11 +6500,9 @@ final class PythonResolver {
         if (target == null) {
             return null;
         }
-        String fqn = target.returnTypeFqn();
-        if (fqn == null || fqn.isBlank()) {
-            return null;
-        }
-        TypeNode returned = builder.typeByFqn(fqn);
+        // The callee says what it returns: by its annotation when it has
+        // one, and by the value that its body returns when it has not.
+        TypeNode returned = typeOfMember(target, visiting);
         if (returned == null) {
             return null;
         }
@@ -6412,6 +6510,211 @@ final class PythonResolver {
         // best_candidate" holds what the attribute behind the call holds,
         // and not what the call returns.
         return ownerOfChainTail(value, open, returned);
+    }
+
+    /**
+     * The type that the value a body returns stands for.
+     *
+     * <p>The source does not always say what a member returns, and the value
+     * that the body returns says it: "return self" returns an object of the
+     * class that declares the member, "return Order()" returns an order, and
+     * "return self.order" returns what the attribute holds.
+     *
+     * @param value   the value the body returns, as it was written
+     * @param context the member the value stands in
+     * @return the type, or null when the value says nothing about one
+     */
+    TypeNode resolveReturnValue(String value, MethodContext context) {
+        return resolveReturnValue(value, context, new LinkedHashSet<>());
+    }
+
+    /**
+     * The type that the value a body returns stands for.
+     *
+     * @param value    the value the body returns, as it was written
+     * @param context  the member the value stands in
+     * @param visiting the values and the members that are already on the way
+     * @return the type, or null when the value says nothing about one
+     */
+    private TypeNode resolveReturnValue(String value,
+                                        MethodContext context,
+                                        Set<String> visiting) {
+        if (value == null || value.isBlank() || context == null) {
+            return null;
+        }
+        String text = value.trim();
+        if (text.isEmpty() || !visiting.add(text)) {
+            // The walk came back to a value it has already been: two bodies
+            // that return each other say nothing about a type.
+            return null;
+        }
+        try {
+            // "self": the object the member is called on.
+            if ("self".equals(text) || "cls".equals(text)) {
+                return context.enclosingType();
+            }
+            // "self.name": what the attribute of the object holds.
+            if (text.startsWith("self.") && isPlainName(text.substring(5))) {
+                TypeNode owner = context.enclosingType();
+                return owner == null ? null : fieldType(owner, text.substring(5));
+            }
+            // A name of the body: the value is what the variable holds.
+            if (isPlainName(text)) {
+                PythonFacts.Var variable = context.variables().get(text);
+                if (variable == null) {
+                    return null;
+                }
+                Owner owner = ownerOfVariable(variable, context, visiting);
+                if (owner == null) {
+                    return null;
+                }
+                if (owner.isGuessed()) {
+                    // The type of the variable is a guess, and the
+                    // member hands back whatever it was given: the
+                    // model does not know what the call returns, and
+                    // it does not say that it returns nothing.
+                    return null;
+                }
+                return owner.type();
+            }
+            // A call: the value is what the call returns.
+            int open = lastArgumentList(text);
+            if (open >= 0) {
+                return typeOfCall(text, open, context, visiting);
+            }
+            // Any other expression: the path that leads to the value.
+            Owner owner = resolvePath(text, context, visiting);
+            return owner == null ? null : owner.type();
+        } finally {
+            visiting.remove(text);
+        }
+    }
+
+    /**
+     * The type that a call returns.
+     *
+     * <p>The callee says what it returns: the annotation of its signature
+     * when it has one, and the value that its own body returns when it has
+     * not.
+     *
+     * @param value    the call, as it was written
+     * @param open     the place where the arguments of the call begin
+     * @param context  the member the call stands in
+     * @param visiting the values and the members that are already on the way
+     * @return the type, or null when the call says nothing about one
+     */
+    private TypeNode typeOfCall(String value,
+                                int open,
+                                MethodContext context,
+                                Set<String> visiting) {
+        String callee = value.substring(0, open).trim();
+        if (callee.isEmpty()) {
+            return null;
+        }
+        int dot = callee.lastIndexOf('.');
+        if (dot <= 0) {
+            // "Order(...)": the name of the class that was built, or the
+            // name of a function of the project.
+            TypeNode built = reachedClass(callee, context);
+            if (built != null) {
+                return built;
+            }
+            BehaviouralNode target = findMethod(null, callee,
+                    argumentCount(value, open));
+            if (target == null) {
+                // A partial holds the function it wraps, and the call
+                // of the partial is the call of that function.
+                target = partialTarget(callee, context);
+            }
+            return target == null ? null : typeOfMember(target, visiting);
+        }
+        // The call is made on something: "self.parse(...)",
+        // "parser.parse(...)" or "Order().copy(...)".
+        String receiver = callee.substring(0, dot).trim();
+        String member = callee.substring(dot + 1).trim();
+        if (member.isEmpty() || member.indexOf('(') >= 0) {
+            return null;
+        }
+        TypeNode owner = typeOfBuiltReceiver(receiver, context);
+        if (owner == null) {
+            owner = typeOfChainReceiver(receiver, context, visiting);
+        }
+        if (owner != null) {
+            BehaviouralNode target = findMethod(owner, member,
+                    argumentCount(value, open));
+            if (target != null) {
+                TypeNode returned = typeOfMember(target, visiting);
+                if (returned == null) {
+                    return null;
+                }
+                // The call may be followed by the attributes of its
+                // result: "Order().copy().total" holds what the
+                // attribute of the result holds.
+                Owner held = ownerOfChainTail(value, open, returned);
+                return held == null ? null : held.type();
+            }
+        }
+        // The name may be a class of a module that the call builds.
+        return reachedClass(callee, context);
+    }
+
+    /**
+     * The type of the object that a receiver builds.
+     *
+     * <p>The receiver of a call may be the object that a call built:
+     * "Order()" is an order, and the call made on it is made on that
+     * object.
+     *
+     * @param receiver the receiver, as it was written
+     * @param context  the member the call stands in
+     * @return the type, or null when the receiver builds no object of the
+     *         project
+     */
+    private TypeNode typeOfBuiltReceiver(String receiver, MethodContext context) {
+        if (!receiver.endsWith("()")) {
+            return null;
+        }
+        String name = receiver.substring(0, receiver.length() - 2).trim();
+        if (name.isEmpty() || name.indexOf('.') >= 0 || name.indexOf('(') >= 0) {
+            return null;
+        }
+        return reachedClass(name, context);
+    }
+
+    /**
+     * The type that a member returns.
+     *
+     * <p>The signature of the member says what it returns when it carries an
+     * annotation. When it carries none, the value that the body of the member
+     * returns says it.
+     *
+     * @param target   the member
+     * @param visiting the values and the members that are already on the way
+     * @return the type, or null when the member says nothing about one
+     */
+    private TypeNode typeOfMember(BehaviouralNode target, Set<String> visiting) {
+        String fqn = target.returnTypeFqn();
+        if (fqn != null && !fqn.isBlank()) {
+            TypeNode returned = builder.typeByFqn(fqn);
+            if (returned != null) {
+                return returned;
+            }
+        }
+        MethodContext context = members.get(target.fqn());
+        if (context == null) {
+            return null;
+        }
+        if (!visiting.add(target.fqn())) {
+            // The walk came back to a member it has already been: two
+            // members that return each other say nothing about a type.
+            return null;
+        }
+        try {
+            return resolveReturnValue(context.callable().returnsValue(), context,
+                    visiting);
+        } finally {
+            visiting.remove(target.fqn());
+        }
     }
 
     /**
@@ -6529,6 +6832,110 @@ final class PythonResolver {
     }
 
     /**
+     * The function that a partial of the standard library holds.
+     *
+     * <p>A partial binds the function it wraps: a module that writes
+     * "spawn = partial(spawn_repl, ...)" binds the name "spawn" to a
+     * partial that calls "spawn_repl", and a call of "spawn" is a call
+     * of "spawn_repl". The name of the module binds the partial, and
+     * the model holds the value of the name, so the name of the
+     * function that the partial holds is known.
+     *
+     * <p>The function is the one of the module that binds the partial:
+     * two modules may declare a function of the same name, and the
+     * partial holds the one of its own module.
+     *
+     * @param name    the name of the call, as it was written
+     * @param context the member the call stands in
+     * @return the function the partial holds, or null when the name is
+     *         bound to no partial
+     */
+    private BehaviouralNode partialTarget(String name, MethodContext context) {
+        if (name == null || name.isBlank() || name.indexOf('.') >= 0) {
+            return null;
+        }
+        Module module = moduleOf(context);
+        if (module == null) {
+            return null;
+        }
+        String wrapped = partialOf(module, name);
+        if (wrapped != null) {
+            return functionOfModule(module.file().path(), wrapped, -1);
+        }
+        // The name may be bound by an import of the module to a name of
+        // another module, and that module may bind it to a partial.
+        PythonFacts.Import imported = importOf(module.file(), name);
+        if (imported == null) {
+            return null;
+        }
+        String path = pathOfImportedModule(imported, module);
+        if (path == null) {
+            return null;
+        }
+        ModuleOwner source = ownerOfPath(path, module);
+        if (source == null) {
+            return null;
+        }
+        String bound = imported.bindsModule() ? name : sourceOf(imported, name);
+        Module owner = modulesByFile.get(source.file());
+        if (owner == null) {
+            return null;
+        }
+        String held = partialOf(owner, bound);
+        return held == null ? null : functionOfModule(owner.file().path(), held, -1);
+    }
+
+    /**
+     * The function that a module binds a name to, when the module binds
+     * it to a partial of the standard library.
+     *
+     * @param module the module that binds the name
+     * @param name   the name of the call
+     * @return the name of the function the partial holds, or null when
+     *         the module binds the name to no partial
+     */
+    private static String partialOf(Module module, String name) {
+        if (module == null || module.file() == null) {
+            return null;
+        }
+        for (PythonFacts.Global global : module.file().globals()) {
+            if (!name.equals(global.name())) {
+                continue;
+            }
+            return wrappedFunction(global.value());
+        }
+        return null;
+    }
+
+    /**
+     * The function that the value of a name holds, when the value is a
+     * partial of the standard library.
+     *
+     * @param value the value of the name, as it was written
+     * @return the name of the function the partial holds, or null when
+     *         the value is no partial
+     */
+    private static String wrappedFunction(String value) {
+        if (value == null) {
+            return null;
+        }
+        String text = value.trim();
+        if (text.startsWith("partial(")) {
+            text = text.substring("partial(".length());
+        } else if (text.startsWith("functools.partial(")) {
+            text = text.substring("functools.partial(".length());
+        } else {
+            return null;
+        }
+        int comma = text.indexOf(',');
+        if (comma >= 0) {
+            text = text.substring(0, comma);
+        }
+        text = text.trim();
+        return text.isEmpty() ? null : text;
+    }
+
+    /**
      * The owner that the call of a function holds.
      *
      * <p>A call of a function of the project holds what the function
@@ -6556,7 +6963,18 @@ final class PythonResolver {
         if (builtin != null) {
             return Owner.builtin(builtin);
         }
-        return ownerFromReturnType(callee, context, visiting);
+        Owner returned = ownerFromReturnType(callee, context, visiting);
+        if (returned != null) {
+            return returned;
+        }
+        // A partial holds the function it wraps, and the call of the
+        // partial is the call of that function.
+        BehaviouralNode wrapped = partialTarget(callee, context);
+        if (wrapped != null) {
+            TypeNode type = typeOfMember(wrapped, visiting);
+            return type == null ? null : Owner.of(type);
+        }
+        return null;
     }
 
     /**
@@ -6697,11 +7115,9 @@ final class PythonResolver {
         if (target == null) {
             return null;
         }
-        String fqn = target.returnTypeFqn();
-        if (fqn == null || fqn.isBlank()) {
-            return null;
-        }
-        TypeNode type = builder.typeByFqn(fqn);
+        // The callee says what it returns: by its annotation when it has
+        // one, and by the value that its body returns when it has not.
+        TypeNode type = typeOfMember(target, visiting);
         return type == null ? null : Owner.of(type);
     }
 
@@ -6772,9 +7188,9 @@ final class PythonResolver {
                 }
                 found = candidate;
             }
-            if (found == null || found.returnTypeFqn() == null || found.returnTypeFqn().isBlank()) {
-                return null;
-            }
+            // The member says what it returns by its annotation when it
+            // carries one, and by the value that its body returns when it
+            // carries none: the caller asks the body of the member.
             return found;
         }
         Owner receiver = resolveOwnerOf(callee.substring(0, dot), context, visiting);
@@ -6782,9 +7198,12 @@ final class PythonResolver {
             return null;
         }
         BehaviouralNode target = findMethod(receiver.type(), callee.substring(dot + 1), -1);
-        if (target == null || target.returnTypeFqn() == null || target.returnTypeFqn().isBlank()) {
+        if (target == null) {
             return null;
         }
+        // The member says what it returns by its annotation when it
+        // carries one, and by the value that its body returns when it
+        // carries none: the caller asks the body of the member.
         return target;
     }
 
@@ -6984,18 +7403,38 @@ final class PythonResolver {
      * ambiguity, one in the class and one in its base are an override.
      */
     private void collectInheritedMethods(TypeNode type, String name, List<BehaviouralNode> out) {
-        for (TypeNode superType : type.superTypes()) {
-            List<BehaviouralNode> level = new ArrayList<>();
-            collectMethods(superType, name, level);
-            if (!level.isEmpty()) {
-                for (BehaviouralNode member : level) {
-                    if (!holds(out, member)) {
-                        out.add(member);
-                    }
+        // The ancestors are looked at level by level: the bases of the
+        // class come first, and the bases of those come after them. The
+        // level that declares the method is the one that counts, and the
+        // levels above it are not looked at: a base that carries the same
+        // name further up is overridden by the one that is nearer, and it
+        // is not a second candidate.
+        List<TypeNode> level = new ArrayList<>(type.superTypes());
+        Set<String> seen = new LinkedHashSet<>();
+        while (!level.isEmpty()) {
+            List<TypeNode> next = new ArrayList<>();
+            for (TypeNode superType : level) {
+                if (!seen.add(superType.fqn())) {
+                    continue;
                 }
-                return;
+                List<BehaviouralNode> declared = new ArrayList<>();
+                collectMethods(superType, name, declared);
+                if (!declared.isEmpty()) {
+                    // The first base of the level that declares the method
+                    // is the one that counts: the method resolution order
+                    // of Python reaches the bases in the order they are
+                    // written, and the first one that carries the name
+                    // shadows the ones that come after it.
+                    for (BehaviouralNode member : declared) {
+                        if (!holds(out, member)) {
+                            out.add(member);
+                        }
+                    }
+                    return;
+                }
+                next.addAll(superType.superTypes());
             }
-            collectInheritedMethods(superType, name, out);
+            level = next;
         }
     }
 

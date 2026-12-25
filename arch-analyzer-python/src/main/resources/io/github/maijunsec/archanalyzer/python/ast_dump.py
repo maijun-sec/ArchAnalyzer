@@ -1596,6 +1596,53 @@ class FileDumper(ast.NodeVisitor):
             names.add(variable["name"])
         return names
 
+    def return_value_of(self, node):
+        """The value that the body of a member returns.
+
+        The body may return several values, and the model may use only
+        the one that they all agree on: two values that say nothing about
+        the same type say nothing about a type.
+        """
+        found = None
+        for statement in self.return_statements(node.body):
+            value = statement.value
+            if value is None:
+                # "return" without a value returns nothing.
+                return None
+            text = self.text_of(value)
+            if text is None:
+                return None
+            if found is None:
+                found = text
+            elif found != text:
+                # The values of the body disagree, and the model cannot
+                # tell which one the call returns.
+                return None
+        return found
+
+    def return_statements(self, body):
+        """The return statements of a body, the scopes within it left out.
+
+        A nested definition is a scope of its own: the statements of its
+        body are not the statements of the body around it.
+        """
+        found = []
+
+        def walk(statements):
+            for statement in statements:
+                if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                          ast.ClassDef)):
+                    continue
+                if isinstance(statement, ast.Return):
+                    found.append(statement)
+                    continue
+                for child in ast.iter_child_nodes(statement):
+                    if isinstance(child, ast.stmt):
+                        walk([child])
+
+        walk(body)
+        return found
+
     def dump_callable(self, node, static, literals=None, class_name=None,
                       scope=None, hidden=frozenset(), prefix="", owner=""):
         """Dumps a callable of the module as a member.
@@ -1733,6 +1780,10 @@ class FileDumper(ast.NodeVisitor):
             "receiver": receiver,
             "params": parameters,
             "returns": self.text_of(node.returns),
+            # The value that the body returns says what the call returns:
+            # a body that returns an object of a class returns an object
+            # of that class.
+            "returnsValue": self.return_value_of(node),
             "decisions": collector.decisions,
             "blocks": collector.blocks,
             "calls": collector.calls,

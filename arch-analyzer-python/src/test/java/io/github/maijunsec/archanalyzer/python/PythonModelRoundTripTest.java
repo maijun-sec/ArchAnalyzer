@@ -139,7 +139,12 @@ class PythonModelRoundTripTest {
         assertEquals(3, count(reloaded, RelationKind.REFER));
         assertEquals(4, count(reloaded, RelationKind.CALL));
         assertEquals(10, count(reloaded, RelationKind.ACCESS));
-        assertEquals(18, reloaded.totalReferences());
+        // The eighteen edges and one more reference: the value that the
+        // body of "describe_chain" returns is the variable "first", and
+        // the variable is a base of the widgets - the same edge, counted
+        // once as the type of the variable and once as the type that the
+        // call returns.
+        assertEquals(19, reloaded.totalReferences());
         assertEquals(0, reloaded.unresolvedReferences());
 
         // The base class of a class is a supertype of it, and the class is a
@@ -227,7 +232,7 @@ class PythonModelRoundTripTest {
         assertEquals(2, document.packages().size());
         assertEquals(3, document.types().size());
         assertEquals(18, document.relations().size());
-        assertEquals(18, document.references().total());
+        assertEquals(19, document.references().total());
         assertEquals(0, document.references().unresolved());
 
         for (ModelJson.PackageDto dto : document.packages()) {

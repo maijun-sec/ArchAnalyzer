@@ -242,6 +242,7 @@ public final class PythonFacts {
                            @JsonProperty("receiver") String receiver,
                            @JsonProperty("params") List<Param> params,
                            @JsonProperty("returns") String returns,
+                           @JsonProperty("returnsValue") String returnsValue,
                            @JsonProperty("decisions") List<Decision> decisions,
                            @JsonProperty("blocks") List<Block> blocks,
                            @JsonProperty("calls") List<Call> calls,

@@ -565,8 +565,10 @@ public final class PythonFrontend implements SourceFrontend {
                 BehaviouralNode method = registerMethod(callable, type, pkg, source, builder, lines,
                         modulePath);
                 recordCopiedMembers(method, callable, copiedMembers);
-                contexts.add(new PythonResolver.MethodContext(method, callable, type, pkg,
-                        variablesOf(callable)));
+                PythonResolver.MethodContext context = new PythonResolver.MethodContext(
+                        method, callable, type, pkg, variablesOf(callable));
+                contexts.add(context);
+                resolver.addMember(method.fqn(), context);
             }
         }
         for (PythonFacts.Callable callable : source.functions()) {
@@ -587,8 +589,10 @@ public final class PythonFrontend implements SourceFrontend {
             BehaviouralNode method = registerMethod(callable, null, pkg, source, builder, lines,
                     modulePath);
             recordCopiedMembers(method, callable, copiedMembers);
-            contexts.add(new PythonResolver.MethodContext(method, callable, null, pkg,
-                    variablesOf(callable)));
+            PythonResolver.MethodContext context = new PythonResolver.MethodContext(
+                    method, callable, null, pkg, variablesOf(callable));
+            contexts.add(context);
+            resolver.addMember(method.fqn(), context);
         }
 
         for (PythonFacts.Global global : source.globals()) {
@@ -1922,7 +1926,7 @@ public final class PythonFrontend implements SourceFrontend {
             }
             linkCalls(context, callable, builder, resolver, given);
         }
-        applyGivenTypes(contexts, given);
+        applyGivenTypes(contexts, given, resolver);
         for (PythonResolver.MethodContext context : contexts) {
             PythonFacts.Callable callable = context.callable();
             if (callable == null) {
@@ -2901,7 +2905,8 @@ public final class PythonFrontend implements SourceFrontend {
      *                 number of the parameter
      */
     private void applyGivenTypes(List<PythonResolver.MethodContext> contexts,
-                                 Map<String, Map<Integer, Set<String>>> given) {
+                                 Map<String, Map<Integer, Set<String>>> given,
+                                 PythonResolver resolver) {
         for (PythonResolver.MethodContext context : contexts) {
             Map<Integer, Set<String>> byIndex = given.get(context.method().fqn());
             if (byIndex == null) {
@@ -2936,6 +2941,12 @@ public final class PythonFrontend implements SourceFrontend {
                                 variable.name(), fqn, variable.value(),
                                 variable.builtin(), variable.constructed(),
                                 variable.module(), variable.line()));
+                        // The type is a guess: a call site that says
+                        // nothing about the type of the argument may
+                        // hand another object, and the model does not
+                        // know which one it is.
+                        resolver.markGuessedParameter(
+                                context.method().fqn(), name);
                     }
                 }
             }
@@ -2970,6 +2981,14 @@ public final class PythonFrontend implements SourceFrontend {
         recordTypeReference(context, returned, builder);
         recordAdditionalTypeReferences(context, callable.returns(), builder,
                 resolver);
+        if (returned == null) {
+            // The source does not annotate the return, and the value that
+            // the body returns says what the call returns.
+            returned = resolver.resolveReturnValue(callable.returnsValue(), context);
+            if (returned != null) {
+                recordTypeReference(context, returned, builder);
+            }
+        }
         if (returned != null) {
             // The type a function returns is a dependency of the member on
             // it, and the model keeps it as a fact of its own.
@@ -3317,7 +3336,7 @@ public final class PythonFrontend implements SourceFrontend {
                         context.method().owner());
                 return;
             }
-            if (resolved.isBuilt()) {
+            if (resolved.isBuilt() || resolved.isGuessed()) {
                 // The owner is the object that the constructor builds, and the
                 // caller may hand another object to the constructor: the
                 // attribute may be a member of that other object. The model
@@ -3508,7 +3527,7 @@ public final class PythonFrontend implements SourceFrontend {
                 return;
             }
             ownerType = resolved.type();
-            builtOwner = resolved.isBuilt();
+            builtOwner = resolved.isBuilt() || resolved.isGuessed();
             if (ownerType == null) {
                 // Nothing is known about the owner of the call, so the call
                 // cannot be linked. That is a limit of the language and not
