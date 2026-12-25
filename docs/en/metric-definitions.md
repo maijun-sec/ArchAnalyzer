@@ -3986,6 +3986,34 @@ The **gaps** fall by **18** and nothing else moves. The probe that names every g
 
 The **fix** is the answer of a module that binds a name ("ImportedMember", PythonResolver.java:2133), the question that a star import asks the module it names ("starredMember", :2259), and the frontend that counts the call of a name that ends on a value of the project (PythonFrontend.java:3768). The regression test is PythonModuleHandOffTest (3 cases); with the fix reverted all 3 of them fail, and with the fix all 3 are green.
 
+**The thirtieth round: the function of a module that a body reads named no member of the model.** The members of a module are its global variables and its classes, and a body may read a function of it as well: "shlex.quote" reads the function "quote" of the module "shlex", and the model holds the function. The name of the receiver may be the name of a class of the module too - the module "lexer" holds the class "lexer" - and then the name of the receiver names the class and not the module: the import binds the name to the module, and the module wins. The model held no member for the name, and the read was a gap of the model.
+
+The standard library of Python 3.15 holds **311** gaps, and **7** of them are of this kind: the read of "quote" **7** times.
+
+There are facts of the language behind the numbers. A module holds functions besides its classes and its global variables, and a body may read a function of a module to pass it on: "self.assertRaises(TypeError, shlex.quote, 42)" reads it. The name of a receiver is bound by an import to a module, and a class of the project that carries the same simple name is a different class. A function is not data: the read of one is a reference and not an access, as the read of a method of a class is.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and it was measured twice on the same machine, with the only difference being the state of the code: the column on the left is the code of the round before, the column on the right is the code of this round.
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 15 410 | **15 410** |
+| the members of the model | 78 851 | **78 851** |
+| the attributes of the types | 20 252 | **20 252** |
+| the attributes that belong to the class | 9 517 | **9 517** |
+| the complexity of all the members | 250 562 | **250 562** |
+| the lines of code | 790 439 | **790 439** |
+| edges of the model | 249 326 | **249 326** |
+| the type references | 12 208 | **12 208** |
+| references in total | 363 566 | **365 809** |
+| unresolved | 311 | **304** |
+| findings | 23 875 | **23 875** |
+| the exposed state criterion | 200 | **200** |
+| QDI | 53478.75 | **53478.75** |
+
+The **gaps** fall by **7**. The probe that names every gap of the corpus says the same thing: **7** places are closed and not one gap is new - the 7 reads of "quote". The **references** go from 363 566 to **365 809**: the model counts 2 243 more references, the reads of the functions of the modules that it could not see before, and the 7 reads that were gaps are references it holds now. The **edges** stay at **249 326** and the **findings** stay at **23 875**: a function is not data, so the read of one is a reference and not an access, and the dependency graph of the model does not move.
+
+The **fix** is the lookup of the functions of a module ("functionOfModule", PythonResolver.java:1681) and the access path that asks for them ("recordModuleAccess", PythonFrontend.java:3332). The regression test is PythonModuleFunctionReadTest (3 cases); with the fix reverted 2 of them fail, and with the fix all 3 are green.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
