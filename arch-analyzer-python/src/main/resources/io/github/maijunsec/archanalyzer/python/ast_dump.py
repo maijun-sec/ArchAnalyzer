@@ -44,6 +44,10 @@ import os
 import re
 import sys
 
+# The statement that declares a type alias (PEP 695). The statement is
+# there since Python 3.12, and the script may run on an older one.
+TYPE_ALIAS = getattr(ast, "TypeAlias", ())
+
 # Directories that hold no project code.
 SKIPPED_DIRECTORIES = {
     ".git", ".hg", ".svn", ".tox", ".nox", ".venv", "venv", "env",
@@ -1192,6 +1196,21 @@ class FileDumper(ast.NodeVisitor):
                     # the class all the same.
                     fields.append({
                         "name": statement.target.id,
+                        "static": True,
+                        "declared": False,
+                        "type": None,
+                        "builtin": None,
+                        "line": statement.lineno,
+                        "end": getattr(statement, "end_lineno", statement.lineno),
+                    })
+            elif isinstance(statement, TYPE_ALIAS):
+                # A type alias that a class body declares is an attribute
+                # of the class: "type TA1[B] = dict[A, B]" declares the
+                # attribute "TA1" of the class that declares it.
+                alias = statement.name
+                if isinstance(alias, ast.Name):
+                    fields.append({
+                        "name": alias.id,
                         "static": True,
                         "declared": False,
                         "type": None,
