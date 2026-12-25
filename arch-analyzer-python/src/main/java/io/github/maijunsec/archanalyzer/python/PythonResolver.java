@@ -6569,7 +6569,9 @@ final class PythonResolver {
             if (isPlainName(text)) {
                 PythonFacts.Var variable = context.variables().get(text);
                 if (variable == null) {
-                    return null;
+                    // The name may be a class of the project that the body
+                    // returns: "return Message" returns the class itself.
+                    return reachedClass(text, context);
                 }
                 Owner owner = ownerOfVariable(variable, context, visiting);
                 if (owner == null) {
@@ -6659,6 +6661,12 @@ final class PythonResolver {
                 // attribute of the result holds.
                 Owner held = ownerOfChainTail(value, open, returned);
                 return held == null ? null : held.type();
+            }
+            // The member may be an attribute that holds a class of the
+            // project: "self._class()" builds an object of that class.
+            TypeNode held = fieldType(owner, member);
+            if (held != null) {
+                return held;
             }
         }
         // The name may be a class of a module that the call builds.
@@ -7038,10 +7046,20 @@ final class PythonResolver {
         if (callee.indexOf('.') >= 0) {
             // A chain of its own: "a().b()".
             Owner owner = ownerOfChain(receiver, context, visiting);
-            return owner == null ? null : owner.type();
+            if (owner != null && owner.type() != null) {
+                return owner.type();
+            }
+            // The name may be a class that a module of the project holds,
+            // as "email.parser.BytesHeaderParser()" is.
+            return reachedClass(callee, context);
         }
-        // "a()": the name of a function of the project that says what it
-        // returns.
+        // "a()": the name of a class of the project builds an object of
+        // that class, and the name of a function of the project says what
+        // it returns.
+        TypeNode built = reachedClass(callee, context);
+        if (built != null) {
+            return built;
+        }
         Owner returned = ownerFromReturnType(callee, context, visiting);
         return returned == null ? null : returned.type();
     }

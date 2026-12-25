@@ -1537,6 +1537,15 @@ public final class PythonFrontend implements SourceFrontend {
                                 built = parameterType != null;
                             }
                             if (parameterType == null) {
+                                // The source names no type for the parameter,
+                                // and the default of the parameter says what
+                                // it holds: "def parse(self, _class=Message)"
+                                // holds the class "Message" when the call
+                                // site says nothing.
+                                parameterType = resolver.resolveProjectType(
+                                        parameter.defaultValue(), pkg, module, type);
+                            }
+                            if (parameterType == null) {
                                 // The parameter may hold an object of the
                                 // standard library, as "orders: list" does. Such
                                 // an object is not part of the model, and its
