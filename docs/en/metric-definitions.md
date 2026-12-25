@@ -3928,6 +3928,36 @@ The **edges** of the model go from 249 152 to **248 949**. The 203 edges that ar
 
 The **fix** is two facts of the extractor, one of the signature and two steps of the frontend: the names of the keyword arguments of a call and the names of the dictionaries it unpacks ("keyword_names_of" and "unpacked_names_of", ast_dump.py:148 and :160), the flag that says that a parameter takes a dictionary of keyword arguments ("kwargs", :1646), the frontend that follows the chain of the calls that pass the dictionary on ("runtimeAttributes", PythonFrontend.java:2149; "keywordNames", :2282), the resolver that records the attributes on the classes that the class built at run time comes from ("addRuntimeAttributes", PythonResolver.java:7414; "hasRuntimeAttribute", :7454), and the frontend that counts such a reference and draws no edge for it (PythonFrontend.java:3162 and :3551). The regression test is PythonFactoryClassTest (2 cases); with the fix reverted both of them fail, and with the fix both are green.
 
+**The twenty-eighth round: a name that stands for a module of the project named no class of the model.** A module may bind a name to a module of the project: "ET = import_fresh_module('xml.etree.ElementTree')" binds the name "ET" to the module "xml.etree.ElementTree", and the name "ET.Element" names the class "Element" of that module. The value that a name is bound to may be the name of another one, and a body that declares a name global binds it to the value it gives it: "global ET" makes the name a name of the module. The model held no class for the base class, and the base class was a gap of the model.
+
+The standard library of Python 3.15 holds **359** gaps, and **30** of them are of this kind: the base class "ET.Element" **12** times, "ET.TreeBuilder" **4** times, "c_coll.OrderedDict" **4** times, "py_coll.OrderedDict" **4** times, "ET.XMLParser" **3** times, "c_functools.partial" once, "py_functools.cached_property" once and "py_functools.partial" once.
+
+There are facts of the language behind the numbers. A call may take the name of a module and return it: "import_fresh_module('xml.etree.ElementTree')" returns the module "xml.etree.ElementTree", and the name that holds it stands for that module. A name of a module is bound by an assignment, and the value it is given may be the name of another one, so the names are followed until one of them reaches a module. A body that declares a name global binds a name of the module, and the value it gives the name is a value of the module. The name in front of a class names the class of the module that the name stands for, and the value that the name holds says which module it is.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and it was measured twice on the same machine, with the only difference being the state of the code: the column on the left is the code of the round before, the column on the right is the code of this round.
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 15 410 | **15 410** |
+| the members of the model | 78 851 | **78 851** |
+| the attributes of the types | 20 252 | **20 252** |
+| the attributes that belong to the class | 9 517 | **9 517** |
+| the complexity of all the members | 250 562 | **250 562** |
+| the lines of code | 790 439 | **790 439** |
+| edges of the model | 248 949 | **249 326** |
+| the type references | 12 203 | **12 208** |
+| references in total | 363 124 | **363 566** |
+| unresolved | 359 | **329** |
+| findings | 23 842 | **23 875** |
+| the exposed state criterion | 200 | **200** |
+| QDI | 53365.32 | **53478.75** |
+
+The **gaps** fall by **30** and the **references** go from 363 124 to **363 566**. The 30 base classes that were gaps are references the model holds now. The probe that names every gap of the corpus says the same thing: **30** places are closed and not one gap is new - the 12 base classes of "ET.Element", the 4 of "ET.TreeBuilder", the 4 of "c_coll.OrderedDict", the 4 of "py_coll.OrderedDict", the 3 of "ET.XMLParser" and the 3 of the classes of functools.
+
+The **edges** of the model go from 248 949 to **249 326**. The 379 edges that are new are the 30 base classes that the model holds now and the calls and the reads that reach the members they inherit: the classes of the tests of xml.etree derive from the class "Element" of the standard library now, and their bodies reach the members of it ("xml.etree.Element.append", "xml.etree.Element.find", "xml.etree.Element.clear" and the rest of them). The 2 edges that are gone are the call that the method "makeelement" of the class "Element" makes on its own class: a class that derives from it declares a member of the name "__class__", and the model cannot say which of the classes that derive from it holds the member, so it counts the reference and draws no edge. The **findings** go from 23 842 to **23 875**: the 28 findings of the refused bequest, the 3 of the divergent change and the 3 of the other three kinds are the classes that hold the ancestors they were written with, and one finding of the speculative generality is gone.
+
+The **fix** is two facts of the extractor, two components of the contract and two lookups of the resolver: the name of the module that a call returns when the call takes the name of a module ("module_of_call", ast_dump.py:182), the names that a body declares global with the values it gives them ("globalWrites", :1727), the component that carries the name of the module ("module", PythonFacts.java:504 and :520), the frontend that gives the resolver every value that the names of a file are bound to ("nameBindings", PythonFrontend.java:483), the resolver that follows the values until it reaches one that names a module of the project ("moduleOfName", PythonResolver.java:2979), and the name of the module in front of a class ("qualifierOf", :3075). The method that the language writes on every object since Python 3.11 is not a gap either ("__setstate__", :6878). The regression test is PythonModuleAliasTest (3 cases); with the fix reverted all 3 of them fail, and with the fix all 3 are green.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
