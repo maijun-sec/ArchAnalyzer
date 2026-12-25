@@ -4070,6 +4070,34 @@ The **gaps** fall by **7**. The probe that names every gap of the corpus says th
 
 The **fix** is the index of the imports that the bodies hold ("bodyImports", PythonFrontend.java:489) and the lookup that follows such an import to the class it binds ("bodyImportedType", PythonResolver.java:832). The regression test is PythonBodyImportBaseTest (3 cases); with the fix reverted 2 of them fail, and with the fix all 3 are green.
 
+**The thirty-third round: the type of an attribute that a name of the same simple name shadows was a gap of the model.** Two modules may declare classes of the same name, and the name of the package does not tell them apart: the name of the module does. A module that imports a name says which of them it means - "from idlelib.undo import UndoDelegator" binds the name "UndoDelegator" to the class of the module "idlelib.undo" - and the type of an attribute that the module writes is the class that the import binds the name to.
+
+The standard library of Python 3.15 holds **287** gaps, and **30** of them are of this kind: the attribute "pointer" **3** times, the calls "tag_add" **3** times, the attributes "saved", "can_merge", "get_stack" and "set_break" **2** times each, the calls "get_saved" and "set_saved" **2** times each, and the ten attributes and the two calls once each.
+
+There are facts of the language behind the numbers. Two modules of a package may declare classes of the same name, and the name of the package does not tell them apart: the name of the module does. The module that writes the name says which one it means - an import binds the name to the class of the module it names, and the class that the module declares itself is the class that the name means in it. The type of an attribute was looked up among the classes of the project by the simple name alone, and a name that more than one class carries was given one of them at random: the class of another module, which is a different class. The attribute was then held to be of that other class, and the members of the class that the import names were gaps of the model.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and it was measured twice on the same machine, with the only difference being the state of the fix.
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 15 410 | **15 410** |
+| the members of the model | 78 851 | **78 851** |
+| the attributes of the types | 20 252 | **20 246** |
+| the attributes that belong to the class | 9 517 | **9 517** |
+| the complexity of all the members | 250 562 | **250 562** |
+| the lines of code | 790 439 | **790 439** |
+| edges of the model | 249 334 | **249 565** |
+| the type references | 12 208 | **12 314** |
+| references in total | 365 799 | **366 119** |
+| unresolved | 287 | **257** |
+| findings | 23 880 | **23 879** |
+| the exposed state criterion | 200 | **200** |
+| QDI | 53496.75 | **53497.89** |
+
+The **gaps** fall by **30**. The probe that names every gap of the corpus says the same thing: **30** places are closed and not one gap is new - the 21 attributes and the 9 calls that reach the class the import names. The **edges** go from 249 334 to **249 565**: the attributes that the wrong class held now belong to the class that the import names, and the calls that reach them are edges of the model. The **references in total** go from 365 799 to **366 119**: the references that were resolved onto the wrong class are resolved onto the right one now, and the writes that reach the right class are references of their own. The **attributes** go from 20 252 to **20 246**: six attributes that the model had put on the wrong class are gone, for the class that the import names declares them itself. The **findings** go from 23 880 to **23 879**: two classes are data classes no longer, and one class couples more.
+
+The **fix** is the lookup of the class that a module means by a plain name ("resolveBuiltClass", PythonResolver.java:1476), which the type of an attribute now goes through ("resolveProjectType", PythonResolver.java:5873). The regression test is PythonAmbiguousAttributeTypeTest (3 cases); with the fix reverted all 3 of them fail, and with the fix all 3 are green.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
