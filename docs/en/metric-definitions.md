@@ -4233,6 +4233,34 @@ The corpus of the round is the **standard library of Python 3.15** - the corpus 
 The **gaps** fall by **2**. The probe that names every gap of the corpus says the same thing: **2** places are closed and not one gap is new - the attributes "power" and "distance" of "test_inspect.py". The **edges** go from 253 243 to **253 246**: the reads that reach a slot are accesses of the model. The **references in total** go from 372 170 to **372 171**. The **type references** stay at **15 025**. The **attributes** go from 20 252 to **20 258**: the slots that the mappings declare are attributes of the classes. The **findings** go from 23 902 to **23 904**: a class that holds nothing but attributes is a data class.
 
 The **fix** is the mapping that declares the slots ("slots_of", ast_dump.py:875). The regression test is PythonSlotsMappingTest (1 case); with the fix reverted it fails, and with the fix it is green.
+
+**The thirty-ninth round: a method that was called on an object that a call built was called on nothing.** A call of a class builds an object of that class, and the method that is called on the object is a method of that class: "doctest.DocTestRunner(verbose=False).run(test)" calls the method "run" of the class "DocTestRunner".
+
+The standard library of Python 3.15 holds **214** gaps, and **3** of them are of this kind: the attributes "failed", "attempted" and "skipped" of "test_doctest.py".
+
+There are facts of the language behind the numbers. A call of a class is a call that builds an object of that class, and the member that is called on the object is a member of the class. The extractor read the receiver of such a call as a function of the project and not as a class of it, so the chain held no type, the variable that holds the answer of the call was left without a type, and the reads on it were a gap of the model.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and it was measured twice on the same machine, with the only difference being the state of the fix.
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 15 410 | **15 410** |
+| the members of the model | 78 851 | **78 851** |
+| the attributes of the types | 20 258 | **20 258** |
+| the attributes that belong to the class | 9 523 | **9 523** |
+| the complexity of all the members | 250 562 | **250 562** |
+| the lines of code | 790 439 | **790 439** |
+| edges of the model | 253 246 | **253 397** |
+| the type references | 15 025 | **15 074** |
+| references in total | 372 171 | **372 373** |
+| unresolved | 214 | **211** |
+| findings | 23 904 | **23 906** |
+| the exposed state criterion | 200 | **200** |
+| QDI | 53571.77 | **53578.35** |
+
+The **gaps** fall by **3**. The probe that names every gap of the corpus says the same thing: **3** places are closed and not one gap is new - the attributes "failed", "attempted" and "skipped" of "test_doctest.py". The **edges** go from 253 246 to **253 397**: the calls that reach the answer of the call on the object that a call built are edges of the model. The **references in total** go from 372 171 to **372 373**. The **type references** go from 15 025 to **15 074**. The **attributes** stay at **20 258**. The **findings** go from 23 904 to **23 906**.
+
+The **fix** is the receiver of a chain that is a call being a class of the project ("typeOfChainReceiver", PythonResolver.java:7030), the answer of a method being the value that its body returns ("resolveReturnValue", PythonResolver.java:6546; "typeOfCall", :6615) and the default of a parameter being what the parameter holds when the call site says nothing ("linkFieldTypes", PythonFrontend.java:1455). The regression test is PythonBuiltCallTest (1 case); with the fix reverted it fails, and with the fix it is green.
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
