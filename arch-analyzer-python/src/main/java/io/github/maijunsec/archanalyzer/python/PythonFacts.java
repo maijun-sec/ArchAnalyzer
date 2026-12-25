@@ -250,6 +250,7 @@ public final class PythonFacts {
                            @JsonProperty("writes") List<Access> writes,
                            @JsonProperty("vars") List<Var> vars,
                            @JsonProperty("globalReads") List<String> globalReads,
+                           @JsonProperty("globalWrites") List<GlobalWrite> globalWrites,
                            @JsonProperty("imports") List<Import> imports,
                            @JsonProperty("givesAttributes") List<List<Integer>> givesAttributes,
                            @JsonProperty("nested") List<Nested> nested) {
@@ -265,6 +266,7 @@ public final class PythonFacts {
             writes = writes == null ? List.of() : List.copyOf(writes);
             vars = vars == null ? List.of() : List.copyOf(vars);
             globalReads = globalReads == null ? List.of() : List.copyOf(globalReads);
+            globalWrites = globalWrites == null ? List.of() : List.copyOf(globalWrites);
             imports = imports == null ? List.of() : List.copyOf(imports);
             givesAttributes = givesAttributes == null
                     ? List.of()
@@ -499,6 +501,7 @@ public final class PythonFacts {
                       @JsonProperty("value") String value,
                       @JsonProperty("builtin") String builtin,
                       @JsonProperty("constructed") String constructed,
+                      @JsonProperty("module") String module,
                       @JsonProperty("line") int line) {
     }
 
@@ -514,8 +517,25 @@ public final class PythonFacts {
     public record Global(@JsonProperty("name") String name,
                          @JsonProperty("type") String type,
                          @JsonProperty("value") String value,
+                         @JsonProperty("module") String module,
                          @JsonProperty("line") int line,
                          @JsonProperty("end") int end) {
+    }
+
+    /**
+     * A value that a body gives to a name of the module.
+     *
+     * <p>A body may declare a name global: "global ET" makes the name "ET"
+     * a name of the module, and the value that the body gives it is a value
+     * of the module. The {@code module} component names the module that the
+     * value returns, when the value is a call that takes the name of a
+     * module.
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record GlobalWrite(@JsonProperty("name") String name,
+                              @JsonProperty("value") String value,
+                              @JsonProperty("module") String module,
+                              @JsonProperty("line") int line) {
     }
 
     /** A file that could not be parsed. */

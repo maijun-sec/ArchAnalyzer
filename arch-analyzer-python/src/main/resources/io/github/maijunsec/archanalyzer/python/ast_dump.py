@@ -41,6 +41,7 @@ project is still dumped.
 import ast
 import json
 import os
+import re
 import sys
 
 # Directories that hold no project code.
@@ -49,6 +50,9 @@ SKIPPED_DIRECTORIES = {
     "__pycache__", ".mypy_cache", ".pytest_cache", ".ruff_cache",
     "site-packages", "node_modules", "build", "dist", ".eggs",
 }
+
+# The name of a module: a path of names, as "xml.etree.ElementTree".
+MODULE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*")
 
 # Decorators that make a method an attribute accessor.
 ACCESSOR_DECORATORS = {"property", "cached_property", "setter", "deleter"}
@@ -173,6 +177,25 @@ def unpacked_names_of(node):
         if text is not None and text.isidentifier():
             names.append(text)
     return names
+
+
+def module_of_call(node):
+    """The name of the module that a call returns, when the call takes it.
+
+    A call may take the name of a module and return it: "import_fresh_module
+    ('xml.etree.ElementTree')" returns the module "xml.etree.ElementTree".
+    The name of the module is the first argument of the call, and it is a
+    string literal. A literal that is not the name of a module names none,
+    and the frontend looks the name up among the modules of the project.
+    """
+    if not isinstance(node, ast.Call) or not node.args:
+        return None
+    first = node.args[0]
+    if not isinstance(first, ast.Constant) or not isinstance(first.value, str):
+        return None
+    if not MODULE_NAME.fullmatch(first.value):
+        return None
+    return first.value
 
 
 def text_of_node(node):
@@ -583,6 +606,7 @@ class FileDumper(ast.NodeVisitor):
                 "name": name,
                 "type": None,
                 "value": None,
+                "module": None,
                 "line": node.lineno,
                 "end": getattr(node, "end_lineno", node.lineno),
             })
@@ -636,6 +660,10 @@ class FileDumper(ast.NodeVisitor):
                     # The value may name a type, as "Alias = Base" does. The
                     # frontend follows such a name when it looks for a type.
                     "value": self.text_of(node.value),
+                    # The value may name a module, as "import_fresh_module
+                    # ('xml.etree.ElementTree')" does. The frontend follows
+                    # such a name when it looks for a module.
+                    "module": module_of_call(node.value),
                     "line": node.lineno,
                     "end": getattr(node, "end_lineno", node.lineno),
                 })
@@ -659,6 +687,7 @@ class FileDumper(ast.NodeVisitor):
                         "name": element.id,
                         "type": None,
                         "value": value,
+                        "module": None,
                         "line": node.lineno,
                         "end": getattr(node, "end_lineno", node.lineno),
                     })
@@ -704,6 +733,10 @@ class FileDumper(ast.NodeVisitor):
                 # The value may name a type, as "Alias = Base" does. The
                 # frontend follows such a name when it looks for a type.
                 "value": self.text_of(node.value),
+                # The value may name a module, as "import_fresh_module
+                # ('xml.etree.ElementTree')" does. The frontend follows
+                # such a name when it looks for a module.
+                "module": module_of_call(node.value),
                 "line": node.lineno,
                 "end": getattr(node, "end_lineno", node.lineno),
             })
@@ -745,6 +778,7 @@ class FileDumper(ast.NodeVisitor):
                 "name": name,
                 "type": binding["type"],
                 "value": None,
+                "module": None,
                 "line": binding["line"],
                 "end": binding["line"],
             })
@@ -966,6 +1000,7 @@ class FileDumper(ast.NodeVisitor):
             "writes": [],
             "vars": [],
             "globalReads": [],
+            "globalWrites": [],
             "selfFields": [],
             "givesAttributes": [],
             "imports": [],
@@ -1687,6 +1722,9 @@ class FileDumper(ast.NodeVisitor):
             "writes": collector.writes,
             "vars": collector.variables,
             "globalReads": sorted(global_reads),
+            # The names that the body declares global, and the values it
+            # gives them: they are values of the module.
+            "globalWrites": collector.global_writes,
             "selfFields": collector.receiver_writes,
             # The parameters that the body gives an attribute to, and the
             # parameter that names the attribute.
@@ -1785,6 +1823,11 @@ class BodyCollector:
         self.reads = []
         self.writes = []
         self.variables = []
+        # The names that the body declares global: they are names of the
+        # module, and the body binds them to the values it gives them.
+        self.declared_globals = set()
+        # The values that the body gives to the names of the module.
+        self.global_writes = []
         # The definitions that the body declares: a function or a class of
         # its own. The body of a definition is a body of its own, and the
         # dump of the definition walks it.
@@ -2183,6 +2226,12 @@ class BodyCollector:
             self.generic_children(node)
             return
 
+        if isinstance(node, ast.Global):
+            # The name is a name of the module even where the body writes to
+            # it: "global ET" makes the name "ET" a name of the module.
+            self.declared_globals.update(node.names)
+            return
+
         if isinstance(node, ast.Assign):
             # A plain assignment. The value is kept as it was written, because
             # it is often the only clue to the type of the variable.
@@ -2200,8 +2249,20 @@ class BodyCollector:
                         # project: "policy = DefaultCookiePolicy()" builds a
                         # policy of the class "DefaultCookiePolicy".
                         "constructed": self.constructed_of(node.value),
+                        # The value may name a module, as "import_fresh_module
+                        # ('xml.etree.ElementTree')" does.
+                        "module": module_of_call(node.value),
                         "line": node.lineno,
                     })
+                    if target.id in self.declared_globals:
+                        # The body writes to a name of the module, and the
+                        # module binds the name to the value.
+                        self.global_writes.append({
+                            "name": target.id,
+                            "value": self.text_of(node.value),
+                            "module": module_of_call(node.value),
+                            "line": node.lineno,
+                        })
                     value_type = self.type_text_of_value(node.value)
                     if value_type is not None:
                         self.assignment_scopes[-1][target.id] = value_type
@@ -2268,8 +2329,20 @@ class BodyCollector:
                     "value": self.text_of(node.value),
                     "builtin": infer_builtin(node.value),
                     "constructed": self.constructed_of(node.value),
+                    # The value may name a module, as "import_fresh_module
+                    # ('xml.etree.ElementTree')" does.
+                    "module": module_of_call(node.value),
                     "line": node.lineno,
                 })
+                if node.target.id in self.declared_globals:
+                    # The body writes to a name of the module, and the module
+                    # binds the name to the value.
+                    self.global_writes.append({
+                        "name": node.target.id,
+                        "value": self.text_of(node.value),
+                        "module": module_of_call(node.value),
+                        "line": node.lineno,
+                    })
                 self.generic_children(node)
                 return
             if isinstance(node.target, ast.Attribute):

@@ -206,6 +206,11 @@ public final class PythonFrontend implements SourceFrontend {
         // classes of the project.
         resolver.addBodyNames(bodyNames(contexts));
 
+        // The values that the names of the files are bound to. A name of a
+        // module may stand for a module of the project, and the value that
+        // the name is bound to says which one.
+        resolver.addNameBindings(nameBindings(contexts));
+
         // The modules of the project: the file every module lives in, by
         // the path it is imported under. A call may be made on a module,
         // and the frontend has to know which module a name stands for.
@@ -462,6 +467,40 @@ public final class PythonFrontend implements SourceFrontend {
         return out;
     }
 
+    /**
+     * The values that the names of the files are bound to.
+     *
+     * <p>A name of a module may stand for a module of the project, and the
+     * value that the name is bound to says which one: "ET =
+     * import_fresh_module('xml.etree.ElementTree')" binds the name "ET" to
+     * the module "xml.etree.ElementTree". The frontend tells the resolver
+     * every value that the names of a file are bound to, and the resolver
+     * follows the values until it reaches one that names a module.
+     *
+     * @param contexts the members of the project, with the bodies they hold
+     * @return the values, by file and by name
+     */
+    private static Map<String, Map<String, List<PythonResolver.NameBinding>>> nameBindings(
+            List<PythonResolver.MethodContext> contexts) {
+        Map<String, Map<String, List<PythonResolver.NameBinding>>> out = new LinkedHashMap<>();
+        for (PythonResolver.MethodContext context : contexts) {
+            String file = context.method().sourceFile();
+            Map<String, List<PythonResolver.NameBinding>> byName =
+                    out.computeIfAbsent(file, k -> new LinkedHashMap<>());
+            for (PythonFacts.Var variable : context.variables().values()) {
+                byName.computeIfAbsent(variable.name(), k -> new ArrayList<>())
+                        .add(new PythonResolver.NameBinding(variable.value(),
+                                variable.module()));
+            }
+            for (PythonFacts.GlobalWrite write : context.callable().globalWrites()) {
+                byName.computeIfAbsent(write.name(), k -> new ArrayList<>())
+                        .add(new PythonResolver.NameBinding(write.value(),
+                                write.module()));
+            }
+        }
+        return out;
+    }
+
     // ---- the members ---------------------------------------------------------
 
     private void registerMembers(Sourced file,
@@ -620,7 +659,7 @@ public final class PythonFrontend implements SourceFrontend {
         Map<String, PythonFacts.Var> out = new LinkedHashMap<>();
         for (PythonFacts.Param parameter : callable.params()) {
             out.put(parameter.name(), new PythonFacts.Var(
-                    parameter.name(), parameter.type(), null, null, null,
+                    parameter.name(), parameter.type(), null, null, null, null,
                     callable.line()));
         }
         for (PythonFacts.Var variable : callable.vars()) {
@@ -628,7 +667,7 @@ public final class PythonFrontend implements SourceFrontend {
             if (known != null && known.type() != null && variable.type() == null) {
                 out.put(variable.name(), new PythonFacts.Var(
                         variable.name(), known.type(), variable.value(), variable.builtin(),
-                        variable.constructed(), variable.line()));
+                        variable.constructed(), variable.module(), variable.line()));
             } else {
                 out.put(variable.name(), variable);
             }
@@ -2846,7 +2885,7 @@ public final class PythonFrontend implements SourceFrontend {
                         context.variables().put(name, new PythonFacts.Var(
                                 variable.name(), fqn, variable.value(),
                                 variable.builtin(), variable.constructed(),
-                                variable.line()));
+                                variable.module(), variable.line()));
                     }
                 }
             }

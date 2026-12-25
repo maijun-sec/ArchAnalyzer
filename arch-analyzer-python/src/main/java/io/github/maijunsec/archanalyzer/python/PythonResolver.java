@@ -461,6 +461,17 @@ final class PythonResolver {
             new LinkedHashMap<>();
 
     /**
+     * The values that the names of a file are bound to, by the name.
+     *
+     * <p>A name of a module may stand for a module of the project, and the
+     * value that the name is bound to says which one. The values are held
+     * by the file the names live in: a name of one module says nothing about
+     * a name of another one.
+     */
+    private final Map<String, Map<String, List<NameBinding>>> nameBindings =
+            new LinkedHashMap<>();
+
+    /**
      * The members of the project, by the file they live in and by the
      * path they stand at in the module.
      *
@@ -664,6 +675,27 @@ final class PythonResolver {
     void addBodyNames(Map<String, Map<String, Set<String>>> bodyNames) {
         if (bodyNames != null) {
             this.bodyNames.putAll(bodyNames);
+        }
+    }
+
+    /**
+     * The value that a name of a module is bound to.
+     *
+     * @param value  the text of the value, null when the value names nothing
+     * @param module the name of the module that the value returns, null when
+     *               it returns none
+     */
+    record NameBinding(String value, String module) {
+    }
+
+    /**
+     * Records the values that the names of the files are bound to.
+     *
+     * @param bindings the values, by file and by name
+     */
+    void addNameBindings(Map<String, Map<String, List<NameBinding>>> bindings) {
+        if (bindings != null) {
+            this.nameBindings.putAll(bindings);
         }
     }
 
@@ -2929,6 +2961,98 @@ final class PythonResolver {
     }
 
     /**
+     * The module that a name of a module stands for.
+     *
+     * <p>A module may bind a name to a module of the project: "ET =
+     * import_fresh_module('xml.etree.ElementTree')" binds the name "ET" to
+     * the module "xml.etree.ElementTree", and the name "ET.Element" names
+     * the class "Element" of that module. The value that a name is bound to
+     * may be the name of another one, and the frontend follows the names
+     * until it reaches a value that names a module.
+     *
+     * @param name     the name, as it was written
+     * @param module   the module that binds the name
+     * @param visiting the names that are already on the way
+     * @return the path of the module, or null when the name stands for no
+     *         module of the project
+     */
+    private String moduleOfName(String name, Module module, Set<String> visiting) {
+        if (name == null || name.isBlank() || module == null
+                || module.file() == null || !visiting.add(name)) {
+            // The name stands for itself: two names that stand for each
+            // other say nothing about a module.
+            return null;
+        }
+        for (NameBinding binding : bindingsOf(name, module)) {
+            if (binding.module() != null && !binding.module().isBlank()) {
+                String path = modulePathOfProject(binding.module(), module);
+                if (path != null) {
+                    // The name stands for the module that the value returns.
+                    return path;
+                }
+                continue;
+            }
+            String value = binding.value();
+            if (value == null || value.isBlank()) {
+                continue;
+            }
+            if (isPlainName(value)) {
+                // The name stands for the module that the name of the value
+                // stands for.
+                String path = moduleOfName(value, module, visiting);
+                if (path != null) {
+                    return path;
+                }
+                continue;
+            }
+            if (isTypeName(value)) {
+                // The name stands for a module of the project that the name
+                // of the value names: "collections.abc" is the module
+                // "collections.abc".
+                String path = modulePathOfProject(value, module);
+                if (path != null) {
+                    return path;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The values that a name of a module is bound to.
+     *
+     * <p>A module binds a name in more places than its own body: a global
+     * of the module is a name the module binds, and a body that declares a
+     * name global binds it all the same.
+     *
+     * @param name   the name, as it was written
+     * @param module the module that binds the name
+     * @return the values the name is bound to
+     */
+    private List<NameBinding> bindingsOf(String name, Module module) {
+        List<NameBinding> out = new ArrayList<>();
+        for (PythonFacts.Global global : module.file().globals()) {
+            if (global.name().equals(name)) {
+                out.add(new NameBinding(global.value(), global.module()));
+            }
+        }
+        Map<String, List<NameBinding>> byName =
+                nameBindings.get(module.file().path());
+        if (byName != null) {
+            List<NameBinding> found = byName.get(name);
+            if (found != null) {
+                out.addAll(found);
+            }
+        }
+        return out;
+    }
+
+    /** Whether a name is the name of one thing and not of a path. */
+    private static boolean isPlainName(String name) {
+        return name != null && name.matches("[A-Za-z_][A-Za-z0-9_]*");
+    }
+
+    /**
      * The module that a qualifier names.
      *
      * <p>The import that binds the name in front of the qualified name says
@@ -2959,15 +3083,22 @@ final class PythonResolver {
             return new Qualifier(null, Binding.NONE);
         }
         String name = segments[0];
-        PythonFacts.Import imported = importOfAny(module.file(), name);
-        if (imported == null) {
-            // The name is bound by no import of the module: it stands for
-            // nothing the model holds.
-            return new Qualifier(null, Binding.NONE);
-        }
         Set<String> visiting = new LinkedHashSet<>();
-        Qualifier bound = bindingOfImportedName(name, module, imported,
-                visiting);
+        PythonFacts.Import imported = importOfAny(module.file(), name);
+        Qualifier bound;
+        if (imported == null) {
+            // The name is bound by no import of the module: it may stand for
+            // a module that the module binds it to, as "ET =
+            // import_fresh_module('xml.etree.ElementTree')" binds the name
+            // "ET" to a module of the project.
+            String path = moduleOfName(name, module, visiting);
+            bound = path == null
+                    ? new Qualifier(null, Binding.NONE)
+                    : new Qualifier(path, Binding.PROJECT);
+        } else {
+            bound = bindingOfImportedName(name, module, imported,
+                    visiting);
+        }
         for (int index = 1; index < segments.length; index++) {
             if (bound.binding() != Binding.PROJECT) {
                 // The name stands for something else, and what is left of
@@ -6743,8 +6874,8 @@ final class PythonResolver {
             "__mro__", "__bases__", "__subclasses__", "__qualname__", "__module__",
             "__name__",
             // Python 3.11 gave every object a state of its own, and the
-            // name of it belongs to the language and not to the project.
-            "__getstate__");
+            // names of it belong to the language and not to the project.
+            "__getstate__", "__setstate__");
 
     /** Whether the attribute belongs to every object and not to the project. */
     public static boolean isBuiltinAttribute(String name) {
