@@ -4152,6 +4152,33 @@ The corpus of the round is the **standard library of Python 3.15** - the corpus 
 The **gaps** fall by **9**. The probe that names every gap of the corpus says the same thing: **9** places are closed and not one gap is new - the attributes "TA1" **5** times, "Alias" **3** times and "U" once. The **edges** go from 250 786 to **250 793**: the reads that reach an alias are accesses of the model. The **references in total** go from 367 582 to **367 585**. The **attributes** go from 20 243 to **20 249**: the aliases that the class bodies declare are attributes of the classes. The **findings** stay at **23 879**.
 
 The **fix** is the statement that declares a type alias ("TYPE_ALIAS", ast_dump.py:49) and the class body that writes the name it binds down as an attribute of the class ("dump_class", ast_dump.py:1206). The regression test is PythonTypeAliasMemberTest (2 cases); with the fix reverted both of them fail, and with the fix both are green.
+**The thirty-sixth round: what a member hands back was neither kept nor doubted.** A member says in its body what it returns: "return self" returns an object of the class that declares the member, "return Order()" returns an order, and "return self.inner()" returns what the member "inner" returns. The extractor did not keep that value, so the model held no type for the answer of such a member, and every read on the result of the call was looked up in no type at all.
+
+The standard library of Python 3.15 holds **231** gaps, and **4** of them are of this kind: the attribute "__builtins__" of "annotationlib.py", the attribute "name" of "configparser.py", the attribute "a" of "test_call.py" and the attribute "widget" of "tree.py".
+
+There are facts of the language behind the numbers. A body hands back the value of its return statement, and that value is what the call of the member hands back. A member may hand back the value of another member, and the model holds the members it knows. A member may hand back the object it was given, and the type of a parameter comes from the call sites - and a call site is a guess, for a caller may hand another object all the same. And a member may be made out of another one: "partial(spawn, \"-m\", \"asyncio\")" is the member "spawn" with some of its arguments given already, and a call of it is a call of "spawn".
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and it was measured twice on the same machine, with the only difference being the state of the fix.
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 15 410 | **15 410** |
+| the members of the model | 78 851 | **78 851** |
+| the attributes of the types | 20 249 | **20 252** |
+| the attributes that belong to the class | 9 523 | **9 523** |
+| the complexity of all the members | 250 562 | **250 562** |
+| the lines of code | 790 439 | **790 439** |
+| edges of the model | 250 793 | **253 234** |
+| the type references | 13 652 | **15 025** |
+| references in total | 367 585 | **372 167** |
+| unresolved | 231 | **227** |
+| findings | 23 879 | **23 902** |
+| the exposed state criterion | 200 | **200** |
+| QDI | 53493.51 | **53570.9** |
+
+The **gaps** fall by **4**. The probe that names every gap of the corpus says the same thing: **4** places are closed and not one gap is new - the attributes "__builtins__" of "annotationlib.py", "name" of "configparser.py", "a" of "test_call.py" and "widget" of "tree.py". The **edges** go from 250 793 to **253 234**: the reads that reach the answer of a call are accesses of the model. The **references in total** go from 367 585 to **372 167**. The **type references** go from 13 652 to **15 025**: the answer of a call has a type now, and the read on it is a reference of that type. The **attributes** go from 20 249 to **20 252**. The **findings** go from 23 879 to **23 902**.
+
+The **fix** is the value that a body returns ("returnsValue", ast_dump.py:1786) and the resolver that turns it into the type of the answer ("resolveReturnValue", PythonResolver.java:6527), the partial that holds the function it wraps ("partialTarget", PythonResolver.java:6853), the guess that the call sites give to a parameter ("guessedParameters", PythonResolver.java:737) and the lookup of the inherited members that walks the bases layer by layer ("collectInheritedMethods", PythonResolver.java:7405). The regression tests are PythonReturnValueTest (2 cases), PythonPartialTest (1 case) and PythonGuessedParameterTest (1 case); with the fix reverted all 4 of them fail, and with the fix all 4 are green.
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
