@@ -4125,6 +4125,33 @@ The corpus of the round is the **standard library of Python 3.15** - the corpus 
 The **gaps** fall by **17**. The probe that names every gap of the corpus says the same thing: **19** places are closed and **2** gaps are new - the attribute "value" **12** times, "deleted" **3** times and the attributes "container", "inits", "dels" and "_global_ref" once each are closed, and the attribute "attribute" of the class "Class" of "test_opcache.py" is new: that attribute is a property of the metaclass, the metaclass is written in C, and the model holds no metaclass at all. The class of the body is known now, so the gap is said out loud. The **edges** go from 249 565 to **250 786**: the attributes that the wrong class held - or that no class held - now belong to the class that the body declares. The **type references** go from 12 314 to **13 652** and the **references in total** go from 366 119 to **367 582**: the references that name a class of the body name a type now. The **attributes** go from 20 246 to **20 243**: three attributes that the model had put on a class of another module are gone. The **findings** stay at **23 879**: one flaw is gone and another one is there.
 
 The **fix** is the lookup of the class that a body that holds the member declares ("enclosingLocalClass", PythonResolver.java:752), which the name of a class now goes through ("resolveTypeName", :4490). The names that the machinery of the type writes on the class object - "__base__" and "__bases__" - are attributes of the language and not of the project ("CLASS_ATTRIBUTES", :7070). The regression test is PythonBodyBindingTest (2 cases); with the fix reverted one of them fails, and with the fix both are green.
+**The thirty-fifth round: the type alias that a class body declares was no attribute of the model.** A body may declare a type alias: "type Alias = dict" binds the name "Alias" to a type of the language. A class body is such a body, and the alias it declares is an attribute of the class: the class holds the name "Alias", and a body that reads "Holder.Alias" reads an attribute of the class.
+
+The standard library of Python 3.15 holds **240** gaps, and **9** of them are of this kind: the attribute "TA1" **5** times, the attribute "Alias" **3** times and the attribute "U" once.
+
+There are facts of the language behind the numbers. A body binds the names it uses, and the statement that declares a type alias binds a name the way any other statement of a body does. A class body is a body, and the alias it declares is an attribute of the class - the class holds the name, and a body that reads the name reads an attribute of the class. The extractor did not know the statement, so the class held no such attribute, and every read of one was a gap of the model.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and it was measured twice on the same machine, with the only difference being the state of the fix.
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 15 410 | **15 410** |
+| the members of the model | 78 851 | **78 851** |
+| the attributes of the types | 20 243 | **20 249** |
+| the attributes that belong to the class | 9 517 | **9 523** |
+| the complexity of all the members | 250 562 | **250 562** |
+| the lines of code | 790 439 | **790 439** |
+| edges of the model | 250 786 | **250 793** |
+| the type references | 13 652 | **13 652** |
+| references in total | 367 582 | **367 585** |
+| unresolved | 240 | **231** |
+| findings | 23 879 | **23 879** |
+| the exposed state criterion | 200 | **200** |
+| QDI | 53493.51 | **53493.51** |
+
+The **gaps** fall by **9**. The probe that names every gap of the corpus says the same thing: **9** places are closed and not one gap is new - the attributes "TA1" **5** times, "Alias" **3** times and "U" once. The **edges** go from 250 786 to **250 793**: the reads that reach an alias are accesses of the model. The **references in total** go from 367 582 to **367 585**. The **attributes** go from 20 243 to **20 249**: the aliases that the class bodies declare are attributes of the classes. The **findings** stay at **23 879**.
+
+The **fix** is the statement that declares a type alias ("TYPE_ALIAS", ast_dump.py:49) and the class body that writes the name it binds down as an attribute of the class ("dump_class", ast_dump.py:1206). The regression test is PythonTypeAliasMemberTest (2 cases); with the fix reverted both of them fail, and with the fix both are green.
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
