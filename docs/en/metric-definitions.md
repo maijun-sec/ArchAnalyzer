@@ -3898,6 +3898,36 @@ The **edges** of the model go from 249 118 to **249 152**. The 26 edges that are
 
 The **fix** is two lookups of the resolver and two steps of the frontend: the base class that is named through the class that declares it ("nestedBaseType", PythonResolver.java:3923), the attribute of the classes that a class is put together with at run time ("runtimeFields", :7357), and the frontend that counts such a reference and draws no edge for it (PythonFrontend.java:2922 and :3299). The regression test is PythonIndirectClassTest (2 cases); with the fix reverted both of them fail, and with the fix both are green.
 
+**The twenty-seventh round: the attributes that a factory gives to the class it builds at run time were gaps of the model.** A factory may build a class at run time and give it attributes: "setattr(cls, name, value)" does that, and the names of the attributes are the names of the keyword arguments that reach the factory: "test_both(Order, __import__=util.__import__)" gives the class the attribute "__import__". The class that the factory builds a class from holds those attributes at run time, and the body of that class reads them: the mixin calls "self.__import__()", and the class that is built from it holds the attribute. The model held no attribute for the name, and every call of it was a gap of the model.
+
+The standard library of Python 3.15 holds **438** gaps, and **79** of them are of this kind: the attribute "__import__" **62** times, "InspectLoaderSubclass" **6** times, "ExecutionLoaderSubclass" **4** times, "SourceOnlyLoaderMock" **3** times, "machinery" twice, "LockType" once and "loader_mock" once.
+
+There are facts of the language behind the numbers. A keyword argument names the parameter it stands for, and a parameter that takes a dictionary of keyword arguments holds every key that the call sites name: "def test_both(cls, **kwargs)" holds the keys of the "kwargs" of every call site. A call that unpacks a dictionary passes every key of it, so the keys travel down the chain of the calls: "test_both" passes them to "split_frozen", and "split_frozen" passes them to "specialize_class", which sets them on the class it builds with "setattr(specialized, attr, value)". The class that is built comes before its bases in the method resolution order, so the body of a base reaches the attributes of the class that is built from it.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and it was measured twice on the same machine, with the only difference being the state of the code: the column on the left is the code of the round before, the column on the right is the code of this round.
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 15 410 | **15 410** |
+| the members of the model | 78 851 | **78 851** |
+| the attributes of the types | 20 301 | **20 252** |
+| the attributes that belong to the class | 9 517 | **9 517** |
+| the complexity of all the members | 250 562 | **250 562** |
+| the lines of code | 790 439 | **790 439** |
+| edges of the model | 249 152 | **248 949** |
+| the type references | 12 203 | **12 203** |
+| references in total | 363 085 | **363 124** |
+| unresolved | 438 | **359** |
+| findings | 23 838 | **23 842** |
+| the exposed state criterion | 200 | **200** |
+| QDI | 53362.12 | **53365.32** |
+
+The **gaps** fall by **79** and the **references** go from 363 085 to **363 124**. The 79 calls and reads that were gaps are references the model holds now. The probe that names every gap of the corpus says the same thing: **79** places are closed and not one gap is new - the 62 calls of "__import__", the 6 of "InspectLoaderSubclass", the 4 of "ExecutionLoaderSubclass", the 3 of "SourceOnlyLoaderMock", the 2 reads of "machinery", the 1 of "LockType" and the 1 of "loader_mock".
+
+The **edges** of the model go from 249 152 to **248 949**. The 203 edges that are gone are all of them the accesses to the 49 attributes that the model had made up for the classes that read them - "util", "machinery", "init", "importlib", "InspectLoaderSubclass" and "ExecutionLoaderSubclass" - and those attributes belong to the class that is built at run time, not to the class that was written. Not one edge of the corpus is added, and not one other edge is gone. The **attributes** of the types go from 20 301 to **20 252**: the model invents 49 fewer attributes. The findings go from 23 838 to **23 842**, and the four that are new are four findings of the middle man.
+
+The **fix** is two facts of the extractor, one of the signature and two steps of the frontend: the names of the keyword arguments of a call and the names of the dictionaries it unpacks ("keyword_names_of" and "unpacked_names_of", ast_dump.py:148 and :160), the flag that says that a parameter takes a dictionary of keyword arguments ("kwargs", :1646), the frontend that follows the chain of the calls that pass the dictionary on ("runtimeAttributes", PythonFrontend.java:2149; "keywordNames", :2282), the resolver that records the attributes on the classes that the class built at run time comes from ("addRuntimeAttributes", PythonResolver.java:7414; "hasRuntimeAttribute", :7454), and the frontend that counts such a reference and draws no edge for it (PythonFrontend.java:3162 and :3551). The regression test is PythonFactoryClassTest (2 cases); with the fix reverted both of them fail, and with the fix both are green.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
