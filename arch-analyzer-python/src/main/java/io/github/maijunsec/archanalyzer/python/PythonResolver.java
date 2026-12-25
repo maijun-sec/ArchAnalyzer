@@ -1678,7 +1678,7 @@ final class PythonResolver {
      *                 the call site does not say
      * @return the function, or null when the module holds none of that name
      */
-    private BehaviouralNode functionOfModule(String file, String name, int argCount) {
+    BehaviouralNode functionOfModule(String file, String name, int argCount) {
         List<BehaviouralNode> candidates = new ArrayList<>();
         for (BehaviouralNode candidate : methodsBySimpleName.getOrDefault(name, List.of())) {
             if (candidate.owner() == null && file.equals(candidate.sourceFile())) {

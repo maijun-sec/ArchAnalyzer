@@ -3348,6 +3348,15 @@ public final class PythonFrontend implements SourceFrontend {
             recordTypeReference(context, type, builder);
             return true;
         }
+        // The name may be a function of the module: "shlex.quote" reads
+        // the function "quote" of the module "shlex", and the model holds
+        // it. A function is not data, so no access is recorded: the
+        // reference is counted and resolved all the same.
+        BehaviouralNode function = resolver.functionOfModule(owner.file(), name, -1);
+        if (function != null) {
+            builder.countReference(ReferenceKind.FIELD, true);
+            return true;
+        }
         return false;
     }
 
