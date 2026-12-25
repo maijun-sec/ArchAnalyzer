@@ -2126,8 +2126,12 @@ final class PythonResolver {
      *                no class
      * @param foreign whether the name stands for something outside the
      *                project
+     * @param value   whether the name stands for a value of the project, and
+     *                the model holds it as a global of the module it comes
+     *                from
      */
-    record ImportedMember(BehaviouralNode member, TypeNode type, boolean foreign) {
+    record ImportedMember(BehaviouralNode member, TypeNode type, boolean foreign,
+                          boolean value) {
     }
 
     /**
@@ -2162,32 +2166,33 @@ final class PythonResolver {
     private ImportedMember importedMember(ModuleOwner owner, String name,
                                            int argCount, Set<String> visiting) {
         if (owner == null || owner.file() == null || name == null) {
-            return new ImportedMember(null, null, false);
+            return new ImportedMember(null, null, false, false);
         }
         Module module = modulesByFile.get(owner.file());
         if (module == null) {
-            return new ImportedMember(null, null, false);
+            return new ImportedMember(null, null, false, false);
         }
         PythonFacts.Import imported = importOf(module.file(), name);
         if (imported == null) {
             // The module may bind the name by a star import: "from posix
             // import *" binds every name of the module it names.
-            ImportedMember starred = starredMember(module, name, argCount);
+            ImportedMember starred = starredMember(module, name, argCount,
+                    visiting);
             if (starred != null) {
                 return starred;
             }
             // The module binds the name by no import: the name is no member
             // of the project.
-            return new ImportedMember(null, null, false);
+            return new ImportedMember(null, null, false, false);
         }
         String path = pathOfImportedModule(imported, module);
         if (path == null) {
-            return new ImportedMember(null, null, false);
+            return new ImportedMember(null, null, false, false);
         }
         ModuleOwner source = ownerOfPath(path, module);
         if (source == null) {
             // The import names a module that the project does not hold.
-            return new ImportedMember(null, null, true);
+            return new ImportedMember(null, null, true, false);
         }
         // The import may bind the name under another name: "from ._queues
         // import create as create_queue" binds the name "create_queue" to
@@ -2198,7 +2203,7 @@ final class PythonResolver {
         if (member.member() != null || member.type() != null || member.value()) {
             // The module the import names holds the name: the call reaches
             // the member it declares.
-            return new ImportedMember(member.member(), member.type(), false);
+            return new ImportedMember(member.member(), member.type(), false, member.value());
         }
         // The module hands the name on: the module "host" imports the name
         // "Base" from the module "native", and that module imports it from
@@ -2208,7 +2213,7 @@ final class PythonResolver {
                 || !visiting.add(module.file().path() + "." + name)) {
             // The name stands for itself: two modules that hand the name
             // to each other say nothing about a member.
-            return new ImportedMember(null, null, false);
+            return new ImportedMember(null, null, false, false);
         }
         return importedMember(source, bound, argCount, visiting);
     }
@@ -2267,7 +2272,24 @@ final class PythonResolver {
             if (member.member() != null || member.type() != null || member.value()) {
                 // The module the import names holds the name: the call
                 // reaches the member it declares.
-                return new ImportedMember(member.member(), member.type(), false);
+                return new ImportedMember(member.member(), member.type(), false, member.value());
+            }
+            // The module hands the name on: it binds the name by an import
+            // of its own, and the name stands for what that import binds.
+            // "from .sub import *" binds every name of the module "sub", and
+            // the module "sub" may bind the name by an import of its own.
+            if (source.type() == null) {
+                String key = "star:" + source.file() + "." + name;
+                if (visiting.add(key)) {
+                    ImportedMember handed = importedMember(source, name,
+                            argCount, visiting);
+                    if (handed != null
+                            && (handed.member() != null
+                                    || handed.type() != null
+                                    || handed.value() || handed.foreign())) {
+                        return handed;
+                    }
+                }
             }
             // The module hands the name on: it binds the name by a star
             // import of its own, and the name stands for what that import
@@ -2284,7 +2306,7 @@ final class PythonResolver {
             // No module of the project holds the name, and an import of a
             // module outside the project may: the name stands for
             // something outside the project.
-            return new ImportedMember(null, null, true);
+            return new ImportedMember(null, null, true, false);
         }
         // The name may be bound by another import.
         return null;

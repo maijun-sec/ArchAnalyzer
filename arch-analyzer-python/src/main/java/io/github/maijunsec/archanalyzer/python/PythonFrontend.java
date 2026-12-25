@@ -3818,6 +3818,13 @@ public final class PythonFrontend implements SourceFrontend {
             if (imported.member() != null || imported.type() != null) {
                 member = new PythonResolver.ModuleMember(imported.member(),
                         imported.type(), false);
+            } else if (imported.value()) {
+                // The module hands the name on, and the name ends on a value
+                // of the project: the model holds the value, so the name is
+                // not missing from it. There is no member to point at, and
+                // the reference is counted all the same.
+                builder.countReference(ReferenceKind.CALL, true);
+                return;
             } else {
                 // The module may hand the members of an object on to its own
                 // namespace: the call of such a name reaches the member of
