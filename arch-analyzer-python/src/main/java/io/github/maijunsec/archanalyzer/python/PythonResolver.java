@@ -276,8 +276,8 @@ final class PythonResolver {
         all.addAll(Set.of(
                 // The types of the data model.
                 "bool", "bytearray", "bytes", "complex", "dict", "float",
-                "frozenset", "int", "list", "memoryview", "range", "set",
-                "slice", "str", "tuple",
+                "frozendict", "frozenset", "int", "list", "memoryview",
+                "range", "sentinel", "set", "slice", "str", "tuple",
                 // The classes that are not values but factories.
                 "classmethod", "enumerate", "filter", "map", "property",
                 "reversed", "staticmethod", "super", "type", "zip"));
