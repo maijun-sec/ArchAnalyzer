@@ -4179,6 +4179,33 @@ The corpus of the round is the **standard library of Python 3.15** - the corpus 
 The **gaps** fall by **4**. The probe that names every gap of the corpus says the same thing: **4** places are closed and not one gap is new - the attributes "__builtins__" of "annotationlib.py", "name" of "configparser.py", "a" of "test_call.py" and "widget" of "tree.py". The **edges** go from 250 793 to **253 234**: the reads that reach the answer of a call are accesses of the model. The **references in total** go from 367 585 to **372 167**. The **type references** go from 13 652 to **15 025**: the answer of a call has a type now, and the read on it is a reference of that type. The **attributes** go from 20 249 to **20 252**. The **findings** go from 23 879 to **23 902**.
 
 The **fix** is the value that a body returns ("returnsValue", ast_dump.py:1786) and the resolver that turns it into the type of the answer ("resolveReturnValue", PythonResolver.java:6527), the partial that holds the function it wraps ("partialTarget", PythonResolver.java:6853), the guess that the call sites give to a parameter ("guessedParameters", PythonResolver.java:737) and the lookup of the inherited members that walks the bases layer by layer ("collectInheritedMethods", PythonResolver.java:7405). The regression tests are PythonReturnValueTest (2 cases), PythonPartialTest (1 case) and PythonGuessedParameterTest (1 case); with the fix reverted all 4 of them fail, and with the fix all 4 are green.
+**The thirty-seventh round: the name that a module binds to a partial was taken for the class of the partial.** A module may bind a name to a partial of the standard library: "spawn_asyncio_repl = partial(spawn_repl, \"-m\", \"asyncio\", custom=True)" binds the name to a partial that calls "spawn_repl". The name names an object of the library, and the call of the partial is the call of the function that it wraps.
+
+The standard library of Python 3.15 holds **227** gaps, and **11** of them are of this kind: the attribute "stdin" **7** times and the attribute "returncode" **4** times, all of them in "test_repl.py".
+
+There are facts of the language behind the numbers. A partial of the standard library is an object of the library, and the name that a module binds to it names that object - not a class of the project. The call of the partial is the call of the function that it wraps, and the answer of that function says what the call holds. The model looked the name up among the classes of the project, and the class of the partial was there, for the model holds the class "partial" of the module "functools": the call built an object of that class, and the reads on the result of the call were looked up in it.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and it was measured twice on the same machine, with the only difference being the state of the fix.
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 15 410 | **15 410** |
+| the members of the model | 78 851 | **78 851** |
+| the attributes of the types | 20 252 | **20 252** |
+| the attributes that belong to the class | 9 523 | **9 523** |
+| the complexity of all the members | 250 562 | **250 562** |
+| the lines of code | 790 439 | **790 439** |
+| edges of the model | 253 234 | **253 243** |
+| the type references | 15 025 | **15 025** |
+| references in total | 372 167 | **372 170** |
+| unresolved | 227 | **216** |
+| findings | 23 902 | **23 902** |
+| the exposed state criterion | 200 | **200** |
+| QDI | 53570.9 | **53570.9** |
+
+The **gaps** fall by **11**. The probe that names every gap of the corpus says the same thing: **11** places are closed and not one gap is new - the attributes "stdin" **7** times and "returncode" **4** times, all of them in "test_repl.py". The **edges** go from 253 234 to **253 243**: the reads that reach the answer of the call are accesses of the model. The **references in total** go from 372 167 to **372 170**. The **type references** stay at **15 025**. The **attributes** stay at **20 252**. The **findings** stay at **23 902**.
+
+The **fix** is the name that a module binds to a partial of the standard library naming no class of the project ("partialOf", PythonResolver.java:6904; "reachedClass", :1768). The regression test is PythonPartialCallTest (1 case); with the fix reverted it fails, and with the fix it is green.
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
