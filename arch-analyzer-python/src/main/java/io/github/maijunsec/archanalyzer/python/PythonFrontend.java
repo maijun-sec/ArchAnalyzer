@@ -2919,6 +2919,26 @@ public final class PythonFrontend implements SourceFrontend {
                 builder.countReference(ReferenceKind.FIELD, true);
                 return;
             }
+            if (!resolver.runtimeFields(ownerType, name).isEmpty()) {
+                // The class is put together with another class at run time:
+                // the mixin holds the attribute, and the class that is put
+                // together with the mixin reads it. The model holds the
+                // attribute, and its absence from the class that was
+                // written is not a gap in the model. The reference is
+                // counted and resolved, and the edge is drawn only when
+                // one class holds the attribute: several classes may hold
+                // it, and the frontend cannot say which one the read
+                // reaches.
+                Map<String, StructuralNode> attribute =
+                        resolver.runtimeFields(ownerType, name);
+                builder.countReference(ReferenceKind.FIELD, true);
+                if (attribute.size() == 1) {
+                    builder.recordAccess(context.method(),
+                            attribute.values().iterator().next(),
+                            context.method().owner());
+                }
+                return;
+            }
             if (resolver.hasUnheldAncestor(ownerType)) {
                 // The class has an ancestor the model does not hold: the
                 // attribute may be the ancestor's, and the model does not
@@ -3273,6 +3293,26 @@ public final class PythonFrontend implements SourceFrontend {
                             builder.recordReference(context.method(), declaring);
                             context.method().addReferencedType(declaring.fqn());
                         }
+                    }
+                    return;
+                }
+                // The class that is put together with the class at run time
+                // may hold the attribute: "self.executor_type" reads the
+                // attribute that the mixin holds. The model holds the
+                // attribute, and its absence from the class that was
+                // written is not a gap in the model. The reference is
+                // counted and resolved, and the edge is drawn only when
+                // one class holds the attribute: several classes may hold
+                // it, and the frontend cannot say which one the call
+                // reaches.
+                Map<String, StructuralNode> attribute =
+                        resolver.runtimeFields(ownerType, call.name());
+                if (!attribute.isEmpty()) {
+                    builder.countReference(ReferenceKind.CALL, true);
+                    if (attribute.size() == 1) {
+                        builder.recordAccess(context.method(),
+                                attribute.values().iterator().next(),
+                                context.method().owner());
                     }
                     return;
                 }

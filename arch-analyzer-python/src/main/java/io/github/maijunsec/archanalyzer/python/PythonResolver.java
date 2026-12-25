@@ -3891,11 +3891,59 @@ final class PythonResolver {
         if (qualified != null) {
             return qualified;
         }
+        // The name may name a class that another class declares inside
+        // it: "Test.LoggingTestCase" names the class that the class
+        // "Test" declares inside it.
+        TypeNode nested = nestedBaseType(plain, module);
+        if (nested != null) {
+            return nested;
+        }
         // The module may hand on the class of another module: the module
         // "collections.abc" holds the class "MutableMapping" of the
         // module "_collections_abc", and the name "collections.abc.
         // MutableMapping" names that class.
         return typeOfQualifiedImport(plain, module);
+    }
+
+    /**
+     * The class that a base class names through the class that declares
+     * it.
+     *
+     * <p>A class may declare another class inside itself: "class Outer:
+     * class Inner: ..." makes "Inner" a class of the project, and the name
+     * of the class carries the name of the class that declares it. A class
+     * that takes such a class as its base names it "Outer.Inner", and the
+     * model holds the class under that name.
+     *
+     * @param plain  the name of the base class, as it was written
+     * @param module the module that writes the base class
+     * @return the class, or null when the name names no class of the
+     *         project
+     */
+    private TypeNode nestedBaseType(String plain, Module module) {
+        int dot = plain.indexOf('.');
+        if (dot <= 0) {
+            return null;
+        }
+        String outer = plain.substring(0, dot);
+        String inner = plain.substring(dot + 1);
+        if (!isTypeName(outer) || !isTypeName(inner) || inner.indexOf('.') >= 0) {
+            // Only a class that another class declares directly is named
+            // this way, and the name of a class is a plain one.
+            return null;
+        }
+        TypeNode holder = declaredByModule(outer, module);
+        if (holder == null) {
+            holder = classOfModule(outer, module);
+        }
+        if (holder == null) {
+            holder = resolveTypeName(outer, module.context(), module,
+                    new LinkedHashSet<>());
+        }
+        if (holder == null) {
+            return null;
+        }
+        return builder.typeByFqn(holder.fqn() + "." + inner);
     }
 
     /**
@@ -7290,6 +7338,51 @@ final class PythonResolver {
         }
         for (TypeNode superType : builder.superTypesOf(type)) {
             collectRuntimeMembers(superType, name, out, visiting);
+        }
+    }
+
+    /**
+     * The attributes of a name that the classes the type is put together
+     * with at run time hold.
+     *
+     * <p>The attribute may be one of those classes: a mixin holds
+     * the attribute "executor_type" of the class of the tests that is put
+     * together with it at run time, and the body of the class of the tests
+     * reads it.
+     *
+     * @param type the class the access is made on
+     * @param name the name of the attribute
+     * @return the attributes, by their qualified name, never null
+     */
+    Map<String, StructuralNode> runtimeFields(TypeNode type, String name) {
+        Map<String, StructuralNode> out = new LinkedHashMap<>();
+        for (TypeNode ancestor : runtimeAncestors(type)) {
+            collectRuntimeFields(ancestor, name, out, new LinkedHashSet<>());
+        }
+        return out;
+    }
+
+    /**
+     * Collects the attributes of a name that a class holds.
+     *
+     * @param type     the class
+     * @param name     the name of the attribute
+     * @param out      the attributes that were found
+     * @param visiting the classes that are already on the way
+     */
+    private void collectRuntimeFields(TypeNode type, String name,
+                                      Map<String, StructuralNode> out,
+                                      Set<String> visiting) {
+        if (type == null || !visiting.add(type.fqn())) {
+            return;
+        }
+        for (StructuralNode field : type.fields()) {
+            if (field.simpleName().equals(name)) {
+                out.putIfAbsent(field.fqn(), field);
+            }
+        }
+        for (TypeNode superType : builder.superTypesOf(type)) {
+            collectRuntimeFields(superType, name, out, visiting);
         }
     }
 
