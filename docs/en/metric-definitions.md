@@ -3868,6 +3868,36 @@ The **edges** of the model stay at 249 118: not one edge of the corpus is gone a
 
 The **fix** is four facts of the extractor and one step of the frontend: the kind of every class ("dataClass", "typedDict", "matchArgs" and "noTypeCheck", ast_dump.py:1228; "disables_match_args", :990; "is_no_type_check", :1011), and the frontend that marks the classes of those kinds and the classes that derive from them ("linkMachineryTypes", PythonFrontend.java:922; "baseTypeOf", :996; "markDataClassType", PythonResolver.java:6868; "markTypedDictType", :6892; "markMatchArgType", :6913; "markNoTypeCheckType", :6938). The regression test is PythonMachineryMetadataTest (2 cases); with the fix reverted both of them fail, and with the fix both are green.
 
+**The twenty-sixth round: the class that the source reaches through another class was no class of the model.** A class may declare another class inside itself, and a class that takes such a class as its base names it through the class that declares it: "class Order(Holder.Inner)". The model held no class for the name, and the base of the class was a gap of the model. A class may also be built at run time, and the class that comes out of it holds the attributes of the classes it is put together with: the mixin holds the attribute "executor_type", and the body of the class that is put together with the mixin reads it. The model held the attribute of the mixin, but the body of the class reached nothing, and the read was a gap of the model.
+
+The standard library of Python 3.15 holds **470** gaps, and **32** of them are of this kind: the base class that is named through the class that declares it "Test.LoggingTestCase" 11 times, and the attribute of a class that is put together with another class at run time "executor_type" 21 times.
+
+There are facts of the language behind the numbers. A class that declares a class inside itself makes that class a class of the project, and the name of the class carries the name of the class that declares it: the model holds it under the name "Outer.Inner", and a class that takes it as its base reaches it. A class that is built at run time - "type(name, (Mixin, TestCase), {...})" - has the bases in its method resolution order, and the class that comes out of it holds the attributes of the mixin it is put together with: the body of the class of the tests reads "self.executor_type", and the mixin holds it.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and it was measured twice on the same machine, with the only difference being the state of the code: the column on the left is the code of the round before, the column on the right is the code of this round.
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 15 410 | **15 410** |
+| the members of the model | 78 851 | **78 851** |
+| the attributes of the types | 20 310 | **20 301** |
+| the attributes that belong to the class | 9 517 | **9 517** |
+| the complexity of all the members | 250 562 | **250 562** |
+| the lines of code | 790 439 | **790 439** |
+| edges of the model | 249 118 | **249 152** |
+| the type references | 12 203 | **12 203** |
+| references in total | 363 052 | **363 085** |
+| unresolved | 470 | **438** |
+| findings | 23 814 | **23 838** |
+| the exposed state criterion | 200 | **200** |
+| QDI | 53314.44 | **53362.12** |
+
+The **gaps** fall by **32** and the **references** go from 363 052 to **363 085**. The 32 bases and reads that were gaps are references the model holds now. The probe that names every gap of the corpus says the same thing: **32** places are closed and not one gap is new.
+
+The **edges** of the model go from 249 118 to **249 152**. The 26 edges that are gone stood at attributes that the model had made up for the class itself - the attribute "executor" of the class of the tests of the standard library is the attribute of the mixin, and the attribute "OPTIONS" of the class of the tests of tkinter is the attribute of the class it is put together with - and the 26 edges that are new stand at the attribute where it is declared. The 34 edges that are new besides those are the ones the class that another class declares brings with it: 11 of them are the inheritance of that class ("Foo -> Test.LoggingTestCase"), 18 of them are the calls that the chain of the base reaches ("unittest.TestCase.run", "unittest.TestCase.fail" and "unittest.TestCase.subTest") and 5 of them are the references to the base class.
+
+The **fix** is two lookups of the resolver and two steps of the frontend: the base class that is named through the class that declares it ("nestedBaseType", PythonResolver.java:3923), the attribute of the classes that a class is put together with at run time ("runtimeFields", :7357), and the frontend that counts such a reference and draws no edge for it (PythonFrontend.java:2922 and :3299). The regression test is PythonIndirectClassTest (2 cases); with the fix reverted both of them fail, and with the fix both are green.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
