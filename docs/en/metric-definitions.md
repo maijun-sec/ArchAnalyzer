@@ -4014,6 +4014,34 @@ The **gaps** fall by **7**. The probe that names every gap of the corpus says th
 
 The **fix** is the lookup of the functions of a module ("functionOfModule", PythonResolver.java:1681) and the access path that asks for them ("recordModuleAccess", PythonFrontend.java:3332). The regression test is PythonModuleFunctionReadTest (3 cases); with the fix reverted 2 of them fail, and with the fix all 3 are green.
 
+**The thirty-first round: the base class that names a builtin type of the language was a gap of the model.** Python writes its builtins into the interpreter: there is no Python source for "dict" or "frozenset". The names of the builtins that Python 3.15 added - "frozendict" and "sentinel" - are names of the language, and a class may derive from them: "class FrozenDict(frozendict)". The model knew the names and not that they are types, and every base class of that kind was a gap.
+
+The standard library of Python 3.15 holds **304** gaps, and **10** of them are of this kind: the base class "frozendict" **9** times and "sentinel" once.
+
+There are facts of the language behind the numbers. A base class that names a type of the standard library is of the standard library and not of the project, and the model holds no type for it: the base class is not a gap. The types of the language are the ones the interpreter writes into itself, and Python 3.15 wrote two more of them into it: "frozendict" and "sentinel". The names were known as names of the language, and a name of the language that is a type says that a base class that carries it is of the standard library.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and it was measured twice on the same machine, with the only difference being the state of the code: the column on the left is the code of the round before, the column on the right is the code of this round.
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 15 410 | **15 410** |
+| the members of the model | 78 851 | **78 851** |
+| the attributes of the types | 20 252 | **20 252** |
+| the attributes that belong to the class | 9 517 | **9 517** |
+| the complexity of all the members | 250 562 | **250 562** |
+| the lines of code | 790 439 | **790 439** |
+| edges of the model | 249 326 | **249 326** |
+| the type references | 12 208 | **12 208** |
+| references in total | 365 809 | **365 799** |
+| unresolved | 304 | **294** |
+| findings | 23 875 | **23 875** |
+| the exposed state criterion | 200 | **200** |
+| QDI | 53478.75 | **53478.75** |
+
+The **gaps** fall by **10**. The probe that names every gap of the corpus says the same thing: **10** places are closed and not one gap is new - the 9 base classes of "frozendict" and the 1 of "sentinel". The **references** go from 365 809 to **365 799**: the ten base classes that named a type of the standard library are counted neither as resolved nor as unresolved, for the model holds no type for them. The **edges** stay at **249 326** and the **findings** stay at **23 875**.
+
+The **fix** is the list of the types of the language, which gains the two names that Python 3.15 added ("builtinTypes", PythonResolver.java:274). The regression test is PythonBuiltinBaseTypeTest (2 cases); with the fix reverted both of them fail, and with the fix both are green.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
