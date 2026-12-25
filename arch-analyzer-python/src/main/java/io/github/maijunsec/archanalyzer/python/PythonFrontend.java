@@ -194,10 +194,11 @@ public final class PythonFrontend implements SourceFrontend {
         // The members: the methods, the functions of the modules, the
         // attributes and the variables.
         List<PythonResolver.MethodContext> contexts = new ArrayList<>();
+        Map<String, Integer> copiedMembers = new LinkedHashMap<>();
         for (Sourced file : sourced) {
             PackageNode pkg = packages.get(file.file().path());
             List<String> lines = readLines(Path.of(file.file().path()));
-            registerMembers(file, pkg, builder, lines, contexts, resolver);
+            registerMembers(file, pkg, builder, lines, contexts, copiedMembers, resolver);
         }
 
         // The names that the bodies bind: a name that a body binds is a
@@ -217,7 +218,7 @@ public final class PythonFrontend implements SourceFrontend {
         // are known before the edges are linked, because a class may derive
         // from one of them.
         collectAliases(sourced, packages, resolver);
-        linkEdges(sourced, packages, modules, builder, resolver, contexts);
+        linkEdges(sourced, packages, modules, builder, resolver, contexts, copiedMembers);
 
         // The global variables the members read. They are looked for last,
         // because the globals of the whole project have to be known before
@@ -468,6 +469,7 @@ public final class PythonFrontend implements SourceFrontend {
                                  PythonModelBuilder builder,
                                  List<String> lines,
                                  List<PythonResolver.MethodContext> contexts,
+                                 Map<String, Integer> copiedMembers,
                                  PythonResolver resolver) {
         PythonFacts.SourceFile source = file.file();
         String modulePath = modulePathOf(file);
@@ -484,6 +486,7 @@ public final class PythonFrontend implements SourceFrontend {
             for (PythonFacts.Callable callable : definition.methods()) {
                 BehaviouralNode method = registerMethod(callable, type, pkg, source, builder, lines,
                         modulePath);
+                recordCopiedMembers(method, callable, copiedMembers);
                 contexts.add(new PythonResolver.MethodContext(method, callable, type, pkg,
                         variablesOf(callable)));
             }
@@ -505,6 +508,7 @@ public final class PythonFrontend implements SourceFrontend {
             }
             BehaviouralNode method = registerMethod(callable, null, pkg, source, builder, lines,
                     modulePath);
+            recordCopiedMembers(method, callable, copiedMembers);
             contexts.add(new PythonResolver.MethodContext(method, callable, null, pkg,
                     variablesOf(callable)));
         }
@@ -885,10 +889,11 @@ public final class PythonFrontend implements SourceFrontend {
                            Map<String, PythonResolver.Module> modules,
                            PythonModelBuilder builder,
                            PythonResolver resolver,
-                           List<PythonResolver.MethodContext> contexts) {
+                           List<PythonResolver.MethodContext> contexts,
+                           Map<String, Integer> copiedMembers) {
         linkInheritance(sourced, modules, builder, resolver);
         linkFieldTypes(sourced, packages, modules, builder, resolver);
-        linkMembers(sourced, contexts, builder, resolver);
+        linkMembers(sourced, packages, contexts, builder, resolver, copiedMembers);
     }
 
     /**
@@ -1668,9 +1673,11 @@ public final class PythonFrontend implements SourceFrontend {
 
     /** The types, the accesses and the calls of the members. */
     private void linkMembers(List<Sourced> sourced,
+                             Map<String, PackageNode> packages,
                              List<PythonResolver.MethodContext> contexts,
                              PythonModelBuilder builder,
-                             PythonResolver resolver) {
+                             PythonResolver resolver,
+                             Map<String, Integer> copiedMembers) {
         // The classes that rely on an ancestor the model does not hold are
         // known before the bodies are read: the members of such an ancestor
         // are not part of the model, and their absence from it is not a gap.
@@ -1683,6 +1690,11 @@ public final class PythonFrontend implements SourceFrontend {
         // time has, at run time, the members of the classes it is put
         // together with.
         linkRuntimeClasses(sourced, contexts, resolver);
+        // The classes that a decorator puts together at run time are known
+        // before the bodies are read as well: a decorator may copy the
+        // members of a class onto the class it decorates, and the body of a
+        // member that is copied reaches the members of that class.
+        linkCopiedClasses(sourced, packages, copiedMembers, resolver);
         // The signature of every member is linked first. A body may read
         // what a function that is written further down returns, so the
         // return types of the whole project have to be known before the
@@ -1787,6 +1799,113 @@ public final class PythonFrontend implements SourceFrontend {
      * @param contexts the members of the project
      * @param resolver the resolver that holds the classes
      */
+    /**
+     * Records that a member copies the members of a parameter.
+     *
+     * <p>A decorator may copy the members of a class onto the class it
+     * decorates: the body writes the members of the class the parameter
+     * names onto the object the decorator is given. The frontend has to
+     * know it to find the members behind the names the bodies call.
+     *
+     * @param method        the member in the model
+     * @param callable      the facts of the member
+     * @param copiedMembers the members that copy, by their qualified name
+     */
+    private static void recordCopiedMembers(BehaviouralNode method,
+                                            PythonFacts.Callable callable,
+                                            Map<String, Integer> copiedMembers) {
+        if (method == null || callable.copiesMembers() == null) {
+            return;
+        }
+        copiedMembers.put(method.fqn(), callable.copiesMembers());
+    }
+
+    /**
+     * The classes that a decorator puts together at run time.
+     *
+     * <p>A decorator may copy the members of a class onto the class it
+     * decorates: "add_configure_tests(StandardOptionsTests)" writes the
+     * members of the class it names onto the class it decorates. The class
+     * that is decorated holds those members at run time, and the body of a
+     * member that is copied runs on the class that is decorated: the
+     * member it calls is the one of that class.
+     *
+     * <p>The two classes are put together with each other, and the
+     * ancestors of the copied class with them as well: the body of an
+     * ancestor of the copied class reaches the members of the class that
+     * is decorated.
+     *
+     * @param sourced       the modules of the project
+     * @param packages      the package every module belongs to
+     * @param copiedMembers the members that copy, by their qualified name
+     * @param resolver      the resolver that holds the classes
+     */
+    private void linkCopiedClasses(List<Sourced> sourced,
+                                   Map<String, PackageNode> packages,
+                                   Map<String, Integer> copiedMembers,
+                                   PythonResolver resolver) {
+        if (copiedMembers.isEmpty()) {
+            return;
+        }
+        for (Sourced file : sourced) {
+            PackageNode pkg = packages.get(file.file().path());
+            String modulePath = modulePathOf(file);
+            PythonResolver.Module module =
+                    resolver.moduleByFile(file.file().path());
+            for (PythonFacts.ClassDef definition : file.file().classes()) {
+                if (definition.decorators().isEmpty()) {
+                    continue;
+                }
+                TypeNode type = resolver.typeByFqn(
+                        classFqn(pkg, definition, modulePath, resolver));
+                if (type == null) {
+                    continue;
+                }
+                for (PythonFacts.Decorator decorator : definition.decorators()) {
+                    linkCopiedClass(decorator, type, module, resolver,
+                            copiedMembers);
+                }
+            }
+        }
+    }
+
+    /**
+     * Puts the class that a decorator names together with the class the
+     * decorator decorates.
+     *
+     * @param decorator     the decorator, as the facts hold it
+     * @param type          the class the decorator decorates
+     * @param module        the module the class lives in
+     * @param resolver      the resolver that holds the classes
+     * @param copiedMembers the members that copy, by their qualified name
+     */
+    private void linkCopiedClass(PythonFacts.Decorator decorator,
+                                 TypeNode type,
+                                 PythonResolver.Module module,
+                                 PythonResolver resolver,
+                                 Map<String, Integer> copiedMembers) {
+        BehaviouralNode function = resolver.decoratorFunction(module,
+                decorator.name(), decorator.arguments().size());
+        if (function == null) {
+            // The decorator is a function of another project, or of the
+            // language: the members it copies are not part of the model.
+            return;
+        }
+        Integer index = copiedMembers.get(function.fqn());
+        if (index == null || index >= decorator.arguments().size()) {
+            // The decorator copies no member, or it copies the members of
+            // a parameter that the call site does not fill.
+            return;
+        }
+        TypeNode copied = resolver.resolveBaseType(
+                decorator.arguments().get(index), module);
+        if (copied == null || copied == type) {
+            return;
+        }
+        resolver.addRuntimeSibling(copied.fqn(), type.fqn());
+        resolver.addRuntimeSibling(type.fqn(), copied.fqn());
+    }
+
     private void linkRuntimeClasses(List<Sourced> sourced,
                                     List<PythonResolver.MethodContext> contexts,
                                     PythonResolver resolver) {

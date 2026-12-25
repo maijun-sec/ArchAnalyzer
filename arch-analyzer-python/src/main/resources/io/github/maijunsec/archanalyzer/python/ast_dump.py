@@ -1173,6 +1173,11 @@ class FileDumper(ast.NodeVisitor):
             "enum": self.is_enum_class(node),
             "bases": bases,
             "metaclass": self.metaclass_name(node),
+            # The calls that the decorators of the class are. A decorator
+            # may copy the members of a class onto the class it decorates,
+            # and the frontend has to know it to find the members behind
+            # the names the bodies call.
+            "decorators": self.decorator_calls(node),
             "line": node.lineno,
             "end": getattr(node, "end_lineno", node.lineno),
             "fields": fields,
@@ -1186,6 +1191,171 @@ class FileDumper(ast.NodeVisitor):
             self.dump_class(child, name, local=local,
                             holder=name if local else None)
         return definition
+
+    def decorator_calls(self, node):
+        """The calls that the decorators of the class are.
+
+        A decorator may be a call: "add_configure_tests(StandardOptionsTests)"
+        names the class whose members the decorator copies onto the class it
+        decorates. The facts hold the name of the function and the text of
+        every argument.
+        """
+        out = []
+        for decorator in getattr(node, "decorator_list", []):
+            if not isinstance(decorator, ast.Call):
+                continue
+            name = self.base_name(decorator.func)
+            if not name:
+                continue
+            out.append({
+                "name": name,
+                "arguments": [self.text_of(argument)
+                              for argument in decorator.args],
+            })
+        return out
+
+    def copies_members(self, node):
+        """The parameter whose members the function copies onto the object it is given.
+
+        A decorator may copy the members of a class onto the class it
+        decorates: "for name, func in vars(base).items(): setattr(cls, name,
+        func)" writes the members of the class the parameter names onto the
+        class the decorator is given. The facts hold the place of the
+        parameter the members come from, and the component is null when the
+        function copies no member.
+        """
+        parameters = []
+        arguments = node.args
+        for argument in (list(getattr(arguments, "posonlyargs", []))
+                         + list(arguments.args)):
+            parameters.append(argument.arg)
+        if arguments.vararg is not None:
+            parameters.append(arguments.vararg.arg)
+        for argument in arguments.kwonlyargs:
+            parameters.append(argument.arg)
+        if arguments.kwarg is not None:
+            parameters.append(arguments.kwarg.arg)
+        if not parameters:
+            return None
+        # The name of every parameter, and the place of the parameter it
+        # stands for.
+        origin = {}
+        for index, name in enumerate(parameters):
+            origin[name] = index
+        # The names that the body binds from a parameter: a name that the
+        # body takes from a parameter stands for that parameter as well.
+        for child in ast.walk(node):
+            if isinstance(child, ast.Assign):
+                if not isinstance(child.value, ast.Name):
+                    continue
+                source = child.value.id
+                if source not in origin:
+                    continue
+                for target in child.targets:
+                    if isinstance(target, ast.Name):
+                        origin[target.id] = origin[source]
+            if isinstance(child, ast.For):
+                if not isinstance(child.iter, ast.Name):
+                    continue
+                source = child.iter.id
+                if source not in origin:
+                    continue
+                targets = child.target.elts \
+                    if isinstance(child.target, ast.Tuple) else [child.target]
+                for target in targets:
+                    if isinstance(target, ast.Name):
+                        origin[target.id] = origin[source]
+        # The names that the body writes an attribute on. The name is a
+        # parameter of the function or of a function that stands in it: the
+        # decorator is given the object it writes on.
+        given = set(parameters)
+        for child in ast.walk(node):
+            if not isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            inner = child.args
+            for argument in (list(getattr(inner, "posonlyargs", []))
+                             + list(inner.args)):
+                given.add(argument.arg)
+            if inner.vararg is not None:
+                given.add(inner.vararg.arg)
+            for argument in inner.kwonlyargs:
+                given.add(argument.arg)
+            if inner.kwarg is not None:
+                given.add(inner.kwarg.arg)
+        # The names that the body writes. The body writes a name on an
+        # object it is given: the decorator is given the class it writes
+        # on.
+        written = []
+        for child in ast.walk(node):
+            if not isinstance(child, ast.Call):
+                continue
+            function = child.func
+            if not isinstance(function, ast.Name):
+                continue
+            if function.id not in ("setattr", "delattr"):
+                continue
+            if len(child.args) < 2:
+                continue
+            target = child.args[0]
+            if not isinstance(target, ast.Name) or target.id not in given:
+                continue
+            written.append(self.text_of(child.args[1]))
+        if not written:
+            return None
+        # The member that the body reads from a parameter and writes: the
+        # body copies the member of the class the parameter names.
+        for source, name in self.reads_of_members(node):
+            if name not in written or source not in origin:
+                continue
+            return origin[source]
+        # The name whose members the body enumerates.
+        for child in ast.walk(node):
+            source = self.enumerated_members(child)
+            if source is None or source not in origin:
+                continue
+            return origin[source]
+        return None
+
+    def reads_of_members(self, node):
+        """The members that the body reads, and the name they are read by.
+
+        "getattr(source, name)" reads the member "name" of the object
+        "source". The pairs are the name of the object and the name of the
+        member.
+        """
+        out = []
+        for child in ast.walk(node):
+            if not isinstance(child, ast.Call):
+                continue
+            function = child.func
+            if not isinstance(function, ast.Name) or function.id != "getattr":
+                continue
+            if len(child.args) < 2:
+                continue
+            source = child.args[0]
+            if not isinstance(source, ast.Name):
+                continue
+            out.append((source.id, self.text_of(child.args[1])))
+        return out
+
+    def enumerated_members(self, node):
+        """The name whose members the expression enumerates.
+
+        "vars(base)" and "base.__dict__" are the members of the class the
+        name stands for. The name is null when the expression enumerates
+        nothing of that kind.
+        """
+        if isinstance(node, ast.Call):
+            function = node.func
+            if isinstance(function, ast.Name) and function.id == "vars" \
+                    and len(node.args) == 1:
+                argument = node.args[0]
+                if isinstance(argument, ast.Name):
+                    return argument.id
+        if isinstance(node, ast.Attribute) and node.attr == "__dict__":
+            if isinstance(node.value, ast.Name):
+                return node.value.id
+        return None
 
     def creates_attributes(self, node):
         """Whether the body creates attributes whose names it does not write.
@@ -1394,6 +1564,10 @@ class FileDumper(ast.NodeVisitor):
             # The body may create attributes whose names it does not write
             # down, as a decorator does.
             "dynamicAttributes": self.creates_attributes(node),
+            # The parameter whose members the function copies onto the
+            # object it is given: a decorator may copy the members of a
+            # class onto the class it decorates.
+            "copiesMembers": self.copies_members(node),
             "receiver": receiver,
             "params": parameters,
             "returns": self.text_of(node.returns),

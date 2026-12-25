@@ -974,6 +974,37 @@ final class PythonResolver {
     }
 
     /**
+     * The function that a decorator of a class calls.
+     *
+     * <p>The decorator may be a function of the module that declares the
+     * class, or a function of another module that the module imports by a
+     * name. The name of the function is looked up the way a call without a
+     * receiver is looked up: the function of the module comes first, then
+     * the function that an import binds the name to, and last a function
+     * of the project that carries the same name.
+     *
+     * @param module   the module the class lives in
+     * @param name     the name of the function, as it was written
+     * @param argCount the number of the arguments the call passes
+     * @return the function, or null when the name stands for none
+     */
+    BehaviouralNode decoratorFunction(Module module, String name, int argCount) {
+        if (module == null || name == null || name.isBlank()) {
+            return null;
+        }
+        BehaviouralNode own = functionOfModule(module.file().path(), name, argCount);
+        if (own != null) {
+            return own;
+        }
+        ImportedMember imported = importedMember(
+                new ModuleOwner(module.file().path(), null), name, argCount);
+        if (imported.member() != null) {
+            return imported.member();
+        }
+        return findMethod(null, name, argCount);
+    }
+
+    /**
      * The path of the module that a receiver names.
      *
      * <p>A relative import names a module of the package the module lives in,

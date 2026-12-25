@@ -154,12 +154,32 @@ public final class PythonFacts {
                             @JsonProperty("fields") List<Field> fields,
                             @JsonProperty("methods") List<Callable> methods,
                             @JsonProperty("local") boolean local,
-                            @JsonProperty("holder") String holder) {
+                            @JsonProperty("holder") String holder,
+                            @JsonProperty("decorators") List<Decorator> decorators) {
 
         public ClassDef {
             bases = bases == null ? List.of() : List.copyOf(bases);
             fields = fields == null ? List.of() : List.copyOf(fields);
             methods = methods == null ? List.of() : List.copyOf(methods);
+            decorators = decorators == null ? List.of() : List.copyOf(decorators);
+        }
+    }
+
+    /**
+     * A decorator of a class that is a call.
+     *
+     * <p>The {@code name} component is the name of the function the
+     * decorator calls, as it was written, and the {@code arguments} component
+     * holds the text of every argument of the call. A decorator that copies
+     * the members of a class onto the class it decorates names that class
+     * in one of its arguments.
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Decorator(@JsonProperty("name") String name,
+                             @JsonProperty("arguments") List<String> arguments) {
+
+        public Decorator {
+            arguments = arguments == null ? List.of() : List.copyOf(arguments);
         }
     }
 
@@ -214,6 +234,7 @@ public final class PythonFacts {
                            @JsonProperty("accessor") boolean accessorMethod,
                            @JsonProperty("decorators") List<String> decorators,
                            @JsonProperty("dynamicAttributes") boolean dynamicAttributes,
+                           @JsonProperty("copiesMembers") Integer copiesMembers,
                            @JsonProperty("receiver") String receiver,
                            @JsonProperty("params") List<Param> params,
                            @JsonProperty("returns") String returns,
