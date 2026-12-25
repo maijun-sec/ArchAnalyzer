@@ -4098,6 +4098,33 @@ The **gaps** fall by **30**. The probe that names every gap of the corpus says t
 
 The **fix** is the lookup of the class that a module means by a plain name ("resolveBuiltClass", PythonResolver.java:1476), which the type of an attribute now goes through ("resolveProjectType", PythonResolver.java:5873). The regression test is PythonAmbiguousAttributeTypeTest (3 cases); with the fix reverted all 3 of them fail, and with the fix all 3 are green.
 
+**The thirty-fourth round: the class that a body declares was no class of the model in the body of a class it declares.** A body may declare a class, and the body of a method of that class may name it: the body of "build" declares the class "Product", and the constructor of "Product" writes "Product.ready = False". The name stands for the class that the body which holds the class declares - the body of a member of a class closes over the names that the bodies that hold it bind.
+
+The standard library of Python 3.15 holds **257** gaps, and **19** of them are of this kind: the attribute "value" **12** times, "deleted" **3** times, and the attributes "container", "inits", "dels" and "_global_ref" once each.
+
+There are facts of the language behind the numbers. A body binds the names it uses, and the body of a member of a class closes over the names that the bodies that hold it bind: the class that the body of "build" declares is a name that the body of a method of that class reads. The name was looked up among the classes of the project by the simple name alone, and it was found either nowhere or in a class of another module that carries the same simple name - a different class. The attribute was a gap of the model then, and the edge that was drawn for it was a wrong one.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and it was measured twice on the same machine, with the only difference being the state of the fix.
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 15 410 | **15 410** |
+| the members of the model | 78 851 | **78 851** |
+| the attributes of the types | 20 246 | **20 243** |
+| the attributes that belong to the class | 9 517 | **9 517** |
+| the complexity of all the members | 250 562 | **250 562** |
+| the lines of code | 790 439 | **790 439** |
+| edges of the model | 249 565 | **250 786** |
+| the type references | 12 314 | **13 652** |
+| references in total | 366 119 | **367 582** |
+| unresolved | 257 | **240** |
+| findings | 23 879 | **23 879** |
+| the exposed state criterion | 200 | **200** |
+| QDI | 53497.89 | **53493.51** |
+
+The **gaps** fall by **17**. The probe that names every gap of the corpus says the same thing: **19** places are closed and **2** gaps are new - the attribute "value" **12** times, "deleted" **3** times and the attributes "container", "inits", "dels" and "_global_ref" once each are closed, and the attribute "attribute" of the class "Class" of "test_opcache.py" is new: that attribute is a property of the metaclass, the metaclass is written in C, and the model holds no metaclass at all. The class of the body is known now, so the gap is said out loud. The **edges** go from 249 565 to **250 786**: the attributes that the wrong class held - or that no class held - now belong to the class that the body declares. The **type references** go from 12 314 to **13 652** and the **references in total** go from 366 119 to **367 582**: the references that name a class of the body name a type now. The **attributes** go from 20 246 to **20 243**: three attributes that the model had put on a class of another module are gone. The **findings** stay at **23 879**: one flaw is gone and another one is there.
+
+The **fix** is the lookup of the class that a body that holds the member declares ("enclosingLocalClass", PythonResolver.java:752), which the name of a class now goes through ("resolveTypeName", :4490). The names that the machinery of the type writes on the class object - "__base__" and "__bases__" - are attributes of the language and not of the project ("CLASS_ATTRIBUTES", :7070). The regression test is PythonBodyBindingTest (2 cases); with the fix reverted one of them fails, and with the fix both are green.
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
