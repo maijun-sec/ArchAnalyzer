@@ -5897,6 +5897,24 @@ final class PythonResolver {
             return resolveTypeName(text, context, module,
                     new LinkedHashSet<>());
         }
+        if (module != null) {
+            // The module says which class a plain name means: the class it
+            // declares itself, or the class an import binds the name to.
+            // "from shop.models import Order" binds the name "Order" to the
+            // class "Order" of the module "shop.models", and the class of
+            // another module that carries the same simple name is a
+            // different class.
+            //
+            // The type of an attribute is the class that the call that
+            // writes it builds, and the call reads the name the way the
+            // module binds it. A name that the module binds to nothing of
+            // the project says nothing about a class, and the class of
+            // another module that carries the same simple name is not it.
+            TypeNode bound = resolveBuiltClass(text, module);
+            if (bound != null) {
+                return bound;
+            }
+        }
         return resolveTypeName(text, context);
     }
 
