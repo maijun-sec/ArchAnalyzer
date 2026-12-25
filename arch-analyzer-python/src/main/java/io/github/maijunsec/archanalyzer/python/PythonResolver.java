@@ -755,6 +755,40 @@ final class PythonResolver {
     }
 
     /**
+     * The class that a body that holds the member declares under a plain
+     * name.
+     *
+     * <p>The body of a member of a class closes over the names that the
+     * bodies that hold it bind: the class that the body of "run" declares
+     * is a name that the body of a method of that class reads. The
+     * constructor of the class "DetectDelete" writes "DetectDelete.deleted
+     * = False", and the name stands for the class that the body which holds
+     * the class declares. The class of the project that carries the same
+     * simple name is a different class.
+     *
+     * @param context the member the name stands in
+     * @param simple  the name of the class
+     * @return the class, or null when no body that holds the member
+     *         declares a class of that name
+     */
+    TypeNode enclosingLocalClass(MethodContext context, String simple) {
+        if (context == null || context.method() == null || simple == null
+                || !isTypeName(simple)) {
+            return null;
+        }
+        String file = context.method().sourceFile();
+        String holder = holderPath(context);
+        while (holder != null && holder.indexOf('.') > 0) {
+            holder = holder.substring(0, holder.lastIndexOf('.'));
+            TypeNode found = localClassIn(file, holder, simple);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /**
      * The class that the body of a member declares under a plain name.
      *
      * <p>The classes of the bodies are held by the file they live in,
@@ -4461,6 +4495,13 @@ final class PythonResolver {
         // declares it: the name of the class shadows the name of a class of
         // the project that carries the same simple name.
         TypeNode local = localClassOf(member, simple);
+        if (local == null) {
+            // The body of a member of a class closes over the names that
+            // the bodies that hold it bind: the class that the body of
+            // "run" declares is a name that the body of a method of that
+            // class reads.
+            local = enclosingLocalClass(member, simple);
+        }
         if (local != null) {
             return local;
         }
@@ -7031,7 +7072,10 @@ final class PythonResolver {
             // The bases the class was built with, the attributes it writes
             // on itself and the line it was written on (Python 3.12 and
             // Python 3.13).
-            "__orig_bases__", "__static_attributes__", "__firstlineno__");
+            "__orig_bases__", "__static_attributes__", "__firstlineno__",
+            // The base of the class and the ones it was built with: the
+            // machinery of the type writes them down.
+            "__base__", "__bases__");
 
     /**
      * The attributes that every function has.
