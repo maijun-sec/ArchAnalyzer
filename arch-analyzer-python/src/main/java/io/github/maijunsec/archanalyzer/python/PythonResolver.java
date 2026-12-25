@@ -1804,6 +1804,13 @@ final class PythonResolver {
         // names a class of the project.
         ModuleBinding binding = moduleBinding(name, context);
         if (binding.bound()) {
+            // A name that the module binds to a partial of the standard
+            // library names no class of the project: the partial is an
+            // object of the library, and the call of it is the call of
+            // the function that it wraps.
+            if (partialOf(module, name) != null) {
+                return null;
+            }
             return binding.type();
         }
         // The name may come from a star import: the module hands on every
