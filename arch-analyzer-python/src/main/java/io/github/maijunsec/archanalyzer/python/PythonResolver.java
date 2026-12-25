@@ -399,6 +399,14 @@ final class PythonResolver {
     private final Set<String> exceptionTypes = new LinkedHashSet<>();
     /** The types of the project that are enums of the standard library. */
     private final Set<String> enumTypes = new LinkedHashSet<>();
+    /** The types of the project that are data classes of the standard library. */
+    private final Set<String> dataClassTypes = new LinkedHashSet<>();
+    /** The types of the project that are typed dictionaries of the standard library. */
+    private final Set<String> typedDictTypes = new LinkedHashSet<>();
+    /** The types of the project that hold the names of the pattern matching. */
+    private final Set<String> matchArgTypes = new LinkedHashSet<>();
+    /** The types of the project that carry the marker of typing. */
+    private final Set<String> noTypeCheckTypes = new LinkedHashSet<>();
     /** The types that have an ancestor the model does not hold. */
     private final Set<String> unheldAncestors = new LinkedHashSet<>();
     /** The classes that hold attributes that are created at run time. */
@@ -6742,7 +6750,62 @@ final class PythonResolver {
             "name", "value", "_name_", "_value_", "_member_map_",
             "_value2member_map_", "_member_names_", "_missing_",
             "_generate_next_value_", "_order_", "_boundary_",
-            "_numeric_repr_", "_ignore_");
+            "_numeric_repr_", "_ignore_",
+            // The map of the members of the enum: the machinery of the
+            // module writes it on the class.
+            "__members__");
+
+    /**
+     * The attributes that the machinery of the data classes writes on a
+     * data class.
+     *
+     * <p>The decorator of the standard library builds the class at run
+     * time, and the machinery writes the fields of it and the parameters
+     * of it on it. The project does not write them down, so the model
+     * holds no attribute for them, and their absence from the model is not
+     * a gap in it.
+     */
+    private static final Set<String> DATA_CLASS_ATTRIBUTES = Set.of(
+            "__dataclass_fields__", "__dataclass_params__");
+
+    /**
+     * The attributes that the machinery of the data classes writes on a
+     * data class for the pattern matching of the language.
+     *
+     * <p>The machinery writes the names of the fields that the pattern
+     * matching uses on the class, and it does so unless it is told not
+     * to. The project does not write them down, so the model holds no
+     * attribute for them, and their absence from the model is not a gap
+     * in it.
+     */
+    private static final Set<String> MATCH_ARG_ATTRIBUTES = Set.of(
+            "__match_args__");
+
+    /**
+     * The attributes that the machinery of the typed dictionaries writes
+     * on a typed dictionary.
+     *
+     * <p>The factory of the standard library builds the class at run time,
+     * and the machinery writes the keys that are required and the keys
+     * that are optional on it. The project does not write them down, so
+     * the model holds no attribute for them, and their absence from the
+     * model is not a gap in it.
+     */
+    private static final Set<String> TYPED_DICT_ATTRIBUTES = Set.of(
+            "__total__", "__optional_keys__", "__required_keys__");
+
+    /**
+     * The attributes that the decorator of typing writes on the class it
+     * decorates.
+     *
+     * <p>The marker of typing tells the type checkers that they are to
+     * leave the class alone. The decorator of the standard library writes
+     * it on the class at run time, and the project does not write it
+     * down, so the model holds no attribute for it, and its absence from
+     * the model is not a gap in it.
+     */
+    private static final Set<String> NO_TYPE_CHECK_ATTRIBUTES = Set.of(
+            "__no_type_check__");
 
     /**
      * The attributes that every exception of the language holds.
@@ -6781,7 +6844,148 @@ final class PythonResolver {
         if (EXCEPTION_ATTRIBUTES.contains(name) && isExceptionType(type)) {
             return true;
         }
+        if (DATA_CLASS_ATTRIBUTES.contains(name) && isDataClassType(type)) {
+            return true;
+        }
+        if (MATCH_ARG_ATTRIBUTES.contains(name) && isMatchArgType(type)) {
+            return true;
+        }
+        if (TYPED_DICT_ATTRIBUTES.contains(name) && isTypedDictType(type)) {
+            return true;
+        }
+        if (NO_TYPE_CHECK_ATTRIBUTES.contains(name) && isNoTypeCheckType(type)) {
+            return true;
+        }
         return ENUM_ATTRIBUTES.contains(name) && isEnumType(type);
+    }
+
+    /**
+     * Records that a type of the project is a data class.
+     *
+     * @param type the type that is a data class
+     * @return whether the type was not marked before
+     */
+    boolean markDataClassType(TypeNode type) {
+        return type != null && dataClassTypes.add(type.fqn());
+    }
+
+    /**
+     * Whether a type of the project is a data class.
+     *
+     * <p>The data class may be reached through the classes of the project:
+     * a class that derives from a class that is a data class is a data
+     * class all the same.
+     *
+     * @param type the type to look at
+     * @return whether the type is a data class
+     */
+    boolean isDataClassType(TypeNode type) {
+        return isMarked(type, dataClassTypes);
+    }
+
+    /**
+     * Records that a type of the project is a typed dictionary.
+     *
+     * @param type the type that is a typed dictionary
+     * @return whether the type was not marked before
+     */
+    boolean markTypedDictType(TypeNode type) {
+        return type != null && typedDictTypes.add(type.fqn());
+    }
+
+    /**
+     * Whether a type of the project is a typed dictionary.
+     *
+     * @param type the type to look at
+     * @return whether the type is a typed dictionary
+     */
+    boolean isTypedDictType(TypeNode type) {
+        return isMarked(type, typedDictTypes);
+    }
+
+    /**
+     * Records that a type of the project holds the names of the fields
+     * that the pattern matching of the language uses.
+     *
+     * @param type the type that holds the names
+     * @return whether the type was not marked before
+     */
+    boolean markMatchArgType(TypeNode type) {
+        return type != null && matchArgTypes.add(type.fqn());
+    }
+
+    /**
+     * Whether a type of the project holds the names of the fields that
+     * the pattern matching of the language uses.
+     *
+     * <p>The names may be reached through the classes of the project: a
+     * class that derives from a class that holds them holds them all the
+     * same.
+     *
+     * @param type the type to look at
+     * @return whether the type holds the names
+     */
+    boolean isMatchArgType(TypeNode type) {
+        return isMarked(type, matchArgTypes);
+    }
+
+    /**
+     * Records that a type of the project carries the marker of typing.
+     *
+     * @param type the type that carries the marker
+     * @return whether the type was not marked before
+     */
+    boolean markNoTypeCheckType(TypeNode type) {
+        return type != null && noTypeCheckTypes.add(type.fqn());
+    }
+
+    /**
+     * Whether a type of the project carries the marker of typing.
+     *
+     * <p>The marker may be reached through the classes of the project: a
+     * class that derives from a class that carries it carries it all the
+     * same.
+     *
+     * @param type the type to look at
+     * @return whether the type carries the marker
+     */
+    boolean isNoTypeCheckType(TypeNode type) {
+        return isMarked(type, noTypeCheckTypes);
+    }
+
+    /**
+     * Whether a type of the project is one of the kinds that are marked.
+     *
+     * <p>The kind may be reached through the classes of the project: a
+     * class that derives from a class of that kind is of that kind all
+     * the same.
+     *
+     * @param type   the type to look at
+     * @param marked the types of that kind
+     * @return whether the type is of that kind
+     */
+    private boolean isMarked(TypeNode type, Set<String> marked) {
+        if (type == null) {
+            return false;
+        }
+        Set<String> visiting = new LinkedHashSet<>();
+        return isMarked(type, marked, visiting);
+    }
+
+    private boolean isMarked(TypeNode type, Set<String> marked,
+                             Set<String> visiting) {
+        if (type == null || !visiting.add(type.fqn())) {
+            return false;
+        }
+        if (marked.contains(type.fqn())) {
+            return true;
+        }
+        for (TypeNode superType : builder.superTypesOf(type)) {
+            if (isMarked(superType, marked, visiting)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

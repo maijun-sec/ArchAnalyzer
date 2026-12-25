@@ -217,6 +217,8 @@ class FileDumper(ast.NodeVisitor):
         self.global_names = {}
         # The names that the module binds by an import of typing.
         self.typing_names = set()
+        # The names that the module binds to the marker of typing.
+        self.no_type_check_names = set()
         # The objects whose members the module hands on to its own
         # namespace.
         self.reexports = []
@@ -479,6 +481,10 @@ class FileDumper(ast.NodeVisitor):
                 continue
             for alias in statement.names:
                 self.typing_names.add(alias.asname or alias.name)
+                if alias.name == "no_type_check":
+                    # The marker of typing may be bound under another name:
+                    # "from typing import no_type_check as marker".
+                    self.no_type_check_names.add(alias.asname or alias.name)
 
     def collect_global_names(self, tree):
         """Records the names that the module binds to its globals.
@@ -981,6 +987,51 @@ class FileDumper(ast.NodeVisitor):
                 return True
         return False
 
+    def disables_match_args(self, node):
+        """Whether the decorator of the data class is told not to write
+        the match arguments of the class.
+
+        The decorator writes the names of the fields that the pattern
+        matching of the language uses on the class, unless it is told not
+        to ("@dataclass(match_args=False)").
+        """
+        for decorator in node.decorator_list:
+            if not isinstance(decorator, ast.Call):
+                continue
+            if self.simple_name(decorator.func) != "dataclass":
+                continue
+            for keyword in decorator.keywords:
+                if keyword.arg != "match_args":
+                    continue
+                if isinstance(keyword.value, ast.Constant):
+                    if keyword.value.value is False:
+                        return True
+        return False
+
+    def is_no_type_check(self, node):
+        """Whether the class carries the marker of typing.
+
+        The decorator of the standard library writes the marker of it on
+        the class it decorates: "typing.no_type_check" writes
+        "__no_type_check__" on the class and on the members of it. The
+        project does not write the marker down, so the model holds no
+        attribute for it.
+        """
+        for decorator in node.decorator_list:
+            if isinstance(decorator, ast.Call):
+                decorator = decorator.func
+            if isinstance(decorator, ast.Attribute):
+                if decorator.attr != "no_type_check":
+                    continue
+                dotted = self.dotted_name(decorator)
+                if dotted in ("typing.no_type_check",
+                              "typing_extensions.no_type_check"):
+                    return True
+            elif isinstance(decorator, ast.Name):
+                if decorator.id in self.no_type_check_names:
+                    return True
+        return False
+
     def dump_class(self, node, outer=None, local=False, holder=None):
         fields = []
         # The name of a class carries the name of the definition that
@@ -1171,6 +1222,18 @@ class FileDumper(ast.NodeVisitor):
             # from the machinery of the module, and the frontend has to know
             # that to read them.
             "enum": self.is_enum_class(node),
+            # A data class and a typed dictionary get their attributes from
+            # the machinery of the standard library, and the frontend has
+            # to know it to read them.
+            "dataClass": data_class,
+            "typedDict": typed_dict,
+            # The machinery of a data class writes the names of the fields
+            # that the pattern matching of the language uses on the class,
+            # unless it is told not to.
+            "matchArgs": data_class and not self.disables_match_args(node),
+            # The decorator of typing writes its marker on the class it
+            # decorates.
+            "noTypeCheck": self.is_no_type_check(node),
             "bases": bases,
             "metaclass": self.metaclass_name(node),
             # The calls that the decorators of the class are. A decorator

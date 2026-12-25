@@ -892,8 +892,125 @@ public final class PythonFrontend implements SourceFrontend {
                            List<PythonResolver.MethodContext> contexts,
                            Map<String, Integer> copiedMembers) {
         linkInheritance(sourced, modules, builder, resolver);
+        linkMachineryTypes(sourced, modules, builder, resolver);
         linkFieldTypes(sourced, packages, modules, builder, resolver);
         linkMembers(sourced, packages, contexts, builder, resolver, copiedMembers);
+    }
+
+    /**
+     * The classes that the machinery of the standard library writes
+     * metadata on.
+     *
+     * <p>The decorator of the data classes, the factory of the typed
+     * dictionaries and the marker of typing build the class at run time
+     * and write what they built on it. The project does not write it
+     * down, so the model holds no attribute for it, and its absence from
+     * the model is not a gap in it.
+     *
+     * <p>A class that derives from a class of that kind holds the metadata
+     * of it as well: the lookup of an attribute walks the classes that
+     * the class derives from. The base class may name the class it is
+     * built from - "class B(A[int])" derives from the class "A" - and
+     * the model may not hold the edge that the name stands for, so the
+     * names are followed here as well.
+     *
+     * @param sourced  the modules of the project
+     * @param modules  the modules of the project, by the file they live in
+     * @param builder  the builder the model is written with
+     * @param resolver the resolver that knows the types of the project
+     */
+    private void linkMachineryTypes(List<Sourced> sourced,
+                                    Map<String, PythonResolver.Module> modules,
+                                    PythonModelBuilder builder,
+                                    PythonResolver resolver) {
+        boolean changed = true;
+        while (changed) {
+            // A class may derive from a class that is declared after it,
+            // and the metadata of the class it derives from is what tells
+            // the two apart. The classes are read again and again until
+            // nothing new is marked.
+            changed = false;
+            for (Sourced file : sourced) {
+                PythonResolver.Module module = modules.get(file.file().path());
+                if (module == null) {
+                    continue;
+                }
+                PackageNode pkg = module.context();
+                for (PythonFacts.ClassDef definition : file.file().classes()) {
+                    TypeNode type = builder.typeByFqn(classFqn(pkg, definition,
+                            module.path(), resolver));
+                    if (type == null) {
+                        continue;
+                    }
+                    if (definition.dataClass()) {
+                        changed |= resolver.markDataClassType(type);
+                    }
+                    if (definition.matchArgs()) {
+                        changed |= resolver.markMatchArgType(type);
+                    }
+                    if (definition.typedDict()) {
+                        changed |= resolver.markTypedDictType(type);
+                    }
+                    if (definition.noTypeCheck()) {
+                        changed |= resolver.markNoTypeCheckType(type);
+                    }
+                    for (String base : definition.bases()) {
+                        TypeNode baseType = baseTypeOf(file, definition, base,
+                                module, resolver);
+                        if (baseType == null) {
+                            continue;
+                        }
+                        if (resolver.isDataClassType(baseType)) {
+                            changed |= resolver.markDataClassType(type);
+                        }
+                        if (resolver.isMatchArgType(baseType)) {
+                            changed |= resolver.markMatchArgType(type);
+                        }
+                        if (resolver.isTypedDictType(baseType)) {
+                            changed |= resolver.markTypedDictType(type);
+                        }
+                        if (resolver.isNoTypeCheckType(baseType)) {
+                            changed |= resolver.markNoTypeCheckType(type);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * The class that a base class names, when it names one of the project.
+     *
+     * <p>The base class of a class that a body declares is a name of that
+     * body, and the name may carry the type arguments of the class:
+     * "class B(A[int])" derives from the class "A". The name of a class
+     * of the module is looked for among the classes of the project.
+     *
+     * @param file       the module the class lives in
+     * @param definition the class, as the facts hold it
+     * @param base       the name of the base class as it was written
+     * @param module     the module the class lives in
+     * @param resolver   the resolver that knows the types of the project
+     * @return the type the base class names, or null when it names none
+     */
+    private TypeNode baseTypeOf(Sourced file,
+                                PythonFacts.ClassDef definition,
+                                String base,
+                                PythonResolver.Module module,
+                                PythonResolver resolver) {
+        String simple = PythonResolver.baseName(base);
+        if (simple == null) {
+            return null;
+        }
+        if (definition.local() && definition.holder() != null
+                && simple.indexOf('.') < 0) {
+            TypeNode local = resolver.localClassIn(file.file().path(),
+                    definition.holder(), simple);
+            if (local != null) {
+                return local;
+            }
+        }
+        return resolver.resolveBaseType(base, module);
     }
 
     /**
