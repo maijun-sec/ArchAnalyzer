@@ -3958,6 +3958,34 @@ The **edges** of the model go from 248 949 to **249 326**. The 379 edges that ar
 
 The **fix** is two facts of the extractor, two components of the contract and two lookups of the resolver: the name of the module that a call returns when the call takes the name of a module ("module_of_call", ast_dump.py:182), the names that a body declares global with the values it gives them ("globalWrites", :1727), the component that carries the name of the module ("module", PythonFacts.java:504 and :520), the frontend that gives the resolver every value that the names of a file are bound to ("nameBindings", PythonFrontend.java:483), the resolver that follows the values until it reaches one that names a module of the project ("moduleOfName", PythonResolver.java:2979), and the name of the module in front of a class ("qualifierOf", :3075). The method that the language writes on every object since Python 3.11 is not a gap either ("__setstate__", :6878). The regression test is PythonModuleAliasTest (3 cases); with the fix reverted all 3 of them fail, and with the fix all 3 are green.
 
+**The twenty-ninth round: the name that a module hands on to another one named no member of the model.** A module may hand a name on: "from .inner import *" binds every name of the module "inner" to the module of the package, and the module "inner" may bind the name by an import of its own - "from base import compute" - or by a value - "compute = base.compute". The call of the name that is handed on reaches the member it names, and the model held no member for it: the call was a gap of the model.
+
+The standard library of Python 3.15 holds **329** gaps, and **18** of them are of this kind: the call "compare_digest" **8** times, "isfuture" **8** times, "Binary" once and "GenericAlias" once.
+
+There are facts of the language behind the numbers. A star import binds every name of the module it names, and the module it names may bind the name by an import of its own, and the name then stands for what that import binds. A module that binds a name to a value says that the name stands for a value of the project, and the call of such a name is a call of the project all the same. The answer that the hand-off gives has to survive the hand-off: the model holds the value, and the name is not missing from it.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and it was measured twice on the same machine, with the only difference being the state of the code: the column on the left is the code of the round before, the column on the right is the code of this round.
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 15 410 | **15 410** |
+| the members of the model | 78 851 | **78 851** |
+| the attributes of the types | 20 252 | **20 252** |
+| the attributes that belong to the class | 9 517 | **9 517** |
+| the complexity of all the members | 250 562 | **250 562** |
+| the lines of code | 790 439 | **790 439** |
+| edges of the model | 249 326 | **249 326** |
+| the type references | 12 208 | **12 208** |
+| references in total | 363 566 | **363 566** |
+| unresolved | 329 | **311** |
+| findings | 23 875 | **23 875** |
+| the exposed state criterion | 200 | **200** |
+| QDI | 53478.75 | **53478.75** |
+
+The **gaps** fall by **18** and nothing else moves. The probe that names every gap of the corpus says the same thing: **18** places are closed and not one gap is new - the 8 calls of "compare_digest", the 8 of "isfuture", the 1 of "Binary" and the 1 of "GenericAlias". The calls that are closed reach a value of the project and not a member of it, so the **edges** stay at **249 326**, the **references** stay at **363 566** and the **findings** stay at **23 875**.
+
+The **fix** is the answer of a module that binds a name ("ImportedMember", PythonResolver.java:2133), the question that a star import asks the module it names ("starredMember", :2259), and the frontend that counts the call of a name that ends on a value of the project (PythonFrontend.java:3768). The regression test is PythonModuleHandOffTest (3 cases); with the fix reverted all 3 of them fail, and with the fix all 3 are green.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
