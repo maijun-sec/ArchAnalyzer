@@ -461,6 +461,20 @@ final class PythonResolver {
             new LinkedHashMap<>();
 
     /**
+     * The imports that the bodies hold, by the file they live in and
+     * by the member that holds them.
+     *
+     * <p>A body may import a name: "from typing import Protocol" inside
+     * the body of a member binds the name "Protocol" to the class
+     * "Protocol" of the module "typing". A class that the body declares
+     * may take that class as its base: "class P(Protocol): ...". The
+     * module the class lives in binds no name, and the base class was a
+     * gap of the model.
+     */
+    private final Map<String, Map<String, List<PythonFacts.Import>>> bodyImports =
+            new LinkedHashMap<>();
+
+    /**
      * The values that the names of a file are bound to, by the name.
      *
      * <p>A name of a module may stand for a module of the project, and the
@@ -679,6 +693,17 @@ final class PythonResolver {
     }
 
     /**
+     * Records the imports that the bodies of the members hold.
+     *
+     * @param bodyImports the imports, by file and by member
+     */
+    void addBodyImports(Map<String, Map<String, List<PythonFacts.Import>>> bodyImports) {
+        if (bodyImports != null) {
+            this.bodyImports.putAll(bodyImports);
+        }
+    }
+
+    /**
      * The value that a name of a module is bound to.
      *
      * @param value  the text of the value, null when the value names nothing
@@ -778,6 +803,70 @@ final class PythonResolver {
         }
         Set<String> byHolder = byFile.get(holder);
         return byHolder != null && byHolder.contains(name);
+    }
+
+    /**
+     * The class that an import in the body of a member binds a name to.
+     *
+     * <p>A body may import a name: "from typing import Protocol" inside
+     * the body of a member binds the name "Protocol" to the class
+     * "Protocol" of the module "typing". A class that the body declares
+     * may take that class as its base: "class P(Protocol): ...". The
+     * module the class lives in binds no name of its own, and the base
+     * class was a gap of the model.
+     *
+     * <p>The import names a module of the project, and the class is the
+     * one that the module declares: "from ctypes import Structure"
+     * binds the name "Structure" to the class "Structure" of the module
+     * "ctypes". An import of a module outside the project binds the name
+     * to something the model holds no class of, and the absence of the
+     * base class from the model is not a gap in it.
+     *
+     * @param file   the file the body lives in
+     * @param holder the path of the member that holds the body
+     * @param name   the name of the base class as it was written
+     * @param module the module the body lives in
+     * @return the class, or null when the name names no class of the
+     *         project
+     */
+    TypeNode bodyImportedType(String file, String holder, String name,
+                              Module module) {
+        if (file == null || holder == null || name == null || module == null) {
+            return null;
+        }
+        Map<String, List<PythonFacts.Import>> byFile = bodyImports.get(file);
+        if (byFile == null) {
+            return null;
+        }
+        List<PythonFacts.Import> imports = byFile.get(holder);
+        if (imports == null) {
+            return null;
+        }
+        PythonFacts.Import imported = null;
+        for (PythonFacts.Import candidate : imports) {
+            if (candidate.names().contains(name)) {
+                // The last import wins: the body may import the name
+                // twice, and the second import binds it again.
+                imported = later(imported, candidate);
+            }
+        }
+        if (imported == null || imported.bindsModule()) {
+            // The body binds the name to a module and not to a class.
+            return null;
+        }
+        String path = pathOfImportedName(imported, module);
+        if (path == null) {
+            return null;
+        }
+        ModuleOwner owner = ownerOfPath(path, module);
+        if (owner == null) {
+            // The import names a module outside the project: the base class
+            // is a class of that module, and its absence from the model is
+            // not a gap in it.
+            return null;
+        }
+        return classBoundByModule(owner.file(), sourceOf(imported, name),
+                new LinkedHashSet<>());
     }
 
     /**

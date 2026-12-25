@@ -206,6 +206,11 @@ public final class PythonFrontend implements SourceFrontend {
         // classes of the project.
         resolver.addBodyNames(bodyNames(contexts));
 
+        // The imports that the bodies hold: a body may import a name, and
+        // a class that the body declares may take the class of that name
+        // as its base.
+        resolver.addBodyImports(bodyImports(contexts));
+
         // The values that the names of the files are bound to. A name of a
         // module may stand for a module of the project, and the value that
         // the name is bound to says which one.
@@ -463,6 +468,40 @@ public final class PythonFrontend implements SourceFrontend {
             out.computeIfAbsent(file, k -> new LinkedHashMap<>())
                     .computeIfAbsent(holder, k -> new LinkedHashSet<>())
                     .addAll(context.variables().keySet());
+        }
+        return out;
+    }
+
+    /**
+     * The imports that the bodies hold, by the file they live in and
+     * by the member that holds them.
+     *
+     * <p>A body may import a name: "from typing import Protocol" inside
+     * the body of a member binds the name "Protocol" to the class
+     * "Protocol" of the module "typing". A class that the body declares
+     * may take that class as its base, and the model has to know the
+     * import to tell the class from a name of the project that carries
+     * the same simple name.
+     *
+     * @param contexts the members of the project, with the bodies they hold
+     * @return the imports, by file and by the path of the member
+     */
+    private static Map<String, Map<String, List<PythonFacts.Import>>> bodyImports(
+            List<PythonResolver.MethodContext> contexts) {
+        Map<String, Map<String, List<PythonFacts.Import>>> out = new LinkedHashMap<>();
+        for (PythonResolver.MethodContext context : contexts) {
+            if (context.method() == null || context.callable() == null) {
+                continue;
+            }
+            List<PythonFacts.Import> imports = context.callable().imports();
+            if (imports == null || imports.isEmpty()) {
+                continue;
+            }
+            String file = context.method().sourceFile();
+            String holder = PythonResolver.holderPath(context);
+            out.computeIfAbsent(file, k -> new LinkedHashMap<>())
+                    .computeIfAbsent(holder, k -> new ArrayList<>())
+                    .addAll(imports);
         }
         return out;
     }
@@ -1268,6 +1307,17 @@ public final class PythonFrontend implements SourceFrontend {
                                 definition.holder(), base);
                         nameOfBody = resolver.bindsName(file.file().path(),
                                 definition.holder(), base);
+                        if (superType == null && !nameOfBody) {
+                            // The body may bind the name by an import:
+                            // "from typing import Protocol" inside the body
+                            // binds the name "Protocol" to the class
+                            // "Protocol" of the module "typing", and the
+                            // class that the body declares may take that
+                            // class as its base.
+                            superType = resolver.bodyImportedType(
+                                    file.file().path(), definition.holder(),
+                                    PythonResolver.baseName(base), module);
+                        }
                     }
                     if (superType == null && !nameOfBody) {
                         superType = resolver.resolveBaseType(base, module);
