@@ -3836,6 +3836,38 @@ The **edges of the calls** go from 113 383 to **113 450**: the 67 that are new s
 
 The **fix** is two facts of the extractor and one step of the frontend: the calls that the decorators of a class are ("decorator_calls", ast_dump.py:1195) and the parameter whose members a function copies onto the object it is given ("copies_members", :1217), and the frontend that puts the class that a decorator names together with the class the decorator decorates ("linkCopiedClasses", PythonFrontend.java:1843; "linkCopiedClass", :1882; "decoratorFunction", PythonResolver.java:991). The regression test is PythonCopiedMemberTest (2 cases); with the fix reverted both of them fail, and with the fix both are green.
 
+**The twenty-fifth round: the metadata that the machinery of the standard library writes on a class was a gap of the model.** The decorator of the data classes writes the fields of the class and the parameters of it on it, and it writes the names of the fields that the pattern matching of the language uses on it. The factory of the typed dictionaries writes the keys that are required and the keys that are optional on it, and the marker of typing writes its marker on the class it decorates. The project writes none of them down, so the model held no attribute for them, and every read of one of them was a gap of the model.
+
+The standard library of Python 3.15 holds **175** gaps of the attributes, and **22** of them are of this kind: the names of the pattern matching "__match_args__" 5 times, the keys of the typed dictionary "__total__" 3, "__optional_keys__" 3 and "__required_keys__" 3, the marker of typing "__no_type_check__" 3, the parameters of the data class "__dataclass_params__" 2, the map of the members of the enum "__members__" 2, and the fields of the data class "__dataclass_fields__" 1.
+
+There are facts of the language behind the numbers. The decorator of the data classes builds the class at run time and writes what it built on it: "__dataclass_fields__" holds the fields of the class and "__dataclass_params__" holds the parameters the decorator was given. It writes the names of the fields that the pattern matching of the language uses ("__match_args__") as well, unless it is told not to ("@dataclass(match_args=False)"), and then the class holds none of them. The factory of the typed dictionaries builds the class as well, and writes on it the keys that are required ("__required_keys__"), the keys that are optional ("__optional_keys__") and whether every key is required ("__total__"). The marker of typing ("@no_type_check") writes its marker ("__no_type_check__") on the class it decorates and on the members of it. The machinery of the enum writes the map of the members of the class ("__members__") on it.
+
+One rule holds all of them: the lookup of an attribute walks the classes that the class derives from, so a class that derives from a class of that kind holds the metadata of it all the same. The base class may be written with the type arguments of the generic type - "class B(A[int])" derives from the class "A" - and the class it names is the one the metadata comes from. A class that a body declares is a class of the project all the same, and the frontend looks for it among the classes of the body that holds it.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and it was measured twice on the same machine, with the only difference being the state of the code: the column on the left is the code of the round before, the column on the right is the code of this round.
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 15 410 | **15 410** |
+| the members of the model | 78 851 | **78 851** |
+| the attributes of the types | 20 310 | **20 310** |
+| the attributes that belong to the class | 9 517 | **9 517** |
+| the complexity of all the members | 250 562 | **250 562** |
+| the lines of code | 790 439 | **790 439** |
+| edges of the model | 249 118 | **249 118** |
+| the type references | 12 203 | **12 203** |
+| references in total | 362 987 | **363 052** |
+| unresolved | 492 | **470** |
+| findings | 23 807 | **23 814** |
+| the exposed state criterion | 200 | **200** |
+| QDI | 53292.48 | **53314.44** |
+
+The **gaps** fall by **22** and the **references** go from 362 987 to **363 052**. The 22 reads of the metadata that were gaps are references the model holds now. The other 65 were not counted at all before: a class that has an ancestor the model does not hold may have the attribute of that ancestor, so the frontend said nothing about the read - and the machinery writes the metadata on the class itself, so the frontend knows better now and counts the read as one it resolved. The probe that names every gap of the corpus says the same thing: **22** places are closed and not one gap is new.
+
+The **edges** of the model stay at 249 118: not one edge of the corpus is gone and not one is new. The machinery writes the metadata on the class at run time, and the model holds no attribute for it, so the reads of it draw no edge. They are recorded as the data accesses they are all the same, and that is what moves the findings: the envy of a method goes from 128 to **134** and the coupling from 134 to **135**.
+
+The **fix** is four facts of the extractor and one step of the frontend: the kind of every class ("dataClass", "typedDict", "matchArgs" and "noTypeCheck", ast_dump.py:1228; "disables_match_args", :990; "is_no_type_check", :1011), and the frontend that marks the classes of those kinds and the classes that derive from them ("linkMachineryTypes", PythonFrontend.java:922; "baseTypeOf", :996; "markDataClassType", PythonResolver.java:6868; "markTypedDictType", :6892; "markMatchArgType", :6913; "markNoTypeCheckType", :6938). The regression test is PythonMachineryMetadataTest (2 cases); with the fix reverted both of them fail, and with the fix both are green.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
