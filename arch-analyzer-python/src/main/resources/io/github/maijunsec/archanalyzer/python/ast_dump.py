@@ -145,6 +145,47 @@ def dotted_name_of(node):
     return ".".join(reversed(parts))
 
 
+def keyword_names_of(node):
+    """The names of the keyword arguments of a call.
+
+    A keyword argument names the parameter it stands for: "f(base=Mixin)"
+    names the parameter "base". A body that builds a class gives it the
+    attributes that the keyword arguments of its call sites name, and the
+    names are what tells it which attributes those are.
+    """
+    return [keyword.arg for keyword in node.keywords
+            if keyword.arg is not None]
+
+
+def unpacked_names_of(node):
+    """The names of the dictionaries a call unpacks.
+
+    A call that unpacks a dictionary passes every key of it: "f(**options)"
+    passes the keys of "options". The name is kept when the dictionary is
+    named, and the body of the member the call stands in says what the
+    keys of that name are.
+    """
+    names = []
+    for keyword in node.keywords:
+        if keyword.arg is not None:
+            continue
+        text = text_of_node(keyword.value)
+        if text is not None and text.isidentifier():
+            names.append(text)
+    return names
+
+
+def text_of_node(node):
+    """The source text of an expression, or None."""
+    if node is None:
+        return None
+    try:
+        text = ast.unparse(node)
+    except Exception:
+        return None
+    return text if text else None
+
+
 def settle_field_types(fields):
     """The type of an attribute that the source writes in several places.
 
@@ -569,6 +610,8 @@ class FileDumper(ast.NodeVisitor):
                 "args": len(node.args) + len(node.keywords),
                 "arguments": [self.text_of(argument)
                               for argument in node.args],
+                "keywords": keyword_names_of(node),
+                "unpacked": unpacked_names_of(node),
             })
         elif isinstance(node.func, ast.Attribute):
             self.calls.append({
@@ -578,6 +621,8 @@ class FileDumper(ast.NodeVisitor):
                 "args": len(node.args) + len(node.keywords),
                 "arguments": [self.text_of(argument)
                               for argument in node.args],
+                "keywords": keyword_names_of(node),
+                "unpacked": unpacked_names_of(node),
             })
         self.generic_visit(node)
 
@@ -2700,6 +2745,13 @@ class BodyCollector:
                 # type of an argument at the call site, and that is what
                 # tells the type of the parameter the argument stands for.
                 "arguments": self.arguments_of(node),
+                # The names of the keyword arguments, and the names of the
+                # dictionaries the call unpacks. A body that builds a class
+                # gives it the attributes that the keyword arguments of its
+                # call sites name, and the names are what tells it which
+                # attributes those are.
+                "keywords": keyword_names_of(node),
+                "unpacked": unpacked_names_of(node),
             })
             # "setattr(order, 'total', 3)" writes an attribute that the
             # source never writes as an attribute.
@@ -2716,6 +2768,8 @@ class BodyCollector:
                 "line": node.lineno,
                 "args": self.argument_count(node),
                 "arguments": self.arguments_of(node),
+                "keywords": keyword_names_of(node),
+                "unpacked": unpacked_names_of(node),
             }
             if isinstance(function.value, ast.Subscript):
                 # The call is made on an element of a container, as
@@ -3013,8 +3067,8 @@ class BodyCollector:
         The list keeps the place of every argument: an argument that cannot
         be written down is None, so that the arguments behind it keep the
         number of the parameter they stand for. A keyword argument is not
-        in the list: it names the parameter it stands for, and the frontend
-        does not read it.
+        in the list: it names the parameter it stands for, and the names of
+        the keyword arguments are read apart.
         """
         return [self.text_of(argument) for argument in node.args]
 

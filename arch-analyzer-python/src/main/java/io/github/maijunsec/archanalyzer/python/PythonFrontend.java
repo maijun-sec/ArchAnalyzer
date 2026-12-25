@@ -2069,8 +2069,15 @@ public final class PythonFrontend implements SourceFrontend {
                 }
                 List<RuntimeBases> ways = runtimeBases(arguments.get(1),
                         site.scope(), byName, resolver, new LinkedHashSet<>(), 0);
+                Set<String> attributes = runtimeAttributes(site, byName, resolver);
                 for (RuntimeBases way : ways) {
                     List<TypeNode> bases = way.classes();
+                    for (TypeNode base : bases) {
+                        // The class that is built at run time holds the
+                        // attributes that the call sites name, and the
+                        // classes it is built from reach them.
+                        resolver.addRuntimeAttributes(base.fqn(), attributes);
+                    }
                     for (int i = 0; i < bases.size(); i++) {
                         for (int j = i + 1; j < bases.size(); j++) {
                             resolver.addRuntimeSibling(bases.get(i).fqn(),
@@ -2119,6 +2126,219 @@ public final class PythonFrontend implements SourceFrontend {
             return true;
         }
         return false;
+    }
+
+    /**
+     * The names of the attributes that the class a body builds at run time
+     * holds.
+     *
+     * <p>A body may give the class it builds attributes: "setattr(cls, name,
+     * value)" does that. The names of the attributes are the names of the
+     * keyword arguments that reach the body: "factory(cls, __import__=f)"
+     * gives the class the attribute "__import__". The keyword arguments
+     * reach the body through the dictionary of keyword arguments that the
+     * parameter of the body takes, and the call sites of the member say
+     * what that dictionary holds.
+     *
+     * @param site     the call that builds the class
+     * @param calls    the calls of the project, by the name of the member
+     *                 they reach
+     * @param resolver the resolver that holds the members
+     * @return the names of the attributes, never null
+     */
+    private Set<String> runtimeAttributes(RuntimeCall site,
+                                          Map<String, List<RuntimeCall>> calls,
+                                          PythonResolver resolver) {
+        Set<String> out = new LinkedHashSet<>();
+        RuntimeScope scope = site.scope();
+        if (scope.context() == null || scope.context().callable() == null) {
+            // The class is built in the body of a module, and a module has
+            // no parameter that holds a dictionary of keyword arguments.
+            return out;
+        }
+        PythonFacts.Callable callable = scope.context().callable();
+        if (keywordDictionary(callable) == null) {
+            // The body takes no dictionary of keyword arguments: the call
+            // sites name no attribute of the class it builds.
+            return out;
+        }
+        if (!givesAttributes(callable)) {
+            // The body gives no attribute to the class it builds.
+            return out;
+        }
+        keywordNames(scope.context(), calls, resolver, out,
+                new LinkedHashSet<>(), 0);
+        return out;
+    }
+
+    /**
+     * Whether a body gives attributes to the class it builds at run time.
+     *
+     * <p>The body sets an attribute with "setattr(cls, name, value)", and
+     * the class it builds is the one that the variable of that call holds.
+     *
+     * @param callable the member
+     * @return whether the member gives attributes to the class it builds
+     */
+    private static boolean givesAttributes(PythonFacts.Callable callable) {
+        for (PythonFacts.Call call : callable.calls()) {
+            if (!"setattr".equals(call.name()) || call.owner() != null) {
+                continue;
+            }
+            List<String> arguments = call.arguments();
+            if (arguments.isEmpty()) {
+                continue;
+            }
+            String target = arguments.get(0).trim();
+            if (!target.matches("[A-Za-z_][A-Za-z0-9_]*")) {
+                continue;
+            }
+            if (buildsClass(variableValue(callable, target))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The value that a body writes a name down with.
+     *
+     * @param callable the member
+     * @param name     the name of the variable
+     * @return the value, or null when the body writes the name down with
+     *         no value
+     */
+    private static String variableValue(PythonFacts.Callable callable,
+                                        String name) {
+        for (PythonFacts.Var variable : callable.vars()) {
+            if (name.equals(variable.name())) {
+                return variable.value();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Whether a value builds a class at run time.
+     *
+     * <p>The builtin "type" builds a class when it is given three
+     * arguments, and the function "types.new_class" builds one when it is
+     * given a name and the bases.
+     *
+     * @param value the value, as it was written
+     * @return whether the value builds a class
+     */
+    private static boolean buildsClass(String value) {
+        if (value == null) {
+            return false;
+        }
+        String text = value.trim();
+        int paren = text.indexOf('(');
+        if (paren < 0) {
+            return false;
+        }
+        String head = text.substring(0, paren).trim();
+        return "type".equals(head) || "new_class".equals(head)
+                || "types.new_class".equals(head);
+    }
+
+    /**
+     * The parameter of a member that takes a dictionary of keyword
+     * arguments.
+     *
+     * @param callable the member
+     * @return the parameter, or null when the member takes none
+     */
+    private static PythonFacts.Param keywordDictionary(
+            PythonFacts.Callable callable) {
+        for (PythonFacts.Param parameter : callable.params()) {
+            if (parameter.keywordDictionary()) {
+                return parameter;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The names of the keyword arguments that reach a member.
+     *
+     * <p>A member that takes a dictionary of keyword arguments holds every
+     * key that the call sites name: "def build(cls, **options)" holds the
+     * keys of the "options" of every call site. A call site that names a
+     * keyword argument gives the key to the member, unless the member
+     * takes a parameter of that name. A call site that unpacks a dictionary
+     * passes every key of it: "build(cls, **options)" passes the keys of
+     * the "options" of the member it stands in, and the call sites of that
+     * member say what they are.
+     *
+     * @param context  the member the dictionary belongs to
+     * @param calls    the calls of the project, by the name of the member
+     *                 they reach
+     * @param resolver the resolver that holds the members
+     * @param out      the names that were found
+     * @param visiting the members that are already on the way
+     * @param depth    how deep the walk is
+     */
+    private void keywordNames(PythonResolver.MethodContext context,
+                              Map<String, List<RuntimeCall>> calls,
+                              PythonResolver resolver,
+                              Set<String> out,
+                              Set<String> visiting,
+                              int depth) {
+        if (context == null || context.callable() == null
+                || context.method() == null || depth > 6) {
+            return;
+        }
+        BehaviouralNode member = context.method();
+        if (!visiting.add(member.fqn())) {
+            // The member reaches itself: the walk ends here.
+            return;
+        }
+        Set<String> named = new LinkedHashSet<>();
+        for (PythonFacts.Param parameter : context.callable().params()) {
+            if (!parameter.keywordDictionary()
+                    && !parameter.positionalList()) {
+                named.add(parameter.name());
+            }
+        }
+        String receiver = context.callable().receiver();
+        if (receiver != null && !receiver.isBlank()) {
+            // The first parameter of a function of a module is the receiver
+            // of its body when it names it "self" or "cls", and the
+            // signature holds no parameter of that name.
+            named.add(receiver);
+        }
+        for (RuntimeCall site : calls.getOrDefault(member.simpleName(),
+                List.of())) {
+            BehaviouralNode callee = calleeOf(site, resolver);
+            if (callee == null || !callee.fqn().equals(member.fqn())) {
+                continue;
+            }
+            for (String keyword : site.call().keywords()) {
+                if (!named.contains(keyword)) {
+                    // The call site names the keyword and the member takes
+                    // no parameter of that name: the keyword reaches the
+                    // dictionary of keyword arguments.
+                    out.add(keyword);
+                }
+            }
+            for (String unpacked : site.call().unpacked()) {
+                PythonResolver.MethodContext caller = site.scope().context();
+                if (caller == null || caller.callable() == null) {
+                    continue;
+                }
+                PythonFacts.Param dictionary =
+                        keywordDictionary(caller.callable());
+                if (dictionary == null
+                        || !dictionary.name().equals(unpacked)) {
+                    // The call unpacks a dictionary that the member does
+                    // not hold: the keys of it are not known.
+                    continue;
+                }
+                keywordNames(caller, calls, resolver, out, visiting,
+                        depth + 1);
+            }
+        }
     }
 
     /**
@@ -2939,6 +3159,18 @@ public final class PythonFrontend implements SourceFrontend {
                 }
                 return;
             }
+            if (resolver.hasRuntimeAttribute(ownerType, name)) {
+                // The class is put together at run time with a class that
+                // holds the attribute: the class that is built from it
+                // holds the attribute at run time, and the body of the
+                // class reads it. The model holds the attribute, and its
+                // absence from the class that was written is not a gap in
+                // the model. The reference is counted and resolved, and no
+                // edge is drawn: the model holds no member the read could
+                // point at.
+                builder.countReference(ReferenceKind.FIELD, true);
+                return;
+            }
             if (resolver.hasUnheldAncestor(ownerType)) {
                 // The class has an ancestor the model does not hold: the
                 // attribute may be the ancestor's, and the model does not
@@ -3314,6 +3546,18 @@ public final class PythonFrontend implements SourceFrontend {
                                 attribute.values().iterator().next(),
                                 context.method().owner());
                     }
+                    return;
+                }
+                if (resolver.hasRuntimeAttribute(ownerType, call.name())) {
+                    // The class is put together at run time with a class
+                    // that holds the attribute: a mixin calls
+                    // "self.__import__()" and the class that is built from
+                    // it holds the attribute at run time. The model holds
+                    // the attribute, and its absence from the class that
+                    // was written is not a gap in the model. The reference
+                    // is counted and resolved, and no edge is drawn: the
+                    // model holds no member the call could point at.
+                    builder.countReference(ReferenceKind.CALL, true);
                     return;
                 }
             }

@@ -422,6 +422,18 @@ final class PythonResolver {
      * time, the members of the other bases.
      */
     private final Map<String, Set<String>> runtimeSiblings = new LinkedHashMap<>();
+    /**
+     * The attributes that a class holds at run time, by the name of the class.
+     *
+     * <p>A body may build a class at run time and give it attributes:
+     * "setattr(cls, name, value)" does that. The names of the attributes
+     * are the names of the keyword arguments that reach the body, and a
+     * class the body is built from reaches them as well: the class that is
+     * built at run time comes before its bases in the method resolution
+     * order, and the body of a base reaches the attributes of the class
+     * that is built from it.
+     */
+    private final Map<String, Set<String>> runtimeAttributes = new LinkedHashMap<>();
     /** The modules of the project, by the file they live in. */
     private final Map<String, Module> modulesByFile = new LinkedHashMap<>();
     /** The classes that more than one class of their package carries. */
@@ -7384,6 +7396,67 @@ final class PythonResolver {
         for (TypeNode superType : builder.superTypesOf(type)) {
             collectRuntimeFields(superType, name, out, visiting);
         }
+    }
+
+    /**
+     * Records that a class holds attributes at run time.
+     *
+     * <p>A body may build a class at run time and give it attributes:
+     * "setattr(cls, name, value)" does that. The classes the class is
+     * built from reach the attributes as well: the class that is built at
+     * run time comes before them in the method resolution order, and the
+     * body of a base reaches the attributes of the class that is built
+     * from it. The ancestors of the base reach them too.
+     *
+     * @param fqn   the qualified name of the class
+     * @param names the names of the attributes
+     */
+    void addRuntimeAttributes(String fqn, Set<String> names) {
+        addRuntimeAttributes(fqn, names, new LinkedHashSet<>());
+    }
+
+    /**
+     * Records that a class holds attributes at run time, and that its
+     * ancestors hold them as well.
+     *
+     * @param fqn      the qualified name of the class
+     * @param names    the names of the attributes
+     * @param visiting the classes that are already on the way
+     */
+    private void addRuntimeAttributes(String fqn, Set<String> names,
+                                      Set<String> visiting) {
+        if (fqn == null || names == null || names.isEmpty()
+                || !visiting.add(fqn)) {
+            return;
+        }
+        runtimeAttributes.computeIfAbsent(fqn, k -> new LinkedHashSet<>())
+                .addAll(names);
+        TypeNode type = builder.typeByFqn(fqn);
+        if (type == null) {
+            return;
+        }
+        for (TypeNode ancestor : builder.superTypesOf(type)) {
+            addRuntimeAttributes(ancestor.fqn(), names, visiting);
+        }
+    }
+
+    /**
+     * Whether a class holds an attribute at run time.
+     *
+     * <p>The attribute may be one of the class that is built at run time
+     * from it: the class that is built comes first in the method
+     * resolution order, and the body of the class reaches it.
+     *
+     * @param type the class the access is made on
+     * @param name the name of the attribute
+     * @return whether the class holds the attribute at run time
+     */
+    boolean hasRuntimeAttribute(TypeNode type, String name) {
+        if (type == null || name == null) {
+            return false;
+        }
+        return runtimeAttributes.getOrDefault(type.fqn(), Set.of())
+                .contains(name);
     }
 
     /**

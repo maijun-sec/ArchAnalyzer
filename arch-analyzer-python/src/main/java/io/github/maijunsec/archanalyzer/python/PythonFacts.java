@@ -297,11 +297,37 @@ public final class PythonFacts {
      * holds when the call site says nothing: "def f(base=TestCase)" holds
      * the class "TestCase" when the caller gives no base. The component is
      * null when the parameter has no default.
+     *
+     * <p>The {@code kwargs} component says that the parameter takes a
+     * dictionary of keyword arguments: "def f(cls, **options)" holds every
+     * key that the call sites name. The {@code varargs} component says that
+     * the parameter takes a list of positional arguments.
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Param(@JsonProperty("name") String name,
                         @JsonProperty("type") String type,
-                        @JsonProperty("default") String defaultValue) {
+                        @JsonProperty("default") String defaultValue,
+                        @JsonProperty("kwargs") boolean kwargs,
+                        @JsonProperty("varargs") boolean varargs) {
+
+        /**
+         * Whether the parameter takes a dictionary of keyword arguments.
+         *
+         * <p>Such a parameter holds every key that the call sites name:
+         * "def f(cls, **options)" holds the keys of the "options" of every
+         * call site, and the name of a key is what a body that reads the
+         * dictionary looks up.
+         */
+        public boolean keywordDictionary() {
+            return kwargs;
+        }
+
+        /**
+         * Whether the parameter takes a list of positional arguments.
+         */
+        public boolean positionalList() {
+            return varargs;
+        }
     }
 
     /** A decision point of a body. */
@@ -333,7 +359,9 @@ public final class PythonFacts {
                        @JsonProperty("arguments") List<String> arguments,
                        @JsonProperty("ownerType") String ownerType,
                        @JsonProperty("guarded") boolean guarded,
-                       @JsonProperty("subscript") boolean subscript) {
+                       @JsonProperty("subscript") boolean subscript,
+                       @JsonProperty("keywords") List<String> keywords,
+                       @JsonProperty("unpacked") List<String> unpacked) {
 
         /**
          * Whether the call is made on an element of a container.
@@ -365,6 +393,14 @@ public final class PythonFacts {
             arguments = arguments == null ? List.of()
                     : java.util.Collections.unmodifiableList(
                             new java.util.ArrayList<>(arguments));
+            // The names of the keyword arguments the call names, and the
+            // names of the dictionaries it unpacks.
+            keywords = keywords == null ? List.of()
+                    : java.util.Collections.unmodifiableList(
+                            new java.util.ArrayList<>(keywords));
+            unpacked = unpacked == null ? List.of()
+                    : java.util.Collections.unmodifiableList(
+                            new java.util.ArrayList<>(unpacked));
         }
     }
 
