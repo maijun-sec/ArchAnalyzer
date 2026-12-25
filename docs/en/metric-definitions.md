@@ -4206,6 +4206,33 @@ The corpus of the round is the **standard library of Python 3.15** - the corpus 
 The **gaps** fall by **11**. The probe that names every gap of the corpus says the same thing: **11** places are closed and not one gap is new - the attributes "stdin" **7** times and "returncode" **4** times, all of them in "test_repl.py". The **edges** go from 253 234 to **253 243**: the reads that reach the answer of the call are accesses of the model. The **references in total** go from 372 167 to **372 170**. The **type references** stay at **15 025**. The **attributes** stay at **20 252**. The **findings** stay at **23 902**.
 
 The **fix** is the name that a module binds to a partial of the standard library naming no class of the project ("partialOf", PythonResolver.java:6904; "reachedClass", :1768). The regression test is PythonPartialCallTest (1 case); with the fix reverted it fails, and with the fix it is green.
+**The thirty-eighth round: the slots that a class writes as a mapping were no attributes of the class.** A class declares the attributes it holds in its slots: "__slots__ = ('int', 'is_safe')" declares the attributes "int" and "is_safe", and it may declare them as a mapping as well: "__slots__ = {'power': 'measured in kilowatts', 'distance': 'measured in kilometers'}" declares the attributes "power" and "distance" and holds their docstrings.
+
+The standard library of Python 3.15 holds **216** gaps, and **2** of them are of this kind: the attribute "power" of "test_inspect.py" and the attribute "distance" of the same file.
+
+There are facts of the language behind the numbers. The slots of a class are the attributes that the class holds, and the language lets the source write them as a tuple, as a list or as a mapping. The extractor knew the tuple and the list, and not the mapping, so the class held no such attribute, and the read of one was a gap of the model.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and it was measured twice on the same machine, with the only difference being the state of the fix.
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 15 410 | **15 410** |
+| the members of the model | 78 851 | **78 851** |
+| the attributes of the types | 20 252 | **20 258** |
+| the attributes that belong to the class | 9 523 | **9 523** |
+| the complexity of all the members | 250 562 | **250 562** |
+| the lines of code | 790 439 | **790 439** |
+| edges of the model | 253 243 | **253 246** |
+| the type references | 15 025 | **15 025** |
+| references in total | 372 170 | **372 171** |
+| unresolved | 216 | **214** |
+| findings | 23 902 | **23 904** |
+| the exposed state criterion | 200 | **200** |
+| QDI | 53570.9 | **53571.77** |
+
+The **gaps** fall by **2**. The probe that names every gap of the corpus says the same thing: **2** places are closed and not one gap is new - the attributes "power" and "distance" of "test_inspect.py". The **edges** go from 253 243 to **253 246**: the reads that reach a slot are accesses of the model. The **references in total** go from 372 170 to **372 171**. The **type references** stay at **15 025**. The **attributes** go from 20 252 to **20 258**: the slots that the mappings declare are attributes of the classes. The **findings** go from 23 902 to **23 904**: a class that holds nothing but attributes is a data class.
+
+The **fix** is the mapping that declares the slots ("slots_of", ast_dump.py:875). The regression test is PythonSlotsMappingTest (1 case); with the fix reverted it fails, and with the fix it is green.
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
