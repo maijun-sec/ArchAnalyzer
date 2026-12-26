@@ -4289,6 +4289,33 @@ The corpus of the round is the **standard library of Python 3.15** - the corpus 
 The **gaps** stay at **211** and not one gap is new. The **edges** go from 253 397 to **253 470**: the calls and the reads that reach the object that a parameter handed over are edges of the model. The **references in total** go from 372 373 to **372 605**. The **type references** stay at **15 074**. The **attributes** go from 20 258 to **20 260**: the attribute that a member writes on the object it is given is an attribute of the type of that object. The **findings** go from 23 906 to **23 910**. The analysis takes **525** seconds instead of 441: the types are gathered again until they do not grow, and the gathering is the costly part of it.
 
 The **fix** is the call sites being kept so that the types may be gathered again ("GivenSite", PythonFrontend.java:3985; "recordGivenTypes", :4014), and the types being gathered and applied again until they do not grow ("linkMembers", :1930). The regression test is PythonGivenParameterTest (1 case); with the fix reverted it fails, and with the fix it is green.
+**The forty-first round: the attribute that a member gives to its parameter was no attribute of the type that the parameter holds.** A member that writes a parameter to an attribute of the receiver says what the attribute holds: "self.parent = parent" gives the attribute "parent" what the parameter holds, and a write that reaches through the attribute lands on the type that the attribute holds: "self.parent.calls = []" writes an attribute of the opener, and the opener holds it all the same.
+
+The standard library of Python 3.15 holds **202** gaps, and the model holds **372 856** references with the fix and **372 605** without it.
+
+There are facts of the language behind the numbers. A member may be any member of a class, and the constructor is only one of them. The frontend looked for the type of an attribute in the constructor alone, so a member that is not the constructor said nothing about the attributes of the class. The attribute then held no type, and the write that reached through it had no type to land on: the attribute that the opener does not hold was a gap of the model.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and it was measured twice on the same machine, with the only difference being the state of the fix.
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 15 410 | **15 410** |
+| the members of the model | 78 851 | **78 851** |
+| the attributes of the types | 20 260 | **20 261** |
+| the attributes that belong to the class | 9 523 | **9 523** |
+| the complexity of all the members | 250 562 | **250 562** |
+| the lines of code | 790 439 | **790 439** |
+| edges of the model | 253 470 | **253 660** |
+| the type references | 15 074 | **15 222** |
+| references in total | 372 605 | **372 856** |
+| unresolved | 211 | **202** |
+| findings | 23 910 | **23 911** |
+| the exposed state criterion | 200 | **200** |
+| QDI | 53589.84 | **53591.29** |
+
+The **gaps** go from 211 to **202**: the nine attributes "calls" that the opener of "test_urllib2.py" holds are no longer gaps of the model, and not one gap is new. The **edges** go from 253 470 to **253 660**: the writes that reach through an attribute are edges of the model. The **references in total** go from 372 605 to **372 856**. The **type references** go from 15 074 to **15 222**: an attribute that holds a type of the project is a type reference of the class that holds it. The **attributes** go from 20 260 to **20 261**. The **findings** go from 23 910 to **23 911**. The analysis takes **508** seconds instead of 525: the attributes know their types before the bodies are read, and the lookups that have to walk the chain of the attributes are shorter.
+
+The **fix** is every member of a class being looked at and not the constructor alone ("linkHeldAttributes", PythonFrontend.java:2006), and the type that the call sites give to a parameter being the type of the attribute that the member writes it to. Two members that give the same attribute different types say nothing about it, and the attribute keeps no type. The regression test is PythonHeldAttributeTest (1 case); with the fix reverted it fails, and with the fix it is green.
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
