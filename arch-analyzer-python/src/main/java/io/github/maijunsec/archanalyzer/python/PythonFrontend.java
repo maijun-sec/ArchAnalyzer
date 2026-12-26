@@ -976,7 +976,7 @@ public final class PythonFrontend implements SourceFrontend {
         linkInheritance(sourced, modules, builder, resolver);
         linkMachineryTypes(sourced, modules, builder, resolver);
         linkFieldTypes(sourced, packages, modules, builder, resolver);
-        linkMembers(sourced, packages, contexts, builder, resolver, copiedMembers);
+        linkMembers(sourced, packages, modules, contexts, builder, resolver, copiedMembers);
     }
 
     /**
@@ -1727,23 +1727,27 @@ public final class PythonFrontend implements SourceFrontend {
      * The parameter that carries the name of the attribute is then the only
      * clue about it, and it describes it.
      *
-     * @param definition  the class the constructor belongs to
-     * @param constructor the constructor of the class
-     * @param parameter   the parameter of the constructor
+     * <p>The member that writes the attribute is not necessarily the
+     * constructor: a member that is not the constructor says as much about
+     * the attributes of the class as the constructor does.
+     *
+     * @param definition the class the member belongs to
+     * @param member     the member of the class that writes the attributes
+     * @param parameter  the parameter of the member
      * @return the names of the attributes the parameter describes
      */
     private static Map<String, Boolean> attributesHeld(PythonFacts.ClassDef definition,
-                                                       PythonFacts.Callable constructor,
+                                                       PythonFacts.Callable member,
                                                        PythonFacts.Param parameter) {
         Map<String, Boolean> written = new LinkedHashMap<>();
         for (PythonFacts.Field attribute : definition.fields()) {
             if (attribute.staticMember()) {
                 continue;
             }
-            if (attribute.line() < constructor.line()
-                    || attribute.line() > constructor.end()) {
-                // Another method writes the attribute, and the constructor
-                // says nothing about it.
+            if (attribute.line() < member.line()
+                    || attribute.line() > member.end()) {
+                // Another member writes the attribute, and this one says
+                // nothing about it.
                 continue;
             }
             List<String> values = attribute.values();
@@ -1752,7 +1756,7 @@ public final class PythonFrontend implements SourceFrontend {
                 continue;
             }
             written.merge(attribute.name(),
-                    gives(constructor, parameter, values),
+                    gives(member, parameter, values),
                     (first, second) -> first && second);
         }
         return written;
@@ -1893,6 +1897,7 @@ public final class PythonFrontend implements SourceFrontend {
     /** The types, the accesses and the calls of the members. */
     private void linkMembers(List<Sourced> sourced,
                              Map<String, PackageNode> packages,
+                             Map<String, PythonResolver.Module> modules,
                              List<PythonResolver.MethodContext> contexts,
                              PythonModelBuilder builder,
                              PythonResolver resolver,
@@ -1953,6 +1958,12 @@ public final class PythonFrontend implements SourceFrontend {
             }
             applyGivenTypes(contexts, given, resolver);
         }
+        // The attributes that the members of a class give to their
+        // parameters. The types of the parameters are known now, and an
+        // attribute has to know its type before the bodies are read: a
+        // write that reaches through the attribute lands on the type that
+        // the attribute holds.
+        linkHeldAttributes(sourced, packages, modules, contexts, builder, resolver);
         for (PythonResolver.MethodContext context : contexts) {
             PythonFacts.Callable callable = context.callable();
             if (callable == null) {
@@ -1965,6 +1976,126 @@ public final class PythonFrontend implements SourceFrontend {
         // to the type of that object, and the read of it is looked up after
         // the write has created it.
         linkAccesses(contexts, builder, resolver);
+    }
+
+    /**
+     * The attributes that the members of a class give to their parameters.
+     *
+     * <p>A member that writes a parameter to an attribute of the receiver
+     * gives the attribute what the parameter holds: "self.parent = parent"
+     * says that the attribute "parent" holds what the parameter holds, and
+     * the type of the attribute is the type of the parameter.
+     *
+     * <p>The constructor is only one of the members of a class, and a member
+     * that is not the constructor says as much about the attributes of the
+     * class as the constructor does. The type of the parameter may be the
+     * one that the call sites give it, and the attribute then holds that
+     * type.
+     *
+     * <p>Two members that give the same attribute different types say
+     * nothing about it: nothing says which one of them the attribute
+     * holds, and a wrong type is worse than no type.
+     *
+     * @param sourced  the modules of the project
+     * @param packages the package of every module
+     * @param modules  the modules of the project, by the file they live in
+     * @param contexts the members of the project
+     * @param builder  the builder the model is written with
+     * @param resolver the resolver that knows the types of the project
+     */
+    private void linkHeldAttributes(List<Sourced> sourced,
+                                    Map<String, PackageNode> packages,
+                                    Map<String, PythonResolver.Module> modules,
+                                    List<PythonResolver.MethodContext> contexts,
+                                    PythonModelBuilder builder,
+                                    PythonResolver resolver) {
+        Map<String, PythonFacts.ClassDef> definitions = new LinkedHashMap<>();
+        for (Sourced file : sourced) {
+            PackageNode pkg = packages.get(file.file().path());
+            PythonResolver.Module module = modules.get(file.file().path());
+            String modulePath = modulePathOf(file);
+            for (PythonFacts.ClassDef definition : file.file().classes()) {
+                definitions.put(classFqn(pkg, definition, modulePath, resolver),
+                        definition);
+            }
+        }
+        // The types that the members of a class give to an attribute.
+        Map<String, Map<String, Set<String>>> held = new LinkedHashMap<>();
+        for (PythonResolver.MethodContext context : contexts) {
+            PythonFacts.Callable callable = context.callable();
+            TypeNode enclosing = context.enclosingType();
+            if (callable == null || enclosing == null) {
+                // The member is a function of a module: it holds no
+                // attribute of a class.
+                continue;
+            }
+            PythonFacts.ClassDef definition = definitions.get(enclosing.fqn());
+            if (definition == null) {
+                continue;
+            }
+            List<String> types = context.method().parameterTypes();
+            List<PythonFacts.Param> params = callable.params();
+            for (int index = 0; index < params.size() && index < types.size(); index++) {
+                String text = types.get(index);
+                if (text == null || text.isBlank()) {
+                    // Nothing says what the parameter holds.
+                    continue;
+                }
+                TypeNode parameterType = builder.typeByFqn(text);
+                if (parameterType == null) {
+                    parameterType = resolver.resolveProjectType(text, context);
+                }
+                if (parameterType == null || parameterType == enclosing) {
+                    // The parameter holds an object of the standard
+                    // library, or an object of the class itself: neither
+                    // says what the attribute of the class holds.
+                    continue;
+                }
+                for (Map.Entry<String, Boolean> entry : attributesHeld(definition,
+                        callable, params.get(index)).entrySet()) {
+                    if (!Boolean.TRUE.equals(entry.getValue())) {
+                        // The member gives the attribute something else.
+                        continue;
+                    }
+                    held.computeIfAbsent(enclosing.fqn(),
+                                    k -> new LinkedHashMap<>())
+                            .computeIfAbsent(entry.getKey(),
+                                    k -> new LinkedHashSet<>())
+                            .add(parameterType.fqn());
+                }
+            }
+        }
+        for (Map.Entry<String, Map<String, Set<String>>> entry : held.entrySet()) {
+            TypeNode enclosing = builder.typeByFqn(entry.getKey());
+            if (enclosing == null) {
+                continue;
+            }
+            for (Map.Entry<String, Set<String>> attribute : entry.getValue().entrySet()) {
+                if (attribute.getValue().size() != 1) {
+                    // The members of the class disagree about the
+                    // attribute, and nothing says which one of them it
+                    // holds.
+                    continue;
+                }
+                String name = attribute.getKey();
+                StructuralNode field = resolver.findField(enclosing, name);
+                if (field == null || field.typeFqn() != null) {
+                    // The attribute already knows its type, and the
+                    // declaration is worth more than the guess of a
+                    // member.
+                    continue;
+                }
+                TypeNode attributeType = builder.typeByFqn(
+                        attribute.getValue().iterator().next());
+                if (attributeType == null) {
+                    continue;
+                }
+                field.setTypeFqn(attributeType.fqn());
+                resolver.setFieldType(enclosing, name, attributeType);
+                builder.countReference(ReferenceKind.TYPE, true);
+                builder.recordReference(enclosing, attributeType);
+            }
+        }
     }
 
     /**
