@@ -4261,6 +4261,34 @@ The corpus of the round is the **standard library of Python 3.15** - the corpus 
 The **gaps** fall by **3**. The probe that names every gap of the corpus says the same thing: **3** places are closed and not one gap is new - the attributes "failed", "attempted" and "skipped" of "test_doctest.py". The **edges** go from 253 246 to **253 397**: the calls that reach the answer of the call on the object that a call built are edges of the model. The **references in total** go from 372 171 to **372 373**. The **type references** go from 15 025 to **15 074**. The **attributes** stay at **20 258**. The **findings** go from 23 904 to **23 906**.
 
 The **fix** is the receiver of a chain that is a call being a class of the project ("typeOfChainReceiver", PythonResolver.java:7030), the answer of a method being the value that its body returns ("resolveReturnValue", PythonResolver.java:6546; "typeOfCall", :6615) and the default of a parameter being what the parameter holds when the call site says nothing ("linkFieldTypes", PythonFrontend.java:1455). The regression test is PythonBuiltCallTest (1 case); with the fix reverted it fails, and with the fix it is green.
+
+**The fortieth round: the type that the call sites give to a parameter did not reach the parameter it is handed on to.** A call site says what the parameter it fills holds, and a member may hand that parameter on to another member: "setup(opener)" gives the parameter "opener" the type of the holder, and "mock.add_parent(opener)" gives the parameter "parent" of "add_parent" the same type.
+
+The standard library of Python 3.15 holds **211** gaps, and the model holds **372 605** references with the fix and **372 373** without it.
+
+There are facts of the language behind the numbers. A call site says what the parameter it fills holds, and the member that is called needs to know it. The extractor gathered the types of all the call sites before the parameters had their types, so a parameter that received another parameter handed its type on, and the member on the other side of that hand-over knew nothing about the object it was given.
+
+The corpus of the round is the **standard library of Python 3.15** - the corpus the earlier rounds measured - and it was measured twice on the same machine, with the only difference being the state of the fix.
+
+| The whole project, read by the frontend of Python | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 15 410 | **15 410** |
+| the members of the model | 78 851 | **78 851** |
+| the attributes of the types | 20 258 | **20 260** |
+| the attributes that belong to the class | 9 523 | **9 523** |
+| the complexity of all the members | 250 562 | **250 562** |
+| the lines of code | 790 439 | **790 439** |
+| edges of the model | 253 397 | **253 470** |
+| the type references | 15 074 | **15 074** |
+| references in total | 372 373 | **372 605** |
+| unresolved | 211 | **211** |
+| findings | 23 906 | **23 910** |
+| the exposed state criterion | 200 | **200** |
+| QDI | 53578.35 | **53589.84** |
+
+The **gaps** stay at **211** and not one gap is new. The **edges** go from 253 397 to **253 470**: the calls and the reads that reach the object that a parameter handed over are edges of the model. The **references in total** go from 372 373 to **372 605**. The **type references** stay at **15 074**. The **attributes** go from 20 258 to **20 260**: the attribute that a member writes on the object it is given is an attribute of the type of that object. The **findings** go from 23 906 to **23 910**. The analysis takes **525** seconds instead of 441: the types are gathered again until they do not grow, and the gathering is the costly part of it.
+
+The **fix** is the call sites being kept so that the types may be gathered again ("GivenSite", PythonFrontend.java:3985; "recordGivenTypes", :4014), and the types being gathered and applied again until they do not grow ("linkMembers", :1930). The regression test is PythonGivenParameterTest (1 case); with the fix reverted it fails, and with the fix it is green.
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
