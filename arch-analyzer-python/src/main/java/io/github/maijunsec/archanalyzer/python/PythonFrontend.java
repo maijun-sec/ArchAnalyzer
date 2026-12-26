@@ -1928,14 +1928,31 @@ public final class PythonFrontend implements SourceFrontend {
         // The calls come next: a call site says what the parameter it fills
         // holds, and the body of the callee needs to know that.
         Map<String, Map<Integer, Set<String>>> given = new LinkedHashMap<>();
+        List<GivenSite> sites = new ArrayList<>();
         for (PythonResolver.MethodContext context : contexts) {
             PythonFacts.Callable callable = context.callable();
             if (callable == null) {
                 continue;
             }
-            linkCalls(context, callable, builder, resolver, given);
+            linkCalls(context, callable, builder, resolver, given, sites);
         }
         applyGivenTypes(contexts, given, resolver);
+        // A parameter may hold what another parameter holds: the call site
+        // of the second one gives it what the first one holds, and the
+        // first one knows it only once the types of the call sites are
+        // applied. The types are gathered and applied again until they do
+        // not grow.
+        for (int round = 0; round < 4; round++) {
+            int before = givenSize(given);
+            for (GivenSite site : sites) {
+                recordGivenTypes(site.context(), site.call(), site.target(),
+                        resolver, given, null);
+            }
+            if (givenSize(given) == before) {
+                break;
+            }
+            applyGivenTypes(contexts, given, resolver);
+        }
         for (PythonResolver.MethodContext context : contexts) {
             PythonFacts.Callable callable = context.callable();
             if (callable == null) {
@@ -3502,9 +3519,10 @@ public final class PythonFrontend implements SourceFrontend {
                            PythonFacts.Callable callable,
                            PythonModelBuilder builder,
                            PythonResolver resolver,
-                           Map<String, Map<Integer, Set<String>>> given) {
+                           Map<String, Map<Integer, Set<String>>> given,
+                           List<GivenSite> sites) {
         for (PythonFacts.Call call : callable.calls()) {
-            recordCall(context, call, builder, resolver, given);
+            recordCall(context, call, builder, resolver, given, sites);
         }
     }
 
@@ -3512,7 +3530,8 @@ public final class PythonFrontend implements SourceFrontend {
                             PythonFacts.Call call,
                             PythonModelBuilder builder,
                             PythonResolver resolver,
-                            Map<String, Map<Integer, Set<String>>> given) {
+                            Map<String, Map<Integer, Set<String>>> given,
+                            List<GivenSite> sites) {
         String owner = call.owner();
         TypeNode ownerType = null;
         boolean builtOwner = false;
@@ -3524,7 +3543,8 @@ public final class PythonFrontend implements SourceFrontend {
                 // "Image.new(...)" calls the function "new" of the
                 // module "Image". The model holds the members of the
                 // module, so the call is linked to the member it names.
-                recordModuleCall(context, call, builder, resolver, moduleOwner, given);
+                recordModuleCall(context, call, builder, resolver, moduleOwner, given,
+                        sites);
                 return;
             }
             PythonResolver.Owner resolved =
@@ -3569,7 +3589,7 @@ public final class PythonFrontend implements SourceFrontend {
                 // The call has no receiver: the name may be a function of
                 // the standard library, as "len" is, or a class of the
                 // project that the call builds, as "Order(...)" is.
-                recordBuiltClass(context, call, builder, resolver, given);
+                recordBuiltClass(context, call, builder, resolver, given, sites);
                 return;
             }
             StructuralNode callable = resolver.findField(ownerType, call.name());
@@ -3710,7 +3730,7 @@ public final class PythonFrontend implements SourceFrontend {
                 if (constructor != null) {
                     builder.recordCall(context.method(), constructor.fqn(),
                             ownerType.fqn());
-                    recordGivenTypes(context, call, constructor, resolver, given);
+                    recordGivenTypes(context, call, constructor, resolver, given, sites);
                 }
                 builder.recordReference(context.method(), ownerType);
                 context.method().addReferencedType(ownerType.fqn());
@@ -3727,7 +3747,7 @@ public final class PythonFrontend implements SourceFrontend {
                 if (constructor != null) {
                     builder.recordCall(context.method(), constructor.fqn(),
                             ownerType.fqn());
-                    recordGivenTypes(context, call, constructor, resolver, given);
+                    recordGivenTypes(context, call, constructor, resolver, given, sites);
                 }
                 builder.recordReference(context.method(), ownerType);
                 context.method().addReferencedType(ownerType.fqn());
@@ -3782,7 +3802,7 @@ public final class PythonFrontend implements SourceFrontend {
             builder.recordReference(context.method(), declaring);
             context.method().addReferencedType(declaring.fqn());
         }
-        recordGivenTypes(context, call, target, resolver, given);
+        recordGivenTypes(context, call, target, resolver, given, sites);
     }
 
     /**
@@ -3808,7 +3828,8 @@ public final class PythonFrontend implements SourceFrontend {
                                   PythonFacts.Call call,
                                   PythonModelBuilder builder,
                                   PythonResolver resolver,
-                                  Map<String, Map<Integer, Set<String>>> given) {
+                                  Map<String, Map<Integer, Set<String>>> given,
+                            List<GivenSite> sites) {
         TypeNode local = resolver.localClassOf(context, call.name());
         if (local == null && resolver.hasMemberNamed(call.name())) {
             // A member of the project carries the name: the call was not
@@ -3828,7 +3849,7 @@ public final class PythonFrontend implements SourceFrontend {
         BehaviouralNode constructor = resolver.constructorOf(built);
         if (constructor != null) {
             builder.recordCall(context.method(), constructor.fqn(), built.fqn());
-            recordGivenTypes(context, call, constructor, resolver, given);
+            recordGivenTypes(context, call, constructor, resolver, given, sites);
         }
         builder.recordReference(context.method(), built);
         context.method().addReferencedType(built.fqn());
@@ -3857,7 +3878,8 @@ public final class PythonFrontend implements SourceFrontend {
                                   PythonModelBuilder builder,
                                   PythonResolver resolver,
                                   PythonResolver.ModuleOwner owner,
-                                  Map<String, Map<Integer, Set<String>>> given) {
+                                  Map<String, Map<Integer, Set<String>>> given,
+                            List<GivenSite> sites) {
         PythonResolver.ModuleMember member = resolver.findModuleMember(owner,
                 call.name(), call.args());
         if (member.member() == null && member.type() == null) {
@@ -3885,7 +3907,7 @@ public final class PythonFrontend implements SourceFrontend {
                 if (constructor != null) {
                     builder.recordCall(context.method(), constructor.fqn(),
                             owner.type().fqn());
-                    recordGivenTypes(context, call, constructor, resolver, given);
+                    recordGivenTypes(context, call, constructor, resolver, given, sites);
                 }
                 builder.recordReference(context.method(), owner.type());
                 context.method().addReferencedType(owner.type().fqn());
@@ -3942,7 +3964,7 @@ public final class PythonFrontend implements SourceFrontend {
                 builder.recordReference(context.method(), declaring);
                 context.method().addReferencedType(declaring.fqn());
             }
-            recordGivenTypes(context, call, target, resolver, given);
+            recordGivenTypes(context, call, target, resolver, given, sites);
             return;
         }
         // The call builds a class of the project that declares no
@@ -3950,6 +3972,35 @@ public final class PythonFrontend implements SourceFrontend {
         // on it all the same.
         builder.recordReference(context.method(), member.type());
         context.method().addReferencedType(member.type().fqn());
+    }
+
+    /**
+     * A call site and the member it calls.
+     *
+     * <p>The site is kept so that the types the call sites give to the
+     * parameters of the callee may be gathered again: a parameter may hold
+     * what another parameter holds, and the second one knows it only once
+     * the first one has a type of its own.
+     */
+    private record GivenSite(PythonResolver.MethodContext context,
+                             PythonFacts.Call call,
+                             BehaviouralNode target) {
+    }
+
+    /**
+     * The number of types the call sites give to the parameters.
+     *
+     * @param given the types the call sites give
+     * @return the number of them
+     */
+    private static int givenSize(Map<String, Map<Integer, Set<String>>> given) {
+        int size = 0;
+        for (Map<Integer, Set<String>> byIndex : given.values()) {
+            for (Set<String> types : byIndex.values()) {
+                size += types.size();
+            }
+        }
+        return size;
     }
 
     /**
@@ -3964,7 +4015,14 @@ public final class PythonFrontend implements SourceFrontend {
                                   PythonFacts.Call call,
                                   BehaviouralNode target,
                                   PythonResolver resolver,
-                                  Map<String, Map<Integer, Set<String>>> given) {
+                                  Map<String, Map<Integer, Set<String>>> given,
+                                  List<GivenSite> sites) {
+        if (sites != null) {
+            // The site is kept so that the types may be gathered again: a
+            // parameter may hold what another parameter holds, and the
+            // second one knows it only once the first one has a type.
+            sites.add(new GivenSite(context, call, target));
+        }
         List<String> arguments = call.arguments();
         if (arguments.isEmpty()) {
             return;
