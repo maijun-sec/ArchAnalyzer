@@ -3010,11 +3010,9 @@ it a false-positive machine there as well, exactly like the 8 of 32 types of the
 The third corpus: the **`java.util` package of the JDK 25 itself** (369 `.java` files out of
 `src.zip`, about 9.6 MB, 101 268 lines of code). That is not a sample, it is some of the most
 reviewed Java code there is.
-The analysis took **34.8 seconds**; the model holds **11 packages / 1195 types / 11 390 members /
-101 268 lines**, and the completeness of the model is **99.34% (493 unresolved of 74 821
-references)** - the 493 that are left are the types of the standard library that the package does
-not hold (`java.lang`, `java.io` and the like), and not gaps: the attribute references of this
-corpus are all resolved now.
+The analysis took **57.3 seconds**; the model holds **11 packages / 1195 types / 11 441 members /
+102 036 lines**, and the completeness of the model is **100% (0 unresolved of 77 892
+references)**: every reference of this corpus is resolved now.
 
 The **same ruler** (the candidate criterion `npa >= 3 and noa == npa and nom <= 2`) on this corpus:
 
@@ -4316,6 +4314,28 @@ The corpus of the round is the **standard library of Python 3.15** - the corpus 
 The **gaps** go from 211 to **202**: the nine attributes "calls" that the opener of "test_urllib2.py" holds are no longer gaps of the model, and not one gap is new. The **edges** go from 253 470 to **253 660**: the writes that reach through an attribute are edges of the model. The **references in total** go from 372 605 to **372 856**. The **type references** go from 15 074 to **15 222**: an attribute that holds a type of the project is a type reference of the class that holds it. The **attributes** go from 20 260 to **20 261**. The **findings** go from 23 910 to **23 911**. The analysis takes **508** seconds instead of 525: the attributes know their types before the bodies are read, and the lookups that have to walk the chain of the attributes are shorter.
 
 The **fix** is every member of a class being looked at and not the constructor alone ("linkHeldAttributes", PythonFrontend.java:2006), and the type that the call sites give to a parameter being the type of the attribute that the member writes it to. Two members that give the same attribute different types say nothing about it, and the attribute keeps no type. The regression test is PythonHeldAttributeTest (1 case); with the fix reverted it fails, and with the fix it is green.
+**The forty-second round: the file that names no variable.** Java 22 lets a loop and a catch name no variable at all: "for (int _ : values)" and "catch (NumberFormatException _)" write the name of the variable as an underscore. The parser of the frontend read Java 21, where the underscore is a keyword that may not be used, and it refused those files. "ResourceBundle.java" and "ZipFile.java" of the `java.util` of the JDK 25 were lost, and every type they name - the types of the project as well as the types of the standard library - was a reference that the model could not resolve. The same corpus was measured twice on the same machine, with the only difference being the state of the fix:
+
+| The whole package | With the fix off | With the fix on |
+|---|---|---|
+| members of the model | 11 441 | **11 441** |
+| edges of the model | 49 310 | **50 440** |
+| references in total | 77 927 | **77 892** |
+| unresolved | 496 | **0** |
+| completeness | 99.36% | **100%** |
+| findings | 2 871 | **2 885** |
+| QDI | 6 734.94 (66.01 per thousand lines) | **6 784.44 (66.49 per thousand lines)** |
+
+| Kind | With the fix off | With the fix on |
+|---|---|---|
+| TYPE type reference | 30 448 / 30 938 = 98.42% | 30 511 / 30 511 = 100% |
+| FIELD attribute access | 25 421 / 25 421 = 100% | 26 004 / 26 004 = 100% |
+| CALL method call | 20 438 / 20 438 = 100% | 20 253 / 20 253 = 100% |
+| INHERIT inheritance | 1 124 / 1 130 = 99.47% | 1 124 / 1 124 = 100% |
+
+The **496 gaps** are gone: the two files are read whole, and the references they carry are resolved. The **1 130 new edges** are the calls and the accesses of the bodies that were lost with the files. The **references in total** went down by 35: the half-read files produced references that the whole files do not have. The **lines of code** went from 101 268 to **102 036**: the bodies of the two files are in the model now. The **findings** went up by fourteen - more code is read, and more code has smells. The QDI rose by 49.50, and its share per thousand lines rose from 66.01 to 66.49.
+
+The **fix** is the parser of the frontend reading the newest Java the parser knows ("buildParserConfiguration", JavaParserFrontend.java:246): a file that names no variable is a file of the project again. The regression test is JavaUnnamedVariableTest (1 case); with the fix reverted it fails, and with the fix it is green.
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
