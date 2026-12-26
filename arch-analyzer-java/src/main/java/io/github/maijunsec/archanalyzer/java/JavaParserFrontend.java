@@ -243,9 +243,19 @@ public final class JavaParserFrontend implements SourceFrontend {
         return typeSolver;
     }
 
+    /**
+     * The parser of the frontend reads the newest Java the parser knows.
+     *
+     * <p>A file that the parser cannot read is a file whose types the
+     * model does not hold, and every reference to one of them is counted as
+     * a gap of the model. The unnamed variable of Java 22 - "for (int _
+     * : items)" - is a keyword that the older levels refuse, and the JDK of
+     * Java 25 uses it, so the file that holds it was lost whole, with
+     * every type it names.
+     */
     private ParserConfiguration buildParserConfiguration(CombinedTypeSolver typeSolver) {
         return new ParserConfiguration()
-                .setLanguageLevel(ParserConfiguration.LanguageLevel.JAVA_21)
+                .setLanguageLevel(ParserConfiguration.LanguageLevel.BLEEDING_EDGE)
                 .setSymbolResolver(new JavaSymbolSolver(typeSolver))
                 .setAttributeComments(false);
     }
