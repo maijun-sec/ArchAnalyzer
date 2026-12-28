@@ -506,9 +506,14 @@ public final class RustFrontend implements SourceFrontend {
                 // The declaration also binds the names it names. The ones
                 // that nothing of the file mentions are the imports that
                 // nothing uses.
-                for (String name : boundNames(use.useTree(), "")) {
+                List<String> bound = boundNames(use.useTree(), "");
+                for (String name : bound) {
                     deferred.bindings.add(new Binding(file, name));
                 }
+                // The names come from another module: they stand for types
+                // of another crate or of the standard library, and the model
+                // of the project does not miss them.
+                builder.declareImports(file.path().toString(), bound);
             }
         }
     }
@@ -746,6 +751,12 @@ public final class RustFrontend implements SourceFrontend {
         }
         TypeNode target = resolveType(name, qualifier, pkg, builder);
         if (target == null) {
+            if (comesFromElsewhere(name, qualifier, file, builder)) {
+                // The name stands for a type that the file brings in from
+                // another module: it is of another crate or of the standard
+                // library, and the model of the project does not miss it.
+                return null;
+            }
             builder.countUnresolved(ReferenceKind.TYPE, file, line, name);
             return null;
         }
@@ -755,6 +766,42 @@ public final class RustFrontend implements SourceFrontend {
         }
         builder.recordReference(source, target);
         return target;
+    }
+
+    /**
+     * Whether a type that the model does not hold comes from another module.
+     *
+     * <p>A name that a use declaration of the file binds stands for a type
+     * of another crate or of the standard library. A name that is written
+     * with a module that the project does not hold stands for such a type
+     * as well: the modules of the standard library and the modules of the
+     * other crates are not modules of the project.
+     *
+     * @param name      the name of the type
+     * @param qualifier the module the type is written in
+     * @param file      the file the type is used in
+     * @param builder   the builder the model is written with
+     * @return whether the type comes from another module
+     */
+    private static boolean comesFromElsewhere(String name,
+                                              String qualifier,
+                                              String file,
+                                              RustModelBuilder builder) {
+        if (builder.isImportedName(file, name)) {
+            return true;
+        }
+        if (qualifier == null || qualifier.isBlank()) {
+            return false;
+        }
+        String first = qualifier.contains("::")
+                ? qualifier.substring(0, qualifier.indexOf("::"))
+                : qualifier;
+        if (builder.isImportedName(file, first)) {
+            // The module the type is written in is one that the file
+            // brings in from elsewhere.
+            return true;
+        }
+        return !builder.isProjectQualifier(qualifier);
     }
 
     /**
@@ -902,15 +949,25 @@ public final class RustFrontend implements SourceFrontend {
         if (inherent == null && traitImpl == null) {
             return;
         }
+        // The type parameters of the implementation are declared by the
+        // implementation itself, and a name of one of them stands for a type
+        // that the source declares and not for a type the project is missing.
+        builder.declareTypeParameters(pkg, typeParameterNames(
+                inherent != null ? inherent.genericParams() : traitImpl.genericParams()));
         RustParser.Type_Context ownerType = inherent != null ? inherent.type_() : traitImpl.type_();
         TypeNode owner = resolveType(RustTypeReader.read(ownerType),
                 RustTypeReader.qualifier(ownerType), pkg, builder);
-        if (owner == null) {
+        // An implementation of a type parameter is an implementation for
+        // every type: its members belong to no type of the model, and they
+        // are the functions of the module that implements them.
+        boolean blanket = owner == null
+                && builder.isTypeParameter(pkg, RustTypeReader.read(ownerType));
+        if (owner == null && !blanket) {
             // The implementation is of a type the model does not hold, so
             // its members belong to no type of the model.
             return;
         }
-        if (traitImpl != null) {
+        if (traitImpl != null && owner != null) {
             recordTraitImplementation(file, pkg, owner, traitImpl, builder);
         }
         List<RustParser.AssociatedItemContext> associated = inherent != null
@@ -925,6 +982,14 @@ public final class RustFrontend implements SourceFrontend {
             }
             RustParser.ConstantItemContext constant = item.constantItem();
             if (constant != null) {
+                if (owner == null) {
+                    // The implementation is for every type, so the constant
+                    // belongs to the module that holds it.
+                    registerGlobal(file, pkg, nameOf(constant.identifier()), constant.type_(),
+                            item.visibility(), constant.getStart().getLine(),
+                            true, builder, deferred);
+                    continue;
+                }
                 // A constant of an implementation belongs to the type it is
                 // of, and not to the module.
                 addField(file, pkg, owner, nameOf(constant.identifier()), constant.type_(),
@@ -1008,6 +1073,10 @@ public final class RustFrontend implements SourceFrontend {
             // The function could not be read: there is no name to give.
             return null;
         }
+        // The type parameters of the function are declared by the function
+        // itself, and a name of one of them stands for a type that the
+        // source declares and not for a type the project is missing.
+        builder.declareTypeParameters(pkg, typeParameterNames(function.genericParams()));
         int arity = arity(function.functionParameters());
         int start = function.getStart().getLine();
         int end = function.getStop().getLine();

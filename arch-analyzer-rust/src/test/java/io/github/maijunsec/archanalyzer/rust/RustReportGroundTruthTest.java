@@ -405,21 +405,22 @@ class RustReportGroundTruthTest {
         assertEquals(0, other.get("globals").size(),
                 "the global variables of the other package");
 
-        // The one gap of the model is the type of the standard library that
-        // the entries function takes.
+        // The model holds no gap: the type of the standard library that
+        // the entries function takes is not a type the project should
+        // hold, and its absence is not a gap of the model.
         JsonNode completeness = root.get("modelCompleteness");
-        assertEquals(16.0, completeness.get("totalReferences").asDouble(), 1e-9,
+        assertEquals(15.0, completeness.get("totalReferences").asDouble(), 1e-9,
                 "the references of the model");
-        assertEquals(1.0, completeness.get("unresolvedReferences").asDouble(), 1e-9,
+        assertEquals(0.0, completeness.get("unresolvedReferences").asDouble(), 1e-9,
                 "the references that were not found");
-        assertEquals(0.9375, completeness.get("resolutionRatio").asDouble(), 1e-9,
+        assertEquals(1.0, completeness.get("resolutionRatio").asDouble(), 1e-9,
                 "the share of the resolved references");
         assertEquals(Map.ofEntries(
-                e("TYPE", 4), e("FIELD", 6), e("CALL", 4), e("INHERIT", 1),
+                e("TYPE", 3), e("FIELD", 6), e("CALL", 4), e("INHERIT", 1),
                 e("GLOBAL", 1)),
                 totalsOf(completeness.get("byKind")), "the references by kind");
         assertEquals(Map.ofEntries(
-                e("TYPE", 1), e("FIELD", 0), e("CALL", 0), e("INHERIT", 0),
+                e("TYPE", 0), e("FIELD", 0), e("CALL", 0), e("INHERIT", 0),
                 e("GLOBAL", 0)),
                 unresolvedOf(completeness.get("byKind")),
                 "the references that were not found, by kind");

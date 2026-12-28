@@ -257,17 +257,19 @@ class RustModelGroundTruthTest {
     }
 
     @Test
-    void theOnlyGapOfTheModelIsTheTypeOfTheStandardLibrary() {
+    void theModelHoldsNoGap() {
         SystemModel model = model();
 
-        // The sample names four types of the project: the type the result
+        // The sample names three types of the project: the type the result
         // of new is written with, the type the structure of new builds, and
         // the type the parameter of size_of is written with. It names one
         // type of the standard library, the map of the entries function,
-        // and the model does not hold it.
-        assertEquals(4, model.referenceCounts(ReferenceKind.TYPE).total());
+        // and the model does not miss it: a name that is written with a
+        // module the project does not hold stands for a type of the
+        // standard library, and its absence is not a gap of the model.
+        assertEquals(3, model.referenceCounts(ReferenceKind.TYPE).total());
         assertEquals(3, model.referenceCounts(ReferenceKind.TYPE).resolved());
-        assertEquals(1, model.referenceCounts(ReferenceKind.TYPE).unresolved());
+        assertEquals(0, model.referenceCounts(ReferenceKind.TYPE).unresolved());
 
         // No other kind of reference is a gap: the trait of the
         // implementation is one of the project, the six reads of a field
@@ -278,10 +280,9 @@ class RustModelGroundTruthTest {
         assertEquals(0, model.referenceCounts(ReferenceKind.FIELD).unresolved());
         assertEquals(0, model.referenceCounts(ReferenceKind.GLOBAL).unresolved());
 
-        // The one gap of the model is the map of the standard library.
-        assertEquals(1, model.unresolvedReferences());
-        assertEquals(1, model.unresolvedSamples().size());
-        assertEquals("HashMap", model.unresolvedSamples().get(0).symbol());
+        // The model holds no gap at all.
+        assertEquals(0, model.unresolvedReferences());
+        assertTrue(model.unresolvedSamples().isEmpty());
     }
 
     @Test

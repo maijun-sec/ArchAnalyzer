@@ -109,8 +109,8 @@ pub fn value_or_zero(value: Option<i32>) -> i32 {
 /// The number of entries of a map of the standard library.
 ///
 /// The map is a type of the standard library, and the model of the project
-/// does not hold it: the reference to it is the one gap of the model of
-/// this sample.
+/// does not hold it: a name that is written with a module the project does
+/// not hold is not a gap of the model.
 pub fn entries(map: std::collections::HashMap<String, i32>) -> i32 {
     map.len() as i32
 }

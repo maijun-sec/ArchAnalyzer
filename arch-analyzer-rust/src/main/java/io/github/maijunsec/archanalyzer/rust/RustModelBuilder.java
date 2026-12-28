@@ -60,6 +60,8 @@ public final class RustModelBuilder {
     private final Map<String, List<TypeNode>> typesBySimpleName = new LinkedHashMap<>();
     /** The names of the type parameters every package declares. */
     private final Map<String, Set<String>> typeParameters = new LinkedHashMap<>();
+    /** The names that the use declarations of every file bind. */
+    private final Map<String, Set<String>> importedNames = new LinkedHashMap<>();
     /** The structures that stand for a value of their own type. */
     private final Set<String> unitStructs = new LinkedHashSet<>();
 
@@ -299,6 +301,45 @@ public final class RustModelBuilder {
             return false;
         }
         Set<String> known = typeParameters.get(pkg.fqn());
+        return known != null && known.contains(name);
+    }
+
+    /**
+     * The names that the use declarations of a file bind.
+     *
+     * <p>A use declaration brings a name into a file from another module,
+     * and the name stands for a type that the file itself does not declare:
+     * it is a type of another crate or of the standard library. The model of
+     * the project does not miss such a type.
+     *
+     * @param file  the file that holds the declarations
+     * @param names the names they bind
+     */
+    public void declareImports(String file, Iterable<String> names) {
+        if (file == null || names == null) {
+            return;
+        }
+        Set<String> known = importedNames.computeIfAbsent(file,
+                k -> new LinkedHashSet<>());
+        for (String name : names) {
+            if (name != null && !name.isBlank()) {
+                known.add(name);
+            }
+        }
+    }
+
+    /**
+     * Whether a name is brought into a file by a use declaration.
+     *
+     * @param file the file the name is used in
+     * @param name the name that is looked for
+     * @return whether the file brings the name in from elsewhere
+     */
+    public boolean isImportedName(String file, String name) {
+        if (file == null || name == null) {
+            return false;
+        }
+        Set<String> known = importedNames.get(file);
         return known != null && known.contains(name);
     }
 
