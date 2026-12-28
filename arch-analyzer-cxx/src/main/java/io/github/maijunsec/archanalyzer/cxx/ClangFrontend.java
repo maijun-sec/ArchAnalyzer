@@ -413,8 +413,39 @@ public final class ClangFrontend implements SourceFrontend {
         // files is the order of the directories: the file that is read
         // first would lose every attribute that a header later in the
         // walk declares.
+        // The types of the model, by the place where they are declared. A
+        // header of the project is read on its own and in the units that
+        // include it, and the name of a declaration may change with the
+        // macros of the build: a header that is read on its own does not
+        // have the macros that the file that includes it defines. The place
+        // where a declaration stands is the same in both readings, and it is
+        // what tells one declaration from another.
+        Map<String, TypeNode> typesByDeclaration = new HashMap<>();
         for (Unit unit : units) {
-            linkReferences(unit, builder);
+            for (CursorInfo info : unit.cursors) {
+                if (!TYPE_KINDS.contains(info.kind())) {
+                    continue;
+                }
+                TypeNode type = unit.types.get(info.id());
+                if (type == null) {
+                    continue;
+                }
+                String site = declarationSite(info.filePath(), info.startLine());
+                if (site == null) {
+                    continue;
+                }
+                if (unit.isOwn(info)) {
+                    // The file that declares a type is the one that holds
+                    // its members.
+                    typesByDeclaration.put(site, type);
+                } else {
+                    typesByDeclaration.putIfAbsent(site, type);
+                }
+            }
+        }
+
+        for (Unit unit : units) {
+            linkReferences(unit, builder, typesByDeclaration);
             // The accessors are marked at the very end, because the
             // judgement needs the edges of the model: the hierarchy tells
             // the state of a base class from the state of another type.
@@ -638,6 +669,8 @@ public final class ClangFrontend implements SourceFrontend {
                               String referencedSpelling,
                               String referencedParentSpelling,
                               int referencedParentKind,
+                              String referencedParentFilePath,
+                              int referencedParentLine,
                               int referencedKind,
                               String referencedFilePath,
                               int accessSpecifier,
@@ -676,6 +709,8 @@ public final class ClangFrontend implements SourceFrontend {
         String referencedSpelling = null;
         String referencedParentSpelling = null;
         int referencedParentKind = 0;
+        String referencedParentFilePath = null;
+        int referencedParentLine = 0;
         int referencedKind = 0;
         String referencedFilePath = null;
         int referencedArity = -1;
@@ -698,6 +733,11 @@ public final class ClangFrontend implements SourceFrontend {
                     if (referencedParentKind != CursorKind.TRANSLATION_UNIT) {
                         referencedParentSpelling =
                                 canonicalAggregateName(clang.cursorSpelling(owner));
+                        // The place where the owner is declared. The name of
+                        // a declaration may change with the macros of the
+                        // build, and the place where it stands does not.
+                        referencedParentFilePath = clang.cursorFilePath(owner);
+                        referencedParentLine = clang.cursorStartLine(owner);
                     }
                 }
                 referencedFilePath = clang.cursorFilePath(referenced);
@@ -780,6 +820,8 @@ public final class ClangFrontend implements SourceFrontend {
                 referencedSpelling,
                 referencedParentSpelling,
                 referencedParentKind,
+                referencedParentFilePath,
+                referencedParentLine,
                 referencedKind,
                 referencedFilePath,
                 access,
@@ -1131,7 +1173,8 @@ public final class ClangFrontend implements SourceFrontend {
      */
     private record Access(String methodId, String memberSpelling, String memberOwner,
                           int referencedKind, int referencedParentKind, int line,
-                          String referencedFilePath) {
+                          String referencedFilePath, String ownerFilePath,
+                          int ownerLine) {
     }
 
     /**
@@ -1433,7 +1476,8 @@ public final class ClangFrontend implements SourceFrontend {
                     unit.accesses.add(new Access(owner, info.referencedSpelling(),
                             info.referencedParentSpelling(), info.referencedKind(),
                             info.referencedParentKind(), info.startLine(),
-                            info.referencedFilePath()));
+                            info.referencedFilePath(), info.referencedParentFilePath(),
+                            info.referencedParentLine()));
                 }
             } else if (info.kind() == CursorKind.DECL_REF_EXPR
                     && info.referencedSpelling() != null
@@ -1449,7 +1493,8 @@ public final class ClangFrontend implements SourceFrontend {
                     unit.accesses.add(new Access(owner, info.referencedSpelling(),
                             info.referencedParentSpelling(), info.referencedKind(),
                             info.referencedParentKind(), info.startLine(),
-                            info.referencedFilePath()));
+                            info.referencedFilePath(), info.referencedParentFilePath(),
+                            info.referencedParentLine()));
                 }
             }
         }
@@ -3012,7 +3057,8 @@ public final class ClangFrontend implements SourceFrontend {
 
     // ---- references ----------------------------------------------------------
 
-    private void linkReferences(Unit unit, CxxModelBuilder builder) {
+    private void linkReferences(Unit unit, CxxModelBuilder builder,
+                                 Map<String, TypeNode> typesByDeclaration) {
         // The types of the whole model, not only the ones of this unit: a
         // call often reaches a type that another translation unit declared.
         Map<String, TypeNode> typesBySimpleName = new HashMap<>();
@@ -3218,7 +3264,8 @@ public final class ClangFrontend implements SourceFrontend {
                 // read of an attribute of the model.
                 continue;
             }
-            TypeNode ownerType = resolveOwner(access.memberOwner(), typesByFqn, typesBySimpleName);
+            TypeNode ownerType = ownerOf(access, typesByFqn, typesBySimpleName,
+                    typesByDeclaration);
             if (ownerType == null) {
                 // The attribute belongs to a type that is not part of the
                 // model: the state is the state of another project, and the
@@ -3553,6 +3600,71 @@ public final class ClangFrontend implements SourceFrontend {
         int colon = value.lastIndexOf("::");
         String simple = colon >= 0 ? value.substring(colon + 2) : value;
         return EXTERNAL_TYPES.contains(simple);
+    }
+
+    /**
+     * The type that holds the member that an access names.
+     *
+     * <p>The type is the one that declares the member. The place where a
+     * declaration stands tells it from another type of the same name, for the
+     * name of a declaration may change with the macros of the build. The
+     * name of the owner is the fallback, for the place of a declaration is
+     * not known when the parser does not give it.
+     *
+     * @param access             the access to a member
+     * @param typesByFqn         the types of the model, by their name
+     * @param typesBySimpleName  the types of the model, by their short name
+     * @param typesByDeclaration the types of the model, by their declaration
+     * @return the type that holds the member, null when there is none
+     */
+    private TypeNode ownerOf(Access access,
+                             Map<String, TypeNode> typesByFqn,
+                             Map<String, TypeNode> typesBySimpleName,
+                             Map<String, TypeNode> typesByDeclaration) {
+        String site = declarationSite(access.ownerFilePath(), access.ownerLine());
+        if (site != null) {
+            TypeNode declared = typesByDeclaration.get(site);
+            if (declared != null) {
+                return declared;
+            }
+        }
+        return resolveOwner(access.memberOwner(), typesByFqn, typesBySimpleName);
+    }
+
+    /**
+     * The place where a declaration stands.
+     *
+     * <p>The file that declares it and the line it stands on tell one
+     * declaration from another. The name of a declaration may change with the
+     * macros of the build, and the place where it stands does not.
+     *
+     * @param filePath the file that declares it
+     * @param line     the line it stands on
+     * @return the place of the declaration, null when the file is unknown
+     */
+    private static String declarationSite(String filePath, int line) {
+        if (filePath == null || filePath.isBlank() || line <= 0) {
+            return null;
+        }
+        return canonicalPath(filePath) + ":" + line;
+    }
+
+    /**
+     * The path of a file in one spelling.
+     *
+     * <p>The parser hands out the path of a file in the spelling that the
+     * build used to reach it. A header that a translation unit includes
+     * through an include path of the build carries the separator of that
+     * path, and the same header read on its own carries the separator of
+     * the file system. The two spellings name one file, and a place is
+     * only the place of a declaration when the file that holds it is named
+     * in one way.
+     *
+     * @param path the path of the file, as the parser knows it
+     * @return the path of the file, with the separator of the web
+     */
+    private static String canonicalPath(String path) {
+        return path.replace('\\', '/');
     }
 
     private TypeNode resolveOwner(String owner,
