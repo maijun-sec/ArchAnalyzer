@@ -4947,6 +4947,35 @@ The **11 gaps** that are gone are the references to the names that the bodies of
 
 **What the round leaves open.** The round leaves the names of the standard library and of the other crates - `Display`, `Error`, `Regex` - that the frontend cannot tell from the names of the project: a promise is written with the module it belongs to - `impl fmt::Display` - and the module is dropped, so that the name of a trait of the standard library looks like the name of a type of the project. The delimiter types of *syn* are declared in a table of the macro's own, and the attributes of the types of the other crates are still gaps.
 
+**The sixty-second round: the module of a promise and the binding of a name in Rust.** The corpus is the Rust registry of the round
+before, and the round is about the module a promise is written in, and about the binding that decides where a name comes from.
+
+**A promise dropped the module it belongs to.** A promise names the trait whose members a value carries, and the trait is written with
+the module it belongs to: `impl fmt::Display`, `impl std::error::Error`. The frontend dropped that module, and the name of a trait
+of the standard library looked like the name of a type of the project: 9 of the 92 samples of the audit were names of that shape. And
+a name that is written with a module of the project may be bound by a use declaration of that module to a name of another crate -
+`inner::PhantomData`, where the module binds `PhantomData` to `core::marker::PhantomData` - and the frontend read the module of the
+path and stopped there.
+
+**The fix** is the promise keeping the module it is written in, and the binding of the module deciding where a name comes from: a name
+that the module binds to another crate is a name of that crate, and not a type of the project. The regression tests are RustPromiseTest
+(1 case) and RustBoundTest (1 case); with the fix reverted the cases fail, and with the fix the module is green.
+
+| Measure | Before the fix | After the fix |
+|---|---|---|
+| TYPE type reference | 64 703 / 64 762 = 99.91% | 64 703 / 64 753 = 99.92% |
+| FIELD attribute access | 6 505 / 6 534 = 99.56% | 6 505 / 6 534 = 99.56% |
+| CALL method call | 8 088 / 8 088 = 100.0% | 8 088 / 8 088 = 100.0% |
+| INHERIT inheritance | 716 / 720 = 99.44% | 716 / 720 = 99.44% |
+| GLOBAL global access | 207 / 207 = 100.0% | 207 / 207 = 100.0% |
+| the completeness of the model | 99.89% (80 311 references, 92 unresolved) | 99.9% (80 302 references, 83 unresolved) |
+| the edges of the model | 24 748 | 24 748 |
+| the members of the model | 8 692 | 8 692 |
+
+The **9 gaps** that are gone are the references to the traits of the standard library that are written with the module they belong to: `fmt::Display` in the *bitflags* crate and in the *toml* crate, `fmt::Debug` and `std::error::Error` in the *log* crate. The gaps of the corpus are **83**, and the samples of the audit say what they are. The biggest group is the punctuation of *syn*: the crate declares the types of its delimiters - `token::Paren`, `token::Brace` and `token::Bracket` - in a table of its own, that the grammar of the language cannot read: **35** of the 83 samples. Then come the names of the standard library and of the other crates - `Unstructured`, `Iter`, `Regex`, `Frame` - among them the names that are written with the crate they belong to as the first segment of their path: **15** samples. Then come the attributes of the types of the other crates (**29** samples) and the supertypes of another crate (**4** samples). The findings go from 5 021 to **5 021** and the QDI from 9178.95 to **9178.95**.
+
+**What the round leaves open.** The round leaves the delimiter types of *syn* - `token::Paren`, `token::Brace` and `token::Bracket` - that are declared in a table of the macro's own, that the grammar of the language cannot read. The names of the standard library and of the other crates that are written with the crate they belong to as the first segment of their path - `arbitrary::Unstructured`, `backtrace::Frame` - are names of another crate, and the frontend has to tell them from the names of the project. The attributes of the types of the other crates are still gaps, and so are the supertypes of another crate.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
