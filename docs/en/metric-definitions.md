@@ -4463,6 +4463,38 @@ The **194 gaps** are gone, and the two kinds of name that stood for another type
 
 The **fix** is the type that a member returns being the type that the name stands for ("resultTypeSpellingOf", ClangFrontend.java:876). The regression test is CxxTypedefTest (2 cases); with the fix reverted both fail, and with the fix the module is green.
 
+**The forty-seventh round: a reference that is read before the declaration it names was a gap in the model.** The model of a C project was built while the files were read, and the files were read in the order of their names. A file that reads an attribute of a structure that a header later in the walk declares found nothing: the attribute was not in the model yet, and the read of it was a gap. The same held for every other kind of reference: a call to a function that a later file declares, a type that a later header names. The gap depended on where a file stood in the tree and not on what the file says.
+
+The corpus of the round is the **C library of musl** again - the same 1386 files, 1060 translation units and 303 headers - and it was measured twice on the same machine, with the only difference being the state of the fix.
+
+| The whole library | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 845 | **845** |
+| the members of the model | 3 667 | **3 667** |
+| the attributes of the types | 3 319 | **3 319** |
+| the complexity of all the members | 10 662 | **10 662** |
+| the lines of code | 55 671 | **55 671** |
+| the packages of the model | 56 | **56** |
+| edges of the model | 8 981 | **9 340** |
+| the type references | 2 897 | **2 897** |
+| references in total | 16 426 | **16 426** |
+| unresolved | 1 437 | **527** |
+| completeness | 91.25% | **96.79%** |
+| findings | 1 466 | **1 478** |
+| the exposed state criterion | 64 | **64** |
+| QDI | 2 868.61 | **2 903.79** |
+
+| Kind | With the fix off | With the fix on |
+|---|---|---|
+| TYPE type reference | 2 793 / 2 897 = 96.41% | 2 793 / 2 897 = 96.41% |
+| FIELD attribute access | 5 577 / 6 521 = 85.52% | 6 310 / 6 521 = 96.76% |
+| CALL method call | 5 511 / 5 900 = 93.41% | 5 688 / 5 900 = 96.41% |
+| GLOBAL global access | 1 108 / 1 108 = 100% | 1 108 / 1 108 = 100% |
+
+The **910 gaps** are gone: **733** of them were attribute accesses and **177** of them were calls. The **359 new edges** are the relations that those references carry - **255** accesses and **104** calls - and the coupling of the library is in the model now. The **findings** go from 1 466 to **1 478**: the rules that weigh a coupling weigh it better when the accesses and the calls are in the model, and the envy of the state goes from 158 to **171**.
+
+The **fix** is the model being built in two passes ("parse", ClangFrontend.java:394): every type and every member of every file is registered first, and the references are linked afterwards. The regression test is CxxHeaderFieldTest (3 cases); with the fix reverted one of the 3 fails, and with the fix the module is green.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in

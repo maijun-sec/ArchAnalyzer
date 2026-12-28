@@ -420,14 +420,14 @@ takes 508 seconds with the report of the run (see the Metric Definitions, §12.1
 |---|---|
 | the size of the corpus | 1386 files / 1060 translation units |
 | the size of the model | 56 packages / 845 types / 3 667 members / 55 671 lines of code |
-| the time of the analysis | 301 seconds for the analysis alone (`-Xmx6g`, JDK 25.0.2), about 0.22 seconds per file |
-| the completeness of the model | 91.25% (16 426 references, 1 437 unresolved) |
-| the defects found | 1 466, covering 16 kinds of code smell |
-| the QDI | 2 868.61, 51.52 per thousand lines |
+| the time of the analysis | 291 seconds for the analysis alone (`-Xmx6g`, JDK 25.0.2), about 0.21 seconds per file |
+| the completeness of the model | 96.79% (16 426 references, 527 unresolved) |
+| the defects found | 1 478, covering 16 kinds of code smell |
+| the QDI | 2 903.79, 52.16 per thousand lines |
 
 The library is read with a compile database that names the include paths of the build: the headers of a C
-library are reached through the flags of the build and not through the layout of the directories. The 1 437
-that are left are of other kinds: 944 attribute accesses, 389 calls and 104 type references.
+library are reached through the flags of the build and not through the layout of the directories. The 527
+that are left are of other kinds: 211 attribute accesses, 212 calls and 104 type references.
 
 **The call index of the system.** Five measures ask the same question of the whole system: how many
 members call a member of this type, how many types call this type, how many members of this type
