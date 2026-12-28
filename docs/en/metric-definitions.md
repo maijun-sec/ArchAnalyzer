@@ -4655,6 +4655,40 @@ The **64 gaps** are gone: every one of them was a call through a pointer. The **
 
 The **fix** is the call keeping the kind of the declaration that it names, and a callee that is not a function not being a call to a member of the project. The regression test is CxxFunctionPointerCallTest (2 cases); with the fix reverted 1 of the 2 fails, and with the fix the module is green.
 
+**The fifty-third round: the owner of an attribute was not the type that declares it.** The name of a declaration may change with the macros of the build: `include/signal.h` of the C library of musl defines `__ucontext` as `ucontext`, so the structure that `arch/x86_64/bits/signal.h` declares is called `__ucontext` when that header is read on its own and `ucontext` when the file that includes it is read. The model held both of them, and the one that the read of an attribute names is the one that has no members: the attributes of the structure are in the reading that has the declaration of the file. The C library of musl held **4** gaps of this kind: the reads of `uc_mcontext` and of `uc_sigmask` in `src/thread/pthread_cancel.c`.
+
+The place where a declaration stands does not change with the macros of the build, and it is what tells one declaration from another. The file that holds it is named in one way as well. The build reaches a header through an include path of its own, and the parser hands out the path in the spelling of that path (`arch/x86_64\bits/signal.h`), while the same header read on its own carries the spelling of the file system (`arch/x86_64/bits/signal.h`). The two spellings name one file, and the frontend held them apart: the place of the declaration of the owner was in the model twice, and the read of an attribute found neither of them.
+
+The corpus of the round is the **C library of musl** again - the same 1386 files, 1060 translation units and 303 headers - and it was measured twice on the same machine, with the only difference being the state of the fix.
+
+| The whole library | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 821 | **821** |
+| the members of the model | 3 667 | **3 667** |
+| the attributes of the types | 3 319 | **3 319** |
+| the complexity of all the members | 10 662 | **10 662** |
+| the lines of code | 55 671 | **55 671** |
+| the packages of the model | 56 | **56** |
+| edges of the model | 9 372 | **9 374** |
+| the type references | 2 793 | **2 793** |
+| references in total | 15 962 | **15 962** |
+| unresolved | 4 | **0** |
+| completeness | 99.97% | **100%** |
+| findings | 1 475 | **1 475** |
+| the exposed state criterion | 64 | **64** |
+| QDI | 2 897.53 | **2 898.33** |
+
+| Kind | With the fix off | With the fix on |
+|---|---|---|
+| TYPE type reference | 2 793 / 2 793 = 100% | 2 793 / 2 793 = 100% |
+| FIELD attribute access | 6 369 / 6 373 = 99.94% | 6 373 / 6 373 = 100% |
+| CALL method call | 5 688 / 5 688 = 100% | 5 688 / 5 688 = 100% |
+| GLOBAL global access | 1 108 / 1 108 = 100% | 1 108 / 1 108 = 100% |
+
+The **4 gaps** are gone: every one of them was the read of an attribute whose owner was named by a declaration that the macros of the build had renamed. The **references** do not move: a read that was a gap becomes a read that was resolved, and the count of the references of the model is the same. The **2 edges** that are new are the reads of the two attributes of the structure of the context of a signal, and the **0.80 points** of the QDI that are new are the state of those two reads: the score of a defect follows the state of the model, while the findings themselves do not move at all - 1 475 before and 1 475 after, of the same kinds. The analysis takes 290 seconds instead of 297.
+
+**The fix** is the owner of an attribute being looked up by the place where it is declared, with the name of the owner as the fallback, and the path of a file being written in one way before it is used as a key. The regression test is CxxRenamedDeclarationTest (2 cases); with the fix reverted 1 of the 2 fails, and with the fix the module is green.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
