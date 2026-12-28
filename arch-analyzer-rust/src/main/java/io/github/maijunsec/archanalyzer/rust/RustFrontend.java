@@ -559,6 +559,13 @@ public final class RustFrontend implements SourceFrontend {
                 registerTrait(file, pkg, trait, vis.visibility(), builder, deferred);
                 continue;
             }
+            RustParser.Function_Context function = vis.function_();
+            if (function != null) {
+                // A declaration that stands inside the body of a function is
+                // a declaration of the module that holds the function.
+                registerLocalTypes(file, pkg, List.of(function), builder, deferred);
+                continue;
+            }
             RustParser.UseDeclarationContext use = vis.useDeclaration();
             if (use != null) {
                 for (String path : pathsOf(use.useTree(), "")) {
@@ -584,6 +591,34 @@ public final class RustFrontend implements SourceFrontend {
                 for (String path : globPaths(use.useTree(), "")) {
                     deferred.globs.add(new Glob(pkg, path));
                 }
+            }
+        }
+    }
+
+    /**
+     * Registers the declarations that stand in the body of a function.
+     *
+     * <p>A function body may hold declarations of its own: a structure, an
+     * enumeration, or a name that a use declaration binds. The declaration
+     * belongs to the module that holds the function, and the model holds it
+     * there.
+     *
+     * @param file      the file the functions stand in
+     * @param pkg       the module the functions stand in
+     * @param functions the functions whose bodies are read
+     * @param builder   the builder the model is written with
+     * @param deferred  the declarations that are read later
+     */
+    private void registerLocalTypes(RustFile file,
+                                    PackageNode pkg,
+                                    List<RustParser.Function_Context> functions,
+                                    RustModelBuilder builder,
+                                    Deferred deferred) {
+        for (RustParser.Function_Context function : functions) {
+            List<RustParser.ItemContext> local = new ArrayList<>();
+            collectItems(function.blockExpression(), local);
+            if (!local.isEmpty()) {
+                registerTypes(file, pkg, local, builder, deferred);
             }
         }
     }
@@ -1654,6 +1689,18 @@ public final class RustFrontend implements SourceFrontend {
         if (inherent == null && traitImpl == null) {
             return;
         }
+        List<RustParser.AssociatedItemContext> associated = inherent != null
+                ? inherent.associatedItem()
+                : traitImpl.associatedItem();
+        // A declaration that stands inside the body of a method is a
+        // declaration of the module that holds the method.
+        List<RustParser.Function_Context> methods = new ArrayList<>();
+        for (RustParser.AssociatedItemContext item : associated) {
+            if (item.function_() != null) {
+                methods.add(item.function_());
+            }
+        }
+        registerLocalTypes(file, pkg, methods, builder, deferred);
         // The type parameters of the implementation are declared by the
         // implementation itself, and a name of one of them stands for a type
         // that the source declares and not for a type the project is missing.
@@ -1675,9 +1722,6 @@ public final class RustFrontend implements SourceFrontend {
         if (traitImpl != null && owner != null) {
             recordTraitImplementation(file, pkg, owner, traitImpl, builder);
         }
-        List<RustParser.AssociatedItemContext> associated = inherent != null
-                ? inherent.associatedItem()
-                : traitImpl.associatedItem();
         for (RustParser.AssociatedItemContext item : associated) {
             RustParser.Function_Context function = item.function_();
             if (function != null) {
