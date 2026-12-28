@@ -395,6 +395,20 @@ public final class ClangFrontend implements SourceFrontend {
             registerMembers(unit, builder);
         }
 
+        // The references are linked when every type of the project is
+        // known. A reference that is read before the declaration it names
+        // is registered would be a gap in the model, and the order of the
+        // files is the order of the directories: the file that is read
+        // first would lose every attribute that a header later in the
+        // walk declares.
+        for (Unit unit : units) {
+            linkReferences(unit, builder);
+            // The accessors are marked at the very end, because the
+            // judgement needs the edges of the model: the hierarchy tells
+            // the state of a base class from the state of another type.
+            markAccessors(unit, builder, unit.complexity, unit.children);
+        }
+
         // The global variables the members read. They are looked for last,
         // because the globals of the whole project have to be known before a
         // single body is read.
@@ -962,6 +976,22 @@ public final class ClangFrontend implements SourceFrontend {
 
         /** The result type of every member, keyed by the cursor it came from. */
         private final Map<String, String> resultTypes = new LinkedHashMap<>();
+
+        /**
+         * The complexity of every function of the unit.
+         *
+         * <p>The accessors are marked when the whole model is known, and the
+         * judgement needs the complexity of every function of the unit.
+         */
+        private Map<String, int[]> complexity = new LinkedHashMap<>();
+
+        /**
+         * The children of every cursor of the unit.
+         *
+         * <p>The accessors are marked when the whole model is known, and the
+         * judgement needs the children of every cursor of the unit.
+         */
+        private Map<String, List<CursorInfo>> children = new LinkedHashMap<>();
         private final List<CursorInfo> methodCursors = new ArrayList<>();
         private final Map<String, String> qualifiedNames = new LinkedHashMap<>();
         private final Map<String, PackageNode> namespacePackages = new LinkedHashMap<>();
@@ -1188,10 +1218,12 @@ public final class ClangFrontend implements SourceFrontend {
         // The complexity and the nesting of every function, computed before the
         // members are created, because the complexity belongs to the method.
         Map<String, int[]> complexity = computeComplexity(unit);
+        unit.complexity = complexity;
 
         // The children of every cursor, so that the parameters of a function
         // can be found and the chains of calls can be followed.
         Map<String, List<CursorInfo>> children = childrenOf(unit);
+        unit.children = children;
 
         // The number of parameters of a function template. libclang does not
         // count them, so they are counted here: a template is a member of
@@ -1490,12 +1522,11 @@ public final class ClangFrontend implements SourceFrontend {
             }
         }
 
-        linkReferences(unit, builder);
-
-        // The accessors are marked at the very end, because the judgement
-        // needs the edges of the model: the hierarchy tells the state of a
-        // base class from the state of another type.
-        markAccessors(unit, builder, complexity, children);
+        // The references of the unit are not linked here: they are linked
+        // when every type of the project is known, for a reference that is
+        // read before the declaration it names is registered would be a gap
+        // in the model, and the order of the files is the order of the
+        // directories.
     }
 
 
