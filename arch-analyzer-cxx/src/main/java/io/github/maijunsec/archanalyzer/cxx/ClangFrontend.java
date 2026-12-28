@@ -611,7 +611,9 @@ public final class ClangFrontend implements SourceFrontend {
                               String typeFilePath,
                               String referencedSpelling,
                               String referencedParentSpelling,
+                              int referencedParentKind,
                               int referencedKind,
+                              String referencedFilePath,
                               int accessSpecifier,
                               boolean isStatic,
                               boolean isAbstract,
@@ -647,7 +649,9 @@ public final class ClangFrontend implements SourceFrontend {
 
         String referencedSpelling = null;
         String referencedParentSpelling = null;
+        int referencedParentKind = 0;
         int referencedKind = 0;
+        String referencedFilePath = null;
         int referencedArity = -1;
         if (kind == CursorKind.CALL_EXPR || kind == CursorKind.MEMBER_REF_EXPR
                 || kind == CursorKind.DECL_REF_EXPR || kind == CursorKind.TYPE_REF) {
@@ -659,8 +663,17 @@ public final class ClangFrontend implements SourceFrontend {
                 referencedSpelling = clang.cursorSpelling(referenced);
                 MemorySegment owner = clang.cursorSemanticParent(referenced);
                 if (!clang.cursorIsNull(owner)) {
-                    referencedParentSpelling = clang.cursorSpelling(owner);
+                    referencedParentKind = clang.cursorKind(owner);
+                    // A function of the file has no owner: the
+                    // translation unit is the file, and the name of the
+                    // file is not the name of a type. The spelling of the
+                    // translation unit is the path of the file, and a
+                    // name that begins with a path names no member.
+                    if (referencedParentKind != CursorKind.TRANSLATION_UNIT) {
+                        referencedParentSpelling = clang.cursorSpelling(owner);
+                    }
                 }
+                referencedFilePath = clang.cursorFilePath(referenced);
                 if (kind == CursorKind.CALL_EXPR) {
                     // The number of parameters of the function that is
                     // called. It is what tells two overloads apart.
@@ -739,7 +752,9 @@ public final class ClangFrontend implements SourceFrontend {
                 typeFilePathOf(clang, cursor, kind),
                 referencedSpelling,
                 referencedParentSpelling,
+                referencedParentKind,
                 referencedKind,
+                referencedFilePath,
                 access,
                 isStatic,
                 isAbstract,
@@ -1052,7 +1067,8 @@ public final class ClangFrontend implements SourceFrontend {
      * <p>The line is the line the call stands on.
      */
     private record Call(String methodId, String targetSpelling, String targetOwner,
-                        int targetArity, int line, int targetKind) {
+                        int targetArity, int line, int targetKind,
+                        String targetFilePath) {
     }
 
     /**
@@ -1355,7 +1371,8 @@ public final class ClangFrontend implements SourceFrontend {
                 if (owner != null) {
                     unit.calls.add(new Call(owner, info.referencedSpelling(),
                             info.referencedParentSpelling(), info.referencedArity(),
-                            info.startLine(), info.referencedKind()));
+                            info.startLine(), info.referencedKind(),
+                            info.referencedFilePath()));
                 }
             } else if (info.kind() == CursorKind.MEMBER_REF_EXPR
                     && info.referencedSpelling() != null) {
@@ -2943,6 +2960,24 @@ public final class ClangFrontend implements SourceFrontend {
                     // move constructor.
                     builder.countReference(ReferenceKind.CALL, true);
                 } else {
+                    builder.countUnresolved(ReferenceKind.CALL,
+                            fileOf(unit, call.methodId()),
+                            call.line(),
+                            call.targetSpelling());
+                }
+            } else {
+                // A call to a function that is not a member of a type:
+                // the frontend looked for it among the members of the
+                // packages of the project, for a function of a file or
+                // of a namespace is a member of a package. The call is
+                // counted when the model holds the function, and it is
+                // a gap when the function is declared in the project and
+                // the model does not hold it. A function of a library
+                // that the project builds against is neither.
+                if (builder.methodForCall(targetFqn) != null) {
+                    builder.countReference(ReferenceKind.CALL, true);
+                } else if (!isExternalDeclaration(call.targetFilePath(),
+                        call.targetSpelling(), unit.scope)) {
                     builder.countUnresolved(ReferenceKind.CALL,
                             fileOf(unit, call.methodId()),
                             call.line(),

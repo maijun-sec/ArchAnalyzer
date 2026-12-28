@@ -122,10 +122,11 @@ class CxxTemplateTest {
         assertEquals(4, types.total(), "the type references of the sample");
         assertEquals(4, types.resolved(), "the type references that were found");
         SystemModel.ReferenceCounts calls = model.referenceCounts(ReferenceKind.CALL);
-        assertEquals(5, calls.total(), "the call references of the sample");
-        assertEquals(5, calls.resolved(),
+        assertEquals(6, calls.total(), "the call references of the sample");
+        assertEquals(6, calls.resolved(),
                 "the calls that were found, the constructors that the compiler "
-                        + "generates among them");
+                        + "generates among them and the call of the template "
+                        + "function at file scope");
     }
 
     @Test
