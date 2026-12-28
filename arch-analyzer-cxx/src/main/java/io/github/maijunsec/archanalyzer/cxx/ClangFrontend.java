@@ -1130,7 +1130,8 @@ public final class ClangFrontend implements SourceFrontend {
      * <p>The line is the line the reference stands on.
      */
     private record Access(String methodId, String memberSpelling, String memberOwner,
-                          int referencedKind, int line, String referencedFilePath) {
+                          int referencedKind, int referencedParentKind, int line,
+                          String referencedFilePath) {
     }
 
     /**
@@ -1431,7 +1432,8 @@ public final class ClangFrontend implements SourceFrontend {
                 if (owner != null) {
                     unit.accesses.add(new Access(owner, info.referencedSpelling(),
                             info.referencedParentSpelling(), info.referencedKind(),
-                            info.startLine(), info.referencedFilePath()));
+                            info.referencedParentKind(), info.startLine(),
+                            info.referencedFilePath()));
                 }
             } else if (info.kind() == CursorKind.DECL_REF_EXPR
                     && info.referencedSpelling() != null
@@ -1446,7 +1448,8 @@ public final class ClangFrontend implements SourceFrontend {
                 if (owner != null) {
                     unit.accesses.add(new Access(owner, info.referencedSpelling(),
                             info.referencedParentSpelling(), info.referencedKind(),
-                            info.startLine(), info.referencedFilePath()));
+                            info.referencedParentKind(), info.startLine(),
+                            info.referencedFilePath()));
                 }
             }
         }
@@ -3197,6 +3200,15 @@ public final class ClangFrontend implements SourceFrontend {
                     && access.referencedKind() != CursorKind.VAR_DECL) {
                 // The reference does not name an attribute: it names
                 // something else, and the model keeps no attribute for it.
+                continue;
+            }
+            if (access.referencedKind() == CursorKind.VAR_DECL
+                    && METHOD_KINDS.contains(access.referencedParentKind())) {
+                // A variable that is declared inside a function is a local
+                // variable: it is the state of the function and not the
+                // state of a type. The name of the function that holds it
+                // is not the name of a type, and the read of one is not a
+                // read of an attribute of the model.
                 continue;
             }
             TypeNode ownerType = resolveOwner(access.memberOwner(), typesByFqn, typesBySimpleName);
