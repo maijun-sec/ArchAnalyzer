@@ -4786,6 +4786,45 @@ alone, and *libc* declares `c_int` in thirteen platform modules, so the name alo
 The second group is the types that a macro invocation declares: the AST of *syn* is written
 `ast_enum_of_structs! { ... }`, and the frontend reads no macro.
 
+**The fifty-seventh round: the scope of a name in Rust.** The corpus is the Rust registry of the round before, and
+the round is about the places a name can be used in. Rust writes a module inside another one, and the items of the
+outer module are in scope in the inner one: a name that the crate root declares is used in a module of the crate
+without a path, and the name stands for the one the nearest module that declares it holds.
+
+**The frontend looked for the name in the module it was used in**, and in the whole project when one type carried
+it; the modules above were not among the places it looked. The *libc* crate declares `c_int` in thirteen platform
+modules and writes `::c_int` in the modules of the platform, and the name could not tell the types apart: 264 of
+the 500 samples of the audit were names of that shape.
+
+**The fix** is the lookup of a name walking up the modules that hold it - the module itself first, and then the
+module above it, up to the root of the crate - and a name that a use declaration binds being bound by the nearest
+module that binds it, in the module and in the ones above it. The regression test is RustScopeTest (1 case); with
+the fix reverted the case fails, and with the fix the module is green.
+
+| Measure | Before the fix | After the fix |
+|---|---|---|
+| TYPE type reference | 10 929 / 50 433 = 21.67% | 47 112 / 50 773 = 92.79% |
+| FIELD attribute access | 2 097 / 2 124 = 98.73% | 2 099 / 2 126 = 98.73% |
+| CALL method call | 5 741 / 5 741 = 100.0% | 5 674 / 5 674 = 100.0% |
+| INHERIT inheritance | 244 / 248 = 98.39% | 247 / 251 = 98.41% |
+| GLOBAL global access | 183 / 183 = 100.0% | 183 / 183 = 100.0% |
+| the completeness of the model | 32.68% (58 729 references, 39 535 unresolved) | 93.74% (59 007 references, 3 692 unresolved) |
+| the edges of the model | 8 438 | 9 322 |
+| the members of the model | 7 362 | 7 370 |
+
+The **35 843 gaps** that are gone are the references to the names that the outer modules declare: a name of the
+crate root is used in a module of the crate without a path, and the model follows the modules that hold the name
+now. The **884 new edges** are the dependencies of those names - the alias `__u64` of *libc* reaches the type of
+the module above it, for instance. The calls that are resolved go from 5 741 to **5 674**: the type of the receiver
+of a call is known more often now, and a call that reaches no member of the type of its receiver is not a coupling
+the model counts - 67 of the calls it counted before were reaching a member of another type by the coincidence of
+their name. The members of the model go from 7 362 to **7 370**. The findings go from 1 409 to **1 420** and the QDI from 3259.09 to **3279.57**.
+
+**What the round leaves open.** The gaps of the corpus are **3 692**, and the samples of the audit say what they are. The biggest group is the types
+that a macro invocation declares: the AST of *syn* is written `ast_enum_of_structs! { ... }`, and the frontend
+reads no macro. The second group is the absolute path of Rust: `::c_void` names the type of the crate root, and
+the crate root of *libc* hands its types out with a glob (`pub use unix::*;`) that the frontend does not follow.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
