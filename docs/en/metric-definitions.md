@@ -4858,6 +4858,35 @@ The **3 191 gaps** that are gone are the references to the names that the bodies
 
 **What the round leaves open.** The gaps of the corpus are **501**, and the samples of the audit say what they are. The biggest group is the variants of the syntax tree enumerations of *syn*: the AST of *syn* is a tree of enumerations, and the frontend reads the name of a variant - `Expr::Ident` - as the name of a type. The second group is the names that a use declaration binds at the root of the crate: *libc* writes `use {c_long, register_t};`, and the names of such a declaration stand for the names of the crate root. The third group are the types of the standard library that the model of the project does not miss - `Display`, `Debug`, `Cow`, `PhantomData` - and the function pointer types that the reader reads as a name of their own.
 
+**The fifty-ninth round: the names a use declaration binds in Rust.** The corpus is the Rust registry of the round before,
+and the round is about the names that a `use` declaration binds. A `use` declaration binds a name to the thing it names.
+
+**The frontend stopped at the binding.** A path of one segment names a thing in the scope the name is used in, and the lookup
+of the name did not walk up the modules that hold it; the chain of the bindings was not followed, so a name that comes from
+another crate in the end was counted as a gap; and the path a name stands for was thrown away when it named a module of
+another crate. The *libc* crate writes `use {c_long, register_t};` in the module of a platform, and the names of such a
+declaration stand for the names of the crate root: 32 of the 500 samples of the audit were names of that shape.
+
+**The fix** is a path of one segment naming a thing in the scope - the lookup of the name walking up the modules that hold
+it - the chain of the bindings being followed until it ends, a name whose chain ends in a module that is not one of the
+project being a name of another crate and not a gap, and the path a name stands for being written as an absolute path. The
+regression test is RustBindingTest (3 cases); with the fix reverted the cases fail, and with the fix the module is green.
+
+| Measure | Before the fix | After the fix |
+|---|---|---|
+| TYPE type reference | 64 211 / 64 679 = 99.28% | 64 243 / 64 605 = 99.44% |
+| FIELD attribute access | 5 770 / 5 799 = 99.5% | 5 770 / 5 799 = 99.5% |
+| CALL method call | 7 844 / 7 844 = 100.0% | 7 844 / 7 844 = 100.0% |
+| INHERIT inheritance | 647 / 651 = 99.39% | 645 / 649 = 99.38% |
+| GLOBAL global access | 207 / 207 = 100.0% | 207 / 207 = 100.0% |
+| the completeness of the model | 99.37% (79 180 references, 501 unresolved) | 99.5% (79 104 references, 395 unresolved) |
+| the edges of the model | 23 444 | 23 444 |
+| the members of the model | 8 522 | 8 522 |
+
+The **106 gaps** that are gone are the references to the names that a `use` declaration binds: the names of the crate root that a declaration of one segment stands for, and the names that another crate brings in through a chain of bindings. The gaps of the corpus are **395**, and the samples of the audit say what they are. The biggest group is the types of the syntax tree of *syn*: the AST of *syn* is a tree of enumerations, and the macro that declares them writes a marker of its own after the name of every type - `pub struct ExprRange #full { ... }` - and the body of the macro could not be read, so every one of those types was a gap of the model: **285** of the 395 samples. The second group is the function pointer types, that the reader reads as a name of their own - `FnOnce() -> T` is the trait of the prelude, read as a type of the project: **41** samples. Then come the attributes of the types of other crates (**29** samples) and the supertypes of another crate (**4** samples). The findings go from 4 942 to **4 942** and the QDI from 9011.59 to **9008.1**.
+
+**What the round leaves open.** The round leaves the types that a macro declares with a marker of its own - `pub struct ExprRange #full { ... }` - unread, and the function pointer types - `FnOnce() -> T` - read as the names of types of their own. The first is a body that takes a shape of its own, like the body of a `cfg_if!` block, and the second is a name that is written with an argument list after it.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
