@@ -909,7 +909,7 @@ public final class RustFrontend implements SourceFrontend {
             // that module is one of the project.
             return moduleOfSegments(segments, pkg, builder, 0) == null;
         }
-        RustModelBuilder.Bound bound = builder.bindingOf(pkg, name);
+        RustModelBuilder.Bound bound = bindingIn(pkg, name, builder);
         if (bound == null) {
             return false;
         }
@@ -922,6 +922,35 @@ public final class RustFrontend implements SourceFrontend {
         }
         List<String> module = new ArrayList<>(path.subList(0, path.size() - 1));
         return moduleOfSegments(module, pkg, builder, 0) == null;
+    }
+
+    /**
+     * The binding a name stands for, in a module or in one of the modules
+     * that hold it.
+     *
+     * <p>The names of the outer modules are in scope in the inner ones, and
+     * a use declaration binds a name in the module it stands in: the name
+     * is therefore bound by the nearest module that binds it.
+     *
+     * @param pkg     the module the name is used in
+     * @param name    the name
+     * @param builder the builder the model is written with
+     * @return the binding, or null when no module binds the name
+     */
+    private static RustModelBuilder.Bound bindingIn(PackageNode pkg,
+                                                    String name,
+                                                    RustModelBuilder builder) {
+        PackageNode current = pkg;
+        int depth = 0;
+        while (current != null && depth < 32) {
+            RustModelBuilder.Bound bound = builder.bindingOf(current, name);
+            if (bound != null) {
+                return bound;
+            }
+            current = current.parent();
+            depth++;
+        }
+        return null;
     }
 
     /**
@@ -963,7 +992,7 @@ public final class RustFrontend implements SourceFrontend {
                     return found;
                 }
             }
-            if (builder.bindingOf(pkg, segments.get(0)) != null) {
+            if (bindingIn(pkg, segments.get(0), builder) != null) {
                 // The name is bound by a use declaration, and the path
                 // stands for what the declaration names.
                 return null;
@@ -1014,7 +1043,7 @@ public final class RustFrontend implements SourceFrontend {
                                    String name,
                                    int depth,
                                    RustModelBuilder builder) {
-        if (pkg == null || name == null || depth > 8) {
+        if (pkg == null || name == null || depth > 32) {
             return null;
         }
         TypeNode found = null;
@@ -1034,7 +1063,14 @@ public final class RustFrontend implements SourceFrontend {
         }
         RustModelBuilder.Bound bound = builder.bindingOf(pkg, name);
         if (bound == null) {
-            return null;
+            // The name is not bound by this module: the names of the outer
+            // modules are in scope in it, and the one that is the nearest
+            // is the one the name stands for.
+            PackageNode outer = pkg.parent();
+            if (outer == null) {
+                return null;
+            }
+            return resolveNameIn(outer, name, depth + 1, builder);
         }
         List<String> path = segmentsOfPath(bound.path());
         if (path.size() < 2) {
@@ -1077,7 +1113,7 @@ public final class RustFrontend implements SourceFrontend {
         String first = segments.get(0);
         // A name that a use declaration binds stands for what the
         // declaration names, and the path continues from there.
-        RustModelBuilder.Bound bound = builder.bindingOf(current, first);
+        RustModelBuilder.Bound bound = bindingIn(current, first, builder);
         if (bound != null) {
             List<String> tail = new ArrayList<>(segmentsOfPath(bound.path()));
             tail.addAll(segments.subList(1, segments.size()));
@@ -1095,9 +1131,16 @@ public final class RustFrontend implements SourceFrontend {
             return moduleOfSegments(segments.subList(1, segments.size()),
                     current == null ? null : current.parent(), builder, depth + 1);
         }
-        // A module of the module the path stands in, and of the crate
-        // itself.
+        // A module of the module the path stands in, of the outer modules,
+        // and of the crate itself.
         PackageNode found = childNamed(current, first);
+        PackageNode outer = current == null ? null : current.parent();
+        int depthUp = 0;
+        while (found == null && outer != null && depthUp < 32) {
+            found = childNamed(outer, first);
+            outer = outer.parent();
+            depthUp++;
+        }
         if (found == null && current != null) {
             PackageNode root = builder.crateRootOf(current);
             if (root != current) {
