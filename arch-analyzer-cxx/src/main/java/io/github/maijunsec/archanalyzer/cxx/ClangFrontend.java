@@ -150,6 +150,18 @@ public final class ClangFrontend implements SourceFrontend {
     private static final String ANONYMOUS_NAMESPACE = "(anonymous namespace)::";
 
     /**
+     * The keywords that the language writes in front of the name of a type.
+     *
+     * <p>C writes the name of a structure as {@code struct point}, and C++
+     * writes the name of a scoped enumeration as {@code enum class Color}.
+     * The keyword tells which kind of type a name is, and not which type
+     * it is. The longest keyword comes first, for the name of a scoped
+     * enumeration begins with the keyword of an enumeration.
+     */
+    private static final List<String> TYPE_KEYWORDS = List.of(
+            "enum class ", "enum struct ", "class ", "struct ", "union ", "enum ");
+
+    /**
      * The depth at which the walk through an expression stops.
      *
      * <p>Clang wraps the values of an expression in a tree of wrappers, and
@@ -3134,6 +3146,28 @@ public final class ClangFrontend implements SourceFrontend {
     }
 
     /**
+     * The name of a type without the keyword that stands in front of it.
+     *
+     * <p>The model knows a type by its name alone: the keyword that the
+     * language writes in front of the name says which kind of type it is,
+     * and not which type it is. A reference that carries the keyword
+     * names the type that stands behind it, and the name of the keyword
+     * is taken off before the type is looked for.
+     *
+     * @param spelling the name as it was written
+     * @return the name without its keyword
+     */
+    private static String withoutTypeKeyword(String spelling) {
+        String value = spelling.trim();
+        for (String keyword : TYPE_KEYWORDS) {
+            if (value.startsWith(keyword)) {
+                return value.substring(keyword.length()).trim();
+            }
+        }
+        return value;
+    }
+
+    /**
      * The name of a type as it was written, without its qualifiers and its
      * pointer or reference marks, but with the arguments of a template.
      *
@@ -3145,6 +3179,7 @@ public final class ClangFrontend implements SourceFrontend {
         if (value.startsWith("const ")) {
             value = value.substring("const ".length()).trim();
         }
+        value = withoutTypeKeyword(value);
         if (value.startsWith(ANONYMOUS_NAMESPACE)) {
             value = value.substring(ANONYMOUS_NAMESPACE.length()).trim();
         }
@@ -3168,6 +3203,7 @@ public final class ClangFrontend implements SourceFrontend {
         if (value.startsWith("const ")) {
             value = value.substring("const ".length()).trim();
         }
+        value = withoutTypeKeyword(value);
         if (value.startsWith(ANONYMOUS_NAMESPACE)) {
             // The name of an anonymous namespace is not a name that the
             // model knows, so the type is named by the part behind it.
