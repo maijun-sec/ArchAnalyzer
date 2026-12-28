@@ -4748,6 +4748,44 @@ The **1 833 gaps** that are new are the references that the model used to drop: 
 
 **What the round leaves open.** The gaps of the corpus are **48 468**, and the biggest group among them is a kind of type that the frontend does not read: a **type alias** (`type c_int = i32;`) is a type of the project, and the model holds no type for it. The `libc` crate is written that way from top to bottom, and its aliases are the bulk of the gaps that are left.
 
+**The fifty-sixth round: the aliases of Rust.** The corpus is the Rust registry of the round before, and the
+round is about the second name that Rust gives to a type. A declaration of the form `type c_int = i32;`
+declares a name of the project, and every type that is written with that name writes a type of the project.
+The frontend did not read the declaration at all: the name was not in the model, so every reference to it was
+a gap of the model, and the type the name stands for was not a dependency of the model either. The registry
+holds **2 796** alias declarations in the 18 crates of the corpus.
+
+**The fix** is the alias being registered as a type of the project with the kind ALIAS, the type parameters
+it declares being declared, and the type it stands for being recorded as a reference: the edge between the
+alias and the type is a dependency of the project. A value whose type is an alias is a value of the type the
+alias stands for, so a call made on such a value reaches the member of that type. The regression test is
+RustTypeAliasTest (4 cases); with the fix reverted 4 of the 4 fail, and with the fix the module is green.
+
+| Measure | Before the fix | After the fix |
+|---|---|---|
+| TYPE type reference | 1 598 / 50 035 = 3.19% | 10 929 / 50 433 = 21.67% |
+| FIELD attribute access | 2 097 / 2 124 = 98.73% | 2 097 / 2 124 = 98.73% |
+| CALL method call | 5 327 / 5 327 = 100.0% | 5 741 / 5 741 = 100.0% |
+| INHERIT inheritance | 220 / 224 = 98.21% | 244 / 248 = 98.39% |
+| GLOBAL global access | 183 / 183 = 100.0% | 183 / 183 = 100.0% |
+| the completeness of the model | 16.28% (57 893 references, 48 468 unresolved) | 32.68% (58 729 references, 39 535 unresolved) |
+| the edges of the model | 7 348 | 8 438 |
+| the members of the model | 7 327 | 7 362 |
+
+The **8 933 gaps** that are gone are the references to the names that the aliases declare: an alias is a type of
+the project now, and the code that writes the name writes a type of the project. The **1 090 new edges** are
+the dependencies of the aliases on the types they stand for, and the **414 calls that are resolved now** are
+the calls that are made on a value whose type is an alias: they reach the member of the type the alias stands
+for. The types of the model go from 711 to **2 871**, because the aliases are types, and the members go from
+7 327 to **7 362**: the implementations whose owner is an alias had no owner at all before, and their members
+were left out of the model. The findings go from 1 342 to **1 409** and the QDI from 2961.62 to **3259.09: the model holds 2 160 types and 35 members more, and every type and every member of the model is a candidate for the rules.
+
+**What the round leaves open.** The gaps of the corpus are **39 535**, and the samples of the audit say what they are. The biggest group is the
+absolute path of Rust: `::c_int` names the type of the crate root, the frontend reads the path as the name
+alone, and *libc* declares `c_int` in thirteen platform modules, so the name alone cannot tell the types apart.
+The second group is the types that a macro invocation declares: the AST of *syn* is written
+`ast_enum_of_structs! { ... }`, and the frontend reads no macro.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
