@@ -66,6 +66,8 @@ public final class RustModelBuilder {
     private final Set<String> unitStructs = new LinkedHashSet<>();
     /** The packages that hold the root of a crate. */
     private final Set<String> crateRoots = new LinkedHashSet<>();
+    /** The types that the aliases of the project stand for, by the name of the alias. */
+    private final Map<String, String> aliasTargets = new LinkedHashMap<>();
 
     public RustModelBuilder(SystemModel model) {
         this.model = model;
@@ -228,6 +230,33 @@ public final class RustModelBuilder {
             owner.addType(type);
         }
         return type;
+    }
+
+    /**
+     * Declares the type that an alias stands for.
+     *
+     * <p>An alias is a second name of a type: a value whose type is the
+     * alias is a value of the type it stands for, and the members it
+     * carries are the members of that type.
+     *
+     * @param aliasFqn  the qualified name of the alias
+     * @param targetFqn the qualified name of the type it stands for
+     */
+    public void declareAliasTarget(String aliasFqn, String targetFqn) {
+        if (aliasFqn == null || targetFqn == null) {
+            return;
+        }
+        aliasTargets.put(aliasFqn, targetFqn);
+    }
+
+    /**
+     * The type an alias stands for, or null when it stands for none.
+     *
+     * @param aliasFqn the qualified name of the alias
+     * @return the qualified name of the type it stands for
+     */
+    public String aliasTarget(String aliasFqn) {
+        return aliasFqn == null ? null : aliasTargets.get(aliasFqn);
     }
 
     /**

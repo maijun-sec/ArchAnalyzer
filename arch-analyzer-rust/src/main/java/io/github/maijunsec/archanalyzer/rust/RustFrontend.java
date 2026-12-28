@@ -199,6 +199,11 @@ public final class RustFrontend implements SourceFrontend {
             }
         }
 
+        // The types that the aliases of the project stand for.
+        for (AliasType alias : deferred.aliases) {
+            recordAliasTarget(alias, builder);
+        }
+
         // The imports that nothing of the file uses.
         recordUnusedImports(files, builder, deferred);
 
@@ -276,6 +281,7 @@ public final class RustFrontend implements SourceFrontend {
         final List<FieldType> fields = new ArrayList<>();
         final List<Use> uses = new ArrayList<>();
         final List<Binding> bindings = new ArrayList<>();
+        final List<AliasType> aliases = new ArrayList<>();
     }
 
     /** A field, and the type it was written with. */
@@ -294,6 +300,15 @@ public final class RustFrontend implements SourceFrontend {
 
     /** A name that a use declaration binds, and the file that declares it. */
     private record Binding(RustFile file, String name) {
+    }
+
+    /** An alias of a type, and the type it was written for. */
+    private record AliasType(TypeNode type,
+                              PackageNode packageNode,
+                              String name,
+                              String qualifier,
+                              String file,
+                              int line) {
     }
 
     /** The source files under the roots of the request. */
@@ -498,6 +513,11 @@ public final class RustFrontend implements SourceFrontend {
                 registerTypes(file, child, module.item(), builder, deferred);
                 continue;
             }
+            RustParser.TypeAliasContext alias = vis.typeAlias();
+            if (alias != null) {
+                registerTypeAlias(file, pkg, alias, vis.visibility(), builder, deferred);
+                continue;
+            }
             RustParser.Struct_Context struct = vis.struct_();
             if (struct != null) {
                 registerStruct(file, pkg, struct, vis.visibility(), builder, deferred);
@@ -598,6 +618,69 @@ public final class RustFrontend implements SourceFrontend {
                         builder, deferred);
             }
         }
+    }
+
+    /**
+     * Registers an alias of a type.
+     *
+     * <p>An alias is a name of the project that stands for another type:
+     * a declaration of the form {@code type Count = i32;} declares a name,
+     * and the name is a type of the model. The type it stands for is
+     * resolved once every type of the project is known.
+     *
+     * @param file       the file the declaration stands in
+     * @param pkg        the module the declaration stands in
+     * @param alias      the declaration
+     * @param visibility the visibility of the declaration
+     * @param builder    the builder the model is written with
+     * @param deferred   the declarations that are read later
+     */
+    private void registerTypeAlias(RustFile file,
+                                   PackageNode pkg,
+                                   RustParser.TypeAliasContext alias,
+                                   RustParser.VisibilityContext visibility,
+                                   RustModelBuilder builder,
+                                   Deferred deferred) {
+        String name = nameOf(alias.identifier());
+        if (name == null) {
+            return;
+        }
+        TypeNode type = builder.addType(pkg.fqn() + "." + name, name, TypeKind.ALIAS,
+                false, pkg, file.path().toString(),
+                alias.getStart().getLine(), alias.getStop().getLine());
+        type.setExported(isPublic(visibility));
+        builder.declareTypeParameters(pkg, typeParameterNames(alias.genericParams()));
+        RustParser.Type_Context target = alias.type_();
+        if (target != null) {
+            deferred.aliases.add(new AliasType(type, pkg, RustTypeReader.read(target),
+                    RustTypeReader.qualifier(target), file.path().toString(),
+                    target.getStart().getLine()));
+        }
+    }
+
+    /**
+     * Records the type that an alias stands for.
+     *
+     * <p>An alias is a name of the project, and the type it stands for is
+     * the type that the name reaches in the code: the edge between the two
+     * is the dependency of the alias on the type.
+     *
+     * @param alias   the alias
+     * @param builder the builder the model is written with
+     */
+    private void recordAliasTarget(AliasType alias, RustModelBuilder builder) {
+        if (alias.name() == null || RustTypeReader.isPredeclared(alias.name())) {
+            // A type of the language is not a type of the project.
+            return;
+        }
+        TypeNode target = resolveType(alias.name(), alias.qualifier(),
+                alias.packageNode(), builder);
+        if (target == null || target == alias.type()) {
+            return;
+        }
+        builder.countReference(ReferenceKind.TYPE, true);
+        builder.recordReference(alias.type(), target);
+        builder.declareAliasTarget(alias.type().fqn(), target.fqn());
     }
 
     /** Registers a union and its fields. */

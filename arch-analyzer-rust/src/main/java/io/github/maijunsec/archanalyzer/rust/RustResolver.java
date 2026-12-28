@@ -25,6 +25,7 @@ package io.github.maijunsec.archanalyzer.rust;
 import io.github.maijunsec.archanalyzer.core.model.BehaviouralNode;
 import io.github.maijunsec.archanalyzer.core.model.PackageNode;
 import io.github.maijunsec.archanalyzer.core.model.StructuralNode;
+import io.github.maijunsec.archanalyzer.core.model.TypeKind;
 import io.github.maijunsec.archanalyzer.core.model.TypeNode;
 import io.github.maijunsec.archanalyzer.rust.antlr.RustParser;
 import org.antlr.v4.runtime.ParserRuleContext;
@@ -290,7 +291,44 @@ public final class RustResolver {
             // its path.
             return byPath(method, name, arity, argumentTypes);
         }
+        // A value whose type is an alias is a value of the type the alias
+        // stands for, and the call reaches the member of that type.
+        TypeNode target = targetOf(receiver, 0);
+        if (target != null) {
+            BehaviouralNode member = throughType(target, name, arity, true, argumentTypes);
+            if (member != null) {
+                return member;
+            }
+        }
         return throughType(receiver, name, arity, true, argumentTypes);
+    }
+
+    /**
+     * The type an alias stands for, or null when it stands for none.
+     *
+     * <p>An alias may stand for another alias, and the chain is followed
+     * until the type it ends at is found.
+     *
+     * @param type  the alias
+     * @param depth the depth of the walk down the chain
+     * @return the type the alias stands for, or null
+     */
+    private TypeNode targetOf(TypeNode type, int depth) {
+        if (type == null || depth > 8 || type.kind() != TypeKind.ALIAS) {
+            return null;
+        }
+        String target = builder.aliasTarget(type.fqn());
+        if (target == null) {
+            return null;
+        }
+        TypeNode found = typeOf(target);
+        if (found == null) {
+            return null;
+        }
+        // An alias may stand for another alias, and the chain is followed
+        // to the type it ends at.
+        TypeNode end = targetOf(found, depth + 1);
+        return end == null ? found : end;
     }
 
     /**
