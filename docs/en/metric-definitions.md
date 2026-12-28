@@ -4591,6 +4591,38 @@ The **65 gaps** are gone: every one of them was a read of a member that a file o
 
 The **fix** is the access to a member carrying the file that declares it, and a member that a file outside the project declares not being a gap in the model ("isExternalMember", ClangFrontend.java:3510). The regression test is CxxExternalMemberTest (2 cases); with the fix reverted 1 of the 2 fails, and with the fix the module is green.
 
+**The fifty-first round: a read of a local variable was a gap in the model.** The parser reports the name of the function that holds a local variable as the name of the owner of that variable, for the variable belongs to the function. The name of a function is not the name of a type, but when a type of the project is called the same as the function, the read of the local variable was looked for among the attributes of that type and was a gap in the model. The C library of musl holds such pairs: the structure `match` and the function `match` of the file that matches a file name, the structure `statx` and the function `statx` of the file that reads the state of a file, the structure `if_nameindex` and the function of the same name, and the structure `statvfs` and the function of the same name. Every read of a local variable of those functions was a gap in the model: the C library of musl held **83** of them.
+
+The corpus of the round is the **C library of musl** again - the same 1386 files, 1060 translation units and 303 headers - and it was measured twice on the same machine, with the only difference being the state of the fix.
+
+| The whole library | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 821 | **821** |
+| the members of the model | 3 667 | **3 667** |
+| the attributes of the types | 3 319 | **3 319** |
+| the complexity of all the members | 10 662 | **10 662** |
+| the lines of code | 55 671 | **55 671** |
+| the packages of the model | 56 | **56** |
+| edges of the model | 9 378 | **9 378** |
+| the type references | 2 793 | **2 793** |
+| references in total | 16 109 | **16 026** |
+| unresolved | 151 | **68** |
+| completeness | 99.06% | **99.58%** |
+| findings | 1 475 | **1 475** |
+| the exposed state criterion | 64 | **64** |
+| QDI | 2 897.53 | **2 897.53** |
+
+| Kind | With the fix off | With the fix on |
+|---|---|---|
+| TYPE type reference | 2 793 / 2 793 = 100% | 2 793 / 2 793 = 100% |
+| FIELD attribute access | 6 369 / 6 456 = 98.65% | 6 369 / 6 373 = 99.94% |
+| CALL method call | 5 688 / 5 752 = 98.89% | 5 688 / 5 752 = 98.89% |
+| GLOBAL global access | 1 108 / 1 108 = 100% | 1 108 / 1 108 = 100% |
+
+The **83 gaps** are gone: every one of them was a read of a local variable of a function that has the name of a type of the project. The **83 references** that go with them are gone as well, for the read of a local variable is neither a reference that was resolved nor a gap in the model. The types of the model, its edges, its findings and its QDI do not move at all. The analysis takes 309 seconds instead of 292: the reading of a local variable is read on its own now, and the machine was busy with the push of the round before it.
+
+The **fix** is the access to a member keeping the kind of the declaration that holds it, and a variable that a function holds not being an attribute of a type. The regression test is CxxLocalVariableTest (2 cases); with the fix reverted 1 of the 2 fails, and with the fix the module is green.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
