@@ -4399,6 +4399,38 @@ The **5 871 calls** that the frontend used to skip are counted now: the call of 
 
 The **fix** is the translation unit no longer being the owner of a call ("describe", ClangFrontend.java:672) and the calls to the functions that are not members of a type being counted ("linkReferences", ClangFrontend.java:2969). The regression test is CxxFreeFunctionCallTest (3 cases); with the fix reverted all 3 fail, and with the fix the module is green.
 
+**The forty-fifth round: the name of a type of C carries the qualifier that stands in front of it.** C writes the complex type of a floating point type as "_Complex double" and the imaginary type of one as "_Imaginary float". The qualifier says which kind of type a name is, and not which type it is, and the model knows a type by its name alone. The frontend took the name of the type as it was written, cut it at the first space, and looked the type up under the name "_Complex" - a name that no type carries. Every reference to a complex value was a gap in the model, and the C library of musl held **112** of them.
+
+The corpus of the round is the **C library of musl** again - the same 1386 files, 1060 translation units and 303 headers - and it was measured twice on the same machine, with the only difference being the state of the fix.
+
+| The whole library | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 845 | **845** |
+| the members of the model | 3 667 | **3 667** |
+| the attributes of the types | 3 319 | **3 319** |
+| the complexity of all the members | 10 662 | **10 662** |
+| the lines of code | 55 671 | **55 671** |
+| the packages of the model | 56 | **56** |
+| edges of the model | 8 981 | **8 981** |
+| the type references | 3 149 | **3 037** |
+| references in total | 16 678 | **16 566** |
+| unresolved | 1 743 | **1 631** |
+| completeness | 89.55% | **90.15%** |
+| findings | 1 466 | **1 466** |
+| the exposed state criterion | 64 | **64** |
+| QDI | 2 868.61 | **2 868.61** |
+
+| Kind | With the fix off | With the fix on |
+|---|---|---|
+| TYPE type reference | 2 739 / 3 149 = 86.98% | 2 739 / 3 037 = 90.19% |
+| FIELD attribute access | 5 577 / 6 521 = 85.52% | 5 577 / 6 521 = 85.52% |
+| CALL method call | 5 511 / 5 900 = 93.41% | 5 511 / 5 900 = 93.41% |
+| GLOBAL global access | 1 108 / 1 108 = 100% | 1 108 / 1 108 = 100% |
+
+The **112 references** that the frontend used to miss are counted now: the qualifier is not part of the name of a type, and the type that a complex value holds is the type that the qualifier stands in front of. The **edges** stay at **8 981** and the **findings** stay at **1 466**: the types that were missing are the standard types of C, and the model holds them already - what was missing was the reference that names them. The **gaps** go from 1 743 to **1 631** and the **completeness** of the model goes from 89.55% to **90.15%**.
+
+The **fix** is the qualifier being taken off the name of a type before the type is looked for ("withoutTypeQualifier", ClangFrontend.java:3245). The regression test is CxxComplexTypeTest (1 case); with the fix reverted it fails, and with the fix the module is green.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
