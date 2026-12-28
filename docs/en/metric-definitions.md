@@ -4559,6 +4559,38 @@ The **59 gaps** are gone: every one of them was a read of a member of an aggrega
 
 The **fix** is the name of an aggregate without a name not depending on the path the build reached the file by ("canonicalAggregateName", ClangFrontend.java:2699): the file is named by the path that names it everywhere else, and the aggregate by the position it stands at. The regression test is CxxAggregateNameTest (3 cases); with the fix reverted 2 of the 3 fail, and with the fix the module is green.
 
+**The fiftieth round: a member that a library outside the project declares was a gap in the model.** A header of a project may name a type whose declaration lies in a file outside of the project: the header of the library that the project builds against. The model holds the type, for a file of the project names it, but it does not hold the members of that type, for the file that declares them is not one of the files of the project. The C library of musl is read that way: `struct timespec` is declared in a header of the library that the corpus does not contain, and a header of the corpus names it without declaring it, so the model holds a `timespec` that has no members at all. Every read of `tv_sec` or of `tv_nsec` was then a gap in the model: the C library of musl held **65** of them.
+
+The corpus of the round is the **C library of musl** again - the same 1386 files, 1060 translation units and 303 headers - and it was measured twice on the same machine, with the only difference being the state of the fix.
+
+| The whole library | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 821 | **821** |
+| the members of the model | 3 667 | **3 667** |
+| the attributes of the types | 3 319 | **3 319** |
+| the complexity of all the members | 10 662 | **10 662** |
+| the lines of code | 55 671 | **55 671** |
+| the packages of the model | 56 | **56** |
+| edges of the model | 9 378 | **9 378** |
+| the type references | 2 793 | **2 793** |
+| references in total | 16 174 | **16 109** |
+| unresolved | 216 | **151** |
+| completeness | 98.66% | **99.06%** |
+| findings | 1 475 | **1 475** |
+| the exposed state criterion | 64 | **64** |
+| QDI | 2 897.53 | **2 897.53** |
+
+| Kind | With the fix off | With the fix on |
+|---|---|---|
+| TYPE type reference | 2 793 / 2 793 = 100% | 2 793 / 2 793 = 100% |
+| FIELD attribute access | 6 369 / 6 521 = 96.76% | 6 369 / 6 456 = 98.65% |
+| CALL method call | 5 688 / 5 752 = 98.89% | 5 688 / 5 752 = 98.89% |
+| GLOBAL global access | 1 108 / 1 108 = 100% | 1 108 / 1 108 = 100% |
+
+The **65 gaps** are gone: every one of them was a read of a member that a file outside the project declares. The **65 references** that go with them are gone as well, for the read of a member of a library is neither a reference that was resolved nor a gap in the model. The types of the model, its edges, its findings and its QDI do not move at all, and the analysis takes 292 seconds as before.
+
+The **fix** is the access to a member carrying the file that declares it, and a member that a file outside the project declares not being a gap in the model ("isExternalMember", ClangFrontend.java:3510). The regression test is CxxExternalMemberTest (2 cases); with the fix reverted 1 of the 2 fails, and with the fix the module is green.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
