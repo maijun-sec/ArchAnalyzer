@@ -4431,6 +4431,38 @@ The **112 references** that the frontend used to miss are counted now: the quali
 
 The **fix** is the qualifier being taken off the name of a type before the type is looked for ("withoutTypeQualifier", ClangFrontend.java:3245). The regression test is CxxComplexTypeTest (1 case); with the fix reverted it fails, and with the fix the module is green.
 
+**The forty-sixth round: the name that a type of C is written under may be another name for a type.** C writes "wint_t" for "unsigned int", "pid_t" for "int" and "Point" for "struct point". The name that stands in front of a type is not a type of its own: the type behind it is the one that the model knows. The frontend took the name as it was written and looked the type up under it, so every name that stands for another type was looked for under a name that no type carries. The type that a member returns is the type that the model reads as its return type, so every such member left the model without one, and every reference to such a name was a gap in the model.
+
+The corpus of the round is the **C library of musl** again - the same 1386 files, 1060 translation units and 303 headers - and it was measured twice on the same machine, with the only difference being the state of the fix.
+
+| The whole library | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 845 | **845** |
+| the members of the model | 3 667 | **3 667** |
+| the attributes of the types | 3 319 | **3 319** |
+| the complexity of all the members | 10 662 | **10 662** |
+| the lines of code | 55 671 | **55 671** |
+| the packages of the model | 56 | **56** |
+| edges of the model | 8 981 | **8 981** |
+| the type references | 3 037 | **2 897** |
+| references in total | 16 566 | **16 426** |
+| unresolved | 1 631 | **1 437** |
+| completeness | 90.15% | **91.25%** |
+| findings | 1 466 | **1 466** |
+| the exposed state criterion | 64 | **64** |
+| QDI | 2 868.61 | **2 868.61** |
+
+| Kind | With the fix off | With the fix on |
+|---|---|---|
+| TYPE type reference | 2 739 / 3 037 = 90.19% | 2 793 / 2 897 = 96.41% |
+| FIELD attribute access | 5 577 / 6 521 = 85.52% | 5 577 / 6 521 = 85.52% |
+| CALL method call | 5 511 / 5 900 = 93.41% | 5 511 / 5 900 = 93.41% |
+| GLOBAL global access | 1 108 / 1 108 = 100% | 1 108 / 1 108 = 100% |
+
+The **194 gaps** are gone, and the two kinds of name that stood for another type are told apart. **54** of them name a type of the project - "Point" stands for "struct point" - and the reference finds that type now. **140** of them name a type of the library that the project builds against - "wint_t" stands for "unsigned int" - and the frontend does not look for those among the types of the project, so they are neither references of the model nor gaps in it: the references in total go from 16 566 to **16 426**. The **edges** stay at **8 981** and the **findings** stay at **1 466**: the types that the names stand for are the types that the model held already, and the coupling of the project does not move.
+
+The **fix** is the type that a member returns being the type that the name stands for ("resultTypeSpellingOf", ClangFrontend.java:876). The regression test is CxxTypedefTest (2 cases); with the fix reverted both fail, and with the fix the module is green.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
