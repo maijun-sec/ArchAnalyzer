@@ -405,6 +405,22 @@ java -cp $cp io.github.maijunsec.archanalyzer.core.cli.Main analyze `
 这个库是用一份写着构建的 include 路径的编译数据库读的：C 的库的头文件是靠着构建的标志找到的，
 而不是靠着目录的布局。一处缺口也没有了：15,962 次引用全都落到了模型里的实体上。
 
+**Rust 工程的容量**（Rust 注册表里的 18 个 crate，取自 static.crates.io —— libc、syn、serde、regex、clap、
+itertools、quote、toml、memchr、log、bitflags、anyhow、smallvec、once_cell、heck、thiserror 与 futures ——
+544 个文件、258 488 行源码）：
+
+| 指标 | 值 |
+|---|---|
+| 语料规模 | 18 个 crate / 544 个文件 / 258 488 行源码 |
+| 模型规模 | 715 个包 / 711 个类型 / 5,413 个方法 / 1,884 个自由函数 / 56,087 行代码 |
+| 分析耗时 | 239 秒（仅分析，`-Xmx6g`，JDK 25.0.2），约 0.44 秒一个文件 |
+| 模型完整度 | 16.34%（55,745 个引用，46,635 个未解析） |
+| 检出缺陷 | 1,341 条，覆盖 30 种坏味道 |
+| QDI | 2942.80，每千行 52.47 条 |
+
+这些 crate 不用构建就能读：Rust 的前端读每个文件的源码，并跟着 `use` 声明绑定的名字走。完整度很低，
+原因是一种前端还不读的类型：类型别名（`type c_int = i32;`）也是工程的一个类型，而模型没有为它持有任何类型。
+
 **系统的调用索引。** 有五个度量问的是同一个关于整个系统的问题：调用这个类型的成员的成员有多少、
 调用这个类型的类型有多少、这个类型里没人调用的成员有多少、这个类型耦合了多少个类型、以及调用这个
 成员的调用点有多少（`AFFECTED_CALLERS`、`CLIENT_CLASSES`、`UNUSED_MEMBERS`、`CBO`、`CALLERS`）。它们

@@ -429,6 +429,24 @@ The library is read with a compile database that names the include paths of the 
 library are reached through the flags of the build and not through the layout of the directories. No
 reference is left: every one of the 15 962 lands on an entity of the model.
 
+**The capacity on a Rust project** (18 crates of the Rust registry, taken from static.crates.io - libc, syn,
+serde, regex, clap, itertools, quote, toml, memchr, log, bitflags, anyhow, smallvec, once_cell, heck,
+thiserror and futures - 544 files and 258 488 lines of source):
+
+| Measure | Value |
+|---|---|
+| the size of the corpus | 18 crates / 544 files / 258 488 lines of source |
+| the size of the model | 715 packages / 711 types / 5 413 methods / 1 884 free functions / 56 087 lines of code |
+| the time of the analysis | 239 seconds for the analysis alone (`-Xmx6g`, JDK 25.0.2), about 0.44 seconds per file |
+| the completeness of the model | 16.34% (55 745 references, 46 635 unresolved) |
+| the defects found | 1 341, covering 30 kinds of code smell |
+| the QDI | 2 942.80, 52.47 per thousand lines |
+
+The crates are read without a build: the frontend of Rust reads the source of every file and follows the names
+that the `use` declarations bind. The completeness is low, and the reason is a kind of type that the frontend
+does not read yet: a type alias (`type c_int = i32;`) is a type of the project, and the model holds no type for
+it.
+
 **The call index of the system.** Five measures ask the same question of the whole system: how many
 members call a member of this type, how many types call this type, how many members of this type
 nobody calls, how many types this type is coupled to, and how many places call this member

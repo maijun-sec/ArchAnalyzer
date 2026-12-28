@@ -4689,6 +4689,44 @@ The **4 gaps** are gone: every one of them was the read of an attribute whose ow
 
 **The fix** is the owner of an attribute being looked up by the place where it is declared, with the name of the owner as the fallback, and the path of a file being written in one way before it is used as a key. The regression test is CxxRenamedDeclarationTest (2 cases); with the fix reverted 1 of the 2 fails, and with the fix the module is green.
 
+**The fifty-fourth round: the Rust registry.** The corpus of the round is new: **18 crates of the Rust registry**, taken from static.crates.io (libc, syn, serde, regex, clap, itertools, quote, toml, memchr, log, bitflags, anyhow, smallvec, once_cell, heck, thiserror and futures - 544 files and 258 488 lines of source). The frontend of Rust reads the source of every file and follows the names that the `use` declarations bind; there is no build to run and no compilation database to read.
+
+**The name that a declaration writes was a gap in the model.** The frontend looked for the type that a name names among the types of the project, and the names that the source itself declares were not among them: the type parameter of a function and the type parameter of an implementation were not declared at all, and every mention of one was a gap. The names that a `use` declaration brings in from another module were gaps as well, and so were the types that are written with a module the project does not hold (`std::fmt::Formatter`). The corpus held **50 608** gaps, and **3 973** of them were of this kind.
+
+**A blanket implementation was another type's member.** A name that the model does not hold was looked for by its name alone, and an implementation of a type parameter (`impl<T> Trait for T`) found a type named `T` in another crate: the members of the implementation were hung on a type of another crate, and **36** of them were in the wrong place. The members of such an implementation belong to no type, and they are the functions of the module that implements them.
+
+The same corpus was measured twice on the same machine, with the only difference being the state of the fix.
+
+| The whole corpus | With the fix off | With the fix on |
+|---|---|---|
+| the packages of the model | 715 | **715** |
+| the types of the model | 711 | **711** |
+| the methods of the model | 5 388 | **5 413** |
+| the free functions of the model | 1 813 | **1 884** |
+| the lines of code | 55 952 | **56 087** |
+| the complexity of all the members | 9 972 | **9 999** |
+| the calls of the model | 13 014 | **13 057** |
+| edges of the model | 6 756 | **7 053** |
+| references in total | 59 016 | **55 745** |
+| unresolved | 50 608 | **46 635** |
+| completeness | 14.25% | **16.34%** |
+| findings | 1 343 | **1 341** |
+| QDI | 2 988.73 | **2 942.80** |
+
+| Kind | With the fix off | With the fix on |
+|---|---|---|
+| TYPE type reference | 1 589 / 52 030 = 3.05% | 1 454 / 47 922 = 3.03% |
+| FIELD attribute access | 2 056 / 2 083 = 98.70% | 2 056 / 2 083 = 98.70% |
+| CALL method call | 4 326 / 4 326 = 100% | 5 198 / 5 198 = 100% |
+| INHERIT inheritance | 256 / 396 = 64.65% | 221 / 361 = 61.22% |
+| GLOBAL global access | 181 / 181 = 100% | 181 / 181 = 100% |
+
+The **3 973 gaps** are gone: every one of them was the mention of a name that the source declares itself or a name that the source brings in from elsewhere. The **3 271 references** that go with them are gone as well, for a name of that kind is neither a reference that was resolved nor a gap in the model. The **450 calls** that are new are the calls of the members of the blanket implementations, which the model holds as the functions of their module now, and the **36 members** that were hung on a type of another crate are in the right place. The findings go from 1 343 to **1 341** and the QDI from 2 988.73 to **2 942.80**, for the members that were counted in the wrong place are counted in the right one now.
+
+The **fix** is the type parameters of a function and of an implementation being declared, the names that a `use` declaration binds and the types that are written with a module the project does not hold not being gaps, and the members of an implementation of a type parameter belonging to the module. The regression test is RustOutsideTypeTest (2 cases); with the fix reverted 1 of the 2 fails, and with the fix the module is green.
+
+**What the round leaves open.** The completeness of the model of the corpus is **16.34%**, and the reason is a kind of type that the frontend does not read: a **type alias** (`type c_int = i32;`) is a type of the project, and the model holds no type for it. The `libc` crate is written that way from top to bottom, and its aliases are the bulk of the gaps that are left.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
