@@ -436,17 +436,13 @@ thiserror and futures - 544 files and 258 488 lines of source):
 | Measure | Value |
 |---|---|
 | the size of the corpus | 18 crates / 544 files / 258 488 lines of source |
-| the size of the model | 715 packages / 2 871 types / 5 486 methods / 1 884 free functions / 56 621 lines of code |
-| the time of the analysis | 130 seconds for the analysis alone (`-Xmx6g`, JDK 25.0.2), about 0.24 seconds per file |
-| the completeness of the model | 93.74% (59 007 references, 3 692 unresolved) |
-| the defects found | 1 420, covering 29 kinds of code smell |
-| the QDI | 3279.57, 57.92 per thousand lines |
+| the size of the model | 715 packages / 5 532 types / 6 638 methods / 1 884 free functions / 67 733 lines of code |
+| the time of the analysis | 247 seconds for the analysis alone (`-Xmx6g`, JDK 25.0.2), about 0.45 seconds per file |
+| the completeness of the model | 99.37% (79 180 references, 501 unresolved) |
+| the defects found | 4 942, covering 31 kinds of code smell |
+| the QDI | 9011.59, 133.05 per thousand lines |
 
-The crates are read without a build: the frontend of Rust reads the source of every file, follows the names that
-the `use` declarations bind, reads the type aliases (`type c_int = i32;`) as the types they are, and follows the
-modules that hold a name when the name is used in a module of the crate. The completeness is 93.74% of the
-references, and the gaps that are left are the types that a macro invocation declares and the names that the crate
-root hands out with a glob.
+The crates are read without a build: the frontend of Rust reads the source of every file, follows the names that the `use` declarations bind, reads the type aliases (`type c_int = i32;`) as the types they are, reads the declarations that the body of a macro invocation holds, and follows the modules that hold a name when the name is used in a module of the crate. The completeness is 99.37% of the references, and the gaps that are left are the variants of the enumerations and the names that a use declaration binds at the root of the crate.
 
 **The call index of the system.** Five measures ask the same question of the whole system: how many
 members call a member of this type, how many types call this type, how many members of this type

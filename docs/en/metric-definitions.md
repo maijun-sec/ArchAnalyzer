@@ -4825,6 +4825,39 @@ that a macro invocation declares: the AST of *syn* is written `ast_enum_of_struc
 reads no macro. The second group is the absolute path of Rust: `::c_void` names the type of the crate root, and
 the crate root of *libc* hands its types out with a glob (`pub use unix::*;`) that the frontend does not follow.
 
+**The fifty-eighth round: the declarations a macro block holds in Rust.** The corpus is the Rust registry of the round before,
+and the round is about the declarations a module holds in another place than the module itself. Rust writes a declaration
+in two ways: outside of a macro, and inside the body of a macro invocation.
+
+**The frontend read no macro at all**, and a glob import handed out no name. The body of an invocation may hold the
+declarations of the module that holds it - the *libc* crate writes its platform modules and the re-exports of their
+names in the body of a `cfg_if!` block, and *syn* writes the types of its syntax tree in the body of a macro - and
+363 of the 500 samples of the audit were the types that the macros of *syn* declare. The crate root of *libc* holds the
+names of its platform modules only through a glob, and writes `::c_void` and `::FILE` in the modules of the platform:
+80 of the 500 samples were names of that shape.
+
+**The fix** is the body of a macro invocation being read with the grammar of the language - the items it holds are the
+declarations of the module that holds the invocation, and the body of a block that takes a shape of its own holds a
+block for every platform, and the blocks are read one by one - and a glob import handing out the names of the module it
+names, every name being bound in the module that holds the import and standing for the thing it stands for in the
+module that declares it. The regression test is RustGlobTest (2 cases); with the fix reverted the cases fail, and with
+the fix the module is green.
+
+| Measure | Before the fix | After the fix |
+|---|---|---|
+| TYPE type reference | 47 112 / 50 773 = 92.79% | 64 211 / 64 679 = 99.28% |
+| FIELD attribute access | 2 099 / 2 126 = 98.73% | 5 770 / 5 799 = 99.5% |
+| CALL method call | 5 674 / 5 674 = 100.0% | 7 844 / 7 844 = 100.0% |
+| INHERIT inheritance | 247 / 251 = 98.41% | 647 / 651 = 99.39% |
+| GLOBAL global access | 183 / 183 = 100.0% | 207 / 207 = 100.0% |
+| the completeness of the model | 93.74% (59 007 references, 3 692 unresolved) | 99.37% (79 180 references, 501 unresolved) |
+| the edges of the model | 9 322 | 23 444 |
+| the members of the model | 7 370 | 8 522 |
+
+The **3 191 gaps** that are gone are the references to the names that the bodies of the macro invocations hold: the types that the macros of *syn* declare, and the names that the platform modules of *libc* hand out with a glob. The **14 122 new edges** are the dependencies of those names, and the types of the model go from 2 871 to **5 532** - the bodies declare 2 661 types that the model did not hold, and 1 152 members. The references in total go from 59 007 to **79 180**, the type references that are resolved from 47 112 to **64 211**, and the calls that are resolved from 5 674 to **7 844**. The findings go from 1 420 to **4 942**: the rules see the members of a crate that the model did not hold at all. The findings go from 1 420 to **4 942** and the QDI from 3279.57 to **9011.59**.
+
+**What the round leaves open.** The gaps of the corpus are **501**, and the samples of the audit say what they are. The biggest group is the variants of the syntax tree enumerations of *syn*: the AST of *syn* is a tree of enumerations, and the frontend reads the name of a variant - `Expr::Ident` - as the name of a type. The second group is the names that a use declaration binds at the root of the crate: *libc* writes `use {c_long, register_t};`, and the names of such a declaration stand for the names of the crate root. The third group are the types of the standard library that the model of the project does not miss - `Display`, `Debug`, `Cow`, `PhantomData` - and the function pointer types that the reader reads as a name of their own.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
