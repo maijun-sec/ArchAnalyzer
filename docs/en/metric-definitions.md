@@ -4495,6 +4495,38 @@ The **910 gaps** are gone: **733** of them were attribute accesses and **177** o
 
 The **fix** is the model being built in two passes ("parse", ClangFrontend.java:394): every type and every member of every file is registered first, and the references are linked afterwards. The regression test is CxxHeaderFieldTest (3 cases); with the fix reverted one of the 3 fails, and with the fix the module is green.
 
+**The forty-eighth round: a name that the compiler provides was a gap in the model.** The compiler builds a number of functions into the program, and it gives them a name that begins with "__builtin_": "__builtin_va_start" and "__builtin_expect" among them. No file of a project declares them, and the parser reports them at the place where they are used, as if the file that used them had declared them. The type that carries the arguments of a function that is written with a variable number of them belongs to the compiler as well, and no file declares it at all: the parser names it "struct __va_list_tag[1]" and the model looks for a type under that name. The frontend looked for both of them among the names of the project, found nothing, and called every such reference a gap: the C library of musl held **148** calls and **104** type references of this kind, and **252** of the **527** gaps it had were of this kind.
+
+The corpus of the round is the **C library of musl** again - the same 1386 files, 1060 translation units and 303 headers - and it was measured twice on the same machine, with the only difference being the state of the fix.
+
+| The whole library | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 845 | **845** |
+| the members of the model | 3 667 | **3 667** |
+| the attributes of the types | 3 319 | **3 319** |
+| the complexity of all the members | 10 662 | **10 662** |
+| the lines of code | 55 671 | **55 671** |
+| the packages of the model | 56 | **56** |
+| edges of the model | 9 340 | **9 340** |
+| the type references | 2 897 | **2 793** |
+| references in total | 16 426 | **16 174** |
+| unresolved | 527 | **275** |
+| completeness | 96.79% | **98.30%** |
+| findings | 1 478 | **1 478** |
+| the exposed state criterion | 64 | **64** |
+| QDI | 2 903.79 | **2 903.79** |
+
+| Kind | With the fix off | With the fix on |
+|---|---|---|
+| TYPE type reference | 2 793 / 2 897 = 96.41% | 2 793 / 2 793 = 100% |
+| FIELD attribute access | 6 310 / 6 521 = 96.76% | 6 310 / 6 521 = 96.76% |
+| CALL method call | 5 688 / 5 900 = 96.41% | 5 688 / 5 752 = 98.89% |
+| GLOBAL global access | 1 108 / 1 108 = 100% | 1 108 / 1 108 = 100% |
+
+The **252 gaps** are gone: **148** of them were calls to the functions of the compiler and **104** of them were references to the types of the compiler. The references of the compiler are not counted at all now: they are neither resolved nor unresolved, for the model of a project does not hold them and never will. The **edges** stay at **9 340**: a call into the compiler carries no relation of the model, and the **1 478 findings** and the **QDI of 2 903.79** stay as they were. The analysis takes 288 seconds instead of 291.
+
+The **fix** is a call to a function whose name begins with "__builtin_" being a call into the compiler ("isCompilerFunction", ClangFrontend.java:3388), and a type that no file declares being a type of the language or of the compiler ("isExternalTypeReference", ClangFrontend.java:3409). The regression test is CxxCompilerBuiltinTest (3 cases); with the fix reverted 2 of the 3 fail, and with the fix the module is green.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
