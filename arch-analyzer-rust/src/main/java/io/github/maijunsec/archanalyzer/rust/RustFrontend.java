@@ -941,13 +941,54 @@ public final class RustFrontend implements SourceFrontend {
         }
         // The name is bound by a use declaration: it stands for a type of
         // another crate or of the standard library when the module the
-        // declaration names is not one of the project.
-        List<String> path = segmentsOfPath(bound.path());
-        if (path.size() < 2) {
+        // declaration names is not one of the project, and when the name
+        // it is bound to in that module comes from elsewhere in turn.
+        return comesFromElsewhere(bound, pkg, builder, 0);
+    }
+
+    /**
+     * Whether a name that a use declaration binds comes from another crate.
+     *
+     * <p>The name a use declaration binds stands for the name of the module
+     * it names, and that module may bind the name in turn: the name then
+     * stands for the name the module binds, and the chain of the bindings
+     * is followed until it ends. A name whose chain ends in a module that
+     * is not one of the project is a name of another crate or of the
+     * standard library.
+     *
+     * @param bound   the binding of the name
+     * @param pkg     the module the name is used in
+     * @param builder the builder the model is written with
+     * @param depth   the depth of the chain
+     * @return whether the name comes from another crate
+     */
+    private static boolean comesFromElsewhere(RustModelBuilder.Bound bound,
+                                              PackageNode pkg,
+                                              RustModelBuilder builder,
+                                              int depth) {
+        if (depth > 32) {
             return false;
         }
+        List<String> path = segmentsOfPath(bound.path());
+        if (path.size() < 2) {
+            // The name stands for the thing itself.
+            return false;
+        }
+        String last = path.get(path.size() - 1);
         List<String> module = new ArrayList<>(path.subList(0, path.size() - 1));
-        return moduleOfSegments(module, pkg, builder, 0) == null;
+        PackageNode owner = moduleOfSegments(module, pkg, builder, 0);
+        if (owner == null) {
+            // The module the name comes from is not one of the project.
+            return true;
+        }
+        // The module is one of the project: the name may be bound in it in
+        // turn, and the name it is bound to may come from elsewhere.
+        RustModelBuilder.Bound again = builder.bindingOf(owner, last);
+        if (again == null) {
+            // The module declares the name itself.
+            return false;
+        }
+        return comesFromElsewhere(again, owner, builder, depth + 1);
     }
 
     /**
@@ -1100,9 +1141,14 @@ public final class RustFrontend implements SourceFrontend {
         }
         List<String> path = segmentsOfPath(bound.path());
         if (path.size() < 2) {
-            // The name stands for the thing itself and not for a type of
-            // a module.
-            return null;
+            // The name stands for the thing itself: it is the name of the
+            // module it is used in, or the name of one of the modules
+            // above it.
+            PackageNode outer = pkg.parent();
+            if (outer == null) {
+                return null;
+            }
+            return resolveNameIn(outer, name, depth + 1, builder);
         }
         List<String> module = new ArrayList<>(path.subList(0, path.size() - 1));
         PackageNode owner = moduleOfSegments(module, pkg, builder, depth + 1);
@@ -2744,28 +2790,45 @@ public final class RustFrontend implements SourceFrontend {
      * from the root of the crate, so that it stands for the same thing
      * wherever it is read.
      *
+     * <p>A path that names a module of another crate keeps the module it
+     * names, and the name it stands for then comes from that crate: the
+     * name is not a name of the project.
+     *
      * @param path    the path as it was written
      * @param context the module the path stands in
      * @param builder the builder the model is written with
-     * @return the path of the thing the name stands for, or null when it
-     *         stands for a thing of another crate
+     * @return the path of the thing the name stands for
      */
     private static String absoluteOf(String path,
                                      PackageNode context,
                                      RustModelBuilder builder) {
         List<String> segments = segmentsOfPath(path);
-        if (segments.size() < 2) {
-            // The name stands for the thing itself and not for a type of
-            // a module.
+        if (segments.isEmpty()) {
             return null;
         }
-        List<String> module = new ArrayList<>(segments.subList(0, segments.size() - 1));
-        PackageNode owner = moduleOfSegments(module, context, builder, 0);
-        if (owner == null) {
-            // The path names a module of another crate.
-            return null;
+        if (segments.size() == 1) {
+            // The name stands for the thing itself: it is the name of the
+            // scope it is used in.
+            return path;
         }
-        return pathOf(owner, builder) + "::" + segments.get(segments.size() - 1);
+        String prefix = pathOf(context, builder);
+        if (segments.get(0).equals("self")) {
+            // The path stands in the module that holds it.
+            return prefix + "::" + String.join("::", segments.subList(1, segments.size()));
+        }
+        if (segments.get(0).equals("crate")) {
+            // The path is already written from the root of the crate.
+            return path;
+        }
+        if (segments.get(0).equals("super")) {
+            PackageNode outer = context == null ? null : context.parent();
+            if (outer == null) {
+                return path;
+            }
+            return pathOf(outer, builder) + "::"
+                    + String.join("::", segments.subList(1, segments.size()));
+        }
+        return prefix + "::" + path;
     }
 
     /**
