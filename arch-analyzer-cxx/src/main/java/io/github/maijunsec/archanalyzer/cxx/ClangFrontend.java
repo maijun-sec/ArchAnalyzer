@@ -3054,6 +3054,13 @@ public final class ClangFrontend implements SourceFrontend {
             if (method == null) {
                 continue;
             }
+            if (!METHOD_KINDS.contains(call.targetKind())) {
+                // The callee is not a function: it is a variable, a
+                // parameter or a member that holds a pointer to one. The
+                // call goes through that pointer, and it names no member of
+                // the project.
+                continue;
+            }
             TypeNode ownerType = resolveOwner(call.targetOwner(), typesByFqn, typesBySimpleName);
             String ownerFqn = ownerType != null ? ownerType.fqn()
                     : (call.targetOwner() == null || call.targetOwner().isBlank()
