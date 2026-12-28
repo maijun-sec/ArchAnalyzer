@@ -1130,7 +1130,7 @@ public final class ClangFrontend implements SourceFrontend {
      * <p>The line is the line the reference stands on.
      */
     private record Access(String methodId, String memberSpelling, String memberOwner,
-                          int referencedKind, int line) {
+                          int referencedKind, int line, String referencedFilePath) {
     }
 
     /**
@@ -1431,7 +1431,7 @@ public final class ClangFrontend implements SourceFrontend {
                 if (owner != null) {
                     unit.accesses.add(new Access(owner, info.referencedSpelling(),
                             info.referencedParentSpelling(), info.referencedKind(),
-                            info.startLine()));
+                            info.startLine(), info.referencedFilePath()));
                 }
             } else if (info.kind() == CursorKind.DECL_REF_EXPR
                     && info.referencedSpelling() != null
@@ -1446,7 +1446,7 @@ public final class ClangFrontend implements SourceFrontend {
                 if (owner != null) {
                     unit.accesses.add(new Access(owner, info.referencedSpelling(),
                             info.referencedParentSpelling(), info.referencedKind(),
-                            info.startLine()));
+                            info.startLine(), info.referencedFilePath()));
                 }
             }
         }
@@ -3216,7 +3216,12 @@ public final class ClangFrontend implements SourceFrontend {
             }
             if (bound) {
                 builder.countReference(ReferenceKind.FIELD, true);
-            } else {
+            } else if (!isExternalMember(access.referencedFilePath(), unit.scope)) {
+                // A member that a file outside the project declares belongs
+                // to a library that the project builds against. The model
+                // does not hold it, and that is not a gap in the model: the
+                // file that declares it is not one of the files of the
+                // project.
                 builder.countUnresolved(ReferenceKind.FIELD,
                         fileOf(unit, access.methodId()),
                         access.line(),
@@ -3482,6 +3487,31 @@ public final class ClangFrontend implements SourceFrontend {
             return true;
         }
         return isExternalDeclaration(filePath, name, scope);
+    }
+
+    /**
+     * Whether a member that the model does not hold belongs to the outside
+     * world.
+     *
+     * <p>A member that a file outside the project declares belongs to a
+     * library that the project builds against. The model does not hold it,
+     * and that is not a gap in it: the file that declares it is not one of
+     * the files of the project. A member that a file of the project declares
+     * and the model does not hold is a gap in the model, and the file that
+     * declares it is what tells the two apart.
+     *
+     * <p>A member whose file is not known cannot be shown to belong to the
+     * outside world, and the model is still expected to hold it.
+     *
+     * @param filePath the file that declares the member
+     * @param scope    the scope of the analysis
+     * @return true when the member is not one of the members of the project
+     */
+    private boolean isExternalMember(String filePath, ProjectScope scope) {
+        if (filePath == null || filePath.isBlank()) {
+            return false;
+        }
+        return !scope.contains(filePath);
     }
 
     /**
