@@ -3214,6 +3214,7 @@ public final class ClangFrontend implements SourceFrontend {
         if (value.startsWith("const ")) {
             value = value.substring("const ".length()).trim();
         }
+        value = withoutTypeQualifier(value);
         value = withoutTypeKeyword(value);
         if (value.startsWith(ANONYMOUS_NAMESPACE)) {
             value = value.substring(ANONYMOUS_NAMESPACE.length()).trim();
@@ -3230,6 +3231,27 @@ public final class ClangFrontend implements SourceFrontend {
     }
 
     /**
+     * The name of a type without the qualifier that C puts in front of it.
+     *
+     * <p>C writes the complex type of a floating point type as
+     * {@code _Complex double}, and the imaginary type of one as
+     * {@code _Imaginary float}. The qualifier says which kind of type the
+     * name is, and not which type it is. The model knows a type by its name
+     * alone, so the qualifier is not part of the name that is looked for.
+     *
+     * @param value the name of the type as it was written
+     * @return the name of the type that the qualifier stands in front of
+     */
+    private static String withoutTypeQualifier(String value) {
+        for (String qualifier : List.of("_Complex ", "_Imaginary ")) {
+            if (value.startsWith(qualifier)) {
+                return value.substring(qualifier.length()).trim();
+            }
+        }
+        return value;
+    }
+
+    /**
      * The bare name of a type, without its qualifiers, its template arguments
      * and its pointer or reference marks.
      */
@@ -3238,6 +3260,7 @@ public final class ClangFrontend implements SourceFrontend {
         if (value.startsWith("const ")) {
             value = value.substring("const ".length()).trim();
         }
+        value = withoutTypeQualifier(value);
         value = withoutTypeKeyword(value);
         if (value.startsWith(ANONYMOUS_NAMESPACE)) {
             // The name of an anonymous namespace is not a name that the
