@@ -4727,6 +4727,27 @@ The **fix** is the type parameters of a function and of an implementation being 
 
 **What the round leaves open.** The completeness of the model of the corpus is **16.34%**, and the reason is a kind of type that the frontend does not read: a **type alias** (`type c_int = i32;`) is a type of the project, and the model holds no type for it. The `libc` crate is written that way from top to bottom, and its aliases are the bulk of the gaps that are left.
 
+**The fifty-fifth round: the paths of Rust.** The corpus is the Rust registry of the round before, and the round is about the way Rust writes a path. Rust writes the way into its own tree with three words: `crate` names the root of the crate, `self` names the module the name is used in, and `super` names the module above it. The frontend looked for a module of that name among the modules of the project, and there is none: a type that is written with one of them was neither resolved nor a gap - it was lost.
+
+**The name that a path names is very often a name that another declaration binds.** `pub use crate::error::Error;` in the crate root makes `crate::Error` the type that lives in the `error` module, and the frontend held no binding: it could not follow the name to the module that holds the type. The same holds for the names that a `use` declaration imports, and a name that a module brings in from elsewhere shadows a module of the project of the same name: `use core::fmt::{self, Debug};` makes `fmt` the module of the standard library and not the module `fmt` of the crate, and the frontend read the local one - so `fmt::Formatter` was a gap of the model although it is a type of the standard library.
+
+**The fix** is the root of every crate being known (the file the crate is built from), a path that starts with `crate`, `self` or `super` being resolved to a module of the project, and a use declaration binding a name to a path: the model follows the binding to the module that holds the type, and a binding that stands for a module of another crate or of the standard library is not a gap. The regression test is RustCratePathTest (2 cases); with the fix reverted 2 of the 2 fail, and with the fix the module is green.
+
+| Measure | Before the fix | After the fix |
+|---|---|---|
+| TYPE type reference | 1 454 / 47 922 = 3.03% | 1 598 / 50 035 = 3.19% |
+| FIELD attribute access | 2 056 / 2 083 = 98.7% | 2 097 / 2 124 = 98.73% |
+| CALL method call | 5 198 / 5 198 = 100.0% | 5 327 / 5 327 = 100.0% |
+| INHERIT inheritance | 221 / 361 = 61.22% | 220 / 224 = 98.21% |
+| GLOBAL global access | 181 / 181 = 100.0% | 183 / 183 = 100.0% |
+| the completeness of the model | 16.34% (55 745 references, 46 635 unresolved) | 16.28% (57 893 references, 48 468 unresolved) |
+| the edges of the model | 7 053 | 7 348 |
+| the members of the model | 7 297 | 7 327 |
+
+The **1 833 gaps** that are new are the references that the model used to drop: it sees now the paths and the bindings it could not read, and it reports the ones it cannot hold. The **136 inheritance gaps** that are gone are the promises that a path names - `impl fmt::Display for X` reaches the promise of the standard library now, and not the promise of a module of the project that carries the same name. The **295 edges** that are new are the dependencies of the names that the `use` declarations bind, and the **144 type references** that are resolved are the ones that a path or a binding names. The **30 members** that are new are the members of the implementations whose owner a name binds: the `impl Error` of the crate root of *anyhow* had no owner at all, and its 25 methods were not in the model. The findings go from 1 341 to **1 342** and the QDI from 2 942.80 to **2 961.62**.
+
+**What the round leaves open.** The gaps of the corpus are **48 468**, and the biggest group among them is a kind of type that the frontend does not read: a **type alias** (`type c_int = i32;`) is a type of the project, and the model holds no type for it. The `libc` crate is written that way from top to bottom, and its aliases are the bulk of the gaps that are left.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
