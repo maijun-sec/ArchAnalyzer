@@ -868,12 +868,18 @@ public final class ClangFrontend implements SourceFrontend {
      *
      * <p>A function that returns a type depends on that type as much as one
      * that takes it as a parameter, and the coupling metrics have to see it.
+     *
+     * <p>The name that the type is written under may be another name for a
+     * type: C writes {@code wint_t} for {@code unsigned int} and
+     * {@code Point} for {@code struct point}. The type that the name stands
+     * for is the type itself, and it is the one that the model knows, so the
+     * canonical type is the one that is looked for.
      */
     private String resultTypeSpellingOf(LibClang clang, MemorySegment cursor, int kind) {
         if (!METHOD_KINDS.contains(kind)) {
             return null;
         }
-        MemorySegment result = clang.cursorResultType(cursor);
+        MemorySegment result = clang.canonicalType(clang.cursorResultType(cursor));
         String spelling = clang.typeSpelling(result);
         if (spelling.isBlank() || "void".equals(spelling)) {
             return null;
