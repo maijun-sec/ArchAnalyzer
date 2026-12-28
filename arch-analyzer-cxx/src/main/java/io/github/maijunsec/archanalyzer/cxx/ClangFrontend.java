@@ -142,6 +142,18 @@ public final class ClangFrontend implements SourceFrontend {
             "shared_ptr", "unique_ptr", "weak_ptr", "optional", "variant");
 
     /**
+     * The prefix of the names of the functions that the compiler provides.
+     *
+     * <p>The compiler reserves the name that begins with {@code __builtin_}
+     * for the functions that it builds into the program: {@code
+     * __builtin_va_start} and {@code __builtin_expect} among them. No file
+     * of a project declares them, and the compiler reports them at the
+     * place where they are used, as if the file that used them had
+     * declared them.
+     */
+    private static final String COMPILER_FUNCTION_PREFIX = "__builtin_";
+
+    /**
      * The prefix of the namespace that an anonymous namespace carries.
      *
      * <p>It is not a name that the model knows, so a type of an anonymous
@@ -3013,8 +3025,9 @@ public final class ClangFrontend implements SourceFrontend {
                 // that the project builds against is neither.
                 if (builder.methodForCall(targetFqn) != null) {
                     builder.countReference(ReferenceKind.CALL, true);
-                } else if (!isExternalDeclaration(call.targetFilePath(),
-                        call.targetSpelling(), unit.scope)) {
+                } else if (!isCompilerFunction(call.targetSpelling())
+                        && !isExternalDeclaration(call.targetFilePath(),
+                                call.targetSpelling(), unit.scope)) {
                     builder.countUnresolved(ReferenceKind.CALL,
                             fileOf(unit, call.methodId()),
                             call.line(),
@@ -3043,7 +3056,7 @@ public final class ClangFrontend implements SourceFrontend {
                 // A type of the standard library, a primitive type and a
                 // type of a library that the project builds against are not
                 // part of the model, and their absence is not a gap in it.
-                if (!isExternalDeclaration(reference.typeFilePath(),
+                if (!isExternalTypeReference(reference.typeFilePath(),
                         reference.targetSpelling(), unit.scope)) {
                     builder.countUnresolved(ReferenceKind.TYPE,
                             fileOf(unit, reference.ownerId()),
@@ -3357,6 +3370,48 @@ public final class ClangFrontend implements SourceFrontend {
             return !scope.contains(filePath);
         }
         return isExternalType(name);
+    }
+
+    /**
+     * Whether a function is one that the compiler provides.
+     *
+     * <p>The compiler builds a number of functions into the program, and
+     * it gives them a name that begins with {@code __builtin_}. They are
+     * not declared by any file of a project, and the parser reports them
+     * at the place where they are used, as if the file that used them had
+     * declared them. A call to one of them is a call into the compiler,
+     * and the model of the project does not hold it.
+     *
+     * @param name the name of the function that is called
+     * @return true when the compiler provides the function
+     */
+    private static boolean isCompilerFunction(String name) {
+        return name != null && name.startsWith(COMPILER_FUNCTION_PREFIX);
+    }
+
+    /**
+     * Whether a reference to a type is a reference to the outside world.
+     *
+     * <p>A type that no file declares is a type of the language or of the
+     * compiler: a primitive type, and the type that carries the arguments
+     * of a function that is written with a variable number of them. No
+     * file of the project declares it, and so no file of the project can
+     * hold it: the model is not at fault when it does not.
+     *
+     * <p>A type that a file of a library declares belongs to that library,
+     * and the same holds for it.
+     *
+     * @param filePath the file that declares the type, null when there is none
+     * @param name     the name of the type
+     * @param scope    the scope of the analysis
+     * @return true when the type is not one of the types of the project
+     */
+    private boolean isExternalTypeReference(String filePath, String name,
+                                           ProjectScope scope) {
+        if (filePath == null || filePath.isBlank()) {
+            return true;
+        }
+        return isExternalDeclaration(filePath, name, scope);
     }
 
     /**
