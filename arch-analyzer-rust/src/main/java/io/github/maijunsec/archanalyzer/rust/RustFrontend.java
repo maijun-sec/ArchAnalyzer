@@ -1374,6 +1374,12 @@ public final class RustFrontend implements SourceFrontend {
      * The tokens of the body keep the place they were written in, so that
      * a declaration of a body is found at the line it stands on.
      *
+     * <p>A macro may write a marker of its own in the body of the
+     * invocation: a name that stands behind a hash, as the *syn* crate
+     * writes <code>#full</code> behind the name of every type of its
+     * syntax tree. The grammar of the language knows no such marker, and
+     * the body is read without the markers it holds.
+     *
      * <p>The body of a macro that takes a shape of its own - the body of
      * a block that holds a block for every platform - is not a shape the
      * grammar can read, and the blocks it holds are read one by one.
@@ -1382,15 +1388,76 @@ public final class RustFrontend implements SourceFrontend {
      * @return the items the body holds
      */
     private static List<RustParser.ItemContext> itemsOf(List<Token> tokens) {
-        List<RustParser.ItemContext> items = parseBlock(tokens);
+        List<Token> body = holdsMarker(tokens) ? withoutMarkers(tokens) : tokens;
+        List<RustParser.ItemContext> items = parseBlock(body);
         if (!items.isEmpty()) {
             return items;
         }
         List<RustParser.ItemContext> nested = new ArrayList<>();
-        for (List<Token> block : blocksOf(tokens)) {
+        for (List<Token> block : blocksOf(body)) {
             nested.addAll(itemsOf(block));
         }
         return nested;
+    }
+
+    /**
+     * Whether a body holds a marker of its own.
+     *
+     * <p>A marker is a name that stands behind a hash. The grammar of the
+     * language writes a hash in front of an attribute and in front of a
+     * name of the standard library - the hash of <code>Token![#]</code> -
+     * and a hash that stands in front of a name is a marker of the macro
+     * that holds the body.
+     *
+     * @param tokens the tokens of the body
+     * @return whether the body holds a marker
+     */
+    private static boolean holdsMarker(List<Token> tokens) {
+        for (int index = 0; index < tokens.size() - 1; index++) {
+            if (tokens.get(index).getType() == RustParser.POUND
+                    && isName(tokens.get(index + 1))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether a token is the name of something.
+     *
+     * <p>The grammar of the language writes a name in two shapes, and both
+     * of them name something.
+     *
+     * @param token the token
+     * @return whether the token is a name
+     */
+    private static boolean isName(Token token) {
+        int type = token.getType();
+        return type == RustParser.NON_KEYWORD_IDENTIFIER
+                || type == RustParser.RAW_IDENTIFIER;
+    }
+
+    /**
+     * The body of a macro without the markers it holds.
+     *
+     * <p>A marker and the name behind it tell the model nothing, and the
+     * grammar of the language cannot read them.
+     *
+     * @param tokens the tokens of the body
+     * @return the tokens of the body without its markers
+     */
+    private static List<Token> withoutMarkers(List<Token> tokens) {
+        List<Token> out = new ArrayList<>();
+        for (int index = 0; index < tokens.size(); index++) {
+            Token token = tokens.get(index);
+            if (token.getType() == RustParser.POUND && index + 1 < tokens.size()
+                    && isName(tokens.get(index + 1))) {
+                index++;
+                continue;
+            }
+            out.add(token);
+        }
+        return out;
     }
 
     /** The items that a block holds. */

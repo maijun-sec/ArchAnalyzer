@@ -296,6 +296,13 @@ public final class RustTypeReader {
         if (angle >= 0) {
             text = text.substring(0, angle);
         }
+        int paren = text.indexOf('(');
+        if (paren >= 0) {
+            // The name of a type that is written with a list of arguments
+            // stands in front of the list: a function pointer is named by
+            // the trait that is written before the list.
+            text = text.substring(0, paren);
+        }
         int colon = text.lastIndexOf("::");
         if (colon >= 0) {
             text = text.substring(colon + 2);
