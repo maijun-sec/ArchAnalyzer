@@ -265,6 +265,21 @@ public final class RustTypeReader {
     public static String qualifier(RustParser.Type_Context context) {
         RustParser.TypePathContext path = pathOf(context);
         if (path == null) {
+            // A promise names a trait, and the trait is written with the
+            // module it belongs to.
+            path = promisePath(context);
+        }
+        return qualifierOfPath(path);
+    }
+
+    /**
+     * The module a path is written in.
+     *
+     * @param path the path as it was written
+     * @return the module the path is written in, or null when it names none
+     */
+    private static String qualifierOfPath(RustParser.TypePathContext path) {
+        if (path == null) {
             return null;
         }
         List<RustParser.TypePathSegmentContext> segments = path.typePathSegment();
@@ -279,6 +294,43 @@ public final class RustTypeReader {
             qualifier.append(simpleName(segments.get(i).getText()));
         }
         return qualifier.toString();
+    }
+
+    /**
+     * The path a promise names, or null when it names none.
+     *
+     * <p>A promise names a trait, and the trait is written with a path of
+     * its own.
+     *
+     * @param context the type as it was written
+     * @return the path the promise names, or null when it names none
+     */
+    private static RustParser.TypePathContext promisePath(RustParser.Type_Context context) {
+        if (context == null) {
+            return null;
+        }
+        return promisePath(context.typeNoBounds());
+    }
+
+    /** The path a promise names, or null when it names none. */
+    private static RustParser.TypePathContext promisePath(RustParser.TypeNoBoundsContext noBounds) {
+        if (noBounds == null) {
+            return null;
+        }
+        RustParser.TraitObjectTypeOneBoundContext object = noBounds.traitObjectTypeOneBound();
+        if (object != null) {
+            return pathOf(object.traitBound());
+        }
+        RustParser.ImplTraitTypeOneBoundContext impl = noBounds.implTraitTypeOneBound();
+        if (impl != null) {
+            return pathOf(impl.traitBound());
+        }
+        RustParser.ReferenceTypeContext reference = noBounds.referenceType();
+        if (reference != null) {
+            // A reference to a promise carries the promise.
+            return promisePath(reference.typeNoBounds());
+        }
+        return null;
     }
 
     /**

@@ -961,14 +961,21 @@ public final class RustFrontend implements SourceFrontend {
             if (segments.isEmpty()) {
                 return false;
             }
-            if (isSelfPath(segments.get(0))) {
-                // The path names the project itself: the crate, the module
-                // the name is used in, or the module above it.
+            PackageNode owner = moduleOfSegments(segments, pkg, builder, 0);
+            if (owner == null) {
+                // The path names a module that is not one of the project:
+                // the name is of another crate or of the standard library.
+                // The three words that name the project itself are a path
+                // of the project, and the name is one of the project.
+                return !isSelfPath(segments.get(0));
+            }
+            // The module is one of the project: the name may be bound in it
+            // to a name of another crate.
+            RustModelBuilder.Bound bound = builder.bindingOf(owner, name);
+            if (bound == null) {
                 return false;
             }
-            // The path names a module: it is a path of the project when
-            // that module is one of the project.
-            return moduleOfSegments(segments, pkg, builder, 0) == null;
+            return comesFromElsewhere(bound, owner, builder, 0);
         }
         RustModelBuilder.Bound bound = bindingIn(pkg, name, builder);
         if (bound == null) {
@@ -1849,9 +1856,10 @@ public final class RustFrontend implements SourceFrontend {
                 String qualifier = qualifierOfParameter(parameter);
                 if (written == null) {
                     // A promise names the trait whose members the value
-                    // carries, and the trait is a type of the model.
+                    // carries, and the trait is a type of the model. The
+                    // promise is written with the module it belongs to,
+                    // and the module tells where the trait comes from.
                     written = RustTypeReader.readPromise(parameter);
-                    qualifier = null;
                 }
                 recordTypeReference(member, written, qualifier, pkg, file.path().toString(),
                         parameter.getStart().getLine(), builder);
@@ -1955,7 +1963,6 @@ public final class RustFrontend implements SourceFrontend {
                     // A value of a promise carries the members of the trait
                     // it promises, so the trait is the type of the value.
                     written = RustTypeReader.readPromise(parameter);
-                    qualifier = null;
                 }
                 TypeNode type = resolveType(written, qualifier, context.packageNode(), builder);
                 scope.declare(name, type);
