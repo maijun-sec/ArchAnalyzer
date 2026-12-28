@@ -58,6 +58,8 @@ public final class RustModelBuilder {
     private final Map<String, StructuralNode> fields = new LinkedHashMap<>();
     private final Map<String, BehaviouralNode> methods = new LinkedHashMap<>();
     private final Map<String, List<TypeNode>> typesBySimpleName = new LinkedHashMap<>();
+    /** The types that every package declares, by the qualified name of the package. */
+    private final Map<String, List<TypeNode>> typesByPackage = new LinkedHashMap<>();
     /** The names of the type parameters every package declares. */
     private final Map<String, Set<String>> typeParameters = new LinkedHashMap<>();
     /** The names that the use declarations of every module bind. */
@@ -225,6 +227,9 @@ public final class RustModelBuilder {
                 sourceFile, startLine, endLine);
         types.put(fqn, type);
         typesBySimpleName.computeIfAbsent(simpleName, k -> new ArrayList<>()).add(type);
+        if (owner != null) {
+            typesByPackage.computeIfAbsent(owner.fqn(), k -> new ArrayList<>()).add(type);
+        }
         model.addType(type);
         if (owner != null) {
             owner.addType(type);
@@ -257,6 +262,20 @@ public final class RustModelBuilder {
      */
     public String aliasTarget(String aliasFqn) {
         return aliasFqn == null ? null : aliasTargets.get(aliasFqn);
+    }
+
+    /**
+     * The types that a package declares.
+     *
+     * @param pkg the package
+     * @return the types it declares
+     */
+    public List<TypeNode> typesOf(PackageNode pkg) {
+        if (pkg == null) {
+            return List.of();
+        }
+        List<TypeNode> declared = typesByPackage.get(pkg.fqn());
+        return declared == null ? List.of() : declared;
     }
 
     /**
@@ -372,14 +391,34 @@ public final class RustModelBuilder {
      * @param local the name the declaration binds
      * @param path  the path of the thing the name stands for
      */
-    public void declareBinding(PackageNode pkg,
-                                String local,
-                                String path) {
+    public boolean declareBinding(PackageNode pkg,
+                                   String local,
+                                   String path) {
         if (pkg == null || local == null || local.isBlank()) {
-            return;
+            return false;
         }
-        bindings.computeIfAbsent(pkg.fqn(), k -> new LinkedHashMap<>())
-                .put(local, new Bound(local, path));
+        Map<String, Bound> known = bindings.computeIfAbsent(pkg.fqn(),
+                k -> new LinkedHashMap<>());
+        Bound before = known.get(local);
+        if (before != null && before.path().equals(path)) {
+            return false;
+        }
+        known.put(local, new Bound(local, path));
+        return true;
+    }
+
+    /**
+     * The bindings of a module, by the name they bind.
+     *
+     * @param pkg the module
+     * @return the bindings of the module
+     */
+    public Map<String, Bound> bindingsOf(PackageNode pkg) {
+        if (pkg == null) {
+            return Map.of();
+        }
+        Map<String, Bound> known = bindings.get(pkg.fqn());
+        return known == null ? Map.of() : known;
     }
 
     /**

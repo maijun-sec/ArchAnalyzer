@@ -46,9 +46,12 @@ import io.github.maijunsec.archanalyzer.rust.antlr.RustLexer;
 import io.github.maijunsec.archanalyzer.rust.antlr.RustParser;
 import org.antlr.v4.runtime.BaseErrorListener;
 import org.antlr.v4.runtime.CharStreams;
+import org.antlr.v4.runtime.CommonToken;
 import org.antlr.v4.runtime.CommonTokenStream;
+import org.antlr.v4.runtime.ListTokenSource;
 import org.antlr.v4.runtime.RecognitionException;
 import org.antlr.v4.runtime.Recognizer;
+import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.ParseTree;
 import org.antlr.v4.runtime.tree.TerminalNode;
 
@@ -199,6 +202,12 @@ public final class RustFrontend implements SourceFrontend {
             }
         }
 
+        // The names that the glob imports of the project hand out. A glob
+        // import hands out the names of a whole module, and the module it
+        // names may be one that hands out names itself: the names are read
+        // once every module of the project is known.
+        recordGlobs(deferred, builder);
+
         // The types that the aliases of the project stand for.
         for (AliasType alias : deferred.aliases) {
             recordAliasTarget(alias, builder);
@@ -282,6 +291,7 @@ public final class RustFrontend implements SourceFrontend {
         final List<Use> uses = new ArrayList<>();
         final List<Binding> bindings = new ArrayList<>();
         final List<AliasType> aliases = new ArrayList<>();
+        final List<Glob> globs = new ArrayList<>();
     }
 
     /** A field, and the type it was written with. */
@@ -309,6 +319,10 @@ public final class RustFrontend implements SourceFrontend {
                               String qualifier,
                               String file,
                               int line) {
+    }
+
+    /** A glob import, and the module it takes its names from. */
+    private record Glob(PackageNode packageNode, String path) {
     }
 
     /** The source files under the roots of the request. */
@@ -500,6 +514,13 @@ public final class RustFrontend implements SourceFrontend {
         for (RustParser.ItemContext item : items) {
             RustParser.VisItemContext vis = item.visItem();
             if (vis == null) {
+                // The item is a macro invocation, and the body of an
+                // invocation may hold the declarations of the module.
+                RustParser.MacroItemContext macro = item.macroItem();
+                if (macro != null && macro.macroInvocationSemi() != null) {
+                    registerMacroItems(file, pkg, macro.macroInvocationSemi(),
+                            builder, deferred);
+                }
                 continue;
             }
             RustParser.ModuleContext module = vis.module();
@@ -557,6 +578,11 @@ public final class RustFrontend implements SourceFrontend {
                 // model of the project does not miss.
                 for (RustModelBuilder.Bound binding : boundPaths(use.useTree(), "")) {
                     builder.declareBinding(pkg, binding.local(), binding.path());
+                }
+                // A star takes every name of a module: the names it takes
+                // are read once every module of the project is known.
+                for (String path : globPaths(use.useTree(), "")) {
+                    deferred.globs.add(new Glob(pkg, path));
                 }
             }
         }
@@ -1107,7 +1133,7 @@ public final class RustFrontend implements SourceFrontend {
         if (segments.isEmpty()) {
             return current;
         }
-        if (depth > 8) {
+        if (depth > 32) {
             return null;
         }
         String first = segments.get(0);
@@ -1244,6 +1270,172 @@ public final class RustFrontend implements SourceFrontend {
             current = next;
         }
         return current == owner;
+    }
+
+    /**
+     * Registers the declarations that a macro invocation holds.
+     *
+     * <p>A macro invocation may hold the declarations of the module that
+     * holds it: the body of the invocation is a list of items, and the
+     * items are the declarations of the module. The body is read with the
+     * grammar of the language, and the items it holds are registered like
+     * the items that are written outside of a macro.
+     *
+     * <p>The body of an invocation that is written for another language -
+     * the body of a macro that expands into tokens, or the body of a
+     * macro that takes a shape of its own - holds no item the grammar
+     * can read, and the declarations of the module are the ones that are
+     * written outside of the macro.
+     *
+     * @param file       the file the invocation stands in
+     * @param pkg        the module the invocation stands in
+     * @param invocation the invocation
+     * @param builder    the builder the model is written with
+     * @param deferred   the declarations that are read later
+     */
+    private void registerMacroItems(RustFile file,
+                                    PackageNode pkg,
+                                    RustParser.MacroInvocationSemiContext invocation,
+                                    RustModelBuilder builder,
+                                    Deferred deferred) {
+        TerminalNode openNode = invocation.LCURLYBRACE();
+        TerminalNode closeNode = invocation.RCURLYBRACE();
+        if (openNode == null || closeNode == null) {
+            // The body of the invocation is written with another pair of
+            // delimiters, and it holds no declaration of the module.
+            return;
+        }
+        Token open = openNode.getSymbol();
+        Token close = closeNode.getSymbol();
+        List<Token> body = new ArrayList<>();
+        body.add(open);
+        for (RustParser.TokenTreeContext tree : invocation.tokenTree()) {
+            collectTokens(tree, body);
+        }
+        body.add(close);
+        List<RustParser.ItemContext> items = itemsOf(body);
+        if (items.isEmpty()) {
+            return;
+        }
+        registerTypes(file, pkg, items, builder, deferred);
+    }
+
+    /**
+     * The items that the body of a macro invocation holds.
+     *
+     * <p>The body is read with the grammar of the language: the items it
+     * holds are the declarations of the module that holds the invocation.
+     * The tokens of the body keep the place they were written in, so that
+     * a declaration of a body is found at the line it stands on.
+     *
+     * <p>The body of a macro that takes a shape of its own - the body of
+     * a block that holds a block for every platform - is not a shape the
+     * grammar can read, and the blocks it holds are read one by one.
+     *
+     * @param tokens the tokens of the body
+     * @return the items the body holds
+     */
+    private static List<RustParser.ItemContext> itemsOf(List<Token> tokens) {
+        List<RustParser.ItemContext> items = parseBlock(tokens);
+        if (!items.isEmpty()) {
+            return items;
+        }
+        List<RustParser.ItemContext> nested = new ArrayList<>();
+        for (List<Token> block : blocksOf(tokens)) {
+            nested.addAll(itemsOf(block));
+        }
+        return nested;
+    }
+
+    /** The items that a block holds. */
+    private static List<RustParser.ItemContext> parseBlock(List<Token> tokens) {
+        List<Token> body = new ArrayList<>();
+        for (Token token : tokens) {
+            CommonToken one = new CommonToken(token.getType(), token.getText());
+            one.setLine(token.getLine());
+            one.setCharPositionInLine(token.getCharPositionInLine());
+            body.add(one);
+        }
+        RustParser parser = new RustParser(new CommonTokenStream(new ListTokenSource(body)));
+        // The body of a macro that is written for another language holds no
+        // item the grammar can read, and the errors of the reading are not
+        // the errors of the file.
+        parser.removeErrorListeners();
+        RustParser.BlockExpressionContext block = parser.blockExpression();
+        List<RustParser.ItemContext> items = new ArrayList<>();
+        collectItems(block, items);
+        return items;
+    }
+
+    /**
+     * The blocks that a body holds.
+     *
+     * <p>The blocks are the pairs of braces that stand at the level of the
+     * body: the body of the macro holds the blocks, and the blocks hold
+     * the declarations.
+     *
+     * @param tokens the tokens of the body
+     * @return the blocks the body holds
+     */
+    private static List<List<Token>> blocksOf(List<Token> tokens) {
+        List<List<Token>> blocks = new ArrayList<>();
+        List<Integer> open = new ArrayList<>();
+        for (int index = 0; index < tokens.size(); index++) {
+            int type = tokens.get(index).getType();
+            if (type == RustParser.LCURLYBRACE) {
+                open.add(index);
+            } else if (type == RustParser.RCURLYBRACE && !open.isEmpty()) {
+                int start = open.remove(open.size() - 1);
+                if (open.size() == 1) {
+                    // The block stands at the level of the body.
+                    blocks.add(new ArrayList<>(tokens.subList(start, index + 1)));
+                }
+            }
+        }
+        return blocks;
+    }
+
+    /** The tokens of a tree, in the order they were written in. */
+    private static void collectTokens(ParseTree node, List<Token> out) {
+        if (node == null) {
+            return;
+        }
+        if (node instanceof TerminalNode terminal) {
+            out.add(terminal.getSymbol());
+            return;
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            collectTokens(node.getChild(i), out);
+        }
+    }
+
+    /**
+     * The items that a tree holds.
+     *
+     * <p>The items of a body are the declarations of the module that
+     * holds the macro invocation, and the items of an item are read when
+     * the item itself is registered: the walk stops at the items it
+     * finds. The body of a function is not the body of the module, and
+     * the walk stops there as well.
+     *
+     * @param node  the tree
+     * @param items the items that are found
+     */
+    private static void collectItems(ParseTree node, List<RustParser.ItemContext> items) {
+        if (node == null) {
+            return;
+        }
+        if (node instanceof RustParser.ItemContext item) {
+            items.add(item);
+            return;
+        }
+        if (node instanceof RustParser.Function_Context) {
+            // The body of a function is not the body of the module.
+            return;
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            collectItems(node.getChild(i), items);
+        }
     }
 
     // ---- the members --------------------------------------------------------
@@ -2396,6 +2588,205 @@ public final class RustFrontend implements SourceFrontend {
         }
         out.add(new RustModelBuilder.Bound(alias == null ? name : alias, here));
         return out;
+    }
+
+    /**
+     * The modules a glob import takes its names from.
+     *
+     * <p>A use declaration may take the names of a whole module: the star
+     * of the declaration names every name of the module the path of the
+     * declaration names. The path is read as it was written, and the
+     * module it names is looked for once every module of the project is
+     * known.
+     *
+     * @param tree   the tree of the declaration
+     * @param prefix the path the declaration stands in
+     * @return the path of every module the declaration takes its names from
+     */
+    private static List<String> globPaths(RustParser.UseTreeContext tree, String prefix) {
+        List<String> out = new ArrayList<>();
+        if (tree == null) {
+            return out;
+        }
+        String here = prefix;
+        if (tree.simplePath() != null) {
+            here = prefix.isEmpty()
+                    ? tree.simplePath().getText()
+                    : prefix + "::" + tree.simplePath().getText();
+        }
+        if (tree.STAR() != null) {
+            // A star takes every name of the module the path names.
+            out.add(here);
+            return out;
+        }
+        if (!tree.useTree().isEmpty()) {
+            // A group holds the paths of its own.
+            for (RustParser.UseTreeContext nested : tree.useTree()) {
+                out.addAll(globPaths(nested, here));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Records the names that the glob imports of the project hand out.
+     *
+     * <p>A glob import hands out every name of a module: the names of the
+     * types the module declares and the names the module brings in
+     * itself. The names are bound in the module that holds the import,
+     * and every name stands for the thing it stands for in the module
+     * that declares it.
+     *
+     * <p>The names of a module that is handed out may be the names of
+     * another module that is handed out as well, so the names are read
+     * again and again until they stop changing. A crate that hands out the
+     * names of a module that hands out the names of another one is a chain
+     * of a few links, and sixteen rounds walk it.
+     *
+     * @param deferred the declarations that were read
+     * @param builder  the builder the model is written with
+     */
+    private void recordGlobs(Deferred deferred, RustModelBuilder builder) {
+        boolean changed = true;
+        int round = 0;
+        while (changed && round < 16) {
+            changed = false;
+            round++;
+            for (Glob glob : deferred.globs) {
+                if (recordGlob(glob, builder)) {
+                    changed = true;
+                }
+            }
+        }
+    }
+
+    /**
+     * Records the names that one glob import hands out.
+     *
+     * @param glob    the import
+     * @param builder the builder the model is written with
+     * @return whether a name was bound that was not bound before
+     */
+    private boolean recordGlob(Glob glob, RustModelBuilder builder) {
+        List<String> segments = segmentsOfPath(glob.path());
+        if (segments.isEmpty()) {
+            return false;
+        }
+        PackageNode target = moduleOfSegments(segments, glob.packageNode(), builder, 0);
+        if (target == null || target == glob.packageNode()) {
+            // The module is not one of the project: the names it holds are
+            // the names of another crate or of the standard library.
+            return false;
+        }
+        if (builder.crateRootOf(target) != builder.crateRootOf(glob.packageNode())) {
+            // The module belongs to another crate: the path of a name is
+            // written in the crate that holds it.
+            return false;
+        }
+        String prefix = pathOf(target, builder);
+        boolean changed = false;
+        for (TypeNode type : builder.typesOf(target)) {
+            String name = type.simpleName();
+            if (bindGlob(glob.packageNode(), name, prefix + "::" + name, builder)) {
+                changed = true;
+            }
+        }
+        for (Map.Entry<String, RustModelBuilder.Bound> entry
+                : builder.bindingsOf(target).entrySet()) {
+            String path = absoluteOf(entry.getValue().path(), target, builder);
+            if (path == null) {
+                // The name stands for a thing of another crate.
+                continue;
+            }
+            if (bindGlob(glob.packageNode(), entry.getKey(), path, builder)) {
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    /**
+     * Binds a name that a glob import hands out.
+     *
+     * <p>A name that a use declaration binds is bound already, and a use
+     * declaration that names a name is stronger than a glob that hands the
+     * name out. Two modules that hand out the same name cannot be told
+     * apart, and the one that was found first is the one that is kept.
+     *
+     * @param pkg     the module the name is bound in
+     * @param name    the name
+     * @param path    the path the name stands for
+     * @param builder the builder the model is written with
+     * @return whether a name was bound that was not bound before
+     */
+    private static boolean bindGlob(PackageNode pkg,
+                                    String name,
+                                    String path,
+                                    RustModelBuilder builder) {
+        if (pkg == null || name == null || name.isBlank()
+                || path == null || path.isBlank()) {
+            return false;
+        }
+        if (builder.bindingOf(pkg, name) != null) {
+            // The name is bound already.
+            return false;
+        }
+        return builder.declareBinding(pkg, name, path);
+    }
+
+    /**
+     * The path of a thing a name stands for, written from the root of the
+     * crate that holds it.
+     *
+     * <p>The path of a name is written in the module that holds it, and a
+     * name that travels from a module to another one is written in the
+     * module it came from. The path of the thing it stands for is written
+     * from the root of the crate, so that it stands for the same thing
+     * wherever it is read.
+     *
+     * @param path    the path as it was written
+     * @param context the module the path stands in
+     * @param builder the builder the model is written with
+     * @return the path of the thing the name stands for, or null when it
+     *         stands for a thing of another crate
+     */
+    private static String absoluteOf(String path,
+                                     PackageNode context,
+                                     RustModelBuilder builder) {
+        List<String> segments = segmentsOfPath(path);
+        if (segments.size() < 2) {
+            // The name stands for the thing itself and not for a type of
+            // a module.
+            return null;
+        }
+        List<String> module = new ArrayList<>(segments.subList(0, segments.size() - 1));
+        PackageNode owner = moduleOfSegments(module, context, builder, 0);
+        if (owner == null) {
+            // The path names a module of another crate.
+            return null;
+        }
+        return pathOf(owner, builder) + "::" + segments.get(segments.size() - 1);
+    }
+
+    /**
+     * The path of a module, written from the root of the crate that holds it.
+     *
+     * <p>The word {@code crate} names the root of the crate, and the rest
+     * of the path walks down the tree of the modules. The path does not
+     * depend on the module it is read in, so a name that travels from a
+     * module to another one keeps standing for the same thing.
+     *
+     * @param pkg     the module
+     * @param builder the builder the model is written with
+     * @return the path of the module
+     */
+    private static String pathOf(PackageNode pkg, RustModelBuilder builder) {
+        PackageNode root = builder.crateRootOf(pkg);
+        if (root == null || pkg.fqn().length() <= root.fqn().length()) {
+            return "crate";
+        }
+        String relative = pkg.fqn().substring(root.fqn().length() + 1).replace(".", "::");
+        return "crate::" + relative;
     }
 
     /** The name a use declaration renames a name to, or null when it renames none. */
