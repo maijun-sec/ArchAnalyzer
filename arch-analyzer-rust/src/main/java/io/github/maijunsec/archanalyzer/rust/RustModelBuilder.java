@@ -60,10 +60,12 @@ public final class RustModelBuilder {
     private final Map<String, List<TypeNode>> typesBySimpleName = new LinkedHashMap<>();
     /** The names of the type parameters every package declares. */
     private final Map<String, Set<String>> typeParameters = new LinkedHashMap<>();
-    /** The names that the use declarations of every file bind. */
-    private final Map<String, Set<String>> importedNames = new LinkedHashMap<>();
+    /** The names that the use declarations of every module bind. */
+    private final Map<String, Map<String, Bound>> bindings = new LinkedHashMap<>();
     /** The structures that stand for a value of their own type. */
     private final Set<String> unitStructs = new LinkedHashSet<>();
+    /** The packages that hold the root of a crate. */
+    private final Set<String> crateRoots = new LinkedHashSet<>();
 
     public RustModelBuilder(SystemModel model) {
         this.model = model;
@@ -140,25 +142,39 @@ public final class RustModelBuilder {
     }
 
     /**
-     * Whether a qualifier names a module of the project.
+     * Declares that a package holds the root of a crate.
      *
-     * <p>A type that is written with the qualifier of a module the model does
-     * not hold belongs to the standard library or to a third party. It is
-     * not a gap of the model: the model of the project does not miss it.
-     * Only a type that a module of the project should hold and does not is a
-     * gap, and that is what the other frontends count as well.
+     * <p>The root of a crate is the module that the keyword {@code crate}
+     * names: a path that starts with it is a path inside the project, and
+     * the types it names are the ones of the crate.
      *
-     * @param qualifier the module the type is written in
-     * @return whether the module is one of the project
+     * @param pkg the package that holds the root of the crate
      */
-    public boolean isProjectQualifier(String qualifier) {
-        if (qualifier == null || qualifier.isBlank()) {
-            return false;
+    public void declareCrateRoot(PackageNode pkg) {
+        if (pkg != null) {
+            crateRoots.add(pkg.fqn());
         }
-        String first = qualifier.contains("::")
-                ? qualifier.substring(0, qualifier.indexOf("::"))
-                : qualifier;
-        return packageByName(first) != null;
+    }
+
+    /**
+     * The root of the crate a package belongs to.
+     *
+     * <p>The root is the nearest ancestor of the package that holds the
+     * file the crate is built from. A package that belongs to no crate is
+     * its own root.
+     *
+     * @param pkg the package
+     * @return the package that holds the root of the crate
+     */
+    public PackageNode crateRootOf(PackageNode pkg) {
+        if (pkg == null) {
+            return null;
+        }
+        PackageNode current = pkg;
+        while (current != null && !crateRoots.contains(current.fqn())) {
+            current = current.parent();
+        }
+        return current == null ? pkg : current;
     }
 
     /**
@@ -305,42 +321,51 @@ public final class RustModelBuilder {
     }
 
     /**
-     * The names that the use declarations of a file bind.
+     * A name that a use declaration binds, and the path it stands for.
      *
-     * <p>A use declaration brings a name into a file from another module,
-     * and the name stands for a type that the file itself does not declare:
-     * it is a type of another crate or of the standard library. The model of
-     * the project does not miss such a type.
-     *
-     * @param file  the file that holds the declarations
-     * @param names the names they bind
+     * @param local the name the declaration binds
+     * @param path  the path of the thing the name stands for
      */
-    public void declareImports(String file, Iterable<String> names) {
-        if (file == null || names == null) {
-            return;
-        }
-        Set<String> known = importedNames.computeIfAbsent(file,
-                k -> new LinkedHashSet<>());
-        for (String name : names) {
-            if (name != null && !name.isBlank()) {
-                known.add(name);
-            }
-        }
+    public record Bound(String local, String path) {
     }
 
     /**
-     * Whether a name is brought into a file by a use declaration.
+     * Declares that a use declaration of a module binds a name.
      *
-     * @param file the file the name is used in
-     * @param name the name that is looked for
-     * @return whether the file brings the name in from elsewhere
+     * <p>A use declaration brings a name into a module from another one,
+     * and the name stands for a type that the module itself does not
+     * declare. The module it names may be one of the project, and then the
+     * name is a type of the project that the model looks for there. It may
+     * be a module of another crate or of the standard library, and then the
+     * name stands for a type that the model of the project does not miss.
+     *
+     * @param pkg   the module the declaration stands in
+     * @param local the name the declaration binds
+     * @param path  the path of the thing the name stands for
      */
-    public boolean isImportedName(String file, String name) {
-        if (file == null || name == null) {
-            return false;
+    public void declareBinding(PackageNode pkg,
+                                String local,
+                                String path) {
+        if (pkg == null || local == null || local.isBlank()) {
+            return;
         }
-        Set<String> known = importedNames.get(file);
-        return known != null && known.contains(name);
+        bindings.computeIfAbsent(pkg.fqn(), k -> new LinkedHashMap<>())
+                .put(local, new Bound(local, path));
+    }
+
+    /**
+     * The binding of a name in a module, or null when it binds none.
+     *
+     * @param pkg  the module
+     * @param name the name that is looked for
+     * @return the binding of the name, or null when there is none
+     */
+    public Bound bindingOf(PackageNode pkg, String name) {
+        if (pkg == null || name == null) {
+            return null;
+        }
+        Map<String, Bound> known = bindings.get(pkg.fqn());
+        return known == null ? null : known.get(name);
     }
 
     // ---- the fields ---------------------------------------------------------

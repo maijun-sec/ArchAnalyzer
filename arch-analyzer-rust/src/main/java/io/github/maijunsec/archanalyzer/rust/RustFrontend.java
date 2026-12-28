@@ -448,7 +448,27 @@ public final class RustFrontend implements SourceFrontend {
             String fqn = current.fqn() + "." + segment;
             current = builder.packageFor(fqn, segment, current, source.path().toString());
         }
+        if (isCrateRoot(source.path())) {
+            // The file a crate is built from holds the root of the crate,
+            // and the keyword "crate" names that module.
+            builder.declareCrateRoot(current);
+        }
         return current;
+    }
+
+    /**
+     * Whether a file holds the root of a crate.
+     *
+     * <p>The root of a crate is the file the crate is built from: the
+     * library of the crate or the program of the crate.
+     *
+     * @param path the file
+     * @return whether the file holds the root of a crate
+     */
+    private static boolean isCrateRoot(Path path) {
+        String name = path.getFileName().toString();
+        String stem = name.endsWith(".rs") ? name.substring(0, name.length() - 3) : name;
+        return stem.equals("lib") || stem.equals("main");
     }
 
     // ---- the types ----------------------------------------------------------
@@ -510,10 +530,14 @@ public final class RustFrontend implements SourceFrontend {
                 for (String name : bound) {
                     deferred.bindings.add(new Binding(file, name));
                 }
-                // The names come from another module: they stand for types
-                // of another crate or of the standard library, and the model
-                // of the project does not miss them.
-                builder.declareImports(file.path().toString(), bound);
+                // The names the declaration binds stand for the types of
+                // the module it names, and the model follows them there: a
+                // name of a module of the project is a type of the
+                // project, and a name of another crate is a type that the
+                // model of the project does not miss.
+                for (RustModelBuilder.Bound binding : boundPaths(use.useTree(), "")) {
+                    builder.declareBinding(pkg, binding.local(), binding.path());
+                }
             }
         }
     }
@@ -676,7 +700,7 @@ public final class RustFrontend implements SourceFrontend {
             String qualifier = qualifierOfPath(path);
             TypeNode superTrait = resolveType(name, qualifier, pkg, builder);
             if (superTrait == null) {
-                if (builder.isProjectQualifier(qualifier)) {
+                if (isProjectPath(qualifier, pkg, builder)) {
                     // The promise is one of the project, and the model does
                     // not hold it: the sample says where the name stands.
                     builder.countUnresolved(ReferenceKind.INHERIT, file.path().toString(),
@@ -751,7 +775,7 @@ public final class RustFrontend implements SourceFrontend {
         }
         TypeNode target = resolveType(name, qualifier, pkg, builder);
         if (target == null) {
-            if (comesFromElsewhere(name, qualifier, file, builder)) {
+            if (comesFromElsewhere(name, qualifier, pkg, builder)) {
                 // The name stands for a type that the file brings in from
                 // another module: it is of another crate or of the standard
                 // library, and the model of the project does not miss it.
@@ -771,37 +795,50 @@ public final class RustFrontend implements SourceFrontend {
     /**
      * Whether a type that the model does not hold comes from another module.
      *
-     * <p>A name that a use declaration of the file binds stands for a type
-     * of another crate or of the standard library. A name that is written
-     * with a module that the project does not hold stands for such a type
-     * as well: the modules of the standard library and the modules of the
-     * other crates are not modules of the project.
+     * <p>A name that is written with a module that the project does not
+     * hold stands for a type of another crate or of the standard library:
+     * the modules of the standard library and the modules of the other
+     * crates are not modules of the project. A name that is written on its
+     * own and that a use declaration binds stands for such a type as well
+     * when the module the declaration names is not one of the project.
      *
      * @param name      the name of the type
      * @param qualifier the module the type is written in
-     * @param file      the file the type is used in
+     * @param pkg       the module the type is used in
      * @param builder   the builder the model is written with
      * @return whether the type comes from another module
      */
     private static boolean comesFromElsewhere(String name,
                                               String qualifier,
-                                              String file,
+                                              PackageNode pkg,
                                               RustModelBuilder builder) {
-        if (builder.isImportedName(file, name)) {
-            return true;
+        if (qualifier != null && !qualifier.isBlank()) {
+            List<String> segments = segmentsOfPath(qualifier);
+            if (segments.isEmpty()) {
+                return false;
+            }
+            if (isSelfPath(segments.get(0))) {
+                // The path names the project itself: the crate, the module
+                // the name is used in, or the module above it.
+                return false;
+            }
+            // The path names a module: it is a path of the project when
+            // that module is one of the project.
+            return moduleOfSegments(segments, pkg, builder, 0) == null;
         }
-        if (qualifier == null || qualifier.isBlank()) {
+        RustModelBuilder.Bound bound = builder.bindingOf(pkg, name);
+        if (bound == null) {
             return false;
         }
-        String first = qualifier.contains("::")
-                ? qualifier.substring(0, qualifier.indexOf("::"))
-                : qualifier;
-        if (builder.isImportedName(file, first)) {
-            // The module the type is written in is one that the file
-            // brings in from elsewhere.
-            return true;
+        // The name is bound by a use declaration: it stands for a type of
+        // another crate or of the standard library when the module the
+        // declaration names is not one of the project.
+        List<String> path = segmentsOfPath(bound.path());
+        if (path.size() < 2) {
+            return false;
         }
-        return !builder.isProjectQualifier(qualifier);
+        List<String> module = new ArrayList<>(path.subList(0, path.size() - 1));
+        return moduleOfSegments(module, pkg, builder, 0) == null;
     }
 
     /**
@@ -811,6 +848,12 @@ public final class RustFrontend implements SourceFrontend {
      * in that module, and a name that is written on its own is looked for in
      * the module it is used in, and then in the whole project when it is
      * carried by one type only.
+     *
+     * <p>The three words that name the project itself are a path of their
+     * own: {@code crate} names the root of the crate, {@code self} names
+     * the module the name is used in, and {@code super} names the module
+     * above it. The rest of the path walks down the tree of the modules
+     * from there, and the type is the one that module holds.
      */
     private TypeNode resolveType(String name,
                                  String qualifier,
@@ -822,28 +865,259 @@ public final class RustFrontend implements SourceFrontend {
         if (builder.isTypeParameter(pkg, name)) {
             return null;
         }
-        List<TypeNode> candidates = builder.typesBySimpleName(name);
-        if (candidates.isEmpty()) {
-            return null;
-        }
         if (qualifier != null && !qualifier.isBlank()) {
-            String first = qualifier.contains("::")
-                    ? qualifier.substring(0, qualifier.indexOf("::"))
-                    : qualifier;
-            for (TypeNode candidate : candidates) {
-                PackageNode owner = candidate.owningPackage();
-                if (owner != null && first != null && first.equals(owner.simpleName())) {
+            List<String> segments = segmentsOfPath(qualifier);
+            if (segments.isEmpty()) {
+                return null;
+            }
+            // The path names a module: the crate, the module the name
+            // is used in, the module above it, or a module that the file
+            // brings in from elsewhere.
+            PackageNode named = moduleOfSegments(segments, pkg, builder, 0);
+            if (named != null) {
+                TypeNode found = resolveNameIn(named, name, 0, builder);
+                if (found != null) {
+                    return found;
+                }
+            }
+            if (builder.bindingOf(pkg, segments.get(0)) != null) {
+                // The name is bound by a use declaration, and the path
+                // stands for what the declaration names.
+                return null;
+            }
+            for (TypeNode candidate : builder.typesBySimpleName(name)) {
+                if (pathNames(candidate.owningPackage(), segments)) {
                     return candidate;
                 }
             }
             return null;
         }
+        // A name that is written on its own stands for a type of the module
+        // it is used in, and for the one the whole project carries when
+        // only one type carries it.
+        TypeNode found = resolveNameIn(pkg, name, 0, builder);
+        if (found != null) {
+            return found;
+        }
+        List<TypeNode> candidates = builder.typesBySimpleName(name);
+        String only = null;
         for (TypeNode candidate : candidates) {
-            if (candidate.owningPackage() == pkg) {
-                return candidate;
+            if (only == null) {
+                only = candidate.fqn();
+            } else if (!only.equals(candidate.fqn())) {
+                // Two types of the same name: the name does not tell them
+                // apart.
+                return null;
             }
         }
-        return candidates.size() == 1 ? candidates.get(0) : null;
+        return only == null ? null : candidates.get(0);
+    }
+
+    /**
+     * The type a name stands for in a module.
+     *
+     * <p>The module may declare the type itself, or a use declaration may
+     * bind the name to a type of another module of the project. A name
+     * that the module binds is followed as far as the module it comes
+     * from, and a name that the module does not bind stands for no type.
+     *
+     * @param pkg     the module the name is used in
+     * @param name    the name
+     * @param depth   the depth of the search
+     * @param builder the builder the model is written with
+     * @return the type the name stands for, or null when it names none
+     */
+    private TypeNode resolveNameIn(PackageNode pkg,
+                                   String name,
+                                   int depth,
+                                   RustModelBuilder builder) {
+        if (pkg == null || name == null || depth > 8) {
+            return null;
+        }
+        TypeNode found = null;
+        for (TypeNode candidate : builder.typesBySimpleName(name)) {
+            if (candidate.owningPackage() != pkg) {
+                continue;
+            }
+            if (found == null) {
+                // A type that is declared twice - once for each of the
+                // features that change its shape - is one type of the
+                // model, and the first declaration is the one it keeps.
+                found = candidate;
+            }
+        }
+        if (found != null) {
+            return found;
+        }
+        RustModelBuilder.Bound bound = builder.bindingOf(pkg, name);
+        if (bound == null) {
+            return null;
+        }
+        List<String> path = segmentsOfPath(bound.path());
+        if (path.size() < 2) {
+            // The name stands for the thing itself and not for a type of
+            // a module.
+            return null;
+        }
+        List<String> module = new ArrayList<>(path.subList(0, path.size() - 1));
+        PackageNode owner = moduleOfSegments(module, pkg, builder, depth + 1);
+        if (owner == null) {
+            return null;
+        }
+        return resolveNameIn(owner, path.get(path.size() - 1), depth + 1, builder);
+    }
+
+    /**
+     * The module a path names.
+     *
+     * <p>The path starts with the crate itself, with {@code self} or with
+     * {@code super}: those three words are not modules of the project, and
+     * the rest of the path names the module the names come from. A path
+     * that starts with another word is written in the module it stands in,
+     * and in the crate itself when that module holds no such name.
+     *
+     * @param path    the path as it was written
+     * @param current the module the path stands in
+     * @param builder the builder the model is written with
+     * @return the module the path names, or null when it names none
+     */
+    private static PackageNode moduleOfSegments(List<String> segments,
+                                                 PackageNode current,
+                                                 RustModelBuilder builder,
+                                                 int depth) {
+        if (segments.isEmpty()) {
+            return current;
+        }
+        if (depth > 8) {
+            return null;
+        }
+        String first = segments.get(0);
+        // A name that a use declaration binds stands for what the
+        // declaration names, and the path continues from there.
+        RustModelBuilder.Bound bound = builder.bindingOf(current, first);
+        if (bound != null) {
+            List<String> tail = new ArrayList<>(segmentsOfPath(bound.path()));
+            tail.addAll(segments.subList(1, segments.size()));
+            return moduleOfSegments(tail, current, builder, depth + 1);
+        }
+        if (first.equals("crate")) {
+            return moduleOfSegments(segments.subList(1, segments.size()),
+                    builder.crateRootOf(current), builder, depth + 1);
+        }
+        if (first.equals("self")) {
+            return moduleOfSegments(segments.subList(1, segments.size()),
+                    current, builder, depth + 1);
+        }
+        if (first.equals("super")) {
+            return moduleOfSegments(segments.subList(1, segments.size()),
+                    current == null ? null : current.parent(), builder, depth + 1);
+        }
+        // A module of the module the path stands in, and of the crate
+        // itself.
+        PackageNode found = childNamed(current, first);
+        if (found == null && current != null) {
+            PackageNode root = builder.crateRootOf(current);
+            if (root != current) {
+                found = childNamed(root, first);
+            }
+        }
+        if (found == null) {
+            return null;
+        }
+        return moduleOfSegments(segments.subList(1, segments.size()),
+                found, builder, depth + 1);
+    }
+
+    /**
+     * Whether a path names a module of the project.
+     *
+     * <p>The three words that name the project itself always do, and a
+     * path that names a module of the project does as well - a module
+     * that the file brings in from another crate does not.
+     *
+     * @param qualifier the path as it was written
+     * @param pkg       the module the path stands in
+     * @param builder   the builder the model is written with
+     * @return whether the path names a module of the project
+     */
+    private static boolean isProjectPath(String qualifier,
+                                         PackageNode pkg,
+                                         RustModelBuilder builder) {
+        if (qualifier == null || qualifier.isBlank()) {
+            return false;
+        }
+        List<String> segments = segmentsOfPath(qualifier);
+        if (segments.isEmpty()) {
+            return false;
+        }
+        if (isSelfPath(segments.get(0))) {
+            return true;
+        }
+        return moduleOfSegments(segments, pkg, builder, 0) != null;
+    }
+
+    /** The segments of a path. */
+    private static List<String> segmentsOfPath(String path) {
+        if (path == null || path.isBlank()) {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>();
+        for (String segment : path.split("::")) {
+            if (!segment.isBlank()) {
+                out.add(segment.trim());
+            }
+        }
+        return out;
+    }
+
+    /** Whether the first segment of a path names the project itself. */
+    private static boolean isSelfPath(String first) {
+        return first.equals("crate") || first.equals("self") || first.equals("super");
+    }
+
+    /** The child of a module that carries a name, or null when it has none. */
+    private static PackageNode childNamed(PackageNode parent, String name) {
+        if (parent == null) {
+            return null;
+        }
+        for (PackageNode child : parent.children()) {
+            if (name.equals(child.simpleName())) {
+                return child;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Whether a path names the module that holds a type.
+     *
+     * <p>The first segment of the path names an ancestor of the module that
+     * holds the type, and the rest of the path walks down the tree of the
+     * modules from there.
+     *
+     * @param owner    the module that holds the type
+     * @param segments the segments of the path
+     * @return whether the path names that module
+     */
+    private static boolean pathNames(PackageNode owner, List<String> segments) {
+        if (owner == null) {
+            return false;
+        }
+        PackageNode current = owner;
+        while (current != null && !segments.get(0).equals(current.simpleName())) {
+            current = current.parent();
+        }
+        if (current == null) {
+            return false;
+        }
+        for (int i = 1; i < segments.size(); i++) {
+            PackageNode next = childNamed(current, segments.get(i));
+            if (next == null) {
+                return false;
+            }
+            current = next;
+        }
+        return current == owner;
     }
 
     // ---- the members --------------------------------------------------------
@@ -1015,7 +1289,7 @@ public final class RustFrontend implements SourceFrontend {
             builder.recordInheritance(owner, trait);
             return;
         }
-        if (builder.isProjectQualifier(qualifierOfPath(traitImpl.typePath()))) {
+        if (isProjectPath(qualifierOfPath(traitImpl.typePath()), pkg, builder)) {
             // The promise is one of the project, and the model does not
             // hold it: the sample says where the name stands.
             builder.countUnresolved(ReferenceKind.INHERIT, file.path().toString(),
@@ -1936,6 +2210,65 @@ public final class RustFrontend implements SourceFrontend {
         if (!name.isEmpty()) {
             out.add(name);
         }
+        return out;
+    }
+
+    /**
+     * The names that a use declaration binds, and where they come from.
+     *
+     * <p>A declaration binds the last segment of the path it names, or
+     * the name it is renamed to, and the name stands for the name that
+     * the module of the path carries. A group binds the names it holds,
+     * and they come from the module the group stands in. A star binds
+     * every name of the module, and there is no name then that could be
+     * told apart from the others.
+     *
+     * @param tree   the tree of the declaration
+     * @param prefix the path the declaration stands in
+     * @return the bindings of the declaration
+     */
+    private static List<RustModelBuilder.Bound> boundPaths(RustParser.UseTreeContext tree,
+                                                           String prefix) {
+        List<RustModelBuilder.Bound> out = new ArrayList<>();
+        if (tree == null) {
+            return out;
+        }
+        String here = prefix;
+        if (tree.simplePath() != null) {
+            here = prefix.isEmpty()
+                    ? tree.simplePath().getText()
+                    : prefix + "::" + tree.simplePath().getText();
+        }
+        if (tree.STAR() != null) {
+            return out;
+        }
+        if (!tree.useTree().isEmpty()) {
+            // A group binds the names it holds, and they come from the
+            // module the group stands in.
+            for (RustParser.UseTreeContext nested : tree.useTree()) {
+                out.addAll(boundPaths(nested, here));
+            }
+            return out;
+        }
+        String alias = aliasOf(tree);
+        if (here.endsWith("::self") || here.equals("self")) {
+            // The name "self" stands for the module of the path: the
+            // declaration binds that module under the name it carries.
+            String module = here.equals("self")
+                    ? prefix
+                    : here.substring(0, here.length() - 6);
+            String name = lastSegment(module);
+            if (name == null || name.isEmpty()) {
+                return out;
+            }
+            out.add(new RustModelBuilder.Bound(alias == null ? name : alias, module));
+            return out;
+        }
+        String name = lastSegment(here);
+        if (name == null || name.isEmpty()) {
+            return out;
+        }
+        out.add(new RustModelBuilder.Bound(alias == null ? name : alias, here));
         return out;
     }
 
