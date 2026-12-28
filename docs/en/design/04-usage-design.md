@@ -414,20 +414,20 @@ each other in a circle until the stack ran out. After the repair one pass over t
 takes 508 seconds with the report of the run (see the Metric Definitions, §12.1 and §11, items 32 to 40).
 
 **The capacity on a C project** (the C library of musl that the Zig 0.17.1 toolchain ships - `src/`,
-`include/` and `arch/x86_64/`, 1110 translation units and 277 headers):
+`include/` and `arch/x86_64/`, 1386 files, 1060 translation units and 303 headers):
 
 | Measure | Value |
 |---|---|
-| the size of the corpus | 1606 files / 1110 translation units |
-| the size of the model | 81 packages / 787 types / 3 617 members / 56 139 lines of code |
-| the time of the analysis | 269 seconds for the analysis alone (`-Xmx6g`, JDK 25.0.2), about 0.24 seconds per file |
-| the completeness of the model | 86.89% (10 408 references, 1 364 unresolved) |
-| the defects found | 1 579, covering 16 kinds of code smell |
-| the QDI | 3 197.15, 56.95 per thousand lines |
+| the size of the corpus | 1386 files / 1060 translation units |
+| the size of the model | 56 packages / 845 types / 3 667 members / 55 671 lines of code |
+| the time of the analysis | 301 seconds for the analysis alone (`-Xmx6g`, JDK 25.0.2), about 0.22 seconds per file |
+| the completeness of the model | 89.55% (16 678 references, 1 743 unresolved) |
+| the defects found | 1 466, covering 16 kinds of code smell |
+| the QDI | 2 868.61, 51.52 per thousand lines |
 
 The library is read with a compile database that names the include paths of the build: the headers of a C
-library are reached through the flags of the build and not through the layout of the directories. The 1 364
-that are left are of other kinds: 989 attribute accesses and 22 calls.
+library are reached through the flags of the build and not through the layout of the directories. The 1 743
+that are left are of other kinds: 944 attribute accesses and 389 calls.
 
 **The call index of the system.** Five measures ask the same question of the whole system: how many
 members call a member of this type, how many types call this type, how many members of this type

@@ -4338,35 +4338,66 @@ The **496 gaps** are gone: the two files are read whole, and the references they
 The **fix** is the parser of the frontend reading the newest Java the parser knows ("buildParserConfiguration", JavaParserFrontend.java:246): a file that names no variable is a file of the project again. The regression test is JavaUnnamedVariableTest (1 case); with the fix reverted it fails, and with the fix it is green.
 **The forty-third round: the name of a type of C carries its keyword.** C writes the name of a structure as "struct point", the name of a union as "union shape_value" and the name of an enumeration as "enum shape_kind". The keyword says which kind of type a name is, and not which type it is, and the model knows a type by its name alone. The frontend looked the type up under the name as it was written: the name of every structure of a C project was looked for under the name "struct", and no type carries that name. Every reference to a structure was a gap in the model.
 
-The corpus of the round is the **C library of musl** - the library that the Zig 0.17.1 toolchain ships: `src/`, `include/` and `arch/x86_64/`, 1110 translation units and 277 headers - and it was measured twice on the same machine, with the only difference being the state of the fix.
+The corpus of the round is the **C library of musl** - the library that the Zig 0.17.1 toolchain ships, read the way the build of `x86_64-linux-musl` reads it: `src/`, `include/`, `arch/x86_64/` and `arch/generic/`, 1386 files, 1060 translation units and 303 headers - and it was measured twice on the same machine, with the only difference being the state of the fix.
 
 | The whole library | With the fix off | With the fix on |
 |---|---|---|
-| the types of the model | 787 | **787** |
-| the members of the model | 3 617 | **3 617** |
-| the attributes of the types | 3 042 | **3 042** |
-| the complexity of all the members | 10 625 | **10 625** |
-| the lines of code | 56 139 | **56 139** |
-| the packages of the model | 81 | **81** |
-| edges of the model | 4 330 | **5 174** |
-| the type references | 1 940 | **2 818** |
-| references in total | 9 530 | **10 408** |
-| unresolved | 2 168 | **1 364** |
-| completeness | 77.25% | **86.89%** |
-| findings | 1 583 | **1 579** |
-| the exposed state criterion | 198 | **198** |
-| QDI | 3 204.46 | **3 197.15** |
+| the types of the model | 845 | **845** |
+| the members of the model | 3 667 | **3 667** |
+| the attributes of the types | 3 319 | **3 319** |
+| the complexity of all the members | 10 662 | **10 662** |
+| the lines of code | 55 671 | **55 671** |
+| the packages of the model | 56 | **56** |
+| edges of the model | 3 983 | **5 204** |
+| the type references | 2 911 | **3 149** |
+| references in total | 10 569 | **10 807** |
+| unresolved | 3 466 | **1 383** |
+| completeness | 67.21% | **87.20%** |
+| findings | 1 440 | **1 443** |
+| the exposed state criterion | 64 | **64** |
+| QDI | 2 815.59 | **2 813.42** |
 
 | Kind | With the fix off | With the fix on |
 |---|---|---|
-| TYPE type reference | 783 / 1 940 = 40.36% | 2 465 / 2 818 = 87.47% |
-| FIELD attribute access | 5 192 / 6 181 = 84.00% | 5 192 / 6 181 = 84.00% |
-| CALL method call | 2 / 24 = 8.33% | 2 / 24 = 8.33% |
-| GLOBAL global access | 1 385 / 1 385 = 100% | 1 385 / 1 385 = 100% |
+| TYPE type reference | 418 / 2 911 = 14.36% | 2 739 / 3 149 = 86.98% |
+| FIELD attribute access | 5 577 / 6 521 = 85.52% | 5 577 / 6 521 = 85.52% |
+| CALL method call | 0 / 29 = 0% | 0 / 29 = 0% |
+| GLOBAL global access | 1 108 / 1 108 = 100% | 1 108 / 1 108 = 100% |
 
-The **804 type gaps** are gone: the name of a structure is the name of the structure, and the frontend finds the type that it names. The **references in total** go from 9 530 to **10 408**: the references that the frontend used to leave out - the ones to a type that it did not look for at all - are counted now, for the frontend finds the type before it asks whether the type is outside the project. The **844 new edges** are the dependencies that those references carry. The **findings** go down by four: the rules that weigh a coupling weigh it better when the types they weigh are found. The analysis takes 269 seconds instead of 266.
+The **2 083 type gaps** are gone: the name of a structure is the name of the structure, and the frontend finds the type that it names. The **references in total** go from 10 569 to **10 807**: the references that the frontend used to leave out - the ones to a type that it did not look for at all - are counted now, for the frontend finds the type before it asks whether the type is outside the project. The **1 221 new edges** are the dependencies that those references carry. The **findings** go up by three: more types are known now, and the rules that weigh a coupling weigh it better when the types they weigh are found. The analysis takes 296 seconds instead of 280.
 
 The **fix** is the keyword being taken off the name before the type is looked for ("withoutTypeKeyword", ClangFrontend.java:3160). The regression test is CxxStructTypeTest (3 cases); with the fix reverted 2 of the 3 fail, and with the fix the module is green.
+**The forty-fourth round: the call to a function of the file.** A function of a file has no owner: the translation unit is the file, and the name of a file is not the name of a type. The frontend took the spelling of the translation unit for the owner of the call, and the spelling of a translation unit is the path of the file. The call was then looked for under a name that begins with a path, and no member of the model carries such a name. The call was neither a relation of the model nor a reference that the frontend counted.
+
+The corpus of the round is the **C library of musl** again - the same 1386 files, 1060 translation units and 303 headers as the round before - and it was measured twice on the same machine, with the only difference being the state of the fix.
+
+| The whole library | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 845 | **845** |
+| the members of the model | 3 667 | **3 667** |
+| the attributes of the types | 3 319 | **3 319** |
+| the complexity of all the members | 10 662 | **10 662** |
+| the lines of code | 55 671 | **55 671** |
+| the packages of the model | 56 | **56** |
+| edges of the model | 5 204 | **8 981** |
+| the type references | 3 149 | **3 149** |
+| references in total | 10 807 | **16 678** |
+| unresolved | 1 383 | **1 743** |
+| completeness | 87.20% | **89.55%** |
+| findings | 1 443 | **1 466** |
+| the exposed state criterion | 64 | **64** |
+| QDI | 2 813.42 | **2 868.61** |
+
+| Kind | With the fix off | With the fix on |
+|---|---|---|
+| TYPE type reference | 2 739 / 3 149 = 86.98% | 2 739 / 3 149 = 86.98% |
+| FIELD attribute access | 5 577 / 6 521 = 85.52% | 5 577 / 6 521 = 85.52% |
+| CALL method call | 0 / 29 = 0% | 5 511 / 5 900 = 93.41% |
+| GLOBAL global access | 1 108 / 1 108 = 100% | 1 108 / 1 108 = 100% |
+
+The **5 871 calls** that the frontend used to skip are counted now: the call of a file to a function of the file is a call of the project. The **3 777 new edges** are the relations of the kind CALL that those calls carry - there was not one such relation before - and the call graph of the library is in the model. The **gaps** go from 1 383 to **1 743**, for the frontend looks for the callee of every call now, and **389** of the calls name a function that the project declares and the model does not hold. The **findings** go from 1 443 to **1 466**: the rules that weigh a coupling weigh it better when the calls are in the model, and the smells of the unstable dependencies go from 14 to **24**.
+
+The **fix** is the translation unit no longer being the owner of a call ("describe", ClangFrontend.java:672) and the calls to the functions that are not members of a type being counted ("linkReferences", ClangFrontend.java:2969). The regression test is CxxFreeFunctionCallTest (3 cases); with the fix reverted all 3 fail, and with the fix the module is green.
 
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
