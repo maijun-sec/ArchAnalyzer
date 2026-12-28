@@ -4918,6 +4918,35 @@ The **292 gaps** that are gone are the references to the types that the macros o
 
 **What the round leaves open.** The round leaves three things open. The delimiter types of *syn* - `token::Paren`, `token::Brace` and `token::Bracket` - are declared in a table of the macro's own, that the grammar of the language cannot read. A promise is written with the module it belongs to - `impl fmt::Display` - and the module is dropped, so that the name of a trait of the standard library looks like the name of a type of the project. And the attributes of the types of the other crates are still gaps.
 
+**The sixty-first round: the declarations in the body of a function in Rust.** The corpus is the Rust registry of the round
+before, and the round is about the declarations that stand in the body of a function.
+
+**A declaration in the body of a function was no declaration at all.** Rust writes a declaration in the body of a function
+as well: a structure, an enumeration, or a name that a use declaration binds. The *smallvec* crate declares
+`struct DropOnPanic<T> { ... }` in the body of one of its methods, the *log* crate declares `struct Get<'a, K, V> { ... }` in
+the body of one of its functions, and the frontend read the body of a function as a body and nothing more: 11 of the 103
+samples of the audit were names of that shape.
+
+**The fix** is the declarations that stand in the body of a function being the declarations of the module that holds the
+function: a structure that the body declares is a type of the module, and a name that a use declaration in the body binds is
+bound in the module. The regression test is RustLocalTest (2 cases); with the fix reverted the cases fail, and with the fix
+the module is green.
+
+| Measure | Before the fix | After the fix |
+|---|---|---|
+| TYPE type reference | 64 583 / 64 653 = 99.89% | 64 703 / 64 762 = 99.91% |
+| FIELD attribute access | 6 505 / 6 534 = 99.56% | 6 505 / 6 534 = 99.56% |
+| CALL method call | 8 088 / 8 088 = 100.0% | 8 088 / 8 088 = 100.0% |
+| INHERIT inheritance | 716 / 720 = 99.44% | 716 / 720 = 99.44% |
+| GLOBAL global access | 207 / 207 = 100.0% | 207 / 207 = 100.0% |
+| the completeness of the model | 99.87% (80 202 references, 103 unresolved) | 99.89% (80 311 references, 92 unresolved) |
+| the edges of the model | 24 679 | 24 748 |
+| the members of the model | 8 692 | 8 692 |
+
+The **11 gaps** that are gone are the references to the names that the bodies of the functions declare: the structures that the *smallvec* crate declares in the body of one of its methods, and the structures that the *log* and the *itertools* crates declare in the body of one of their functions. The gaps of the corpus are **92**, and the samples of the audit say what they are. The biggest group is the punctuation of *syn*: the crate declares the types of its delimiters - `token::Paren`, `token::Brace` and `token::Bracket` - in a table of its own, that the grammar of the language cannot read: **35** of the 92 samples. Then come the names of the standard library and of the other crates - `Display`, `Error`, `Regex` - among them the promises that are written with the module they belong to: **24** samples. Then come the attributes of the types of the other crates (**29** samples) and the supertypes of another crate (**4** samples). The findings go from 4 998 to **5 021** and the QDI from 9154.72 to **9178.95**.
+
+**What the round leaves open.** The round leaves the names of the standard library and of the other crates - `Display`, `Error`, `Regex` - that the frontend cannot tell from the names of the project: a promise is written with the module it belongs to - `impl fmt::Display` - and the module is dropped, so that the name of a trait of the standard library looks like the name of a type of the project. The delimiter types of *syn* are declared in a table of the macro's own, and the attributes of the types of the other crates are still gaps.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in

@@ -436,13 +436,13 @@ thiserror and futures - 544 files and 258 488 lines of source):
 | Measure | Value |
 |---|---|
 | the size of the corpus | 18 crates / 544 files / 258 488 lines of source |
-| the size of the model | 715 packages / 5 557 types / 6 808 methods / 1 884 free functions / 69 030 lines of code |
-| the time of the analysis | 139 seconds for the analysis alone (`-Xmx6g`, JDK 25.0.2), about 0.26 seconds per file |
-| the completeness of the model | 99.87% (80 202 references, 103 unresolved) |
-| the defects found | 4 998, covering 31 kinds of code smell |
-| the QDI | 9154.72, 132.62 per thousand lines |
+| the size of the model | 715 packages / 5 635 types / 6 808 methods / 1 884 free functions / 69 030 lines of code |
+| the time of the analysis | 129 seconds for the analysis alone (`-Xmx6g`, JDK 25.0.2), about 0.24 seconds per file |
+| the completeness of the model | 99.89% (80 311 references, 92 unresolved) |
+| the defects found | 5 021, covering 31 kinds of code smell |
+| the QDI | 9178.95, 132.97 per thousand lines |
 
-The crates are read without a build: the frontend of Rust reads the source of every file, follows the names that the `use` declarations bind - a name stands for the thing it stands for, and the chain of the bindings is followed until it ends - reads the type aliases (`type c_int = i32;`) as the types they are, reads the declarations that the body of a macro invocation holds - the body without the markers the macro writes in it - and follows the modules that hold a name when the name is used in a module of the crate. The completeness is 99.87% of the references, and the gaps that are left are the delimiter types that a macro declares in a table of its own, the promises that are written with the module they belong to, and the attributes of the types of the other crates.
+The crates are read without a build: the frontend of Rust reads the source of every file, follows the names that the `use` declarations bind - a name stands for the thing it stands for, and the chain of the bindings is followed until it ends - reads the type aliases (`type c_int = i32;`) as the types they are, reads the declarations that the body of a macro invocation holds - the body without the markers the macro writes in it - reads the declarations that stand in the body of a function - they belong to the module that holds the function - and follows the modules that hold a name when the name is used in a module of the crate. The completeness is 99.89% of the references, and the gaps that are left are the delimiter types that a macro declares in a table of its own, the promises that are written with the module they belong to, and the attributes of the types of the other crates.
 
 **The call index of the system.** Five measures ask the same question of the whole system: how many
 members call a member of this type, how many types call this type, how many members of this type
