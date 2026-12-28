@@ -4887,6 +4887,37 @@ The **106 gaps** that are gone are the references to the names that a `use` decl
 
 **What the round leaves open.** The round leaves the types that a macro declares with a marker of its own - `pub struct ExprRange #full { ... }` - unread, and the function pointer types - `FnOnce() -> T` - read as the names of types of their own. The first is a body that takes a shape of its own, like the body of a `cfg_if!` block, and the second is a name that is written with an argument list after it.
 
+**The sixtieth round: the markers a macro writes in Rust.** The corpus is the Rust registry of the round before,
+and the round is about the shape of the body of a macro invocation, and about the name of a type that is written
+with a list of arguments.
+
+**A macro may write a marker of its own.** The *syn* crate writes `#full` behind the name of every type of its
+syntax tree - `pub struct ExprRange #full { ... }` - and the grammar of the language knows no such marker, so the
+body of the invocation could not be read and every type the macro declares was a gap of the model: 243 of the 395
+samples of the audit were names of that shape. A type that is written with a list of arguments - a function
+pointer - is named by the trait that stands in front of the list, and the reader read the whole thing as a name of
+its own: 41 of the 395 samples were names of that shape.
+
+**The fix** is the body of an invocation being read without the markers it holds - a hash that stands in front of a
+name is a marker, and the name behind it tells the model nothing - and the name of a type that is written with a
+list of arguments being the part that stands in front of the list. The regression test is RustMarkerTest (2 cases);
+with the fix reverted the cases fail, and with the fix the module is green.
+
+| Measure | Before the fix | After the fix |
+|---|---|---|
+| TYPE type reference | 64 243 / 64 605 = 99.44% | 64 583 / 64 653 = 99.89% |
+| FIELD attribute access | 5 770 / 5 799 = 99.5% | 6 505 / 6 534 = 99.56% |
+| CALL method call | 7 844 / 7 844 = 100.0% | 8 088 / 8 088 = 100.0% |
+| INHERIT inheritance | 645 / 649 = 99.38% | 716 / 720 = 99.44% |
+| GLOBAL global access | 207 / 207 = 100.0% | 207 / 207 = 100.0% |
+| the completeness of the model | 99.5% (79 104 references, 395 unresolved) | 99.87% (80 202 references, 103 unresolved) |
+| the edges of the model | 23 444 | 24 679 |
+| the members of the model | 8 522 | 8 692 |
+
+The **292 gaps** that are gone are the references to the types that the macros of *syn* declare with a marker of their own - the 25 types of the syntax tree that are written `pub struct ExprRange #full { ... }` - and the references to the function pointer types, that are named by the trait that stands in front of the list of their arguments. The gaps of the corpus are **103**, and the samples of the audit say what they are. The biggest group is the punctuation of *syn*: the crate declares the types of its delimiters - `token::Paren`, `token::Brace` and `token::Bracket` - in a table of its own, that the grammar of the language cannot read: **35** of the 103 samples. The same number of samples are the names of the standard library and of the other crates - `Display`, `Error`, `Regex` - that the model of the project does not hold. Then come the attributes of the types of other crates (**29** samples) and the supertypes of another crate (**4** samples). The findings go from 4 942 to **4 998** and the QDI from 9008.1 to **9154.72**.
+
+**What the round leaves open.** The round leaves three things open. The delimiter types of *syn* - `token::Paren`, `token::Brace` and `token::Bracket` - are declared in a table of the macro's own, that the grammar of the language cannot read. A promise is written with the module it belongs to - `impl fmt::Display` - and the module is dropped, so that the name of a trait of the standard library looks like the name of a type of the project. And the attributes of the types of the other crates are still gaps.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
