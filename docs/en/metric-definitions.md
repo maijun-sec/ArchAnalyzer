@@ -4527,6 +4527,38 @@ The **252 gaps** are gone: **148** of them were calls to the functions of the co
 
 The **fix** is a call to a function whose name begins with "__builtin_" being a call into the compiler ("isCompilerFunction", ClangFrontend.java:3388), and a type that no file declares being a type of the language or of the compiler ("isExternalTypeReference", ClangFrontend.java:3409). The regression test is CxxCompilerBuiltinTest (3 cases); with the fix reverted 2 of the 3 fail, and with the fix the module is green.
 
+**The forty-ninth round: an aggregate without a name was named by the path the build reached the file by.** The parser calls an aggregate that has no name of its own - an unnamed union or an unnamed structure - after the file it stands in and the line it stands on, and the path it writes is the path the build reached the file by. A C library keeps a header twice: once in the directory of the sources, where a wrapper includes the real one, and once in the directory of the headers. The build reaches the real header by one path and the frontend reads it on its own by another one, and the same aggregate is then two types in the model: the one that holds the members, and the one that the references find. Every read of a member of such an aggregate was a gap in the model: the C library of musl held **59** of them.
+
+The corpus of the round is the **C library of musl** again - the same 1386 files, 1060 translation units and 303 headers - and it was measured twice on the same machine, with the only difference being the state of the fix.
+
+| The whole library | With the fix off | With the fix on |
+|---|---|---|
+| the types of the model | 845 | **821** |
+| the members of the model | 3 667 | **3 667** |
+| the attributes of the types | 3 319 | **3 319** |
+| the complexity of all the members | 10 662 | **10 662** |
+| the lines of code | 55 671 | **55 671** |
+| the packages of the model | 56 | **56** |
+| edges of the model | 9 340 | **9 378** |
+| the type references | 2 793 | **2 793** |
+| references in total | 16 174 | **16 174** |
+| unresolved | 275 | **216** |
+| completeness | 98.30% | **98.66%** |
+| findings | 1 478 | **1 475** |
+| the exposed state criterion | 64 | **64** |
+| QDI | 2 903.79 | **2 897.53** |
+
+| Kind | With the fix off | With the fix on |
+|---|---|---|
+| TYPE type reference | 2 793 / 2 793 = 100% | 2 793 / 2 793 = 100% |
+| FIELD attribute access | 6 310 / 6 521 = 96.76% | 6 369 / 6 521 = 97.67% |
+| CALL method call | 5 688 / 5 752 = 98.89% | 5 688 / 5 752 = 98.89% |
+| GLOBAL global access | 1 108 / 1 108 = 100% | 1 108 / 1 108 = 100% |
+
+The **59 gaps** are gone: every one of them was a read of a member of an aggregate that has no name of its own. The **24 types** that the model does not hold any more are the second copy of an aggregate that the build reached by two paths, and the **38 new edges** are the accesses that those reads carry. The **findings** go from 1 478 to **1 475** and the QDI from 2 903.79 to **2 897.53**. The analysis takes 292 seconds instead of 288: the name of every aggregate without a name is now built from the path that names the file, and the path of every cursor is read twice.
+
+The **fix** is the name of an aggregate without a name not depending on the path the build reached the file by ("canonicalAggregateName", ClangFrontend.java:2699): the file is named by the path that names it everywhere else, and the aggregate by the position it stands at. The regression test is CxxAggregateNameTest (3 cases); with the fix reverted 2 of the 3 fail, and with the fix the module is green.
+
 ### 12.7 Calibrating the exposed state on nine real projects: one threshold per language
 
 The section 12.6 ends with the evidence that one criterion with one threshold says nothing in
