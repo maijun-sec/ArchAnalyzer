@@ -661,7 +661,7 @@ public final class ClangFrontend implements SourceFrontend {
                                 String filePath) {
         int kind = clang.cursorKind(cursor);
         String kindName = clang.cursorKindSpelling(kind);
-        String spelling = clang.cursorSpelling(cursor);
+        String spelling = canonicalAggregateName(clang.cursorSpelling(cursor));
         int[] extent = clang.cursorExtentOf(cursor);
         int startLine = extent[0];
         int startColumn = extent[1];
@@ -696,7 +696,8 @@ public final class ClangFrontend implements SourceFrontend {
                     // translation unit is the path of the file, and a
                     // name that begins with a path names no member.
                     if (referencedParentKind != CursorKind.TRANSLATION_UNIT) {
-                        referencedParentSpelling = clang.cursorSpelling(owner);
+                        referencedParentSpelling =
+                                canonicalAggregateName(clang.cursorSpelling(owner));
                     }
                 }
                 referencedFilePath = clang.cursorFilePath(referenced);
@@ -756,16 +757,16 @@ public final class ClangFrontend implements SourceFrontend {
                 spelling,
                 identity(kind, spelling, startLine, startColumn, endLine, endColumn, data),
                 hasParent ? identity(clang.cursorKind(parent),
-                        clang.cursorSpelling(parent),
+                        canonicalAggregateName(clang.cursorSpelling(parent)),
                         parentExtent[0], parentExtent[1],
                         parentExtent[2], parentExtent[3],
                         clang.cursorId(parent)) : null,
                 hasSemantic ? identity(clang.cursorKind(semantic),
-                        clang.cursorSpelling(semantic),
+                        canonicalAggregateName(clang.cursorSpelling(semantic)),
                         semanticExtent[0], semanticExtent[1],
                         semanticExtent[2], semanticExtent[3],
                         clang.cursorId(semantic)) : null,
-                hasSemantic ? clang.cursorSpelling(semantic) : null,
+                hasSemantic ? canonicalAggregateName(clang.cursorSpelling(semantic)) : null,
                 semanticKind,
                 startLine,
                 startColumn,
@@ -2674,6 +2675,75 @@ public final class ClangFrontend implements SourceFrontend {
     private static boolean isStaticDataMember(CursorInfo info) {
         return info.kind() == CursorKind.VAR_DECL
                 && TYPE_KINDS.contains(info.semanticParentKind());
+    }
+
+    /**
+     * The name of an aggregate that has no name of its own.
+     *
+     * <p>The parser calls such an aggregate after the file it stands in
+     * and the line it stands on, and the path it writes is the path the
+     * build reached the file by: two translation units that reach the
+     * same header by different paths name the same aggregate
+     * differently, and the model then holds two types for one aggregate.
+     * The members are registered on one of them, and the references find
+     * the other one, and every read of a member of the aggregate is a
+     * gap in the model.
+     *
+     * <p>The name that the model gives it does not depend on the path:
+     * the file is named by the path that names it everywhere else, and
+     * the aggregate by the position it stands at. The name keeps the
+     * difference that the parser makes: an aggregate that the code names
+     * as anonymous is not a type of the model, and its members belong to
+     * the type that holds it, and an aggregate that has no name of its
+     * own is a type of the model.
+     *
+     * @param spelling the name that the parser gives the declaration
+     * @return the name of the aggregate in the model
+     */
+    private static String canonicalAggregateName(String spelling) {
+        if (spelling == null) {
+            return null;
+        }
+        boolean anonymous = spelling.contains("(anonymous");
+        if (!anonymous && !spelling.contains("(unnamed")) {
+            return spelling;
+        }
+        int at = spelling.indexOf(" at ");
+        if (at < 0) {
+            return spelling;
+        }
+        String where = spelling.substring(at + 4).trim();
+        int column = where.lastIndexOf(':');
+        int line = column > 0 ? where.lastIndexOf(':', column - 1) : -1;
+        if (line <= 0) {
+            return spelling;
+        }
+        String path = where.substring(0, line);
+        String position = where.substring(line);
+        String normalized = path;
+        try {
+            normalized = Path.of(path).normalize().toString();
+        } catch (InvalidPathException ex) {
+            // A path that the system cannot read is kept as it is.
+        }
+        return "(" + (anonymous ? "anonymous" : "unnamed") + " "
+                + kindOfAggregate(spelling.substring(0, at))
+                + " at " + normalized + position + ")";
+    }
+
+    /**
+     * The kind of an aggregate that has no name of its own.
+     *
+     * @param name the name that the parser gives the declaration
+     * @return the kind of the aggregate: a union, a structure or an enumeration
+     */
+    private static String kindOfAggregate(String name) {
+        for (String kind : List.of("union", "struct", "enum")) {
+            if (name.contains(kind)) {
+                return kind;
+            }
+        }
+        return "aggregate";
     }
 
     /**
